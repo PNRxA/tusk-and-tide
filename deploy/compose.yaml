@@ -6,7 +6,7 @@ services:
     build: ..
     restart: unless-stopped
     environment:
-      TT_TRUST_PROXY: "true"
+      TT_TRUST_PROXY: xff # Caddy sets X-Forwarded-For
     volumes: ["tt-data:/data"]
     stop_grace_period: 15s
   caddy:

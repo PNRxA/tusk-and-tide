@@ -7,7 +7,7 @@ kill_signal = "SIGTERM"
 kill_timeout = 15
 
 [env]
-TT_TRUST_PROXY = "true"
+TT_TRUST_PROXY = "fly"
 
 [mounts]
 source = "tt_data"

@@ -1,6 +1,6 @@
 use clap::Parser;
 use std::{net::SocketAddr, path::PathBuf, time::Duration};
-use tt_server::{Config, DEFAULT_PORT, DevBoost, Server};
+use tt_server::{Config, DEFAULT_PORT, DevBoost, Server, TrustProxy};
 
 /// Dedicated server for Tusk & Tide. Speaks WebSocket; GET /health answers on the same port.
 #[derive(Parser)]
@@ -23,15 +23,18 @@ struct Args {
     max_connections_per_ip: usize,
     #[arg(long, env = "TT_MAX_ROOMS", default_value_t = 1000)]
     max_rooms: usize,
+    /// Rooms with nobody in them that one address may have before the least of them is dropped
+    #[arg(long, env = "TT_MAX_IDLE_ROOMS_PER_IP", default_value_t = 50)]
+    max_idle_rooms_per_ip: usize,
     /// Seconds before the server acts for an idle player who is holding up the party (0 = never)
     #[arg(long, env = "TT_AFK_SECONDS", default_value_t = 90)]
     afk_seconds: u64,
     /// Hours to keep an unfinished run that nobody is playing
     #[arg(long, env = "TT_ROOM_TTL_HOURS", default_value_t = 168)]
     room_ttl_hours: u64,
-    /// Read client addresses from Fly-Client-IP / X-Forwarded-For (only behind a proxy that sets them)
-    #[arg(long, env = "TT_TRUST_PROXY")]
-    trust_proxy: bool,
+    /// Read client addresses from the header of the proxy in front: "fly" for Fly-Client-IP, "xff" for X-Forwarded-For
+    #[arg(long, env = "TT_TRUST_PROXY", default_value = "no")]
+    trust_proxy: TrustProxy,
     /// Testing only: strengthen players in private rooms, for example hp=900,might=6
     #[arg(long, env = "TT_DEV_BOOST", hide = true)]
     dev_boost: Option<DevBoost>,
@@ -49,6 +52,7 @@ async fn main() -> anyhow::Result<()> {
         max_connections: a.max_connections,
         max_connections_per_ip: a.max_connections_per_ip,
         max_rooms: a.max_rooms,
+        max_idle_rooms_per_ip: a.max_idle_rooms_per_ip,
         afk_timeout: Duration::from_secs(a.afk_seconds),
         room_ttl: Duration::from_secs(a.room_ttl_hours * 3600),
         trust_proxy: a.trust_proxy,

@@ -7,6 +7,7 @@ use crate::{
     util,
 };
 use std::{
+    net::IpAddr,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -62,6 +63,8 @@ pub enum RoomMsg {
         id: PlayerId,
         done: oneshot::Sender<()>,
     },
+    /// The server needs the space. Ignored if somebody is here.
+    Evict,
     /// Send the current state once more, to a client whose request was dropped.
     Show {
         id: PlayerId,
@@ -86,10 +89,12 @@ pub struct Seat {
     pub ready: bool,
     pub last_action: Instant,
     pub gone_since: Instant,
+    /// Was here before a restart; not called absent before this.
+    expected: Option<Instant>,
 }
 impl Seat {
     pub fn new(id: PlayerId, name: String, class: Class, token_hash: String, out: Option<Out>) -> Seat {
-        Seat { id, name, class, token_hash, out, ready: false, last_action: Instant::now(), gone_since: Instant::now() }
+        Seat { id, name, class, token_hash, out, ready: false, last_action: Instant::now(), gone_since: Instant::now(), expected: None }
     }
 }
 
@@ -99,6 +104,11 @@ pub struct Meta {
     pub public: bool,
     pub connected: u32,
     pub over: bool,
+    /// Address of whoever opened the room; unknown after a restart.
+    pub owner: Option<IpAddr>,
+    pub empty_since: Instant,
+    /// The hub has asked this room to go.
+    pub closing: bool,
 }
 impl Meta {
     /// The entry for the public list; `None` = not listed.
@@ -133,14 +143,24 @@ pub struct Room {
     holdup_since: Instant,
     warned: Vec<PlayerId>,
     empty_since: Instant,
+    /// The last player here left on purpose.
+    deserted: bool,
     dirty: bool,
 }
 
 const MAX_EXTINCTION: i32 = 15;
 
-pub fn restore(h: RoomHeader, run: Option<String>) -> Result<Room, String> {
+/// How long an unfinished run is kept with nobody here. One that has barely begun is no great loss.
+pub fn unfinished_ttl(cfg: &Config, act: i32, floor: i32) -> Duration {
+    if act <= 1 && floor <= 1 { cfg.fresh_ttl.min(cfg.room_ttl) } else { cfg.room_ttl }
+}
+
+pub fn restore(h: RoomHeader, run: Option<String>, cfg: &Config) -> Result<Room, String> {
+    // Clients come back by themselves for some minutes. After longer than that nobody is on the way.
+    let recent = util::unix_now().saturating_sub(h.saved_at) < 600;
+    let expected = |s: &SavedSeat| (recent && s.connected).then(|| Instant::now() + cfg.restart_grace);
     let game = run.as_deref().map(Game::load).transpose()?;
-    let seats: Vec<Seat> = h.seats.into_iter().map(|s| Seat::new(s.id, s.name, s.class, s.token_hash, None)).collect();
+    let seats: Vec<Seat> = h.seats.into_iter().map(|s| Seat { expected: expected(&s), ..Seat::new(s.id, s.name, s.class, s.token_hash, None) }).collect();
     let mut r = Room::with_seats(h.code, RoomOptions { extinction: h.extinction, seed: h.seed, public: h.public, daily: h.daily }, h.host, seats);
     (r.act, r.floor) = (h.act, h.floor);
     r.over = game.as_ref().is_some_and(Game::is_over);
@@ -166,7 +186,7 @@ impl Room {
         let now = Instant::now();
         let r = Room {
             code,
-            meta: Arc::new(Mutex::new(Meta { info, public: false, connected: 0, over: false })),
+            meta: Arc::new(Mutex::new(Meta { info, public: false, connected: 0, over: false, owner: None, empty_since: now, closing: false })),
             opts,
             host,
             seats,
@@ -181,6 +201,7 @@ impl Room {
             holdup_since: now,
             warned: vec![],
             empty_since: now,
+            deserted: false,
             dirty: true,
         };
         r.publish_meta();
@@ -191,6 +212,7 @@ impl Room {
         let mut m = lock(&self.meta);
         m.public = self.opts.public;
         m.over = self.over;
+        m.empty_since = self.empty_since;
         m.connected = self.seats.iter().filter(|s| s.out.is_some()).count() as u32;
         m.info.host = self.seat(self.host).map(|s| s.name.clone()).unwrap_or_default();
         m.info.players = self.seats.len() as u32;
@@ -319,7 +341,7 @@ impl Room {
         if !self.anyone_here() {
             return ev;
         }
-        let mut states: Vec<(PlayerId, bool)> = self.seats.iter().map(|s| (s.id, s.out.is_some())).collect();
+        let mut states: Vec<(PlayerId, bool)> = self.seats.iter().map(|s| (s.id, s.out.is_some() || s.expected.is_some())).collect();
         states.sort_by_key(|s| !s.1); // arrivals first, so the engine never sees an empty party
         for (id, on) in states {
             ev.extend(self.engine(|g| g.set_connected(id, on)).unwrap_or_default());
@@ -478,6 +500,7 @@ impl Room {
         }
         let (name, class) = (seat.name.clone(), seat.class);
         self.seats.push(seat);
+        self.deserted = false;
         if self.game.is_some() {
             match self.engine(|g| g.add_player(id, &name, class)) {
                 Ok(ev) => {
@@ -508,7 +531,9 @@ impl Room {
         };
         let was_gone = s.out.replace(out).is_none();
         s.last_action = Instant::now();
+        s.expected = None;
         let name = s.name.clone();
+        self.deserted = false;
         if was_gone {
             self.presence(id, &name, "reconnected");
         }
@@ -529,6 +554,8 @@ impl Room {
         }
         s.out = None;
         s.gone_since = Instant::now();
+        self.dirty = true;
+        let Some(s) = self.seat(id) else { return };
         let name = s.name.clone();
         self.presence(id, &name, "disconnected");
         self.move_host();
@@ -556,6 +583,13 @@ impl Room {
         }
         if !self.anyone_here() {
             self.empty_since = Instant::now();
+            self.deserted = true;
+            if hub.cfg.close_when_deserted {
+                for s in std::mem::take(&mut self.seats) {
+                    hub.unseat(s.id, &self.code);
+                }
+                return;
+            }
         }
         if self.game.is_some() {
             let ev = self.engine(|g| g.remove_player(id)).unwrap_or_default();
@@ -660,10 +694,23 @@ impl Room {
                 self.leave(id, hub);
             }
         } else if !self.anyone_here() {
-            let ttl = if self.over { cfg.finished_ttl } else { cfg.room_ttl };
+            let ttl = match self.over {
+                true => cfg.finished_ttl,
+                false if self.deserted => cfg.deserted_ttl.min(unfinished_ttl(cfg, self.act, self.floor)),
+                false => unfinished_ttl(cfg, self.act, self.floor),
+            };
             if self.empty_since.elapsed() >= ttl {
                 return false;
             }
+        }
+        let now = Instant::now();
+        let mut given_up = false;
+        for s in &mut self.seats {
+            given_up |= s.expected.take_if(|t| *t <= now).is_some();
+        }
+        if given_up && self.game.is_some() && self.anyone_here() {
+            let ev = self.sync_connected(vec![]);
+            self.changed(ev);
         }
         self.check_afk(cfg);
         !self.seats.is_empty()
@@ -684,7 +731,11 @@ impl Room {
             over: self.over,
             started: self.game.is_some(),
             boosted: self.boosted,
-            seats: self.seats.iter().map(|s| SavedSeat { id: s.id, name: s.name.clone(), class: s.class, token_hash: s.token_hash.clone() }).collect(),
+            seats: self
+                .seats
+                .iter()
+                .map(|s| SavedSeat { id: s.id, name: s.name.clone(), class: s.class, token_hash: s.token_hash.clone(), connected: s.out.is_some() })
+                .collect(),
         }
     }
 
@@ -716,20 +767,12 @@ pub async fn run(mut room: Room, hub: Arc<Hub>, mut rx: mpsc::Receiver<RoomMsg>)
     }
     loop {
         tokio::select! {
-            m = rx.recv() => {
-                match m {
-                    None => break,
-                    Some(RoomMsg::Join { seat, reply }) => { let r = room.join(seat, &hub.cfg); let _ = reply.send(r); }
-                    Some(RoomMsg::Resume { id, out }) => room.resume(id, out),
-                    Some(RoomMsg::Leave { id, done }) => { room.leave(id, &hub); drop(done); }
-                    Some(RoomMsg::Show { id }) => room.send_view(id),
-                    Some(RoomMsg::Gone { id, conn }) => room.gone(id, conn, &hub.cfg),
-                    Some(RoomMsg::Client { id, msg }) => room.client(id, msg, &hub.cfg),
-                }
-                room.publish_meta();
-                if room.seats.is_empty() {
-                    return hub.close_room(&room.code, true);
-                }
+            biased; // or the goodbyes of a shutdown would be taken for people walking out of a fight
+            () = async { drop(shutdown.wait_for(|s| *s).await) } => {
+                // Remember who is here now, and when that was.
+                room.dirty |= room.anyone_here();
+                room.save(&hub).await;
+                return;
             }
             _ = tick.tick() => {
                 let keep = room.tick(&hub);
@@ -739,9 +782,26 @@ pub async fn run(mut room: Room, hub: Arc<Hub>, mut rx: mpsc::Receiver<RoomMsg>)
                 }
                 room.save(&hub).await;
             }
-            () = async { drop(shutdown.wait_for(|s| *s).await) } => {
-                room.save(&hub).await;
-                return;
+            m = rx.recv() => {
+                match m {
+                    None => break,
+                    Some(RoomMsg::Join { seat, reply }) => { let r = room.join(seat, &hub.cfg); let _ = reply.send(r); }
+                    Some(RoomMsg::Resume { id, out }) => room.resume(id, out),
+                    Some(RoomMsg::Leave { id, done }) => { room.leave(id, &hub); drop(done); }
+                    Some(RoomMsg::Show { id }) => room.send_view(id),
+                    Some(RoomMsg::Evict) if room.anyone_here() => lock(&room.meta).closing = false,
+                    Some(RoomMsg::Evict) => {
+                        tracing::info!(code = %room.code, "closed to make space");
+                        return hub.close_room(&room.code, true);
+                    }
+                    Some(RoomMsg::Gone { .. }) if *hub.shutdown.borrow() => {}
+                    Some(RoomMsg::Gone { id, conn }) => room.gone(id, conn, &hub.cfg),
+                    Some(RoomMsg::Client { id, msg }) => room.client(id, msg, &hub.cfg),
+                }
+                room.publish_meta();
+                if room.seats.is_empty() {
+                    return hub.close_room(&room.code, true);
+                }
             }
         }
     }

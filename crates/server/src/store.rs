@@ -18,6 +18,9 @@ pub struct SavedSeat {
     pub class: Class,
     /// SHA-256 of the player's token. The token itself never touches the disk on the server.
     pub token_hash: String,
+    /// Was here when the room was saved.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub connected: bool,
 }
 
 /// Everything about a saved room except the run itself; cheap to read for a "Continue" button.

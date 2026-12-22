@@ -1,6 +1,6 @@
 //! Shared registry: who is connected, which rooms exist. Locks are short and never held across awaits.
 use crate::{
-    config::Config,
+    config::{Config, TrustProxy},
     room::{self, Meta, Out, RoomMsg, Seat},
     store::Store,
     util,
@@ -38,6 +38,32 @@ struct State {
     rooms: HashMap<String, RoomHandle>,
     per_ip: HashMap<IpAddr, usize>,
     connections: usize,
+    /// Every open socket, including those that have not said what they want yet.
+    sockets: usize,
+    sockets_per_peer: HashMap<IpAddr, usize>,
+}
+
+/// Sockets allowed beyond the connection limits, for health checks and for telling people that the server is full.
+const SPARE_SOCKETS: usize = 64;
+const SPARE_SOCKETS_PER_PEER: usize = 8;
+
+/// Undoes an admission when dropped.
+pub struct Slot(Option<Box<dyn FnOnce() + Send>>);
+impl Drop for Slot {
+    fn drop(&mut self) {
+        if let Some(f) = self.0.take() {
+            f();
+        }
+    }
+}
+
+fn count_down(m: &mut HashMap<IpAddr, usize>, ip: IpAddr) {
+    if let Some(n) = m.get_mut(&ip) {
+        *n -= 1;
+        if *n == 0 {
+            m.remove(&ip);
+        }
+    }
 }
 
 pub struct Hub {
@@ -84,12 +110,13 @@ impl Hub {
         let mut n = 0;
         for (header, run) in self.store.load_all() {
             let code = header.code.clone();
-            if util::unix_now().saturating_sub(header.saved_at) > self.cfg.room_ttl.as_secs() || header.seats.is_empty() {
+            if util::unix_now().saturating_sub(header.saved_at) > room::unfinished_ttl(&self.cfg, header.act, header.floor).as_secs() || header.seats.is_empty()
+            {
                 self.store.delete(&code);
                 continue;
             }
             let seats = header.seats.clone();
-            match room::restore(header, run) {
+            match room::restore(header, run, &self.cfg) {
                 Ok(r) => {
                     let handle = self.spawn_room(r);
                     let mut st = lock(&self.state);
@@ -139,29 +166,46 @@ impl Hub {
 
     // ------------------------------------------------------------ connections
 
-    pub fn admit(&self, ip: IpAddr) -> Result<(), &'static str> {
+    /// A new socket, before anything is known about it. `None` = too many already.
+    pub fn admit_socket(self: &Arc<Self>, peer: IpAddr) -> Option<Slot> {
+        let peer = util::ip_key(peer);
+        let mut st = lock(&self.state);
+        if st.sockets >= self.cfg.max_connections + SPARE_SOCKETS {
+            return None;
+        }
+        let n = st.sockets_per_peer.entry(peer).or_default();
+        // Behind a proxy everybody has the same peer.
+        if self.cfg.trust_proxy == TrustProxy::No && *n >= self.cfg.max_connections_per_ip + SPARE_SOCKETS_PER_PEER {
+            return None;
+        }
+        *n += 1;
+        st.sockets += 1;
+        let hub = self.clone();
+        Some(Slot(Some(Box::new(move || {
+            let mut st = lock(&hub.state);
+            st.sockets -= 1;
+            count_down(&mut st.sockets_per_peer, peer);
+        }))))
+    }
+
+    /// Somebody who wants to play.
+    pub fn admit(self: &Arc<Self>, ip: IpAddr) -> Result<Slot, &'static str> {
+        let ip = util::ip_key(ip);
         let mut st = lock(&self.state);
         if st.connections >= self.cfg.max_connections {
             return Err("server full");
         }
-        let n = st.per_ip.entry(ip).or_default();
-        if *n >= self.cfg.max_connections_per_ip {
+        if st.per_ip.get(&ip).is_some_and(|n| *n >= self.cfg.max_connections_per_ip) {
             return Err("too many connections from this address");
         }
-        *n += 1;
+        *st.per_ip.entry(ip).or_default() += 1;
         st.connections += 1;
-        Ok(())
-    }
-
-    pub fn release(&self, ip: IpAddr) {
-        let mut st = lock(&self.state);
-        st.connections = st.connections.saturating_sub(1);
-        if let Some(n) = st.per_ip.get_mut(&ip) {
-            *n -= 1;
-            if *n == 0 {
-                st.per_ip.remove(&ip);
-            }
-        }
+        let hub = self.clone();
+        Ok(Slot(Some(Box::new(move || {
+            let mut st = lock(&hub.state);
+            st.connections -= 1;
+            count_down(&mut st.per_ip, ip);
+        }))))
     }
 
     pub fn next_conn_id(&self) -> u64 {
@@ -232,11 +276,42 @@ impl Hub {
         forget_if_idle(&mut st, id);
     }
 
+    /// Close the least valuable of the rooms nobody is in, if there are `max` or more rooms like it:
+    /// least progress first, then the longest empty. False if there are too many and none can go.
+    fn make_space(st: &State, max: usize, idle_only: bool, among: impl Fn(&Meta) -> bool) -> bool {
+        let mut n = 0;
+        let mut victims = vec![];
+        for r in st.rooms.values() {
+            let m = lock(&r.meta);
+            if m.closing || !among(&m) || idle_only && m.connected > 0 {
+                continue;
+            }
+            n += 1;
+            if m.connected == 0 {
+                victims.push(((m.info.act, m.info.floor, m.empty_since), r));
+            }
+        }
+        if n < max {
+            return true;
+        }
+        let Some((_, r)) = victims.into_iter().min_by_key(|(k, _)| *k) else { return false };
+        // The room itself has the last word: somebody may be on their way in.
+        lock(&r.meta).closing = true;
+        let ok = r.tx.try_send(RoomMsg::Evict).is_ok();
+        if !ok {
+            lock(&r.meta).closing = false;
+        }
+        ok
+    }
+
     /// Returns the new room and the one the player was in before (send it a `Leave`).
-    pub fn create_room(self: &Arc<Self>, opts: room::RoomOptions, first: Seat) -> Result<(RoomHandle, Option<RoomHandle>), &'static str> {
+    pub fn create_room(self: &Arc<Self>, opts: room::RoomOptions, first: Seat, ip: IpAddr) -> Result<(RoomHandle, Option<RoomHandle>), &'static str> {
         let id = first.id;
         let mut st = lock(&self.state);
-        if st.rooms.len() >= self.cfg.max_rooms {
+        let owner = Some(util::ip_key(ip));
+        // Whoever opens rooms and walks away from them only ever loses their own.
+        Self::make_space(&st, self.cfg.max_idle_rooms_per_ip, true, |m| m.owner == owner);
+        if !Self::make_space(&st, self.cfg.max_rooms, false, |_| true) {
             return Err("The server is full of rooms right now. Try again soon.");
         }
         let code = loop {
@@ -245,7 +320,9 @@ impl Hub {
                 break c;
             }
         };
-        let handle = self.spawn_room(room::Room::new(code.clone(), opts, first));
+        let r = room::Room::new(code.clone(), opts, first);
+        lock(&r.meta).owner = owner;
+        let handle = self.spawn_room(r);
         st.rooms.insert(code.clone(), handle.clone());
         drop(st);
         let old = self.seat(id, &code);

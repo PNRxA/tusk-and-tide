@@ -11,7 +11,7 @@ mod room;
 mod store;
 pub mod util;
 
-pub use config::{Config, DevBoost};
+pub use config::{Config, DevBoost, TrustProxy};
 pub use embedded::Embedded;
 pub use store::{RoomHeader, SavedSeat, delete_saved_rooms, saved_runs, write_atomic};
 

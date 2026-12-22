@@ -1,6 +1,7 @@
 //! One task per client connection: HTTP health check or WebSocket, hello, then pumping messages.
 use crate::{
-    hub::{Hub, RoomHandle},
+    config::TrustProxy,
+    hub::{Hub, RoomHandle, Slot},
     room::{Out, RoomMsg, RoomOptions, Seat},
     util::{self, Bucket},
 };
@@ -25,41 +26,49 @@ use tokio_tungstenite::{
 };
 use tt_core::{protocol::*, schema::Class};
 
-const HANDSHAKE: Duration = Duration::from_secs(10);
+/// For each step before a client is signed in.
+const HANDSHAKE: Duration = Duration::from_secs(5);
 const WRITE_STALL: Duration = Duration::from_secs(10);
 
-pub async fn handle(hub: Arc<Hub>, mut tcp: TcpStream, peer: SocketAddr) {
+pub async fn handle(hub: Arc<Hub>, tcp: TcpStream, peer: SocketAddr) {
     let _alive = hub.alive_guard();
+    let Some(_socket) = hub.admit_socket(peer.ip()) else { return };
+    // Nobody is told anything before they have said hello, so a shutdown need not wait for them.
+    let mut shutdown = hub.shutdown.subscribe();
+    let welcome = tokio::select! {
+        w = welcome(&hub, tcp, peer) => w,
+        _ = shutdown.wait_for(|s| *s) => return,
+    };
+    if let Some((ws, ip, _slot)) = welcome {
+        session(hub, ws, ip).await;
+    }
+}
+
+/// Answer plain HTTP, or turn the connection into a WebSocket.
+async fn welcome(hub: &Arc<Hub>, mut tcp: TcpStream, peer: SocketAddr) -> Option<(Ws, IpAddr, Slot)> {
     let _ = tcp.set_nodelay(true);
-    let Ok(Some(head)) = timeout(HANDSHAKE, peek_head(&tcp)).await else { return };
+    let head = timeout(HANDSHAKE, peek_head(&tcp)).await.ok()??;
     if !header(&head, "upgrade").is_some_and(|v| v.eq_ignore_ascii_case("websocket")) {
-        let _ = timeout(HANDSHAKE, plain_http(&hub, &mut tcp, &head)).await;
-        return;
+        let _ = timeout(HANDSHAKE, plain_http(hub, &mut tcp, &head)).await;
+        return None;
     }
-    let ip = client_ip(&hub, &head, peer.ip());
-    if let Err(why) = hub.admit(ip) {
-        tracing::warn!(%ip, why, "connection refused");
-        let _ = timeout(HANDSHAKE, respond(&mut tcp, &head, "503 Service Unavailable", "text/plain", why)).await;
-        return;
-    }
-    let _slot = Slot { hub: hub.clone(), ip };
+    let ip = client_ip(hub.cfg.trust_proxy, &head, peer.ip());
+    let slot = match hub.admit(ip) {
+        Ok(s) => s,
+        Err(why) => {
+            tracing::warn!(%ip, why, "connection refused");
+            let _ = timeout(HANDSHAKE, respond(&mut tcp, &head, "503 Service Unavailable", "text/plain", why)).await;
+            return None;
+        }
+    };
     let max = hub.cfg.max_message;
     let ws_cfg = WebSocketConfig::default().max_message_size(Some(max)).max_frame_size(Some(max)).read_buffer_size(8 * 1024);
     match timeout(HANDSHAKE, tokio_tungstenite::accept_async_with_config(tcp, Some(ws_cfg))).await {
-        Ok(Ok(ws)) => session(hub, ws, ip).await,
+        Ok(Ok(ws)) => return Some((ws, ip, slot)),
         Ok(Err(error)) => tracing::debug!(%ip, %error, "bad websocket handshake"),
         Err(_) => {}
     }
-}
-
-struct Slot {
-    hub: Arc<Hub>,
-    ip: IpAddr,
-}
-impl Drop for Slot {
-    fn drop(&mut self) {
-        self.hub.release(self.ip);
-    }
+    None
 }
 
 // ------------------------------------------------------------------------ http
@@ -67,6 +76,7 @@ impl Drop for Slot {
 /// Look at the request head without consuming it.
 async fn peek_head(tcp: &TcpStream) -> Option<String> {
     let mut buf = vec![0u8; 8192];
+    let mut pause = Duration::from_millis(5);
     loop {
         let n = tcp.peek(&mut buf).await.ok()?;
         if n == 0 {
@@ -78,7 +88,9 @@ async fn peek_head(tcp: &TcpStream) -> Option<String> {
         if n == buf.len() {
             return None;
         }
-        tokio::time::sleep(Duration::from_millis(10)).await;
+        // Peeking at a head that is not all there returns at once, so look less and less often.
+        tokio::time::sleep(pause).await;
+        pause = (pause * 2).min(Duration::from_millis(200));
     }
 }
 
@@ -89,12 +101,14 @@ fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
-fn client_ip(hub: &Hub, head: &str, peer: IpAddr) -> IpAddr {
-    if !hub.cfg.trust_proxy {
-        return peer;
-    }
-    // The last X-Forwarded-For entry is the one our own proxy added.
-    let fwd = header(head, "fly-client-ip").or_else(|| header(head, "x-forwarded-for").and_then(|v| v.rsplit(',').next()));
+/// Only the header our own proxy sets counts: a client can send all the others itself.
+fn client_ip(trust: TrustProxy, head: &str, peer: IpAddr) -> IpAddr {
+    let fwd = match trust {
+        TrustProxy::No => None,
+        TrustProxy::Fly => header(head, "fly-client-ip"),
+        // The last entry is the one our proxy added.
+        TrustProxy::Xff => header(head, "x-forwarded-for").and_then(|v| v.rsplit(',').next()),
+    };
     fwd.and_then(|v| v.trim().parse().ok()).unwrap_or(peer)
 }
 
@@ -151,6 +165,7 @@ struct Session {
     id: PlayerId,
     name: String,
     token_hash: String,
+    ip: IpAddr,
 }
 
 async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr) {
@@ -159,6 +174,7 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr) {
     let out = Out { conn: hub.next_conn_id(), tx, kill: Arc::new(Notify::new()) };
     let writer = tokio::spawn(writer(sink, rx, hub.cfg.heartbeat, out.kill.clone()));
 
+    let mut shutdown = hub.shutdown.subscribe();
     let hello = timeout(HANDSHAKE, async {
         while let Some(Ok(m)) = stream.next().await {
             match m {
@@ -168,10 +184,11 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr) {
             }
         }
         None
-    })
-    .await
-    .ok()
-    .flatten();
+    });
+    let hello = tokio::select! {
+        h = hello => h.ok().flatten(),
+        _ = shutdown.wait_for(|s| *s) => None,
+    };
 
     let me = match hello.as_deref().map(check_hello) {
         None => None,
@@ -186,7 +203,7 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr) {
             if let Some(room) = &w.room {
                 let _ = room.tx.send(RoomMsg::Resume { id: w.id, out: out.clone() }).await;
             }
-            Some(Session { hub: hub.clone(), out: out.clone(), id: w.id, name, token_hash: w.token_hash })
+            Some(Session { hub: hub.clone(), out: out.clone(), id: w.id, name, token_hash: w.token_hash, ip })
         }
     };
 
@@ -345,7 +362,7 @@ impl Session {
     }
 
     async fn create(&self, class: Class, opts: RoomOptions) {
-        match self.hub.create_room(opts, self.seat(class)) {
+        match self.hub.create_room(opts, self.seat(class), self.ip) {
             Ok((_, old)) => self.leave_behind(old).await,
             Err(m) => self.out.error("server_full", m),
         }

@@ -1,6 +1,9 @@
 //! Small pure helpers: text sanitising, codes, tokens, dates, rate limiting.
 use sha2::{Digest, Sha256};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::{
+    net::{IpAddr, Ipv6Addr},
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
 
 pub const NAME_MAX: usize = 20;
 pub const CHAT_MAX: usize = 240;
@@ -95,6 +98,14 @@ fn civil(days: u64) -> (u64, u64, u64) {
     (yoe + era * 400 + u64::from(m <= 2), m, doy - (153 * mp + 2) / 5 + 1)
 }
 
+/// What counts as one address: a whole /64 for IPv6, since that is what one household gets.
+pub fn ip_key(ip: IpAddr) -> IpAddr {
+    match ip.to_canonical() {
+        IpAddr::V6(v6) => Ipv6Addr::from_bits(v6.to_bits() & !u128::from(u64::MAX)).into(),
+        v4 => v4,
+    }
+}
+
 /// Token bucket.
 pub struct Bucket {
     tokens: f64,
@@ -131,6 +142,13 @@ mod tests {
         assert_eq!(clean_chat(&"x".repeat(100_000)).len(), CHAT_MAX);
         assert_eq!(clean_seed(" my seed! "), Some("MYSEED".into()));
         assert_eq!(clean_seed("!!"), None);
+    }
+
+    #[test]
+    fn one_household_is_one_address() {
+        let k = |s: &str| ip_key(s.parse().unwrap()).to_string();
+        assert_eq!(k("2001:db8:1:2:3:4:5:6"), "2001:db8:1:2::");
+        assert_eq!((k("192.0.2.7").as_str(), k("::ffff:192.0.2.7").as_str()), ("192.0.2.7", "192.0.2.7"));
     }
 
     #[test]

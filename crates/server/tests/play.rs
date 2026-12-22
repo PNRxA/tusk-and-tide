@@ -7,9 +7,12 @@ use tokio::{
     net::TcpStream,
     time::{Instant, timeout},
 };
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
+use tokio_tungstenite::{
+    MaybeTlsStream, WebSocketStream, connect_async,
+    tungstenite::{Message, client::IntoClientRequest},
+};
 use tt_core::{protocol::*, schema::*};
-use tt_server::{Config, Embedded, delete_saved_rooms, saved_runs};
+use tt_server::{Config, Embedded, TrustProxy, delete_saved_rooms, saved_runs};
 
 fn server(cfg: Config) -> Embedded {
     Embedded::start_with("127.0.0.1:0".parse().unwrap(), cfg).unwrap()
@@ -614,4 +617,188 @@ async fn saved_rooms_know_whose_they_are_and_can_be_deleted() {
     assert_eq!(saved_runs(dir.path()).len(), 1);
     delete_saved_rooms(dir.path(), |_| true).unwrap();
     assert!(saved_runs(dir.path()).is_empty());
+}
+
+async fn stop(s: Embedded) {
+    tokio::task::spawn_blocking(move || s.stop()).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn abandoned_rooms_make_way_for_players() {
+    let s = server(fast(Config { max_rooms: 6, ..Config::default() }));
+    // Somebody's real run, paused.
+    let (mut real, _) = Bot::run_with(&s, "Real", Class::Dino, "real").await;
+    real.play(|b| b.v().floor >= 2).await;
+    let token = real.token.clone();
+    drop(real);
+    // Somebody waiting in a lobby.
+    let mut waiting = Bot::new(&s, "Waiting").await;
+    let code = waiting.create(Class::Seal, "wait", false).await;
+    for _ in 0..20 {
+        drop(Bot::run_with(&s, "Litter", Class::Dino, "litter").await);
+    }
+    drop(Bot::run_with(&s, "New", Class::Hyrax, "new").await);
+    assert!(Bot::with_token(&s, "Real", Some(token)).await.resumed, "a run with progress outlives the litter");
+    drop(Bot::join(&s, "Friend", Class::Dino, &code).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_address_only_crowds_out_itself_and_rooms_in_use_stay() {
+    let s = server(Config { max_rooms: 3, max_idle_rooms_per_ip: 1, ..Config::default() });
+    let mut tokens = vec![];
+    for _ in 0..3 {
+        let (b, _) = Bot::run_with(&s, "Litter", Class::Dino, "litter").await;
+        tokens.push(b.token.clone());
+        drop(b);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let mut resumed = 0;
+    let mut bots = vec![];
+    for t in tokens {
+        let b = Bot::with_token(&s, "Litter", Some(t)).await;
+        resumed += usize::from(b.resumed);
+        bots.push(b);
+    }
+    assert_eq!(resumed, 1, "only the newest is left");
+    bots.retain(|b| b.resumed);
+    for _ in 0..2 {
+        bots.push(Bot::run_with(&s, "Busy", Class::Seal, "busy").await.0);
+    }
+    let mut late = Bot::new(&s, "Late").await;
+    late.send(ClientMsg::CreateRoom { class: Class::Dino, extinction: 0, seed: None, public: false, daily: false }).await;
+    late.error("server_full").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_barely_began_is_not_kept_long() {
+    let s = server(fast(Config { fresh_ttl: Duration::ZERO, ..Config::default() }));
+    let (mut a, _) = Bot::run_with(&s, "Far", Class::Dino, "far").await;
+    a.play(|b| b.v().floor >= 2).await;
+    let (b, _) = Bot::run_with(&s, "Fresh", Class::Dino, "fresh").await;
+    let tokens = (a.token.clone(), b.token.clone());
+    drop((a, b));
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(Bot::with_token(&s, "Far", Some(tokens.0)).await.resumed);
+    assert!(!Bot::with_token(&s, "Fresh", Some(tokens.1)).await.resumed);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn leaving_a_lan_run_while_a_friend_is_away_ends_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(Config::embedded(dir.path().into()));
+    let (mut host, code) = Bot::run_with(&s, "Host", Class::Dino, "lan").await;
+    let friend = Bot::join(&s, "Friend", Class::Seal, &code).await;
+    let id = friend.id;
+    host.wait_for("both", |v| v.players.len() == 2).await;
+    drop(friend);
+    host.wait_for("the drop", |v| connected(v, id) == Some(false)).await;
+    // Starting another run leaves the old one behind just the same.
+    host.create(Class::Hyrax, "next", false).await;
+    let files = || std::fs::read_dir(dir.path().join("rooms")).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|x| x == "json")).count();
+    assert!(!dir.path().join(format!("rooms/{code}.json")).exists());
+    host.send(ClientMsg::LeaveRoom).await;
+    host.until("left", |_, m| matches!(m, ServerMsg::Left)).await;
+    stop(s).await;
+    assert_eq!((saved_runs(dir.path()).len(), files()), (0, 0));
+}
+
+/// Two in a fight; the second has ended the turn and the first has not when the server restarts.
+async fn restart_in_a_fight(grace: Duration) -> (tempfile::TempDir, Embedded, Bot, String, i32) {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = || fast(Config { restart_grace: grace, ..on_disk(dir.path()) });
+    let s = server(cfg());
+    let (mut a, code) = Bot::run_with(&s, "Slow", Class::Dino, "restart").await;
+    let mut b = Bot::join(&s, "Quick", Class::Seal, &code).await;
+    a.wait_for("both", |v| v.players.len() == 2).await;
+    let t = tokio::spawn(async move {
+        b.play(|b| matches!(b.v().room, RoomView::Combat { .. })).await;
+        b
+    });
+    a.play(|b| matches!(b.v().room, RoomView::Combat { .. })).await;
+    let mut b = t.await.unwrap();
+    b.cmd(Command::EndTurn { ready: true }).await;
+    b.wait_for("being ready", |v| turn(v).is_some() && v.players.iter().any(|p| p.name == "Quick" && p.ready)).await;
+    let before = turn(b.v()).unwrap();
+    stop(s).await;
+    let s = server(cfg());
+    let b = Bot::with_token(&s, "Quick", Some(b.token.clone())).await;
+    (dir, s, b, a.token.clone(), before)
+}
+fn turn(v: &GameView) -> Option<i32> {
+    match &v.room {
+        RoomView::Combat { combat } => Some(combat.turn),
+        _ => None,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_does_not_end_anybodys_turn() {
+    for _ in 0..12 {
+        let (_dir, s, mut b, slow, before) = restart_in_a_fight(Duration::from_secs(30)).await;
+        b.in_run().await;
+        assert_eq!(turn(b.v()), Some(before), "the quick one came back first");
+        let mut a = Bot::with_token(&s, "Slow", Some(slow)).await;
+        a.in_run().await;
+        assert_eq!(turn(a.v()), Some(before), "nothing happened while the slow one was away");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn after_a_restart_nobody_waits_forever() {
+    let (_dir, _s, mut b, _, before) = restart_in_a_fight(Duration::from_secs(2)).await;
+    b.in_run().await;
+    assert_eq!(turn(b.v()), Some(before));
+    b.wait_for("the party to go on", |v| turn(v) != Some(before)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_proxys_own_header_is_believed() {
+    let dial = |s: &Embedded, headers: Vec<(&'static str, String)>| {
+        let mut r = format!("ws://{}", s.addr()).into_client_request().unwrap();
+        for (k, v) in headers {
+            r.headers_mut().append(k, v.parse().unwrap());
+        }
+        async move { connect_async(r).await.map(|c| c.0) }
+    };
+    let xff = |i: u32, real: &str| vec![("fly-client-ip", format!("10.0.0.{i}")), ("x-forwarded-for", format!("10.1.0.{i}, {real}"))];
+    let fly = |i: u32, real: &str| vec![("fly-client-ip", real.to_string()), ("x-forwarded-for", format!("10.0.0.{i}"))];
+    for (trust, n) in [(TrustProxy::Xff, 0), (TrustProxy::Fly, 1), (TrustProxy::No, 2)] {
+        let s = server(Config { max_connections_per_ip: 2, trust_proxy: trust, ..Config::default() });
+        let h = |i: u32, real: &str| if n == 1 { fly(i, real) } else { xff(i, real) };
+        let mut open = vec![];
+        for i in 0..10 {
+            open.extend(dial(&s, h(i, "203.0.113.9")).await.ok());
+        }
+        assert_eq!(open.len(), 2, "{trust:?}");
+        assert_eq!(dial(&s, h(0, "203.0.113.10")).await.is_ok(), n != 2, "{trust:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn silent_sockets_are_counted_and_do_not_hold_up_a_shutdown() {
+    let s = server(Config { max_connections_per_ip: 2, ..Config::default() });
+    let mut open = vec![];
+    for i in 0..60 {
+        let mut t = TcpStream::connect(s.addr()).await.unwrap();
+        if i % 2 == 0 {
+            let _ = t.write_all(b"GET / HTTP/1.1\r\nHost").await;
+        }
+        open.push(t);
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let mut alive = 0;
+    for t in &mut open {
+        alive += usize::from(timeout(Duration::from_millis(5), t.read_u8()).await.is_err());
+    }
+    assert!((2..=10).contains(&alive), "{alive} sockets still open");
+    let t = Instant::now();
+    stop(s).await;
+    assert!(t.elapsed() < Duration::from_secs(1), "stopping took {:?}", t.elapsed());
+
+    // The same once the WebSocket stands but nobody has said hello.
+    let s = server(Config::default());
+    let _ws = connect_async(format!("ws://{}", s.addr())).await.unwrap();
+    let t = Instant::now();
+    stop(s).await;
+    assert!(t.elapsed() < Duration::from_secs(1), "stopping took {:?}", t.elapsed());
 }
