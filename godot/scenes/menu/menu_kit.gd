@@ -5,7 +5,7 @@ const CLASSES := ["Dino", "Seal", "Hyrax", "Ptero", "Mammoth"]
 const HEROES := {
 	"Dino": {"id": "dino", "name": "Rexa", "title": "the Last Rex", "quote": "Small arms. Big plans.", "bark": "roar_dino",
 		"lore": "Everyone she knew looked up at the falling star. Rexa has been looking for the way up to it ever since, and has a word or two ready.",
-		"ways": [["Fury", "Rage that builds with every wound, given or taken. Then you spend it."], ["Apex", "Fewer, heavier bites, each harder than the last."], ["Hatchery", "Keep the eggs warm. Meet the family."]],
+		"ways": [["Fury", "Rage that builds with every wound, given or taken."], ["Apex", "Fewer, heavier bites, each harder than the last."], ["Hatchery", "Keep the eggs warm. Meet the family."]],
 		"relic": "amber_heart", "easy": 1, "tough": 5},
 	"Seal": {"id": "seal", "name": "Marlow", "title": "Knight of the Floe", "quote": "Honour. Duty. Herring.", "bark": "bark_seal",
 		"lore": "Sworn to a kingdom that has mostly melted, Marlow keeps the oath, the helm, and a strict lunch hour.",

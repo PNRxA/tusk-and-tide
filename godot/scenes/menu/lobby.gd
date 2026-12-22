@@ -187,8 +187,13 @@ func _pick(c: String, say := true) -> void:
 	_show_class()
 	_refresh()
 
+## How far Extinction goes here: as far as it is unlocked, or all the way where it counts for nothing.
 func _cap() -> int:
-	return int(TtProfile.max_extinction(_class))
+	return 15 if _climb == "Custom" else int(TtProfile.max_extinction(_class))
+
+func _room_seed() -> String:
+	var s: Variant = _lobby.get("seed")
+	return str(s) if s != null else ""
 
 func _start() -> void:
 	if _busy:
@@ -242,7 +247,7 @@ func _pick_rules() -> void:
 	var now := _rules
 	if in_room():
 		now = {"modifiers": _lobby.modifiers.map(func(t: Dictionary) -> String: return t.id), "extinction": _lobby.extinction, "endless": _lobby.endless}
-	var d := RulePicker.new().with(now, 15 if in_room() else _cap(), str(_lobby.get("seed", "")) if in_room() else str(_rules.get("seed", "")), _lobby.get("players", [1]).size())
+	var d := RulePicker.new().with(now, _cap(), _room_seed() if in_room() else str(_rules.get("seed", "")), _lobby.get("players", [1]).size())
 	if in_room():
 		# The party sees the rules as they are picked, though not every single click of them.
 		d.changed.connect(func(r: Dictionary) -> void:
@@ -264,7 +269,7 @@ func _send_rules() -> void:
 	if not is_host() or _lobby.get("mode") != "Custom":
 		return
 	var had: Array = _lobby.modifiers.map(func(t: Dictionary) -> String: return t.id)
-	if had != Array(_rules.modifiers) or bool(_lobby.endless) != bool(_rules.endless) or str(_lobby.get("seed", "")) != str(_rules.get("seed", "")):
+	if had != Array(_rules.modifiers) or bool(_lobby.endless) != bool(_rules.endless) or _room_seed() != str(_rules.get("seed", "")):
 		Client.set_rules(_rules.modifiers, _rules.endless, _rules.get("seed", ""))
 	if int(_lobby.extinction) != int(_rules.extinction):
 		Client.set_extinction(int(_rules.extinction))
@@ -523,7 +528,7 @@ func _solo_row(row: HBoxContainer, room: bool) -> void:
 		"Custom":
 			row.add_child(_rule_box(290))
 			row.add_child(MenuKit.gap())
-			var seed_ := str(_lobby.get("seed", "")) if room else str(_rules.get("seed", ""))
+			var seed_ := _room_seed() if room else str(_rules.get("seed", ""))
 			if seed_ != "":
 				var v := MenuKit.vbox(0)
 				v.size_flags_vertical = SIZE_SHRINK_CENTER

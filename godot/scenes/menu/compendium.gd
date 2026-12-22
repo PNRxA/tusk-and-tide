@@ -2,7 +2,7 @@ extends Control
 ## Everything met so far. What has not been met shows as a dark shape.
 
 const TABS := ["Cards", "Relics", "Potions", "Bestiary", "Glossary"]
-const POOLS := ["Dino", "Seal", "Hyrax", "Ptero", "Mammoth", "Neutral", "All"]
+const POOLS := ["Dino", "Seal", "Hyrax", "Ptero", "Mammoth", "Duo", "Neutral", "All"]
 const RARITY := ["Starter", "Common", "Uncommon", "Rare", "Boss", "Shop", "Event", "Special"]
 const DARK := Color(0.09, 0.07, 0.17)
 
@@ -48,11 +48,11 @@ func open_tab(t: String) -> void:
 		for p in POOLS:
 			var b := MenuKit.tab(MenuKit.hero(p).name if MenuKit.HEROES.has(p) else p, func() -> void:
 				_pool = p
-				_fill(), 47)
+				_fill(), 34 if p == "Duo" else 45)
 			b.button_group = group
 			b.set_pressed_no_signal(p == _pool)
 			_bar.add_child(b)
-		var up := MenuKit.tab("Upgraded", Callable(), 66)
+		var up := MenuKit.tab("Upgraded", Callable(), 60)
 		up.set_pressed_no_signal(_upgraded)
 		up.toggled.connect(func(on: bool) -> void:
 			_upgraded = on
@@ -108,7 +108,9 @@ func _cards() -> void:
 	var list := []
 	var seen := 0
 	for e: Dictionary in TtContent.all("cards"):
-		if _pool != "All" and e.base.pool != _pool:
+		if _pool == "Duo" and e.base.get("duo") == null:
+			continue
+		if not _pool in ["All", "Duo"] and e.base.pool != _pool:
 			continue
 		var known := TtProfile.is_seen("cards", e.base.id)
 		if _find != "" and not (known and _hit([e.base.name, e.base.text, e.base.kind, e.base.rarity, " ".join(PackedStringArray(e.base.tags))])):

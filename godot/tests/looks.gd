@@ -19,7 +19,7 @@ func _run() -> void:
 	TtProfile.set_setting("seen_howto", true)
 	TtProfile.set_player_name("Looker")
 	for m in ["lobby", "profile", "compendium", "join", "board", "bond", "acts", "map", "party", "tips", "hints", "dive", "names",
-			"modes", "rules", "story", "council", "heroes", "toll", "ending", "journal", "acts2", "hilda", "duo", "morning"]:
+			"modes", "rules", "story", "council", "heroes", "toll", "ending", "journal", "acts2", "hilda", "duo", "morning", "rooms", "weekly", "strip"]:
 		if only.is_empty() or m in only:
 			await call("_" + m)
 	Audio.quit_game()
@@ -492,3 +492,52 @@ func _morning() -> void:
 		c.encounter = "The First Morning"
 		await _show(v)
 		await snap(form, 2.0)
+
+## Rooms of every kind, as the host and as a guest.
+func _rooms() -> void:
+	var base: Dictionary = Shot.fixture("r_lobby").view
+	var who := [["Bramble", "Dino", "", false], ["Sixteen Letters.", "Mammoth", "The Unhurried", true], ["Pip_the_Third", "Hyrax", "", false], ["WWWWWWWWWWWWWWWW", "Seal", "Keeper of the Lost Tide", false]]
+	var ps := []
+	for i in 4:
+		ps.append({"id": Client.player_id() + i, "name": who[i][0], "class": who[i][1], "ready": i == 1, "connected": i != 2, "loadout": "", "title": who[i][2] if who[i][2] != "" else null, "alt": i == 3})
+	for id in ["Standard", "Daily", "Weekly", "Custom", "Endless"]:
+		for host in [1, 2]:
+			var l: Dictionary = base.duplicate(true)
+			l.merge({"host": Client.player_id() + host - 1, "mode": id, "daily": id == "Daily", "public": id == "Standard", "players": ps, "seed": "FERNS" if id == "Custom" else null, "endless": id in ["Endless", "Custom"], "modifiers": TWISTS.slice(0, 4) if id == "Custom" else TWISTS.slice(0, 3) if id == "Weekly" else [], "score_pct": 125 if id == "Custom" else 100}, true)
+			Game.lobby = l
+			var s := await open("lobby", {"mode": "host" if host == 1 else "join", "code": "KELP7"})
+			s._on_lobby(l)
+			await snap("room_%s_%s" % [id.to_lower(), "host" if host == 1 else "guest"], 0.5)
+	Game.lobby = {}
+
+func _weekly() -> void:
+	var s := await open("leaderboard", {"back": "weekly", "board": "Weekly"})
+	await wait(3.0)
+	var solo := range(10).map(func(i: int) -> Dictionary: return {"rank": i + 1, "score": 1840 - i * 97, "floors": 52 - i * 4, "victory": i < 2, "players": [{"name": ["Marlow", "Grandpip", "Sixteen Letters.", "Looker"][i % 4], "class": MenuKit.CLASSES[i % 5]}]})
+	s.show_board({"week": s.date(), "solo": solo, "party": [], "mine": solo[3]})
+	await snap("board_weekly")
+	await open("title")
+	await wait(1.0)
+	Ui.open(HostDialog.new())
+	await snap("host_dialog", 0.5)
+	Ui.close_all()
+	await wait(0.2)
+
+func _strip() -> void:
+	for n in [2, 5, 10]:
+		var v: Dictionary = _dress(Shot.fixture("r_map").view, "fernwild")
+		var t := []
+		for i in n:
+			t.append(TWISTS[i % TWISTS.size()])
+		v.merge({"twists": t, "mode": "Custom", "endless": true, "loop": 3, "score_pct": 145}, true)
+		await _show(v)
+		await snap("strip_%d" % n, 2.0)
+	get_tree().current_scene._bar.show_rules()
+	await snap("strip_open", 0.6)
+	Ui.close_all()
+	await wait(0.2)
+	TtProfile.set_setting("hints_seen", Hints.ALL.keys())
+	var f: Dictionary = _hero_fight(4)
+	f.merge({"twists": TWISTS.slice(0, 4), "mode": "Custom", "endless": true, "loop": 2, "score_pct": 145}, true)
+	await _show(f)
+	await snap("strip_fight", 2.0)

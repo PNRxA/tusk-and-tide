@@ -1,6 +1,6 @@
 extends Node
 ## Things that went wrong once, tried again through the real interface with recorded views and synthetic input.
-##   xvfb-run -a godot --path godot res://tests/regress.tscn -- --profile=REGRESS --out=/tmp/dir [--only=name]
+##   xvfb-run -a godot --path godot res://tests/regress.tscn -- --profile=REGRESS --out=/tmp/dir [--only=name,name] [--like=climb]
 ## Exits 0 when every scenario passed.
 
 const Shot := preload("res://tests/shot.gd")
@@ -25,7 +25,7 @@ func _run() -> void:
 	TtProfile.set_setting("hints_seen", Hints.ALL.keys())
 	for m in get_method_list():
 		var n: String = m.name
-		if n.begins_with("test_") and (not opt.has("only") or n == "test_" + str(opt.only)):
+		if n.begins_with("test_") and _wanted(n.trim_prefix("test_")):
 			print("- ", n.trim_prefix("test_"))
 			errors.clear()
 			_done = false
@@ -35,6 +35,11 @@ func _run() -> void:
 			await wait(0.1)
 	print("REGRESS OK" if failed == 0 else "REGRESS FAILED: %d" % failed)
 	Audio.quit_game(mini(failed, 1))
+
+func _wanted(n: String) -> bool:
+	if opt.has("like"):
+		return n.begins_with(str(opt.like))
+	return not opt.has("only") or n in str(opt.only).split(",")
 
 func check(ok: bool, what: String) -> void:
 	if not ok:
@@ -308,7 +313,7 @@ func test_bestiary() -> void:
 ## A room that is set to the daily says so, instead of offering what will be ignored.
 func test_daily_again() -> void:
 	var l: Dictionary = Shot.fixture("r_lobby").view
-	l.daily = true
+	l.merge({"daily": true, "mode": "Daily"}, true)
 	Game.view = {}
 	Game.lobby = l
 	Router.go("lobby", {"mode": "host"}, true)

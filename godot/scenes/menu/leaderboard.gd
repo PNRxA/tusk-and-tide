@@ -78,7 +78,7 @@ func _ready() -> void:
 	Net.quiet = true
 	tree_exiting.connect(func() -> void: Net.quiet = false)
 	_show_side(false)
-	_show_kind.call_deferred(_weekly)
+	(func() -> void: _show_kind(_weekly)).call_deferred()	# `setup` comes after this
 
 func setup(args: Dictionary) -> void:
 	_back_to = args.get("back", "daily")
