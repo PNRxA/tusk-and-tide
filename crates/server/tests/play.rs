@@ -695,7 +695,15 @@ async fn leaving_a_lan_run_while_a_friend_is_away_ends_it() {
     // Starting another run leaves the old one behind just the same.
     host.create(Class::Hyrax, "next", false).await;
     let files = || std::fs::read_dir(dir.path().join("rooms")).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|x| x == "json")).count();
-    assert!(!dir.path().join(format!("rooms/{code}.json")).exists());
+    // The old room tidies up on its own task, just after the host is let go.
+    let old = dir.path().join(format!("rooms/{code}.json"));
+    for _ in 0..100 {
+        if !old.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!old.exists());
     host.send(ClientMsg::LeaveRoom).await;
     host.until("left", |_, m| matches!(m, ServerMsg::Left)).await;
     stop(s).await;
