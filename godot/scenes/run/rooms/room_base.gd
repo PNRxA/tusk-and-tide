@@ -59,10 +59,13 @@ func i_am_done() -> bool:
 
 # ------------------------------------------------------------------ who is still busy
 
+func busy(p: Dictionary) -> bool:
+	return p.connected and not p.ready
+
 func _show_waiting() -> void:
 	var state := []
 	for p in view.players:
-		state.append([p.name, p.ready, p.connected])
+		state.append([p.name, busy(p)])
 	var s := JSON.stringify(state)
 	if s == _wait_sig:
 		return
@@ -70,16 +73,16 @@ func _show_waiting() -> void:
 	set_chip(_wait, "")
 	if view.players.size() < 2 or has_meta("overlay"):
 		return
-	var busy := []
+	var them := []
 	for p: Dictionary in view.players:
-		if not p.ready and p.connected:
-			busy.append("you" if int(p.id) == int(view.me.id) else str(p.name))
+		if busy(p):
+			them.append("you" if int(p.id) == int(view.me.id) else str(p.name))
 	var text := ""
-	if busy.size() == 1:
-		text = "Everyone is waiting for you" if busy[0] == "you" else "Waiting for %s" % busy[0]
-	elif busy.size() > 1:
-		text = "Waiting for %s and %s" % [", ".join(busy.slice(0, -1)), busy[-1]]
-	set_chip(_wait, text, Pal.GOLD if busy == ["you"] else Pal.TEXT)
+	if them.size() == 1:
+		text = "Everyone is waiting for you" if them[0] == "you" else "Waiting for %s" % them[0]
+	elif them.size() > 1:
+		text = "Waiting for %s and %s" % [", ".join(them.slice(0, -1)), them[-1]]
+	set_chip(_wait, text, Pal.GOLD if them == ["you"] else Pal.TEXT)
 
 ## A line of text on a small dark plate, centred on or starting at `at`. Empty = hidden.
 func chip(at: Vector2, middle := true) -> PanelContainer:
@@ -108,7 +111,7 @@ func stand(spots: Array) -> Dictionary:
 	var order: Array = view.players.duplicate()
 	for i in mini(order.size(), spots.size()):
 		var p: Dictionary = order[i]
-		var u := UnitSprite.make(MenuKit.hero(p["class"]).id)
+		var u := UnitSprite.make(MenuKit.sprite(p))
 		MenuKit.shadow(self, spots[i][0], 52)
 		u.position = spots[i][0]
 		if spots[i][1]:

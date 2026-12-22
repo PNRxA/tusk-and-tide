@@ -159,8 +159,9 @@ func _game(g: Dictionary) -> Button:
 	who.clip_text = true
 	v.add_child(who)
 	var where := "Choosing climbers" if not g.started else "Act %d, floor %d" % [g.act, g.floor]
-	if g.daily:
-		where += ", daily"
+	var note := MenuKit.mode_note(g)
+	if note != "":
+		where += ", " + note
 	elif int(g.extinction) > 0:
 		where += ", Extinction %d" % g.extinction
 	if not g.compatible:

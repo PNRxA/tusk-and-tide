@@ -6,13 +6,46 @@ var _again: Button
 var _speed := 1.0
 
 func _build() -> void:
+	if room.get("ending") != null:
+		_epilogue()
+	else:
+		_results()
+
+## The last chapter comes first and has the evening to itself.
+func _epilogue() -> void:
+	var black := ColorRect.new()
+	black.color = Color.BLACK
+	black.set_anchors_preset(PRESET_FULL_RECT)
+	add_child(black)
+	await get_tree().process_frame
+	var d := EndingScreen.new().with(room.ending)
+	Ui.open(d)
+	await d.closed
+	if not is_inside_tree():
+		return
+	var m: Dictionary = TtProfile.morning()
+	if m.open and not m.seen:
+		TtProfile.set_morning_seen()
+		var e := EndingScreen.new().with({"id": "morning", "name": m.name, "title": "", "pages": m.pages})
+		Ui.open(e)
+		await e.closed
+		if not is_inside_tree():
+			return
+	black.queue_free()
+	Audio.music("victory", 1.0)
+	_results()
+	Ui.focus_first(self) if Ui.has_method("focus_first") else _again.grab_focus()
+
+func _results() -> void:
 	var win: bool = room.victory
 	add_child(MenuKit.bg("victory" if win else "defeat", 0.0 if win else 0.1))
 	add_child(MenuKit.motes("motes" if win else "snow", 34))
 	var s: Dictionary = room.summary
-	var head := "Dawn" if win else "The Climb Ends"
+	var loop := int(s.get("loop", 0))
+	var rest: bool = win and loop > 0
+	var head := ("A Good Place to Rest" if rest else "Dawn") if win else "The Climb Ends"
 	MenuKit.centered(self, head, Vector2(320, 12), "huge", Pal.GOLD if win else Pal.PINK, 6, 500)
-	var line := "The Long Night is over. The star goes out like a candle, and somewhere below, birds." if win else _epitaph(s)
+	var line := ("%d mountains climbed. The next one will still be there tomorrow." % loop if rest else Regions.dawn(str(s.get("region", Regions.of(view))))) if win else _epitaph(s)
 	MenuKit.centered(self, line, Vector2(320, 48), "text", Pal.TEXT, 3, 620)
 	var a := Ui.panel("panel")
 	a.position = Vector2(8, 72)
@@ -74,7 +107,7 @@ func _rise(p: Control, late: float) -> void:
 func _epitaph(s: Dictionary) -> String:
 	if s.get("killed_by") == null:
 		return "The Spine keeps its secrets for another day."
-	return "Beaten on floor %d by %s." % [s.floors, s.killed_by]
+	return "Beaten on floor %d%s by %s." % [s.floors, " of loop %d" % s.loop if int(s.get("loop", 0)) > 0 else "", s.killed_by]
 
 func _climb_again() -> void:
 	_going = true
@@ -107,8 +140,19 @@ func _count_up(s: Dictionary) -> void:
 	var rows := [["Floors climbed", s.floors], ["Enemies beaten", s.enemies_slain], ["Elites beaten", s.elites_slain], ["Bosses beaten", s.bosses_slain]]
 	if int(s.extinction) > 0:
 		rows.append(["Extinction level", s.extinction])
-	if s.daily:
-		_left.add_child(Ui.label("Daily Climb", "text", Pal.TEAL))
+	if int(s.get("loop", 0)) > 0:
+		rows.append(["Mountains climbed", s.loop])
+	var mode := str(s.get("mode", "Daily" if s.daily else "Standard"))
+	if mode != "Standard":
+		var h := MenuKit.hbox(5)
+		h.add_child(Ui.icon(Assets.tex("ui/%s.png" % MenuKit.mode(mode).icon)))
+		h.add_child(Ui.label(MenuKit.mode(mode).name, "text", Pal.TEAL))
+		h.add_child(MenuKit.gap())
+		if int(s.get("score_pct", 100)) != 100:
+			h.add_child(Ui.label("%d%%" % s.score_pct, "text", Pal.TEAL))
+		h.mouse_filter = MOUSE_FILTER_STOP
+		Ui.tip(h, func() -> Array: return RuleStrip.sections(view.get("twists", [])))
+		_left.add_child(h)
 	var pace := 0.3 if Fx.reduced else 1.0
 	await get_tree().create_timer(_linger() + 0.5 * pace).timeout
 	for r in rows:
@@ -139,10 +183,19 @@ func _count_up(s: Dictionary) -> void:
 		else:
 			_celebrate(gain, bar)
 	var stats: Dictionary = TtProfile.class_stats(mine)
-	if int(stats.get("best_score", 0)) <= int(s.score) and int(s.score) > 0:
+	if mode != "Custom" and int(stats.get("best_score", 0)) <= int(s.score) and int(s.score) > 0:
 		_note("New best for %s" % MenuKit.hero(mine).name, Pal.GOLD)
-	if room.victory and int(TtProfile.max_extinction(mine)) == int(s.extinction) + 1:
+	if room.victory and mode in ["Standard", "Endless"] and int(TtProfile.max_extinction(mine)) == int(s.extinction) + 1:
 		_note("Extinction %d unlocked" % (int(s.extinction) + 1), Pal.RED_LIGHT)
+	for r: Dictionary in Net.records:
+		var said := ""
+		match str(r.kind):
+			"loop": said = "Furthest yet: loop %d" % r.value
+			"weekly_solo", "weekly_party": said = "Best of the week"
+			"custom": said = "Best custom climb"
+			"endless": said = "Endless Climb is open"
+		if said != "":
+			_note(said, Pal.PURPLE if r.kind in ["loop", "endless"] else Pal.GOLD)
 	var names := []
 	for e: Dictionary in Net.earned:
 		names.append(e.name)

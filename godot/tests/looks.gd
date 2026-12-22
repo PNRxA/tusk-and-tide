@@ -18,7 +18,8 @@ func _ready() -> void:
 func _run() -> void:
 	TtProfile.set_setting("seen_howto", true)
 	TtProfile.set_player_name("Looker")
-	for m in ["lobby", "profile", "compendium", "join", "board", "bond", "acts", "map", "party", "tips", "hints", "dive", "names"]:
+	for m in ["lobby", "profile", "compendium", "join", "board", "bond", "acts", "map", "party", "tips", "hints", "dive", "names",
+			"modes", "rules", "story", "council", "heroes", "toll", "ending", "journal", "acts2"]:
 		if only.is_empty() or m in only:
 			await call("_" + m)
 	Audio.quit_game()
@@ -227,3 +228,164 @@ func _names() -> void:
 		v.position = Vector2(2 + i * 160, 130)
 		c.add_child(v)
 	await snap("names_big")
+
+# ------------------------------------------------------------------ the second expansion
+
+func _modes() -> void:
+	await open("title")
+	await wait(1.0)
+	var d := ModePicker.new().with()
+	Ui.open(d)
+	await snap("modes", 0.5)
+	d.close(null)
+	await wait(0.2)
+
+func _rules() -> void:
+	await open("title")
+	await wait(1.0)
+	var d := RulePicker.new().with({"modifiers": ["big_game", "head_start", "haunted"], "extinction": 3}, 6)
+	Ui.open(d)
+	await snap("rules", 0.5)
+	d.show_feel("Chosen")
+	await snap("rules_chosen", 0.3)
+	d.close(null)
+	await wait(0.2)
+	var t := TWISTS + [TWISTS[3].merged({"count": 3}, true)]
+	var r := RulesDialog.new().with("Rules of the week", t, 135, "The same for everybody until Monday.", true)
+	Ui.open(r)
+	await snap("rules_read", 0.5)
+	r.close(null)
+	await wait(0.2)
+
+const TWISTS := [
+	{"id": "big_game", "name": "Big Game", "text": "Enemies have 25% more HP.", "score_pct": 10, "toll": false, "count": 1},
+	{"id": "haunted", "name": "Haunted", "text": "At the start of every fight, shuffle a Regret into your draw pile.", "score_pct": 10, "toll": false, "count": 1},
+	{"id": "head_start", "name": "Head Start", "text": "Start with 2 random relics.", "score_pct": -10, "toll": false, "count": 1},
+	{"id": "toll_sharp_teeth", "name": "Sharp Teeth", "text": "Enemies deal 10% more damage.", "score_pct": 5, "toll": true, "count": 2}]
+
+const CHAPTER := "The stream is hardly a stream. It is about as deep as a puddle with ambitions, and at the bottom of it, in the clay, is a footprint. It has three toes. There is a notch in the middle one.\n\nYou know that notch. You have looked at it every morning of your life, on the end of your own foot.\n\nThis foot is four times as large. The edges are *sharp*. The frogs have gone quiet, and they are all looking at you, as people look at somebody who has just been handed a letter."
+
+func _event(names: Array, more: Dictionary) -> Dictionary:
+	var v: Dictionary = _dress(Shot.fixture("r_event").view, "fernwild")
+	v.act_name = "The Fernwild"
+	v.players = v.players.slice(0, maxi(1, names.size()))
+	for i in names.size():
+		v.players[i].merge({"name": names[i], "ready": false, "connected": true}, true)
+	v.room.merge(more, true)
+	return v
+
+func _show(v: Dictionary, events := []) -> Node:
+	Game.view = v
+	var s := await open("run")
+	Game.inject(events, v)
+	return s
+
+func _story() -> void:
+	var opts := [{"label": "Put your foot in it", "hint": "Heal 12 HP.", "enabled": true}, {"label": "Follow the water up", "hint": "Upgrade a card.", "enabled": true}, {"label": "Tell the frogs that it is yours", "hint": "Gain 40 Gold.", "enabled": true}]
+	for n in [["Looker"], ["Looker", "Grandpip", "Sixteen Letters."]]:
+		var v := _event(n, {"id": "story_dino_1", "name": "Three Toes and a Notch", "text": CHAPTER, "options": opts, "done": false, "chapter": 1})
+		v.players[0]["class"] = "Dino"
+		await _show(v)
+		var id := "story" if n.size() == 1 else "story_party"
+		await snap(id + "_telling", 3.5)
+		get_tree().current_scene.room._finish()
+		await snap(id, 0.5)
+		var d := v.duplicate(true)
+		d.room.merge({"options": [], "done": true, "text": "It does not fit. There is room in there for you and a picnic. You stand in it anyway until your foot goes numb.\n\nWhen you look up, the frogs have moved over."}, true)
+		Game.inject([{"e": "story_advanced", "player": v.me.id, "class": "Dino", "chapter": 1, "flags": []}], d)
+		await snap(id + "_turn", 0.2)
+		get_tree().current_scene.room._finish()
+		await snap(id + "_done", 0.7)
+
+func _council() -> void:
+	var opts := [{"label": "Porridge", "hint": "Everybody heals 20% of their max HP. Outvoted: heal 5 HP.", "enabled": true}, {"label": "The mushrooms", "hint": "Everybody upgrades 2 random cards and loses 8 HP. Outvoted: heal 5 HP.", "enabled": true}, {"label": "Sell the pot", "hint": "Everybody gains 60 Gold. Outvoted: heal 5 HP.", "enabled": true}]
+	var text := "There is one pot, and there are several opinions. Somebody has found some mushrooms. Somebody knows a man who would pay good money for the pot. Somebody has said \"porridge\", in the voice of a person who is quite ready to say it again."
+	for kind: String in ["vote", "secret"]:
+		var v := _event(["Looker", "Grandpip", "Sixteen Letters.", "Bo"], {"id": "council_supper", "name": "One Pot", "text": text, "options": opts, "done": false, "council": {"kind": kind, "voted": [], "mine": null, "reveal": [], "winner": null}})
+		var ids: Array = v.players.map(func(p: Dictionary) -> int: return int(p.id))
+		await _show(v)
+		await wait(1.0)
+		get_tree().current_scene.room._finish()
+		var w := v.duplicate(true)
+		w.room.council.merge({"voted": [ids[0], ids[2]], "mine": 1}, true)
+		Game.inject([], w)
+		await snap("council_" + kind, 0.6)
+		var d := w.duplicate(true)
+		d.room.merge({"options": [], "done": true, "text": "It is beige. It is filling. Nobody says thank you, and everybody has seconds.\n\nYou make yourself a small piece of toast, by yourself, with your back to everybody."}, true)
+		d.room.council.merge({"voted": ids, "reveal": [[ids[0], 1], [ids[1], 0], [ids[2], 0], [ids[3], 2]], "winner": 0 if kind == "vote" else null}, true)
+		Game.inject([{"e": "council_decided", "winner": 0}], d)
+		await snap("council_%s_reveal" % kind, 1.0)
+		await snap("council_%s_done" % kind, 2.5)
+
+func _heroes() -> void:
+	var s := await open("lobby", {"mode": "solo"})
+	for c in ["Mammoth", "Seal"]:
+		s._pick(c, false)
+		await snap("lobby_" + c.to_lower())
+	for id in ["Weekly", "Custom", "Endless", "Daily"]:
+		s = await open("lobby", {"mode": "solo", "climb": id})
+		if id == "Custom":
+			s._rules = {"modifiers": ["big_game", "haunted", "head_start"], "extinction": 4, "endless": true, "seed": "FERNS"}
+			s._refresh()
+		await snap("lobby_" + id.to_lower())
+	Ui.open(LoadoutPicker.new().with("Mammoth"))
+	await snap("loadouts", 0.6)
+	Ui.modals[-1].show_one(1)
+	await snap("loadouts_locked", 0.5)
+	Ui.close_all()
+	await wait(0.2)
+
+func _toll() -> void:
+	var opts := [TWISTS[3].merged({"count": 1}, true), {"id": "toll_thick_hides", "name": "Thick Hides", "text": "Enemies have 15% more HP.", "score_pct": 5, "toll": true, "count": 1}, {"id": "toll_old_bones", "name": "Old Bones", "text": "Campfires heal 15% less of your max HP.", "score_pct": 5, "toll": true, "count": 1}]
+	for n in [["Looker"], ["Looker", "Grandpip", "Sixteen Letters.", "Bo"]]:
+		var v := _event(n, {})
+		v.merge({"mode": "Endless", "loop": 1, "twists": [TWISTS[3]], "score_pct": 110, "act": 4}, true)
+		v.room = {"t": "toll", "next": 2, "options": opts, "votes": [], "rest": []}
+		if n.size() > 1:
+			v.room.votes = [[v.players[1].id, 0], [v.players[2].id, 0]]
+			v.room.rest = [v.players[0].id]
+		await _show(v)
+		await snap("toll" if n.size() == 1 else "toll_party", 1.2)
+
+const PAGES := ["The star has gone, and nobody has told your legs. You walk down through the first real morning since you were small, a little way behind everybody, with your arms folded. Somewhere below they are singing. The bird is asleep on your head.\n\nSo you are the only one who hears it. It is not much of a noise. It is the noise of somebody in a small dark room, trying the door.", "It takes until noon. You do not help."]
+
+func _ending() -> void:
+	var f := Shot.fixture("r_over_win")
+	f.view.room.ending = {"id": "dino", "name": "Somebody Trying the Door", "title": "The First Rex", "pages": PAGES}
+	Game.view = f.view
+	await open("run")
+	Game.inject(f.get("events", []), f.view)
+	await snap("ending", 5.5)
+	var d: Modal = Ui.modals[-1]
+	d._forward()
+	d._forward()
+	d._forward()
+	await snap("ending_2", 0.4)
+	d._forward()
+	await snap("ending_title", 1.2)
+	await snap("ending_over", 8.0)
+
+func _journal() -> void:
+	await open("profile")
+	await snap("profile5")
+	var j := Journal.new().with("Seal")
+	Ui.open(j)
+	await snap("journal_empty", 0.6)
+	j.show_story("Morning")
+	await snap("journal_morning", 0.8)
+	j.close(null)
+	await wait(0.2)
+
+func _acts2() -> void:
+	var f := Shot.fixture("r_map_start")
+	Game.view = _dress(f.view, "hollow_star", false)
+	Game.view.boss = "The First Morning"
+	Game.view.merge({"mode": "Endless", "loop": 2, "twists": TWISTS, "score_pct": 130}, true)
+	await open("run")
+	var c := ActCard.new()
+	c._build(Game.view)
+	get_tree().current_scene.add_child(c)
+	await snap("act_hollow", 1.6)
+	c.queue_free()
+	Game.inject([], Game.view)
+	await snap("map_hollow", 1.6)

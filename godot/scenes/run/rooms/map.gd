@@ -7,13 +7,13 @@ const STEP := 42
 const COL := 48
 const BOSS_ART := {"grandfather mud": "old_crocodile", "duchess phorus": "terror_bird", "the bramble king": "bramble_king", "leviathan": "leviathan",
 	"the queen under ice": "mammoth_queen", "the kraken": "kraken", "the tyrant": "tyrant", "the volcano's heart": "volcano_heart",
-	"dusk & dawn": "pterodactyl_twins_a", "the long night": "long_night", "the skeleton crew": "the_skeleton_crew_a"}
+	"dusk & dawn": "pterodactyl_twins_a", "the long night": "long_night", "the skeleton crew": "the_skeleton_crew_a", "the first morning": "the_first_morning"}
 const KINDS := {
 	"combat": ["Fight", "Gold, a card and sometimes a potion."], "elite": ["Elite", "A hard fight for a relic."],
 	"event": ["Meeting", "Somebody, or something, is waiting there."], "shop": ["Shop", "The Last Dodo sells cards, relics and potions."],
 	"rest": ["Campfire", "Heal, or improve a card."], "treasure": ["Treasure", "A chest with a relic."], "boss": ["Boss", ""],
 }
-## Where the party token was, so that it can walk on from there: [act, node].
+## Where the party token was, so that it can walk on from there: [act, node]. Acts of later loops count on.
 var _last: Array:
 	get: return Game.map_token
 	set(v): Game.map_token = v
@@ -73,8 +73,8 @@ func _build() -> void:
 	_hint = chip(Vector2(314, 336))
 
 func _refresh() -> void:
-	if int(view.act) != _act:
-		_act = int(view.act)
+	if _act_of(view) != _act:
+		_act = _act_of(view)
 		_lay_out()
 	_draw_legend()
 	var m: Dictionary = view.map
@@ -96,6 +96,9 @@ func _refresh() -> void:
 		_scroll = _goal
 	var text := "Where to?" if not i_am_done() else "You can still change your vote"
 	set_chip(_hint, text if not _overlay() else "", Pal.GOLD)
+
+func _act_of(v: Dictionary) -> int:
+	return int(v.act) + 4 * int(v.get("loop", 0))
 
 func _rand(n: int) -> float:
 	return fposmod(sin(float(n) * 78.233 + float(_act) * 12.9) * 43758.5453, 1.0)
@@ -341,7 +344,7 @@ func _walk(to: int) -> void:
 ## The party walks to its next stop before the curtain falls.
 func leave() -> void:
 	var m: Dictionary = Game.view.get("map", {})
-	if m.get("at") == null or int(Game.view.act) != _act or not _pos.has(int(m.at)):
+	if m.get("at") == null or _act_of(Game.view) != _act or not _pos.has(int(m.at)):
 		return
 	var at := int(m.at)
 	if at == _last[1]:
@@ -376,7 +379,13 @@ func show_ping(player: int, node: int) -> void:
 
 func _draw_legend() -> void:
 	MenuKit.clear(_legend)
+	var loop := int(view.get("loop", 0))
 	_legend.add_child(Ui.label("Act %d" % view.act, "title", Pal.GOLD))
+	if loop > 0:
+		var r := MenuKit.hbox(5)
+		r.add_child(Ui.icon(Assets.tex("ui/endless.png")))
+		r.add_child(Ui.label("Loop %d" % loop, "text", Pal.PURPLE))
+		_legend.add_child(r)
 	_legend.add_child(MenuKit.para(view.act_name, 94))
 	_legend.add_child(Ui.icon(Assets.tex("ui/divider.png"), Vector2(94, 7)))
 	for k: String in ["combat", "elite", "event", "shop", "rest", "treasure"]:
@@ -387,9 +396,18 @@ func _draw_legend() -> void:
 	var tw: Array = view.get("twists", [])
 	if not tw.is_empty():
 		_legend.add_child(Ui.icon(Assets.tex("ui/divider.png"), Vector2(94, 7)))
-		_legend.add_child(Ui.label("Today's twists", "text", Pal.TEAL))
+		_legend.add_child(Ui.label({"Daily": "Today's twists", "Weekly": "This week"}.get(view.get("mode"), "Rules"), "text", Pal.TEAL))
+		if tw.size() > 3:
+			_legend.add_child(RuleStrip.make(tw, 96, 15))
+			return
 		for t: Dictionary in tw:
-			var l := Ui.label(t.name)
+			var l := MenuKit.hbox(4)
 			l.mouse_filter = MOUSE_FILTER_STOP
-			Ui.tip(l, func() -> Array: return [{"title": t.name, "text": t.text, "color": Pal.TEAL}])
+			var ic := Ui.icon(Assets.modifier(str(t.get("id", "")), t.get("toll", false)), Vector2(16, 16))
+			l.add_child(ic)
+			var n := Ui.label(t.name)
+			n.clip_text = true
+			n.custom_minimum_size.x = 76
+			l.add_child(n)
+			Ui.tip(l, func() -> Array: return [RuleStrip.section(t)])
 			_legend.add_child(l)

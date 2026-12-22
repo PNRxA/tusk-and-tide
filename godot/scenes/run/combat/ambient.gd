@@ -12,6 +12,8 @@ const LOOK := {
 	"lights": [["85deb1", "bff7dd", "8bd4f1", "cd99e6"], 26, 7.0, [320, 130, 320, 100], Vector2(1, -0.2), [2, 9], 2],
 	"embers": [["fcbb41", "f27e2a", "c74522"], 44, 6.0, [300, 290, 330, 30], Vector2(0.15, -1), [22, 60], 2],
 	"sand": [["fffdec", "fffdec", "8a5a4a", "fcbb41"], 110, 4.0, [-10, 170, 4, 90], Vector2(1, -0.03), [120, 230], 2],
+	"wishes": [["fffdec", "fdf4b8", "f4d069", "f79f97"], 34, 11.0, [320, 300, 330, 40], Vector2(0.1, -1), [8, 26], 2],
+	"glimmer": [["fffdec", "fdf4b8", "ffd9a0"], 16, 6.0, [320, 130, 320, 110], Vector2(1, -0.2), [1, 5], 2],
 	"stars": [["f3d3f5", "b9aef0", "fff4e4", "9850a8"], 40, 9.0, [320, 120, 330, 120], Vector2(-1, 0.15), [3, 14], 2],
 }
 
@@ -44,6 +46,8 @@ func setup(region: String, density := 1.0) -> void:
 	if air == "bubbles":
 		_drift("big bubbles", density)
 		_drift("lights", density)
+	if air == "wishes":
+		_drift("glimmer", density)
 	if air == "seeds" and not Fx.reduced:
 		_flock()
 
@@ -61,7 +65,7 @@ func _drift(air: String, density: float) -> void:
 	p.direction = l[4]
 	p.initial_velocity_min = l[5][0]
 	p.initial_velocity_max = l[5][1]
-	p.spread = 40.0 if air == "lights" else (5.0 if air == "sand" else 14.0)
+	p.spread = 40.0 if air in ["lights", "glimmer"] else (5.0 if air == "sand" else 14.0)
 	p.gravity = Vector2.ZERO
 	p.scale_amount_min = 1.0
 	p.scale_amount_max = l[6]
@@ -77,7 +81,7 @@ func _drift(air: String, density: float) -> void:
 	fade.offsets = PackedFloat32Array([0.0, 0.1, 0.85, 1.0])
 	var top := 0.6 if air == "sand" else 0.9
 	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, top), Color(1, 1, 1, top - 0.1), Color(1, 1, 1, 0)])
-	if air == "lights":
+	if air in ["lights", "glimmer"]:
 		# They go on and off.
 		fade.offsets = PackedFloat32Array([0.0, 0.3, 0.45, 0.6, 0.8, 1.0])
 		fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1.3, 1.3, 1.3, 1), Color(1, 1, 1, 0.25), Color(1.3, 1.3, 1.3, 1), Color(1, 1, 1, 0.5), Color(1, 1, 1, 0)])

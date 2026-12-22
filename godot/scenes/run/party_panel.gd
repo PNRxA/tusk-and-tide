@@ -85,6 +85,8 @@ func _help(id: int) -> Array:
 		for a: Dictionary in Game.view.room.combat.allies:
 			if a.get("player") == id and a.alive:
 				text += " In hand: %d. Energy: %d." % [a.hand_size, a.energy]
+	if str(p.get("title", "")) not in ["", "<null>"]:
+		text = "%s, %s. " % [MenuKit.hero(p["class"]).name, p.title] + text
 	if not p.connected:
 		text += " Disconnected; their seat is kept."
 	return [{"title": p.name, "text": text + " Click for details."}]

@@ -2,7 +2,7 @@ extends Control
 ## Everything met so far. What has not been met shows as a dark shape.
 
 const TABS := ["Cards", "Relics", "Potions", "Bestiary", "Glossary"]
-const POOLS := ["Dino", "Seal", "Hyrax", "Ptero", "Neutral", "All"]
+const POOLS := ["Dino", "Seal", "Hyrax", "Ptero", "Mammoth", "Neutral", "All"]
 const RARITY := ["Starter", "Common", "Uncommon", "Rare", "Boss", "Shop", "Event", "Special"]
 const DARK := Color(0.09, 0.07, 0.17)
 

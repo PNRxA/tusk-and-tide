@@ -1,7 +1,7 @@
 class_name MenuKit
 ## Parts shared by the menu screens and rooms: backdrops, headers, hero facts, small layout helpers.
 
-const CLASSES := ["Dino", "Seal", "Hyrax", "Ptero"]
+const CLASSES := ["Dino", "Seal", "Hyrax", "Ptero", "Mammoth"]
 const HEROES := {
 	"Dino": {"id": "dino", "name": "Rexa", "title": "the Last Rex", "quote": "Small arms. Big plans.", "bark": "roar_dino",
 		"lore": "Everyone she knew looked up at the falling star. Rexa has been looking for the way up to it ever since, and has a word or two ready.",
@@ -19,6 +19,18 @@ const HEROES := {
 		"lore": "A pterosaur is a whole different branch, as Kite will explain, uninvited. The scarf is real silk. The satchel is full of other people's spoons.",
 		"ways": [["Altitude", "Climb out of reach, then dive and spend it all."], ["Gale", "Draw, drop and draw again until the wind does the work."], ["Magpie", "Shiny things. Hoard them, throw them, give them away."]],
 		"relic": "brass_goggles", "easy": 3, "tough": 2},
+	"Mammoth": {"id": "mammoth", "name": "Hilda", "title": "the Little Cousin", "quote": "Oh, I do beg your pardon.", "bark": "mammoth_trumpet",
+		"lore": "She was the small one, in her family. Enormous, shy and beautifully brought up, she knits her own hats and remembers everyone's birthday.",
+		"ways": [["Avalanche", "Heavy steps make the mountain rumble, until it comes down."], ["Wool", "Knit your Block, and it stays from turn to turn."], ["Memory", "Bring cards back. Keepsakes grow each time."]],
+		"relic": "grandmothers_bell", "easy": 2, "tough": 5},
+}
+## The ways to climb. `line` for whoever chooses, `bg` is a piece of a picture and where it starts.
+const MODES := {
+	"Standard": {"name": "Climb", "icon": "climb", "line": "Four acts, one star. The climb as it was meant to be.", "bg": "title", "at": Vector2(356, 24)},
+	"Daily": {"name": "Daily Climb", "icon": "daily", "line": "One mountain a day, the same for everybody, with three odd rules.", "bg": "act3", "at": Vector2(362, 38)},
+	"Weekly": {"name": "Weekly Climb", "icon": "weekly", "line": "Three rules for a whole week. Try as often as you like: the best climb counts.", "bg": "boneyard", "at": Vector2(506, 58)},
+	"Custom": {"name": "Custom Climb", "icon": "custom", "line": "Your own rules, as kind or as cruel as you please.", "bg": "shop", "at": Vector2(150, 96)},
+	"Endless": {"name": "Endless Climb", "icon": "endless", "line": "Behind the summit there is another mountain. See how far you get.", "bg": "loop", "at": Vector2(266, 130)},
 }
 ## Quiet text on top of pictures.
 const SOFT := Color("dcc6a0")
@@ -51,6 +63,28 @@ static func bark(id: String) -> String:
 		if HEROES[c].id == id.to_lower():
 			return HEROES[c].bark
 	return "buff"
+
+static func mode(id: Variant) -> Dictionary:
+	return MODES.get(str(id), MODES.Standard)
+
+## ", daily" and the like for lists of games; empty for an ordinary climb.
+static func mode_note(g: Dictionary) -> String:
+	var id := str(g.get("mode", "Daily" if g.get("daily", false) else "Standard"))
+	return "" if id == "Standard" else mode(id).name
+
+## Sprite of a hero in the colours they wear: `who` is a player with `class` and `alt`.
+static func sprite(who: Dictionary) -> String:
+	var id: String = hero(str(who.get("class", ""))).id
+	return id + "_alt" if who.get("alt", false) and not Assets.sheet(id + "_alt").is_empty() else id
+
+## "3 days", "5 hours": how long until `unix`.
+static func until(unix: int) -> String:
+	var left := maxi(0, unix - int(Time.get_unix_time_from_system()))
+	for e in [[86400, "day"], [3600, "hour"], [60, "minute"]]:
+		if left >= e[0]:
+			var n: int = left / e[0]
+			return "%d %s%s" % [n, e[1], "" if n == 1 else "s"]
+	return "a moment"
 
 static func head(class_: String, size := Vector2.ZERO) -> TextureRect:
 	return Ui.icon(Assets.tex("ui/head_%s.png" % class_.to_lower()), size)

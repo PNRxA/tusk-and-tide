@@ -45,6 +45,10 @@ func status(id: String) -> Texture2D: return tex("statuses/%s.png" % id)
 func intent(kind: String) -> Texture2D: return tex("intents/%s.png" % kind.to_snake_case())
 func map_icon(kind: String) -> Texture2D: return tex("map/%s.png" % kind)
 func event_art(id: String) -> Texture2D: return tex("events/%s.png" % id)
+## A rule of a run or a toll; a plain sign until it has its own picture.
+func modifier(id: String, toll := false) -> Texture2D:
+	return _first(["modifiers/%s.png" % id, "ui/toll.png" if toll or id.begins_with("toll_") else "ui/custom.png"])
+func loadout(id: String) -> Texture2D: return _first(["loadouts/%s.png" % id, "ui/loadout.png"])
 ## Null when not drawn yet.
 func ui(id: String) -> Texture2D: return find("ui/%s.png" % id)
 

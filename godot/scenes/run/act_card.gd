@@ -21,6 +21,7 @@ static func show_for(parent: Node, view: Dictionary) -> void:
 func _build(view: Dictionary) -> void:
 	layer = 20
 	var region := Regions.of(view)
+	var loop := int(view.get("loop", 0))
 	add_child(MenuKit.bg(Regions.bg(region)))
 	var air := Ambient.new()
 	air.setup(region)
@@ -40,7 +41,7 @@ func _build(view: Dictionary) -> void:
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(box)
-	MenuKit.centered(box, "Act %d" % view.act, Vector2(320, 126), "title", Pal.TEXT, 3)
+	MenuKit.centered(box, "Act %d" % view.act if loop == 0 else "Loop %d, act %d" % [loop, view.act], Vector2(320, 126), "title", Pal.TEXT, 3)
 	MenuKit.centered(box, view.act_name, Vector2(320, 146), "huge", Pal.GOLD, 6, 620)
 	MenuKit.centered(box, Regions.info(region).line, Vector2(320, 186), "text", Pal.TEXT, 2, 620)
 	MenuKit.centered(box, "At the end: %s" % view.boss, Vector2(320, 206), "text", Pal.RED_LIGHT, 2, 620)

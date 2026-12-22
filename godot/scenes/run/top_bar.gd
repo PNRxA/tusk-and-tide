@@ -18,7 +18,9 @@ var _relics: HFlowContainer
 var _icons := {}
 var _place: Label
 var _code: Button
-var _daily: Label
+var _daily: Button
+var _rules: HBoxContainer
+var _rules_key := ""
 var _social: Array[Control] = []
 var _potion_key := ""
 var _shown_gold := -1
@@ -55,11 +57,13 @@ func _ready() -> void:
 	_potions.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(_potions)
 	_gap(row, 0, true)
-	_daily = _label(row, Pal.TEAL)
-	_daily.text = "Daily"
-	_daily.mouse_filter = MOUSE_FILTER_STOP
-	Ui.tip(_daily, func() -> Array:
-		return _view.get("twists", []).map(func(t: Dictionary) -> Dictionary: return {"title": t.name, "text": t.text, "color": Pal.TEAL}))
+	_daily = _button(row, null, "", Signal())
+	Ui.tip(_daily, _mode_help)
+	_daily.pressed.connect(show_rules)
+	_rules = MenuKit.hbox(3)
+	_rules.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_child(_rules)
+	_gap(row, 3)
 	_place = _label(row, Pal.TEXT)
 	_place.mouse_filter = MOUSE_FILTER_STOP
 	Ui.tip(_place, _place_help)
@@ -107,8 +111,9 @@ func _button(row: Control, tex: Texture2D, title: String, sig: Signal) -> Button
 	b.focus_mode = FOCUS_NONE
 	b.icon = tex
 	b.custom_minimum_size.x = 20
-	b.pressed.connect(func() -> void: sig.emit())
-	Ui.tip(b, func() -> Array: return [{"title": title, "text": "", "color": Pal.TEXT}])
+	if not sig.is_null():
+		b.pressed.connect(func() -> void: sig.emit())
+		Ui.tip(b, func() -> Array: return [{"title": title, "text": "", "color": Pal.TEXT}])
 	row.add_child(b)
 	return b
 
@@ -116,6 +121,38 @@ func _code_help() -> Array:
 	var at: Dictionary = Game.client.lan_info()
 	return [{"title": "Room %s" % _view.get("code", ""), "text": "Friends can join with this code at any time%s. Click to copy." % (
 		", on the same network at [b]%s[/b]" % " or ".join(at.addresses.slice(0, 2)) if not at.is_empty() else "")}]
+
+## What sort of climb this is; its rules are listed by the icons beside it, and all of them by a press.
+func _mode_help() -> Array:
+	var m := MenuKit.mode(_view.get("mode", "Standard"))
+	var out := [{"title": m.name, "text": m.line if _view.get("twists", []).is_empty() else "Press to read all the rules.", "color": Pal.TEAL}]
+	if int(_view.get("loop", 0)) > 0:
+		out.append({"title": "Loop %d" % _view.loop, "text": "Climbs finished in this run. Enemies grow with every one.", "icon": Assets.tex("ui/endless.png")})
+	if int(_view.get("score_pct", 100)) != 100:
+		out.append({"title": "", "text": "Score %d%%" % _view.score_pct, "color": Pal.TEAL})
+	return out
+
+func show_rules() -> void:
+	if not Ui.has_popup() or Ui.modals.size() == 1:
+		Ui.open(RulesDialog.new().with(MenuKit.mode(_view.get("mode", "Standard")).name, _view.get("twists", []), int(_view.get("score_pct", 100))))
+
+func _draw_rules() -> void:
+	var mode := str(_view.get("mode", "Standard"))
+	var tw: Array = _view.get("twists", [])
+	var most := 3 if _view.players.size() > 1 else 5
+	var key := JSON.stringify([mode, _view.get("loop", 0), most, tw])
+	if key == _rules_key:
+		return
+	_rules_key = key
+	_daily.visible = mode != "Standard" or not tw.is_empty()
+	_daily.icon = Assets.tex("ui/%s.png" % MenuKit.mode(mode).icon)
+	MenuKit.clear(_rules)
+	if int(_view.get("loop", 0)) > 0:
+		var l := Ui.label("Loop %d" % _view.loop, "text", Pal.PURPLE)
+		l.size_flags_vertical = SIZE_SHRINK_CENTER
+		_rules.add_child(l)
+		most -= 1
+	_rules.add_child(RuleStrip.line(tw, most))
 
 func _place_help() -> Array:
 	var out := [{"title": "%s, floor %d" % [_view.act_name, _view.floor], "text": "Waiting at the end: %s." % Game.name_of("enemies", _view.boss)}]
@@ -137,7 +174,7 @@ func update_view(view: Dictionary) -> void:
 	_head.texture = Assets.tex("ui/head_%s.png" % str(mine.get("class", "dino")).to_lower())
 	_count_gold(mine.get("gold", 0))
 	_place.text = "%s  %d" % [view.act_name, view.floor]
-	_daily.visible = not view.get("twists", []).is_empty()
+	_draw_rules()
 	var coop: bool = view.players.size() > 1
 	_code.text = view.code
 	_code.visible = coop or not Game.client.is_local() or Game.client.is_lan()

@@ -2,7 +2,7 @@ extends Control
 ## The screen during a run: bars and pop-ups around the current room. Every update from the server goes
 ## through a queue, so a room finishes animating one before it sees the next.
 
-const MUSIC := {"map": "map", "shop": "shop_rest", "rest": "shop_rest", "event": "map", "treasure": "map"}
+const MUSIC := {"map": "map", "shop": "shop_rest", "rest": "shop_rest", "event": "map", "treasure": "map", "toll": "endless"}
 
 var room: Control
 var room_type := ""
@@ -170,12 +170,16 @@ func _music(view: Dictionary) -> void:
 	match kind:
 		"combat":
 			match view.room.combat.tier:
-				"Boss": Audio.music("final_boss" if int(view.act) == 4 else "boss", 0.5)
+				"Boss": Audio.music(Regions.boss_music(Regions.of(view)), 0.5)
 				"Elite": Audio.music("elite", 0.6)
 				_: Audio.music(Regions.music(Regions.of(view)))
 		"over": Audio.music("victory" if view.room.victory else "defeat", 0.6)
 		_:
-			if MUSIC.has(kind):
+			if kind == "event" and view.room.get("chapter") != null:
+				Audio.music("journal", 1.6)
+			elif kind == "map" and int(view.get("loop", 0)) > 0:
+				Audio.music("endless")
+			elif MUSIC.has(kind):
 				Audio.music(MUSIC[kind])
 
 ## Sounds and notes that do not depend on the room.
@@ -202,6 +206,12 @@ func _react(events: Array) -> void:
 			"gold_changed":
 				if mine and not room is CombatScreen:
 					Audio.sfx("coin")
+			"story_advanced":
+				if not mine and int(e.chapter) < 5:
+					Ui.toast("%s has finished a chapter of their own story." % Game.player(int(e.player)).get("name", "A friend"), "info")
+			"toll_taken":
+				Audio.sfx("toll")
+				Ui.toast("The toll is paid: %s." % e.name, "gold")
 			"room_entered":
 				Audio.sfx("footsteps")
 
@@ -290,6 +300,8 @@ func show_menu() -> void:
 	m.body.add_child(t)
 	m.body.add_child(Ui.button("Resume", m.cancel, 150))
 	m.body.add_child(Ui.button("Settings", func() -> void: Ui.open(SettingsDialog.new())))
+	if not Game.view.get("twists", []).is_empty():
+		m.body.add_child(Ui.button("Rules of This Climb", _bar.show_rules))
 	if solo and not Game.client.is_lan():
 		m.body.add_child(Ui.button("Open to Friends (LAN)", func() -> void:
 			m.close(null)

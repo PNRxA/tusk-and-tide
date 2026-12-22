@@ -12,10 +12,13 @@ func _ready() -> void:
 	add_child(head)
 	head.add_child(MenuKit.gap())
 	for t in ["Climbers", "Runs", "Achievements"]:
-		var b := MenuKit.tab(t, open_tab.bind(t), 84)
+		var b := MenuKit.tab(t, open_tab.bind(t), 82)
 		head.add_child(b)
 		_tabs[t] = b
-	head.add_child(Ui.button("Daily board", func() -> void: Net.visit("leaderboard", {"back": "profile"}), 84))
+	var j := Ui.button("Journal", func() -> void: Ui.open(Journal.new().with(str(TtProfile.setting("last_class", "Dino")))), 76)
+	j.icon = Assets.tex("ui/journal.png")
+	head.add_child(j)
+	head.add_child(Ui.button("Boards", func() -> void: Net.visit("leaderboard", {"back": "profile"}), 60))
 	open_tab("Climbers")
 
 func open_tab(t: String) -> void:
@@ -43,47 +46,56 @@ func _climbers() -> void:
 	for c: String in MenuKit.CLASSES:
 		var s: Dictionary = TtProfile.class_stats(c)
 		var p := Ui.panel("panel")
-		p.position = Vector2(8 + i * 157, 38)
-		p.custom_minimum_size = Vector2(153, 212)
+		p.position = Vector2(6 + i * 126, 38)
+		p.custom_minimum_size = Vector2(123, 236)
 		_page.add_child(p)
-		var v := MenuKit.vbox(3)
+		var v := MenuKit.vbox(2)
 		p.add_child(v)
 		var stage := Control.new()
-		stage.custom_minimum_size = Vector2(130, 90)
+		stage.custom_minimum_size = Vector2(100, 90)
 		v.add_child(stage)
-		MenuKit.shadow(stage, Vector2(65, 87), 60)
-		var u := UnitSprite.make(MenuKit.hero(c).id)
-		u.position = Vector2(65, 88)
+		MenuKit.shadow(stage, Vector2(50, 87), 60)
+		var story: Dictionary = TtProfile.story(c)
+		var u := UnitSprite.make(MenuKit.sprite({"class": c, "alt": story.get("alt", false)}))
+		u.position = Vector2(50, 88)
 		stage.add_child(u)
 		var top := MenuKit.hbox(4)
 		top.add_child(Ui.label(MenuKit.hero(c).name, "title", Pal.of_class(c)))
 		top.add_child(MenuKit.gap())
-		var w := Ui.label("%d won of %d" % [s.wins, s.runs] if int(s.runs) > 0 else "No climbs", "text", MenuKit.SOFT)
-		w.size_flags_vertical = SIZE_SHRINK_CENTER
-		top.add_child(w)
+		var st := StoryBook.stars(int(story.get("chapter", 0)), -1, Color("2f2636"), Color("5a4f73"))
+		st.size_flags_vertical = SIZE_SHRINK_CENTER
+		st.mouse_filter = MOUSE_FILTER_STOP
+		Ui.tip(st, func() -> Array: return [{"title": story.get("name", "Story"), "text": "%d of 5 chapters told. The Journal has them." % int(story.get("chapter", 0))}])
+		top.add_child(st)
 		v.add_child(top)
-		v.add_child(BondBar.make(c, 130))
+		var title := str(story.get("title", ""))
+		if title != "":
+			var sub := Ui.label(title, "text", Pal.GOLD)
+			sub.clip_text = true
+			v.add_child(sub)
+		v.add_child(BondBar.make(c, 100))
+		_pair(v, "Won", "%d of %d" % [s.wins, s.runs] if int(s.runs) > 0 else "-")
 		_pair(v, "Best score", str(s.best_score), Pal.GOLD)
 		_pair(v, "Highest floor", str(s.best_floor))
-		_pair(v, "Extinction open", str(s.max_extinction))
-		_pair(v, "Best win", "Extinction %d" % s.best_win if int(s.best_win) >= 0 else "None yet")
+		_pair(v, "Extinction", str(s.max_extinction))
+		_pair(v, "Best loop", str(s.get("best_loop", 0)) if int(s.get("best_loop", 0)) > 0 else "-")
 		MenuKit.enter(p, i)
 		i += 1
 	var l: Dictionary = TtProfile.lifetime()
 	var p := Ui.panel("panel_dark")
-	p.position = Vector2(8, 274)
+	p.position = Vector2(6, 280)
 	p.custom_minimum_size = Vector2(624, 72)
 	_page.add_child(p)
 	var g := GridContainer.new()
-	g.columns = 4
-	g.add_theme_constant_override("h_separation", 24)
+	g.columns = 5
+	g.add_theme_constant_override("h_separation", 14)
 	g.add_theme_constant_override("v_separation", 3)
 	p.add_child(g)
 	for e in [["Runs", l.runs], ["Wins", l.wins], ["Climbs together", l.coop_runs], ["Daily climbs", l.dailies],
-			["Floors climbed", l.floors], ["Enemies beaten", l.enemies], ["Elites beaten", l.elites], ["Bosses beaten", l.bosses],
-			["Damage dealt", l.damage], ["Block gained", l.block], ["HP healed", l.healing], ["Cards played", l.cards_played]]:
+			["This week", TtProfile.weekly().get("attempts", 0)], ["Floors climbed", l.floors], ["Enemies beaten", l.enemies], ["Elites beaten", l.elites], ["Bosses beaten", l.bosses],
+			["Custom climbs", TtProfile.custom().get("runs", 0)], ["Damage dealt", l.damage], ["Block gained", l.block], ["HP healed", l.healing], ["Cards played", l.cards_played], ["Endless climbs", TtProfile.endless().runs]]:
 		var c := MenuKit.vbox(0)
-		c.custom_minimum_size.x = 130
+		c.custom_minimum_size.x = 108
 		_pair(c, e[0], str(e[1]))
 		g.add_child(c)
 
@@ -120,8 +132,11 @@ func _run(r: Dictionary) -> Control:
 	var more := "Act %d, floor %d" % [r.act, r.floors]
 	if int(r.extinction) > 0:
 		more += ", Extinction %d" % r.extinction
-	if r.daily:
-		more += ", daily"
+	var note := MenuKit.mode_note(r)
+	if note != "":
+		more += ", " + note.trim_suffix(" Climb").to_lower()
+	if int(r.get("loop", 0)) > 0:
+		more = "Loop %d, " % r.loop + more.to_lower()
 	a.add_child(Ui.label(more, "text", MenuKit.SOFT))
 	var rel := MenuKit.hbox(1)
 	rel.size_flags_vertical = SIZE_SHRINK_CENTER

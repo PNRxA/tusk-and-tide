@@ -1,10 +1,17 @@
 extends Control
 ## Choosing a climber, for every way of playing: solo, daily, hosting, joining (also a run that is already
 ## under way) and quick play. When a room exists it is also the lobby.
-## setup({mode: solo|daily|host|join|quick, code, address, lan, seed, public})
+## setup({mode: solo|host|join|quick, climb, code, address, lan, seed, public}); `climb` is Standard, Daily, Weekly, Custom or Endless
+## and also understood as mode: "daily" is a daily for one.
 
 var _mode := "solo"
 var _with := {}
+## Which climb, see MenuKit.MODES.
+var _climb := "Standard"
+## What was picked for a Custom climb; in a room the lobby knows best.
+var _rules := {}
+var _late: Timer
+var _known_rules := ""
 var _class := "Dino"
 var _extinction := 0
 ## Our room, once there is one.
@@ -44,7 +51,12 @@ func _ready() -> void:
 		var b := _tab(c)
 		b.position = Vector2(8, y)
 		add_child(b)
-		y += 57
+		y += 46
+	_late = Timer.new()
+	_late.one_shot = true
+	_late.wait_time = 0.35
+	_late.timeout.connect(_send_rules)
+	add_child(_late)
 	_info = Ui.panel("panel")
 	_info.position = Vector2(318, 34)
 	_info.custom_minimum_size = Vector2(314, 226)
@@ -73,9 +85,14 @@ func _on_presence(_id: int, who: String, what: String) -> void:
 func setup(args: Dictionary) -> void:
 	_with = args
 	_mode = args.get("mode", "solo")
+	_climb = args.get("climb", "Standard")
+	if _mode.capitalize() in MenuKit.MODES:
+		_climb = _mode.capitalize()
+		_mode = "solo"
+	_rules = TtProfile.custom_rules()
 	if args.is_empty() and not Game.lobby.is_empty():
 		_mode = "host"
-	_extinction = 0
+	_extinction = mini(int(_rules.get("extinction", 0)), _cap()) if _climb == "Custom" else 0
 	if not Game.lobby.is_empty():
 		_on_lobby(Game.lobby)
 	elif _mode == "host":
@@ -101,7 +118,14 @@ func _open_room() -> void:
 			return
 	else:
 		Net.go_online()
-	Client.create_room(_class, 0, _with.get("seed", ""), _with.get("public", false), false)
+	Client.create_room_with(_class, _options().merged({"seed": _with.get("seed", ""), "public": _with.get("public", false)}, true))
+
+## What a new climb needs to know.
+func _options() -> Dictionary:
+	var o := {"mode": _climb, "extinction": _extinction}
+	if _climb == "Custom":
+		o.merge({"modifiers": _rules.get("modifiers", []), "endless": _rules.get("endless", false), "extinction": _rules.get("extinction", 0)}, true)
+	return o
 
 func _on_lobby(l: Dictionary) -> void:
 	var had := in_room()
@@ -114,7 +138,12 @@ func _on_lobby(l: Dictionary) -> void:
 				_show_class()
 	if not had:
 		Audio.sfx("player_join")
+	_climb = str(l.get("mode", "Standard"))
 	_extinction = int(l.extinction)
+	var now := JSON.stringify([l.get("modifiers", []).map(func(t: Dictionary) -> String: return t.id), l.get("endless", false), l.extinction])
+	if had and now != _known_rules and not is_host():
+		Ui.toast("%s changed the rules." % _name_of(int(l.host)))
+	_known_rules = now
 	_refresh()
 
 func _me() -> Dictionary:
@@ -122,6 +151,12 @@ func _me() -> Dictionary:
 		if int(p.id) == Client.player_id():
 			return p
 	return {}
+
+func _name_of(id: int) -> String:
+	for p in _lobby.get("players", []):
+		if int(p.id) == id:
+			return p.name
+	return "The host"
 
 ## A room of our own on this computer that nobody else can reach.
 func _alone() -> bool:
@@ -164,12 +199,10 @@ func _start() -> void:
 	_busy = true
 	match _mode:
 		"solo":
-			_busy = Client.play_solo(_class, _extinction, _seed.text.strip_edges() if _seed else "", false)
-		"daily":
-			if _online_daily():
-				_daily_room()
+			if _shared() and _online_daily():
+				_board_room()
 			else:
-				_busy = Client.play_solo(_class, 0, "", true)
+				_busy = Client.play_solo_with(_class, _options().merged({"seed": _seed_text()}))
 		"join":
 			_connect_first()
 			Client.join_room(_with.get("code", ""), _class)
@@ -180,28 +213,129 @@ func _start() -> void:
 			_open_room()
 	_refresh()
 
+func _seed_text() -> String:
+	return _seed.text.strip_edges() if is_instance_valid(_seed) else str(_rules.get("seed", "")) if _climb == "Custom" else ""
+
+## Daily and Weekly: the same for everybody, so nothing to choose.
+func _shared() -> bool:
+	return _climb in ["Daily", "Weekly"]
+
 func _set_extinction(to: int) -> void:
 	_extinction = clampi(to, 0, _cap())
 	if in_room():
 		Client.set_extinction(_extinction)
 	_refresh()
 
+# ------------------------------------------------------------------ the way to climb and its rules
+
+func _choose_climb() -> void:
+	var d := ModePicker.new().with(false)
+	Ui.open(d)
+	var id: Variant = await d.closed
+	if id == null or not is_inside_tree() or in_room():
+		return
+	_climb = id
+	_extinction = mini(int(_rules.get("extinction", 0)), _cap()) if _climb == "Custom" else 0
+	_refresh()
+
+func _pick_rules() -> void:
+	var now := _rules
+	if in_room():
+		now = {"modifiers": _lobby.modifiers.map(func(t: Dictionary) -> String: return t.id), "extinction": _lobby.extinction, "endless": _lobby.endless}
+	var d := RulePicker.new().with(now, 15 if in_room() else _cap(), str(_lobby.get("seed", "")) if in_room() else str(_rules.get("seed", "")), _lobby.get("players", [1]).size())
+	if in_room():
+		# The party sees the rules as they are picked, though not every single click of them.
+		d.changed.connect(func(r: Dictionary) -> void:
+			_rules = r
+			_late.start())
+	Ui.open(d)
+	var r: Variant = await d.closed
+	if r is Dictionary:
+		_rules = r
+		TtProfile.set_custom_rules({"modifiers": r.modifiers, "extinction": r.extinction, "endless": r.endless})
+		_extinction = int(r.extinction)
+		if is_inside_tree() and in_room():
+			_late.stop()
+			_send_rules()
+	if is_inside_tree():
+		_refresh()
+
+func _send_rules() -> void:
+	if not is_host() or _lobby.get("mode") != "Custom":
+		return
+	var had: Array = _lobby.modifiers.map(func(t: Dictionary) -> String: return t.id)
+	if had != Array(_rules.modifiers) or bool(_lobby.endless) != bool(_rules.endless) or str(_lobby.get("seed", "")) != str(_rules.get("seed", "")):
+		Client.set_rules(_rules.modifiers, _rules.endless, _rules.get("seed", ""))
+	if int(_lobby.extinction) != int(_rules.extinction):
+		Client.set_extinction(int(_rules.extinction))
+
+func _read_rules() -> void:
+	var name_: String = {"Daily": "Rules of the day", "Weekly": "Rules of the week"}.get(_climb, "Rules of this climb")
+	Ui.open(RulesDialog.new().with(name_, _twists(), _score_pct()))
+
+## The rules as they stand: from the room, the week, or our own picks.
+func _twists() -> Array:
+	if in_room():
+		return _lobby.get("modifiers", [])
+	match _climb:
+		"Weekly":
+			return TtProfile.weekly().get("modifiers", [])
+		"Custom":
+			return _rules.get("modifiers", []).map(func(id: String) -> Dictionary: return Game.content("modifiers", id)).filter(func(m: Dictionary) -> bool: return not m.is_empty())
+	return []
+
+func _score_pct() -> int:
+	if in_room():
+		return int(_lobby.get("score_pct", 100))
+	return int(TtProfile.score_pct(_twists().map(func(t: Dictionary) -> String: return t.id)))
+
+func _rule_box(width: int) -> Control:
+	var v := MenuKit.vbox(4)
+	v.size_flags_vertical = SIZE_SHRINK_CENTER
+	var top := MenuKit.hbox(6)
+	v.add_child(top)
+	var ends: bool = not bool((_lobby if in_room() else _rules).get("endless", false)) or _climb != "Custom"
+	var words := [["Extinction %d" % _shown_extinction(), Pal.RED_LIGHT], ["" if ends else "Endless", Pal.PURPLE], ["Score %d%%" % _score_pct(), Pal.TEAL]]
+	for e in words:
+		if e[0] != "":
+			top.add_child(Ui.label(e[0], "text", e[1]))
+	var t := _twists()
+	if t.is_empty():
+		v.add_child(MenuKit.para("No special rules yet." if _climb == "Custom" else "Known once you set out.", width, "text", MenuKit.SOFT))
+	else:
+		v.add_child(RuleStrip.make(t, width, maxi(3, (width + 4) / 20 * 2 if _climb == "Custom" else 9)))
+	if _climb == "Custom" and (is_host() or not in_room()):
+		v.add_child(_left_button("Choose the rules", _pick_rules))
+	elif not t.is_empty():
+		v.add_child(_left_button("Read the rules", _read_rules))
+	return v
+
+func _left_button(text: String, act: Callable) -> Button:
+	var b := Ui.button(text, act, 100)
+	b.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	return b
+
+func _shown_extinction() -> int:
+	if in_room():
+		return int(_lobby.extinction)
+	return int(TtProfile.weekly().get("extinction", 0)) if _climb == "Weekly" else (_extinction if _climb != "Daily" else 0)
+
 # ------------------------------------------------------------------ left: tabs, middle: hero
 
 func _tab(c: String) -> Button:
 	var h := MenuKit.hero(c)
-	var b := MenuKit.plaque(Vector2(104, 55), _pick.bind(c))
-	var v := MenuKit.vbox(-3)
-	v.mouse_filter = MOUSE_FILTER_IGNORE
-	v.set_anchors_preset(PRESET_FULL_RECT)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	var b := MenuKit.plaque(Vector2(104, 44), _pick.bind(c))
+	var row := MenuKit.hbox(5)
+	row.mouse_filter = MOUSE_FILTER_IGNORE
+	row.set_anchors_preset(PRESET_FULL_RECT)
+	row.offset_left = 7
 	var pic := MenuKit.head(c, Vector2(32, 32))
-	pic.size_flags_horizontal = SIZE_SHRINK_CENTER
-	v.add_child(pic)
+	pic.size_flags_vertical = SIZE_SHRINK_CENTER
+	row.add_child(pic)
 	var l := Ui.label(h.name, "title", Pal.of_class(c), 2)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(l)
-	b.add_child(v)
+	l.size_flags_vertical = SIZE_SHRINK_CENTER
+	row.add_child(l)
+	b.add_child(row)
 	_tabs[c] = b
 	return b
 
@@ -211,7 +345,8 @@ func _show_class() -> void:
 	var h := MenuKit.hero(_class)
 	MenuKit.clear(_stage)
 	MenuKit.shadow(_stage, Vector2(98, 172), 104)
-	_hero = UnitSprite.make(h.id)
+	var story: Dictionary = TtProfile.story(_class)
+	_hero = UnitSprite.make(MenuKit.sprite({"class": _class, "alt": story.get("alt", false)}))
 	_hero.scale = Vector2(2, 2)
 	_hero.position = Vector2(98, 172)
 	_stage.add_child(_hero)
@@ -220,8 +355,40 @@ func _show_class() -> void:
 		_hero.create_tween().tween_property(_hero, "position:x", 98.0, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	_hero.play("cast")
 	MenuKit.centered(_stage, h.name, Vector2(98, 178), "huge", Pal.of_class(_class), 6)
-	MenuKit.centered(_stage, h.title, Vector2(98, 210), "text", Pal.TEXT, 2)
+	var title := str(story.get("title", ""))
+	MenuKit.centered(_stage, title if title != "" else h.title, Vector2(98, 210), "text", Pal.GOLD if title != "" else Pal.TEXT, 2)
+	_honours(story)
 	_fill_info(h)
+
+## What a hero's own story has brought: the Journal, a keepsake to carry, other clothes.
+func _honours(story: Dictionary) -> void:
+	var v := MenuKit.vbox(3)
+	v.position = Vector2(2, 2)
+	_stage.add_child(v)
+	if int(story.get("chapter", 0)) > 0:
+		var j := _token(Assets.tex("ui/journal.png"), false, func() -> void: Ui.open(Journal.new().with(_class)), "Journal", "%s: %d of 5 chapters told." % [story.name, story.chapter])
+		j.toggle_mode = false
+		v.add_child(j)
+	var keep := str(story.get("keepsake", ""))
+	if keep != "":
+		var k: Dictionary = Game.content("relics", keep)
+		v.add_child(_token(Assets.relic(keep), story.keepsake_on, func() -> void:
+			TtProfile.set_keepsake(_class, not story.keepsake_on)
+			_show_class(), k.get("name", "Keepsake"), "%s\n[color=#a894b0]%s[/color]" % [k.get("text", ""), "Carried along. Press to leave it at home." if story.keepsake_on else "At home. Press to carry it."]))
+	if story.get("alt_open", false):
+		v.add_child(_token(Assets.tex("ui/head_%s.png" % MenuKit.hero(_class).id), story.alt, func() -> void:
+			TtProfile.set_alt(_class, not story.alt)
+			_show_class(), "Other clothes", "%s has earned a change." % MenuKit.hero(_class).name))
+
+func _token(pic: Texture2D, on: bool, act: Callable, title: String, text: String) -> Button:
+	var b := MenuKit.plaque(Vector2(26, 26), act)
+	b.set_pressed_no_signal(on)
+	var i := Ui.icon(pic, Vector2(16, 16))
+	i.position = Vector2(5, 5)
+	i.modulate = Color.WHITE if on or title == "Journal" else Color(0.55, 0.5, 0.65)
+	b.add_child(i)
+	Ui.tip(b, func() -> Array: return [{"title": title, "text": text}])
+	return b
 
 func _fill_info(h: Dictionary) -> void:
 	MenuKit.clear(_info)
@@ -240,21 +407,7 @@ func _fill_info(h: Dictionary) -> void:
 	stats.add_child(Ui.label(MenuKit.EASY[h.easy], "text", Pal.DIM))
 	stats.add_child(MenuKit.pips(h.easy, 3, Pal.GOLD))
 	v.add_child(stats)
-	var r := MenuKit.hbox(7)
-	var relic: Dictionary = Game.thing("relics", h.relic)
-	if not relic.is_empty():
-		var i := RelicIcon.make(relic)
-		i.size_flags_vertical = SIZE_SHRINK_CENTER
-		r.add_child(i)
-		var t := Ui.rich("[color=#f4d069]%s.[/color] %s" % [relic.name, relic.text])
-		t.custom_minimum_size.x = 196
-		t.size_flags_vertical = SIZE_SHRINK_CENTER
-		r.add_child(t)
-	r.add_child(MenuKit.gap())
-	var d := Ui.button("Deck", _starter_deck)
-	d.size_flags_vertical = SIZE_SHRINK_CENTER
-	r.add_child(d)
-	v.add_child(r)
+	v.add_child(_bag())
 	var low := MenuKit.gap()
 	low.size_flags_vertical = SIZE_EXPAND_FILL
 	v.add_child(low)
@@ -265,12 +418,40 @@ func _way(name_: String, text: String) -> Control:
 	r.custom_minimum_size.x = 288
 	return r
 
-func _starter_deck() -> void:
-	var cards := []
-	for e in TtContent.all("cards"):
-		if e.base.pool == _class and e.base.rarity == "Starter":
-			cards.append(e.base)
-	Ui.show_cards("%s starts with" % MenuKit.hero(_class).name, cards, "Some of them more than once.")
+## The loadout: what is in the bag, and a way to pack another one.
+func _bag() -> Control:
+	var all: Array = TtProfile.loadouts(_class)
+	var mine: Dictionary = all[0] if not all.is_empty() else {}
+	for l: Dictionary in all:
+		if l.chosen and not _shared():
+			mine = l
+	var r := MenuKit.hbox(7)
+	if mine.is_empty():
+		return r
+	var i := RelicIcon.make(mine.relic)
+	i.size_flags_vertical = SIZE_SHRINK_CENTER
+	r.add_child(i)
+	var t := Ui.rich("[color=#f4d069]%s.[/color] %s" % [mine.relic.name, mine.relic.text])
+	t.custom_minimum_size.x = 184
+	t.size_flags_vertical = SIZE_SHRINK_CENTER
+	r.add_child(t)
+	r.add_child(MenuKit.gap())
+	var b := Ui.button("Loadout", _loadouts, 74)
+	b.icon = Assets.loadout(mine.id)
+	b.size_flags_vertical = SIZE_SHRINK_CENTER
+	Ui.tip(b, func() -> Array: return [{"title": mine.name, "text": mine.text}])
+	r.add_child(b)
+	return r
+
+func _loadouts() -> void:
+	if _me().get("ready", false):
+		Ui.toast("Unready first to pack again.")
+		return
+	var d := LoadoutPicker.new().with(_class, _shared())
+	Ui.open(d)
+	await d.closed
+	if is_inside_tree():
+		_fill_info(MenuKit.hero(_class))
 
 # ------------------------------------------------------------------ bottom: difficulty, party, go
 
@@ -281,9 +462,19 @@ func _refresh() -> void:
 		_head.remove_child(c)
 		c.queue_free()
 	_head.add_child(MenuKit.gap())
-	(_head.get_child(1) as Label).text = {"daily": "Daily Climb", "join": "Join room %s" % _with.get("code", ""), "quick": "Quick Play"}.get(_mode, "Choose your climber") if not in_room() else "Daily Climb" if _lobby.get("daily", false) else ("Choose your climber" if _alone() else "The party gathers")
-	if _mode == "daily" and not in_room():
-		_head.add_child(Ui.button("Leaderboard", func() -> void: Net.visit("leaderboard", {"back": "daily"}), 90))
+	var free := not in_room() and _mode == "solo"
+	var word := "Choose your climber"
+	if in_room() and not _alone():
+		word = "The party gathers"
+	elif not in_room() and _mode in ["join", "quick"]:
+		word = "Join room %s" % _with.get("code", "") if _mode == "join" else "Quick Play"
+	(_head.get_child(1) as Label).text = word
+	if free and _shared():
+		_head.add_child(Ui.button("Leaderboard", func() -> void: Net.visit("leaderboard", {"back": _climb.to_lower(), "board": _climb}), 90))
+	if free:
+		_head.add_child(_climb_button())
+	elif in_room() and _climb != "Standard":
+		_head.add_child(_climb_plate())
 	if in_room() and not _alone():
 		_head.add_child(_code_plate())
 	MenuKit.clear(_bottom)
@@ -294,22 +485,18 @@ func _refresh() -> void:
 	var row := MenuKit.hbox(10)
 	bar.add_child(row)
 	if _alone():
-		row.add_child(_daily_blurb() if _lobby.get("daily", false) else _difficulty(300, true))
-		row.add_child(MenuKit.gap())
+		_solo_row(row, true)
 	elif in_room():
 		row.add_child(_party())
 		row.add_child(MenuKit.gap())
-		if not _lobby.get("daily", false):
+		if _climb in ["Standard", "Endless"]:
 			row.add_child(_difficulty(140, is_host()))
+		else:
+			row.add_child(_rule_box(140))
 	else:
 		match _mode:
 			"solo":
-				row.add_child(_difficulty(300, true))
-				row.add_child(MenuKit.gap())
-				row.add_child(_seed_box())
-			"daily":
-				row.add_child(_daily_choice())
-				row.add_child(MenuKit.gap())
+				_solo_row(row, false)
 			"join":
 				row.add_child(_blurb("Pick who you will be. If the party is already climbing you get cards, relics and Gold to match, and join them where they are."))
 				row.add_child(MenuKit.gap())
@@ -326,23 +513,75 @@ func _blurb(t: String) -> Control:
 	l.size_flags_vertical = SIZE_SHRINK_CENTER
 	return l
 
-func _daily_choice() -> Control:
+func _solo_row(row: HBoxContainer, room: bool) -> void:
+	match _climb:
+		"Daily", "Weekly":
+			row.add_child(_board_choice(room))
+			row.add_child(MenuKit.gap())
+			if _climb == "Weekly" or room:
+				row.add_child(_rule_box(130))
+		"Custom":
+			row.add_child(_rule_box(290))
+			row.add_child(MenuKit.gap())
+			var seed_ := str(_lobby.get("seed", "")) if room else str(_rules.get("seed", ""))
+			if seed_ != "":
+				var v := MenuKit.vbox(0)
+				v.size_flags_vertical = SIZE_SHRINK_CENTER
+				v.add_child(Ui.label("Seed", "text", MenuKit.SOFT))
+				v.add_child(Ui.label(seed_, "text", Pal.GOLD))
+				row.add_child(v)
+		_:
+			row.add_child(_difficulty(300, true))
+			row.add_child(MenuKit.gap())
+			if not room:
+				row.add_child(_seed_box())
+
+func _climb_button() -> Button:
+	var m := MenuKit.mode(_climb)
+	var b := Ui.button(m.name, _choose_climb, 116)
+	b.icon = Assets.tex("ui/%s.png" % m.icon)
+	b.name = "Climb"
+	Ui.tip(b, func() -> Array: return [{"title": m.name, "text": m.line + "\nPress to climb another way."}])
+	return b
+
+func _climb_plate() -> Control:
+	var m := MenuKit.mode(_climb)
+	var h := MenuKit.hbox(4)
+	h.mouse_filter = MOUSE_FILTER_STOP
+	var i := Ui.icon(Assets.tex("ui/%s.png" % m.icon))
+	i.size_flags_vertical = SIZE_SHRINK_CENTER
+	h.add_child(i)
+	h.add_child(Ui.label(m.name, "text", Pal.TEAL, 2))
+	Ui.tip(h, func() -> Array: return [{"title": m.name, "text": m.line}])
+	return h
+
+func _board_choice(room: bool) -> Control:
 	var v := MenuKit.vbox(3)
 	v.size_flags_vertical = SIZE_SHRINK_CENTER
-	v.add_child(_daily_blurb())
-	var c := CheckBox.new()
-	c.text = "Climb online, for the leaderboard. Friends can come along." if Net.has_server() else "Climb online: " + Net.NO_SERVER[0].to_lower() + Net.NO_SERVER.substr(1)
-	c.disabled = not Net.has_server()
-	c.button_pressed = _online_daily()
-	c.toggled.connect(func(on: bool) -> void: TtProfile.set_setting("daily_online", on))
-	v.add_child(c)
+	var wide := 330 if _climb == "Weekly" or room else 470
+	if _climb == "Daily":
+		v.add_child(MenuKit.para("One mountain a day, the same for everybody. Three twists change the rules; you see them once you set out. Today: %s." % str(TtProfile.daily_seed()).trim_prefix("DAILY-"), wide))
+	else:
+		var w: Dictionary = TtProfile.weekly()
+		var best: Variant = w.get("best_solo")
+		var so := "Not climbed yet." if int(w.get("attempts", 0)) == 0 else ("Best alone: %d." % best.score if best != null else "Climbed %d times." % w.attempts)
+		v.add_child(MenuKit.para("The same three rules for everybody, all week. Climb as often as you like: the best one counts. %s left. %s" % [MenuKit.until(int(w.get("ends_at", 0))), so], wide))
+	if not room:
+		var c := CheckBox.new()
+		c.text = "Climb online, for the leaderboard" if Net.has_server() else "Climb online: no online server is set"
+		c.disabled = not Net.has_server()
+		c.button_pressed = _online_daily()
+		c.toggled.connect(func(on: bool) -> void: TtProfile.set_setting("daily_online", on))
+		if c.disabled:
+			Ui.tip(c, func() -> Array: return [{"title": "", "text": Net.NO_SERVER}])
+		v.add_child(c)
 	return v
 
 func _online_daily() -> bool:
 	return Net.has_server() and bool(TtProfile.setting("daily_online", true))
 
-## The daily on the server, where the leaderboard is. Without an answer it is climbed here.
-func _daily_room() -> void:
+## The daily or weekly on the server, where the leaderboard is. Without an answer it is climbed here.
+func _board_room() -> void:
 	if not await Net.settle_seat():
 		_busy = false
 		if is_inside_tree():
@@ -359,13 +598,10 @@ func _daily_room() -> void:
 	if not is_inside_tree() or Router.current != "lobby":
 		return
 	if ok == null:
-		_busy = Client.play_solo(_class, 0, "", true)
+		_busy = Client.play_solo_with(_class, {"mode": _climb})
 		Ui.toast("The leaderboard does not answer. Climbing without it.")
 	else:
-		Client.create_room(_class, 0, "", false, true)
-
-func _daily_blurb() -> Control:
-	return _blurb("One mountain a day, the same for everybody. Three twists change the rules; you see them once you set out. Today: %s." % str(TtProfile.daily_seed()).trim_prefix("DAILY-"))
+		Client.create_room_with(_class, {"mode": _climb})
 
 func _go_box() -> Control:
 	var v := MenuKit.vbox(5)

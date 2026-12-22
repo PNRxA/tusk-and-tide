@@ -16,6 +16,9 @@ const ALL := {
 		"line": "Everyone here has been dead for ages. It has not slowed them down."},
 	"long_night": {"act": 4, "name": "The Crater", "bg": "act4", "music": "act4", "air": "stars", "paper": Color(0.86, 0.82, 0.96),
 		"line": "There is no more mountain. Only sky, and what fell out of it."},
+	"hollow_star": {"act": 4, "name": "The Hollow Star", "bg": "hollow_star", "music": "hollow_star", "boss_music": "morning_boss", "air": "wishes", "paper": Color(0.97, 0.88, 0.95),
+		"line": "Somebody left the light on. Go in.",
+		"dawn": "It was never falling. It was carrying the next morning, and all it needed was somebody to get the door."},
 }
 const HOME := ["fernwild", "frostbite", "emberpeak", "long_night"]
 
@@ -39,6 +42,16 @@ static func bg(id: String, boss := false) -> String:
 static func music(id: String) -> String:
 	var r := info(id)
 	return r.music if Assets.music(r.music) else "act%d" % r.act
+
+## What plays while its boss fights.
+static func boss_music(id: String) -> String:
+	var r := info(id)
+	var own := str(r.get("boss_music", ""))
+	return own if own != "" and Assets.music(own) else ("final_boss" if int(r.act) == 4 else "boss")
+
+## What is said once the mountain is climbed.
+static func dawn(id: String) -> String:
+	return info(id).get("dawn", "The Long Night is over. The star goes out like a candle, and somewhere below, birds.")
 
 ## Position on the way up, for sorting.
 static func order(id: String) -> int:

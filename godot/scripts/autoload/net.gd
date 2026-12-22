@@ -17,6 +17,8 @@ const FRIENDLY := {
 var quiet := false
 ## Achievements of the current run, for its last screen.
 var earned: Array[Dictionary] = []
+## Records it broke, and what it opened: {kind, class, value, before}.
+var records: Array[Dictionary] = []
 
 var _bar: PanelContainer
 var _bar_text: Label
@@ -79,9 +81,12 @@ func _ready() -> void:
 				_remember(l.code, p["class"], 0, 0))
 	Client.left.connect(func(_reason: String) -> void: _forget())
 	Client.achievement_unlocked.connect(func(a: Dictionary) -> void: earned.append(a))
+	Client.record_set.connect(func(r: Dictionary) -> void: records.append(r))
+	Client.endless_opened.connect(func(_by: Dictionary) -> void: records.append({"kind": "endless"}))
 	Client.game_updated.connect(func(_e: Array, v: Dictionary) -> void:
 		if int(v.floor) == 0:
 			earned.clear()
+			records.clear()
 		if v.room.t == "over":
 			_forget()
 		else:

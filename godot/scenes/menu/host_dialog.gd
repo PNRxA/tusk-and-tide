@@ -9,6 +9,9 @@ var _seed: LineEdit
 var _public: CheckBox
 var _set: Button
 var _ok: Button
+var _climb := "Standard"
+var _how: Button
+var _seed_row: Control
 
 func _init() -> void:
 	super()
@@ -28,6 +31,12 @@ func _init() -> void:
 	_set = Ui.button("Settings", _settings, 90)
 	_set.size_flags_horizontal = SIZE_SHRINK_CENTER
 	body.add_child(_set)
+	var c := MenuKit.hbox(6)
+	c.add_child(Ui.label("Climb"))
+	_how = Ui.button("", _choose, 120)
+	_how.size_flags_horizontal = SIZE_EXPAND_FILL
+	c.add_child(_how)
+	body.add_child(c)
 	_public = CheckBox.new()
 	_public.text = "Show in the public room list"
 	body.add_child(_public)
@@ -39,6 +48,7 @@ func _init() -> void:
 	_seed.size_flags_horizontal = SIZE_EXPAND_FILL
 	s.add_child(_seed)
 	body.add_child(s)
+	_seed_row = s
 	var foot := MenuKit.hbox(8)
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot.add_child(Ui.button("Cancel", cancel, 70))
@@ -48,6 +58,14 @@ func _init() -> void:
 	body.add_child(foot)
 	_pick(not Net.has_server())
 
+func _choose() -> void:
+	var d := ModePicker.new().with(true)
+	Ui.open(d)
+	var id: Variant = await d.closed
+	if id != null and is_inside_tree():
+		_climb = id
+		_pick(_lan)
+
 func _settings() -> void:
 	await Net.ask_for_server()
 	_pick(_lan)
@@ -56,6 +74,12 @@ func _pick(lan: bool) -> void:
 	_lan = lan
 	_tabs[0].set_pressed_no_signal(not lan)
 	_tabs[1].set_pressed_no_signal(lan)
+	var m := MenuKit.mode(_climb)
+	_how.text = m.name
+	_how.icon = Assets.tex("ui/%s.png" % m.icon)
+	# Daily, weekly and custom climbs bring their own.
+	_seed_row.modulate.a = 1.0 if _climb in ["Standard", "Endless"] else 0.4
+	_seed.editable = _climb in ["Standard", "Endless"]
 	var nowhere := not lan and not Net.has_server()
 	_set.visible = nowhere
 	_ok.disabled = nowhere
@@ -67,4 +91,4 @@ func _pick(lan: bool) -> void:
 func _go() -> void:
 	if _lan and not TtClient.local_save().is_empty() and not await Ui.confirm("Start over?", "Your saved solo run will be abandoned.", "Host", "Keep it"):
 		return
-	close({"mode": "host", "lan": _lan, "seed": _seed.text.strip_edges(), "public": _public.button_pressed and not _lan})
+	close({"mode": "host", "lan": _lan, "climb": _climb, "seed": _seed.text.strip_edges() if _seed.editable else "", "public": _public.button_pressed and not _lan})

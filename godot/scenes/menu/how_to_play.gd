@@ -75,7 +75,7 @@ func _unit(p: Control, id: String, pos: Vector2, flip := false) -> UnitSprite:
 
 func _climb(p: Control) -> void:
 	_say(p, "A star has hung over the summit for sixty-six million years, half fallen. Lately it has started to move again.", Vector2(6, 4), 410)
-	for e in [["dino", 58, "Rexa", "hits hard"], ["seal", 160, "Marlow", "times tides"], ["hyrax", 262, "Pip", "brings family"], ["ptero", 366, "Kite", "dives"]]:
+	for e in [["dino", 40, "Rexa", "bites"], ["seal", 116, "Marlow", "waits"], ["hyrax", 200, "Pip", "calls family"], ["ptero", 286, "Kite", "dives"], ["mammoth", 374, "Hilda", "stomps"]]:
 		_unit(p, e[0], Vector2(e[1], 126))
 		var l := Ui.label("%s %s" % [e[2], e[3]], "text", Pal.of_class(e[0]))
 		l.position = Vector2(e[1] - l.get_minimum_size().x / 2, 130).round()
@@ -159,7 +159,7 @@ func _path(p: Control) -> void:
 	_say(p, "A boss waits at the top of every act. The map shows you which.", Vector2(6, 172), 410)
 
 func _party(p: Control) -> void:
-	var h := [["ptero", 40], ["dino", 90], ["hyrax", 136], ["seal", 184]]
+	var h := [["ptero", 30], ["mammoth", 82], ["hyrax", 136], ["seal", 186]]
 	for e in h:
 		_unit(p, e[0], Vector2(e[1], 82))
 	var x := 226

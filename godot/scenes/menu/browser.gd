@@ -66,7 +66,7 @@ func _row(r: Dictionary) -> Control:
 	b.disabled = full
 	if full:
 		b.modulate = Color(0.6, 0.6, 0.7)
-	var h := MenuKit.hbox(12)
+	var h := MenuKit.hbox(8)
 	h.set_anchors_preset(PRESET_FULL_RECT)
 	h.offset_left = 12
 	h.offset_right = -12
@@ -75,7 +75,7 @@ func _row(r: Dictionary) -> Control:
 	var where := "Choosing climbers"
 	if r.started:
 		where = "Act %d, floor %d. Drop in" % [r.act, r.floor]
-	for e in [[r.host, 130, Pal.GOLD], [where + ("." if r.started else ""), 170, Pal.TEXT], ["Extinction %d" % r.extinction if int(r.extinction) > 0 else "", 76, Pal.RED_LIGHT]]:
+	for e in [[r.host, 104, Pal.GOLD], [where + ("." if r.started else ""), 150, Pal.TEXT], [MenuKit.mode_note(r), 84, Pal.TEAL], ["Extinction %d" % r.extinction if int(r.extinction) > 0 else "", 76, Pal.RED_LIGHT]]:
 		var l := Ui.label(e[0], "text", e[2])
 		l.custom_minimum_size.x = e[1]
 		l.clip_text = true

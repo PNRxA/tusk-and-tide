@@ -124,18 +124,25 @@ func _main() -> void:
 		var who := ""
 		for s in save.get("seats", []):
 			who = MenuKit.hero(str(s.get("class", ""))).name if who == "" else who
-		_item("Continue", _continue, "%s, act %d, floor %d" % [who, save.get("act", 1), save.get("floor", 0)], Pal.GOLD)
+		_item("Continue", _continue, "%s, %sact %d, floor %d" % [who, "loop %d, " % save.loop if int(save.get("loop", 0)) > 0 else "", save.get("act", 1), save.get("floor", 0)], Pal.GOLD)
 	var seat := Net.seat()
 	if not seat.is_empty():
 		_item("Rejoin %s" % seat.code, _rejoin, "%s, act %d, floor %d" % [MenuKit.hero(seat["class"]).name, seat.act, seat.floor] if int(seat.act) > 0 else "In the lobby", Pal.GOLD)
 	_item("Play Solo", func() -> void: _new_run({"mode": "solo"}), "", Pal.TEXT if not save.is_empty() or not seat.is_empty() else Pal.GOLD)
 	_item("Play Together", _together, "2 to 4 players")
-	_item("Daily Climb", func() -> void: _new_run({"mode": "daily"}), "Done for today" if TtProfile.daily_done() else "")
+	_item("Other Climbs", _other, "Daily, weekly, your own")
 	_item("Compendium", func() -> void: Router.go("compendium"))
 	_item("Profile", func() -> void: Router.go("profile"))
 	_item("Settings", func() -> void: Ui.open(SettingsDialog.new()))
 	if not OS.has_feature("web"):
 		_item("Quit", func() -> void: Audio.quit_game())
+
+func _other() -> void:
+	var d := ModePicker.new().with()
+	Ui.open(d)
+	var id: Variant = await d.closed
+	if id != null and is_inside_tree():
+		_new_run({"mode": "solo", "climb": id})
 
 func _together() -> void:
 	MenuKit.clear(_menu)
@@ -215,6 +222,12 @@ func _first_run() -> void:
 		var d := NameDialog.new()
 		Ui.open(d)
 		await d.closed
+	# The last screen of the climb that told the fifth story shows it, unless the game was closed there.
+	var m: Dictionary = TtProfile.morning()
+	if is_inside_tree() and m.open and not m.seen:
+		TtProfile.set_morning_seen()
+		Ui.open(EndingScreen.new().with({"id": "morning", "name": m.name, "title": "", "pages": m.pages}, true))
+		return
 	if is_inside_tree() and not bool(TtProfile.setting("seen_howto", false)):
 		Ui.open(HowToPlay.new())
 
