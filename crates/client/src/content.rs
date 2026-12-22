@@ -1,8 +1,34 @@
 //! `TtContent`: the compendium for scripts.
-use crate::convert::dict_of;
+use crate::convert::{dict_of, to_variant};
 use godot::prelude::*;
+use serde_json::Value;
+use std::{collections::HashMap, sync::OnceLock};
 
-/// Every card, relic, potion, status, enemy and event in the game. All functions are static.
+struct Book {
+    all: Value,
+    /// (section, id) -> position in the section.
+    index: HashMap<(&'static str, String), usize>,
+}
+
+const SECTIONS: [&str; 8] = ["cards", "relics", "potions", "enemies", "statuses", "keywords", "events", "twists"];
+
+fn book() -> &'static Book {
+    static BOOK: OnceLock<Book> = OnceLock::new();
+    BOOK.get_or_init(|| {
+        let all = serde_json::to_value(tt_core::compendium::compendium()).unwrap_or_default();
+        let mut index = HashMap::new();
+        for section in SECTIONS {
+            for (i, e) in all[section].as_array().into_iter().flatten().enumerate() {
+                // Entries that wrap a view carry the id inside it.
+                let id = ["/id", "/base/id", "/relic/id", "/potion/id", "/name"].iter().find_map(|p| e.pointer(p)?.as_str());
+                index.insert((section, id.unwrap_or_default().to_string()), i);
+            }
+        }
+        Book { all, index }
+    })
+}
+
+/// Every card, relic, potion, enemy, status, keyword and event in the game. All functions are static.
 #[derive(GodotClass)]
 #[class(no_init, base=RefCounted)]
 pub struct TtContent {
@@ -11,6 +37,28 @@ pub struct TtContent {
 
 #[godot_api]
 impl TtContent {
+    /// All entries of a section, sorted by id: cards, relics, potions, enemies, statuses, keywords, events, twists.
+    /// Builds a fresh Array each time, so keep it.
+    #[func]
+    fn all(section: GString) -> VarArray {
+        let entries = book().all.get(section.to_string()).and_then(Value::as_array);
+        if entries.is_none() {
+            godot_error!("TtContent.all: no section {section:?}; there are {SECTIONS:?}");
+        }
+        entries.into_iter().flatten().map(to_variant).collect()
+    }
+    /// One entry, or `{}`.
+    #[func]
+    fn find(section: GString, id: GString) -> VarDictionary {
+        let (b, section) = (book(), section.to_string());
+        let Some(section) = SECTIONS.iter().find(|s| **s == section) else { return VarDictionary::new() };
+        b.index.get(&(*section, id.to_string())).map(|i| dict_of(&b.all[*section][*i])).unwrap_or_default()
+    }
+    /// How many entries a section has.
+    #[func]
+    fn count(section: GString) -> i64 {
+        book().all.get(section.to_string()).and_then(Value::as_array).map_or(0, |a| a.len() as i64)
+    }
     #[func]
     fn protocol_version() -> i64 {
         i64::from(tt_core::protocol::PROTOCOL_VERSION)
@@ -18,9 +66,5 @@ impl TtContent {
     #[func]
     fn version() -> GString {
         GString::from(env!("CARGO_PKG_VERSION"))
-    }
-    #[func]
-    fn todo() -> VarDictionary {
-        dict_of(&serde_json::json!({}))
     }
 }

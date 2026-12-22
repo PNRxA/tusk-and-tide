@@ -39,6 +39,8 @@ async fn main() -> anyhow::Result<()> {
     let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
     tracing_subscriber::fmt().with_env_filter(filter).init();
     let a = Args::parse();
+    // Broken content should stop the server here, not the first run.
+    tt_core::content::content();
     let cfg = Config {
         data_dir: (!a.ephemeral).then_some(a.data_dir),
         max_connections: a.max_connections,

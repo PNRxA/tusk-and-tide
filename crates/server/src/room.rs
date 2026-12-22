@@ -363,7 +363,12 @@ impl Room {
 
     fn note_holdups(&mut self, v: &GameView) {
         let here = |id: PlayerId| self.seat(id).is_some_and(|s| s.out.is_some());
-        let (ready, waiting): (Vec<_>, Vec<_>) = v.players.iter().filter(|p| here(p.id)).partition(|p| p.ready);
+        // The downed, and friends who join next turn, have nothing to be late with.
+        let acts = |id: PlayerId| match &v.room {
+            RoomView::Combat { combat } => combat.allies.iter().any(|u| u.alive && u.player == Some(id)),
+            _ => true,
+        };
+        let (ready, waiting): (Vec<_>, Vec<_>) = v.players.iter().filter(|p| here(p.id) && acts(p.id)).partition(|p| p.ready);
         let now_waiting: Vec<PlayerId> = if ready.is_empty() || self.over { vec![] } else { waiting.iter().map(|p| p.id).collect() };
         if self.holdups.is_empty() && !now_waiting.is_empty() {
             self.holdup_since = Instant::now();

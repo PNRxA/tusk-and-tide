@@ -1,9 +1,12 @@
 //! The only place that calls the rules engine. Every call is fenced: a panic in the engine becomes
 //! an error for that room, which then rolls back to its last good snapshot.
-use crate::stub::{Run, RunConfig};
 use serde::{Deserialize, Serialize};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use tt_core::{protocol::*, schema::Class};
+use tt_core::{
+    protocol::*,
+    run::{Run, RunConfig},
+    schema::Class,
+};
 
 pub type Events = Vec<GameEvent>;
 
@@ -50,7 +53,7 @@ impl Game {
         fenced("remove_player", || self.0.remove_player(id))
     }
     pub fn apply(&mut self, id: PlayerId, cmd: Command) -> Result<Events, Fault> {
-        fenced("apply", || self.0.apply(id, cmd))?.map_err(|e| Fault::Refused { code: e.code.to_string(), message: e.message.to_string() })
+        fenced("apply", || self.0.apply(id, cmd))?.map_err(|e| Fault::Refused { code: e.code, message: e.message })
     }
     /// Test hook: half-apply something, then blow up.
     pub(crate) fn crash(&mut self) -> Result<Events, Fault> {

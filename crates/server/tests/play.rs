@@ -130,6 +130,7 @@ impl Bot {
         }
         Some(match &v.room {
             RoomView::Map => Command::VoteNode { node: v.map.options[self.id as usize % v.map.options.len()] },
+            RoomView::Combat { combat } if !combat.allies.iter().any(|a| a.alive && a.player == Some(self.id)) => return None,
             RoomView::Combat { combat } => {
                 let foe = combat.enemies.iter().filter(|e| e.alive).min_by_key(|e| e.hp).map(|e| e.id);
                 let friend = combat.allies.iter().find(|a| a.alive && a.id != combat.me).map(|a| a.id);
@@ -149,7 +150,9 @@ impl Bot {
                     .unwrap_or(Command::EndTurn { ready: true })
             }
             RoomView::Rewards { rewards, .. } if !rewards.is_empty() && !matches!(&rewards[0], RewardView::Potion { .. }) => Command::TakeReward { index: 0 },
-            RoomView::Rest { actions, taken: false } if actions.iter().any(|a| a.enabled) => Command::Rest { action: actions.iter().find(|a| a.enabled).unwrap().action.clone() },
+            RoomView::Rest { actions, taken: false } if actions.iter().any(|a| a.enabled) => {
+                Command::Rest { action: actions.iter().find(|a| a.enabled).unwrap().action.clone() }
+            }
             RoomView::Event { options, done: false, .. } if options.iter().any(|o| o.enabled) => {
                 Command::PickEventOption { index: options.iter().rposition(|o| o.enabled).unwrap() as u32 }
             }
@@ -169,19 +172,23 @@ impl Bot {
             }
             assert!(Instant::now() < end, "play timed out on floor {} in {:?}", self.v().floor, std::mem::discriminant(&self.v().room));
             if let Some(c) = self.think() {
-                let c = if refused > 3 { if matches!(self.v().room, RoomView::Combat { .. }) { Command::EndTurn { ready: true } } else { Command::Proceed } } else { c };
+                let c = if refused > 3 {
+                    if matches!(self.v().room, RoomView::Combat { .. }) { Command::EndTurn { ready: true } } else { Command::Proceed }
+                } else {
+                    c
+                };
                 self.cmd(c.clone()).await;
-                // Our own answer is the next update or error.
+                // Friends' updates look like answers too. A request that is always refused marks the place
+                // where the server is done with our command, and everything before it has been seen.
+                self.send(ClientMsg::SetClass { class: Class::Dino }).await;
+                refused += 1;
                 loop {
                     match self.recv().await.expect("still connected") {
-                        ServerMsg::Update { .. } => {
-                            refused = 0;
-                            break;
-                        }
+                        ServerMsg::Update { .. } => refused = 0,
+                        ServerMsg::Error { code, .. } if code == "already_started" => break,
                         ServerMsg::Error { code, message } => {
-                            refused += 1;
+                            assert_ne!(code, "internal");
                             assert!(refused < 8, "stuck: {code} {message} after {c:?}");
-                            break;
                         }
                         _ => {}
                     }
@@ -328,7 +335,15 @@ async fn runs_survive_a_server_restart() {
     let b = Bot::join(&s, "Rexa", Class::Dino, &code).await;
     a.wait_for("both", |v| v.players.len() == 2).await;
     let (ta, tb) = (a.token.clone(), b.token.clone());
-    assert!(tokio::task::spawn_blocking({ let d = dir.path().to_owned(); move || Embedded::start_with("127.0.0.1:0".parse().unwrap(), on_disk(&d)).is_err() }).await.unwrap(), "the data dir is locked");
+    assert!(
+        tokio::task::spawn_blocking({
+            let d = dir.path().to_owned();
+            move || Embedded::start_with("127.0.0.1:0".parse().unwrap(), on_disk(&d)).is_err()
+        })
+        .await
+        .unwrap(),
+        "the data dir is locked"
+    );
     tokio::task::spawn_blocking(move || s.stop()).await.unwrap();
     a.error("server_restarting").await;
     let before = a.v().clone();

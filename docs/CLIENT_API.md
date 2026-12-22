@@ -115,7 +115,20 @@ units are what cards target, player ids are what `give_potion` and chat use. `Un
 
 ## `TtContent`
 
-@@CONTENT@@
+`all(section)`, `find(section, id)` (or `{}`), `count(section)`, `version()`, `protocol_version()`. Shapes are in
+[`crates/core/src/compendium.rs`](../crates/core/src/compendium.rs):
+
+| Section | Entry |
+|---|---|
+| `cards` | `{base: CardView, upgraded: CardView or null, coop_only}` |
+| `relics` | `{pool, coop_only, relic: RelicView}` |
+| `potions` | `{pool, potion: PotionView}` |
+| `enemies` | `{id, name, hp: [min, max], lore, act, tier, statuses, moves: [{name, intent, text}]}` |
+| `statuses`, `keywords` | `{id, name, text}` (+ `kind` for statuses), also for `[kw=id]` tooltips |
+| `events` | `{id, name, acts, art, text}` |
+| `twists` | `{name, text}`: rule changes that daily runs draw from |
+
+`all` builds a new Array every time: call it once and keep it. Combine with `TtProfile.is_seen("cards", id)` to hide what has not been met.
 
 ## Developing
 

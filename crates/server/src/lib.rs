@@ -9,7 +9,6 @@ mod engine;
 mod hub;
 mod room;
 mod store;
-mod stub;
 pub mod util;
 
 pub use config::Config;

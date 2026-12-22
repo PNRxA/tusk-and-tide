@@ -620,6 +620,7 @@ mod tests {
             players: vec![me],
             map: MapView { nodes: vec![], at: None, visited: vec![], options: vec![], votes: vec![] },
             room,
+            twists: vec![],
         }
     }
 
