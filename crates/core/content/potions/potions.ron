@@ -57,7 +57,7 @@
   // ===== Dino =====
   (id: "hot_blood", name: "Hot Blood", pool: Dino, rarity: Common,
    effects: [Apply(status: "fury", amount: N(8), to: Me)], text: "Gain 8 Fury.", icon: "flask crimson"),
-  (id: "gravy_boat", name: "Gravy Boat", pool: Dino, rarity: Uncommon,
+  (id: "gravy_boat", name: "Gravy Boat", pool: Dino, rarity: Uncommon, unlock: 2,
    effects: [Apply(status: "might", amount: N(1), to: Me), Echo(count: N(1), filter: Kind(Attack))],
    text: "Gain 1 Might. Your next Attack this turn is played twice.", icon: "horn brown"),
   (id: "egg_nog", name: "Egg Nog", pool: Dino, rarity: Uncommon,
@@ -76,7 +76,7 @@
    text: "Enter High Tide. Draw 2 cards. Gain 1 Energy.", icon: "flask blue"),
   (id: "floe_water", name: "Floe Water", pool: Seal, rarity: Uncommon, targeting: Enemy,
    effects: [Apply(status: "chill", amount: N(4))], text: "Apply 4 Chill.", icon: "tall ice"),
-  (id: "knights_grog", name: "Knight's Grog", pool: Seal, rarity: Rare,
+  (id: "knights_grog", name: "Knight's Grog", pool: Seal, rarity: Rare, unlock: 2,
    effects: [Block(amount: N(15)), Apply(status: "keep_block", amount: N(1), to: Me)],
    text: "Gain 15 Block. Your Block no longer expires this combat.", icon: "horn navy"),
 
@@ -85,7 +85,7 @@
    effects: [Apply(status: "colony", amount: N(4), to: Me)], text: "Gain 4 Colony.", icon: "jar brown"),
   (id: "bottled_noon", name: "Bottled Noon", pool: Hyrax, rarity: Common,
    effects: [Apply(status: "bask", amount: N(9), to: Me)], text: "Gain 9 Bask.", icon: "round gold"),
-  (id: "heritage_extract", name: "Heritage Extract", pool: Hyrax, rarity: Uncommon,
+  (id: "heritage_extract", name: "Heritage Extract", pool: Hyrax, rarity: Uncommon, unlock: 2,
    effects: [Apply(status: "venom", amount: N(6), to: AllFoes)], text: "Apply 6 Venom to all enemies.", icon: "flask olive"),
   (id: "tooth_tonic", name: "Tooth Tonic", pool: Hyrax, rarity: Rare,
    effects: [AddCard(card: "milk_tooth", pile: Hand, count: N(5), upgraded: true)],

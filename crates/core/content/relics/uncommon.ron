@@ -111,7 +111,7 @@
         id: "wind_chime",
         name: "Wind Chime",
         pool: Neutral,
-        rarity: Uncommon,
+        rarity: Uncommon, unlock: 1,
         hooks: [
             (on: CardPlayed, when: CardIs(CostAtMost(0)), every: 4, once_per_turn: true, effects: [Energy(amount: N(1), to: Me)]),
         ],
@@ -123,7 +123,7 @@
         id: "patient_moss",
         name: "Patient Moss",
         pool: Neutral,
-        rarity: Uncommon,
+        rarity: Uncommon, unlock: 2,
         hooks: [
             (on: TurnEnd, when: Not(AtLeast(CardsPlayedThisTurn, 4)), effects: [Block(amount: N(5))]),
         ],
@@ -204,7 +204,7 @@
         id: "brood_basket",
         name: "Brood Basket",
         pool: Dino,
-        rarity: Uncommon,
+        rarity: Uncommon, unlock: 4,
         hooks: [
             (on: CardPlayed, when: CardIs(Tag("egg")), effects: [Apply(status: "might", amount: N(1), to: Me)]),
         ],
@@ -216,7 +216,7 @@
         id: "tide_table",
         name: "Tide Table",
         pool: Seal,
-        rarity: Uncommon,
+        rarity: Uncommon, unlock: 4,
         hooks: [
             (on: StatusGained, when: StatusIs("low_tide"), once_per_turn: true, effects: [Draw(amount: N(1), to: Me)]),
         ],
@@ -260,7 +260,7 @@
         id: "family_portrait",
         name: "Family Portrait",
         pool: Hyrax,
-        rarity: Uncommon,
+        rarity: Uncommon, unlock: 4,
         hooks: [
             (on: EnemyDied, effects: [Apply(status: "colony", amount: N(1), to: Me)]),
         ],

@@ -27,7 +27,7 @@
         id: "endless_scroll",
         name: "Endless Scroll",
         pool: Neutral,
-        rarity: Rare,
+        rarity: Rare, unlock: 3,
         hooks: [
             (on: TurnEnd, when: HandEmpty, effects: [Apply(status: "next_draw", amount: N(2), to: Me)]),
         ],
@@ -85,7 +85,7 @@
         id: "star_chart",
         name: "Star Chart",
         pool: Neutral,
-        rarity: Rare,
+        rarity: Rare, unlock: 5,
         hooks: [
             (on: AfterDraw, once_per_combat: true, effects: [ModifyCost(pick: All, by: -1)]),
         ],
@@ -107,7 +107,7 @@
         id: "thunder_drum",
         name: "Thunder Drum",
         pool: Neutral,
-        rarity: Rare,
+        rarity: Rare, unlock: 4,
         hooks: [
             (on: CardPlayed, when: CardIs(Kind(Attack)), every: 10, effects: [Echo(count: N(1), filter: Kind(Attack))]),
         ],
