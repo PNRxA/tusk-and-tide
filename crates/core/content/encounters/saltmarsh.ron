@@ -1,0 +1,34 @@
+[
+    // Easy
+    (id: "sm_mudskipper", name: "Out of the Sea and Proud of It", act: 1, region: "saltmarsh", tier: Easy, enemies: ["mudskipper"]),
+    (id: "sm_barnacles", name: "Just the One Family", act: 1, region: "saltmarsh", tier: Easy, enemies: ["barnacle_cluster", "barnacle_cluster"]),
+    (id: "sm_salt_crab", name: "Well Preserved", act: 1, region: "saltmarsh", tier: Easy, enemies: ["salt_crab"]),
+    (id: "sm_heron", name: "One Reed Too Many", act: 1, region: "saltmarsh", tier: Easy, enemies: ["marsh_heron"]),
+    (id: "sm_troop", name: "Routine Patrol", act: 1, region: "saltmarsh", tier: Easy, enemies: ["trilobite_troop"]),
+    (id: "sm_jelly", name: "Something Drifting", act: 1, region: "saltmarsh", tier: Easy, enemies: ["drift_jelly"]),
+    (id: "sm_hermit", name: "Free to a Good Home", act: 1, region: "saltmarsh", tier: Easy, enemies: ["hermit_hoarder"]),
+    // Normal
+    (id: "sm_gulls", name: "Hold On to Your Lunch", act: 1, region: "saltmarsh", tier: Normal, enemies: ["gull_gang"]),
+    (id: "sm_gulls_hermit", name: "A Dispute About Ownership", act: 1, region: "saltmarsh", tier: Normal, enemies: ["hermit_hoarder", "gull_gang"], weight: 5),
+    (id: "sm_eel_jelly", name: "Do Not Touch the Water", act: 1, region: "saltmarsh", tier: Normal, enemies: ["drift_jelly", "eel_coil"]),
+    (id: "sm_wraith_barnacle", name: "The Post at the End of the Pier", act: 1, region: "saltmarsh", tier: Normal, enemies: ["barnacle_cluster", "reed_wraith"]),
+    (id: "sm_heron_skipper", name: "Lunch Talks Back", act: 1, region: "saltmarsh", tier: Normal, enemies: ["mudskipper", "marsh_heron"], weight: 6),
+    (id: "sm_reef", name: "The Whole Hull", act: 1, region: "saltmarsh", tier: Normal, enemies: ["barnacle_cluster", "barnacle_cluster", "barnacle_cluster"]),
+    (id: "sm_troop_jelly", name: "Left, Right, Ow", act: 1, region: "saltmarsh", tier: Normal, enemies: ["trilobite_troop", "drift_jelly"]),
+    (id: "sm_skippers", name: "A Matter of Precedence", act: 1, region: "saltmarsh", tier: Normal, enemies: ["mudskipper", "mudskipper"]),
+    (id: "sm_salt_barnacle", name: "Salt and Lime", act: 1, region: "saltmarsh", tier: Normal, enemies: ["barnacle_cluster", "salt_crab"]),
+    (id: "sm_wraith_jelly", name: "Still Water, Pale Light", act: 1, region: "saltmarsh", tier: Normal, enemies: ["drift_jelly", "reed_wraith"]),
+    (id: "sm_eel_salt", name: "Brine Battery", act: 1, region: "saltmarsh", tier: Normal, enemies: ["salt_crab", "eel_coil"], weight: 5),
+    (id: "sm_troop_wraith", name: "Lost Patrol", act: 1, region: "saltmarsh", tier: Normal, enemies: ["trilobite_troop", "reed_wraith"], weight: 5),
+    // Elite
+    (id: "sm_wreck", name: "The Welcome Return", act: 1, region: "saltmarsh", tier: Elite, enemies: ["wreck_mimic"]),
+    (id: "sm_fisher", name: "The One That Got Away", act: 1, region: "saltmarsh", tier: Elite, enemies: ["spinosaur_fisher"]),
+    (id: "sm_witch", name: "The Tide Witch", act: 1, region: "saltmarsh", tier: Elite, enemies: ["tide_witch"]),
+    // Boss
+    (id: "sm_undertow", name: "The Undertow", act: 1, region: "saltmarsh", tier: Boss, enemies: ["the_undertow"]),
+    (id: "sm_archelon", name: "Admiral Archelon", act: 1, region: "saltmarsh", tier: Boss, enemies: ["admiral_archelon"]),
+    // Event
+    (id: "ev_house_viewing", name: "The Sitting Tenant", act: 1, region: "saltmarsh", tier: Event, enemies: ["hermit_hoarder", "barnacle_cluster"]),
+    (id: "ev_gull_court", name: "A Majority of Gulls", act: 1, region: "saltmarsh", tier: Event, enemies: ["gull_gang", "mudskipper"]),
+    (id: "ev_tide_lesson", name: "Office Hours", act: 1, region: "saltmarsh", tier: Event, enemies: ["tide_witch"]),
+]

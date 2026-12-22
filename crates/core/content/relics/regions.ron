@@ -1,0 +1,76 @@
+[
+    // Keepsakes of the Saltmarsh, the Sunless Trench and the Boneyard. Only their events give them.
+    (
+        id: "hermits_key",
+        name: "The Spare Key",
+        pool: Neutral,
+        rarity: Event,
+        hooks: [
+            (on: ChestOpened, run: [Gold(60)]),
+            (on: CombatStart, effects: [Block(amount: N(5))]),
+        ],
+        text: "Whenever you open a chest, gain 60 Gold. At the start of each combat, gain 5 Block.",
+        flavor: "Fits any lock that somebody is still living behind.",
+        icon: "small brass key with a crab claw for a handle",
+    ),
+    (
+        id: "witchs_almanac",
+        name: "Drowned Almanac",
+        pool: Neutral,
+        rarity: Event,
+        hooks: [
+            (on: TurnStart, every: 3, effects: [Draw(amount: N(2)), Energy(amount: N(1))]),
+        ],
+        text: "Every 3rd turn, draw 2 more cards and gain 1 Energy.",
+        flavor: "In the margin, twice underlined: \"NOT YET\".",
+        icon: "damp folded chart with blue waves and ink notes",
+    ),
+    (
+        id: "grandfathers_medal",
+        name: "Grandfather's Medal",
+        pool: Neutral,
+        rarity: Event,
+        hooks: [
+            (on: Attacked, when: Not(AtLeast(Trigger, 1)), once_per_turn: true, effects: [Apply(status: "next_block", amount: N(5), to: Me)]),
+        ],
+        text: "The first time each turn that you block an attack completely, gain 5 Block at the start of your next turn.",
+        flavor: "For holding. It does not say what, or for how long.",
+        icon: "tarnished silver medal on a sea-green ribbon",
+    ),
+    (
+        id: "borrowed_breath",
+        name: "Borrowed Breath",
+        pool: Neutral,
+        rarity: Event,
+        hooks: [
+            (on: HpLost, when: HpBelowPct(Me, 40), once_per_combat: true, effects: [Block(amount: N(15)), Apply(status: "next_energy", amount: N(1), to: Me)]),
+        ],
+        text: "The first time each combat that you lose HP while below 40% HP, gain 15 Block, and 1 Energy next turn.",
+        flavor: "The bell would like it back when you have finished.",
+        icon: "glass jar holding one large silver bubble",
+    ),
+    (
+        id: "numbered_bone",
+        name: "Specimen 4,117",
+        pool: Neutral,
+        rarity: Event,
+        hooks: [
+            (on: CardExhausted, once_per_turn: true, effects: [Draw(amount: N(1))]),
+        ],
+        text: "The first time each turn that you Exhaust a card, draw a card.",
+        flavor: "The label says \"left\". It does not say left what.",
+        icon: "small white bone with a paper number tag tied on",
+    ),
+    (
+        id: "noon_glass",
+        name: "Noon Glass",
+        pool: Neutral,
+        rarity: Event,
+        hooks: [
+            (on: TurnStart, when: All([AtLeast(Turn, 4), Not(AtLeast(Turn, 5))]), effects: [Energy(amount: N(2)), Apply(status: "might", amount: N(2), to: Me)]),
+        ],
+        text: "On turn 4 of each combat, gain 2 Energy and 2 Might.",
+        flavor: "The sand only falls when nobody is looking at it. It is always nearly time.",
+        icon: "hourglass with golden sand and a tiny sun inside",
+    ),
+]
