@@ -43,6 +43,8 @@ func _ready() -> void:
 	c.ping.connect(_on_ping)
 	c.presence.connect(_on_presence)
 	c.turn_timer.connect(_on_timer)
+	c.error.connect(_on_error)
+	c.connected.connect(_on_connected)
 	Game.updated.connect(_on_update)
 	if not Game.view.is_empty():
 		_on_update([], Game.view)
@@ -190,8 +192,10 @@ func _react(events: Array) -> void:
 # ------------------------------------------------------------------ choices
 
 func _show_choice(choice: Variant) -> void:
-	var key := JSON.stringify(choice) if choice != null else ""
+	var key := _key_of(choice) if choice != null else ""
 	if key == _choice_key:
+		if is_instance_valid(_choice) and _choice.has_method("update"):
+			_choice.update(choice)
 		return
 	_choice_key = key
 	if is_instance_valid(_choice):
@@ -217,6 +221,25 @@ func _show_choice(choice: Variant) -> void:
 			# Swept away unanswered, as when the party walks on while a latecomer still picks: ask again.
 			_choice_key = "")
 	Ui.open(d)
+
+## The same for as long as the question is the same, though numbers on its cards may change meanwhile.
+func _key_of(choice: Dictionary) -> String:
+	if int(choice.get("id", 0)) > 0:
+		return str(choice.id)
+	return JSON.stringify([choice.prompt, choice.min, choice.max, choice.options.map(func(o: Dictionary) -> Variant: return o.card.uid if o.t == "card" else o)])
+
+## A refused or lost answer leaves the question open: ask again. An open dialog stays as it is.
+func _on_error(_code: String, _message: String) -> void:
+	if is_instance_valid(_choice) or Game.view.is_empty():
+		return
+	_choice_key = ""
+	if not _pumping and room:
+		_show_choice(Game.view.me.get("choice"))
+
+## The state that follows a reconnection asks again.
+func _on_connected(_id: int, _resumed: bool) -> void:
+	if not is_instance_valid(_choice):
+		_choice_key = ""
 
 # ------------------------------------------------------------------ bars
 
@@ -250,12 +273,20 @@ func show_menu() -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	m.body.add_child(t)
 	m.body.add_child(Ui.button("Resume", m.cancel, 150))
-	m.body.add_child(Ui.button("Settings", func() -> void: Ui.open(load("res://scenes/components/settings_dialog.gd").new())))
+	m.body.add_child(Ui.button("Settings", func() -> void: Ui.open(SettingsDialog.new())))
 	if solo and not Game.client.is_lan():
 		m.body.add_child(Ui.button("Open to Friends (LAN)", func() -> void:
 			m.close(null)
 			if Game.client.set_lan(true):
-				Ui.toast("Friends can join %s with code %s." % [Game.client.lan_address(), Game.client.room_code()], "good")))
+				var at: Dictionary = Game.client.lan_info()
+				Ui.toast("Friends can join %s with code %s." % [at.addresses[0], at.code], "good")
+			else:
+				Ui.toast("Could not open the game to the network.", "bad")))
+	elif Game.client.is_lan():
+		var at: Dictionary = Game.client.lan_info()
+		var l := Ui.rich("[center]Friends can join\n[color=#f4d069]%s[/color]\nwith code [color=#f4d069]%s[/color][/center]" % [" or ".join(at.addresses.slice(0, 2)), at.code])
+		l.custom_minimum_size.x = 150
+		m.body.add_child(l)
 	m.body.add_child(Ui.button("Save and Quit" if solo else "Leave (Keep Seat)", func() -> void:
 		m.close(null)
 		Game.client.disconnect_from_server()

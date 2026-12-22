@@ -263,7 +263,7 @@ func _beast(e: Dictionary, known: bool) -> void:
 	stage.size = Vector2(450, 162)
 	stage.clip_contents = true
 	box.add_child(stage)
-	var back := Ui.icon(Assets.tex("bg/act%d.png" % int(e.act) if int(e.act) in [1, 2, 3, 4] else 1))
+	var back := Ui.icon(Assets.tex("bg/act%d.png" % (int(e.act) if int(e.act) in [1, 2, 3, 4] else 1)))
 	var holder := Control.new()
 	holder.clip_contents = true
 	holder.position = Vector2(3, 3)

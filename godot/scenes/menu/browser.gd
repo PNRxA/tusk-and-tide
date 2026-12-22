@@ -29,7 +29,7 @@ func _ready() -> void:
 	foot.size = Vector2(520, 26)
 	foot.add_child(Ui.button("Refresh", _refresh, 90))
 	foot.add_child(MenuKit.gap())
-	var q := Ui.button("Quick Play", func() -> void: Router.go("lobby", {"mode": "quick"}), 110)
+	var q := Ui.button("Quick Play", func() -> void: Net.visit("lobby", {"mode": "quick"}), 110)
 	q.theme_type_variation = "Primary"
 	foot.add_child(q)
 	add_child(foot)
@@ -59,7 +59,7 @@ func show_rooms(rooms: Array) -> void:
 func _row(r: Dictionary) -> Control:
 	var full: bool = r.players >= r.max_players
 	var b := MenuKit.plaque(Vector2(486, 38), func() -> void:
-		Router.go("lobby", {"mode": "join", "code": r.code}))
+		Net.visit("lobby", {"mode": "join", "code": r.code}))
 	b.toggle_mode = false
 	b.add_theme_stylebox_override("pressed", Ui.box("panel_dark"))
 	b.add_theme_stylebox_override("disabled", Ui.box("panel_dark"))
@@ -93,7 +93,7 @@ func _code() -> void:
 	Ui.open(d)
 	var r: Variant = await d.closed
 	if r is Dictionary:
-		Router.go("lobby", r)
+		Net.visit("lobby", r)
 
 func _back() -> void:
 	Client.disconnect_from_server()

@@ -48,7 +48,13 @@ func _build() -> void:
 	Game.lobby_changed.connect(func(_l: Dictionary) -> void:
 		if not _going:
 			Ui.toast("The party is getting ready to climb again.", "good"))
+	Client.error.connect(_on_error)
 	_count_up(s)
+
+## The room may be gone by now; the results stay.
+func _on_error(_code: String, _message: String) -> void:
+	_going = false
+	_again.disabled = false
 
 var _going := false
 
@@ -73,7 +79,8 @@ func _climb_again() -> void:
 	_going = true
 	if Game.lobby.is_empty():
 		_again.disabled = true
-		Game.lobby_changed.connect(_to_lobby, CONNECT_ONE_SHOT)
+		if not Game.lobby_changed.is_connected(_to_lobby):
+			Game.lobby_changed.connect(_to_lobby, CONNECT_ONE_SHOT)
 		Client.return_to_lobby()
 	else:
 		Router.go("lobby", {"mode": "host"})

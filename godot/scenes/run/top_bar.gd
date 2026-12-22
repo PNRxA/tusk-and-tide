@@ -71,7 +71,7 @@ func _ready() -> void:
 	_code.pressed.connect(func() -> void:
 		DisplayServer.clipboard_set(str(_view.get("code", "")))
 		Ui.toast("Room code copied.", "good"))
-	Ui.tip(_code, func() -> Array: return [{"title": "Room %s" % _view.get("code", ""), "text": "Friends can join with this code at any time. Click to copy."}])
+	Ui.tip(_code, _code_help)
 	row.add_child(_code)
 	_social.append(_button(row, Assets.tex("emotes/wave.png"), "Emote [G]", emote_pressed))
 	_social.append(_button(row, Assets.tex("ui/chat.png"), "Chat [T]", chat_pressed))
@@ -111,6 +111,11 @@ func _button(row: Control, tex: Texture2D, title: String, sig: Signal) -> Button
 	Ui.tip(b, func() -> Array: return [{"title": title, "text": "", "color": Pal.TEXT}])
 	row.add_child(b)
 	return b
+
+func _code_help() -> Array:
+	var at: Dictionary = Game.client.lan_info()
+	return [{"title": "Room %s" % _view.get("code", ""), "text": "Friends can join with this code at any time%s. Click to copy." % (
+		", on the same network at [b]%s[/b]" % " or ".join(at.addresses.slice(0, 2)) if not at.is_empty() else "")}]
 
 func _place_help() -> Array:
 	var out := [{"title": "%s, floor %d" % [_view.act_name, _view.floor], "text": "Waiting at the end: %s." % Game.name_of("enemies", _view.boss)}]

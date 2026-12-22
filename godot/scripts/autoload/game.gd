@@ -20,7 +20,7 @@ func _ready() -> void:
 	client = Client
 	client.game_updated.connect(_on_game)
 	client.lobby_updated.connect(_on_lobby)
-	client.left.connect(func() -> void: view = {}; lobby = {})
+	client.left.connect(_on_left)
 	client.error.connect(_on_error)
 	client.disconnected.connect(_on_disconnected)
 	client.reconnecting.connect(func(attempt: int, _delay: float, _why: String) -> void:
@@ -50,6 +50,18 @@ func _on_game(events: Array, v: Dictionary) -> void:
 func _on_lobby(l: Dictionary) -> void:
 	lobby = l
 	lobby_changed.emit(l)
+
+## The room is gone, or no longer ours. Only leaving on purpose needs no words.
+func _on_left(reason: String) -> void:
+	if view.get("room", {}).get("t", "") == "over":
+		return	# the results stay until the player moves on
+	view = {}
+	lobby = {}
+	if reason == "requested" or not Router.current in ["run", "lobby"]:
+		return
+	client.disconnect_from_server()
+	Ui.toast("The room was closed." if reason == "closed" else "Your seat in that room is gone.", "bad")
+	Router.go("title")
 
 func _on_error(_code: String, message: String) -> void:
 	Audio.sfx("ui_error")

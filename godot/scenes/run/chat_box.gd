@@ -1,6 +1,6 @@
 class_name ChatBox
 extends Control
-## Chat lines that fade away, an input line (T or Enter) and the emote wheel (G).
+## Chat lines that fade away, an input line (T) and the emote wheel (G).
 
 const EMOTES := ["wave", "thanks", "wow", "laugh", "sad", "help", "attack", "defend"]
 

@@ -89,14 +89,13 @@ func in_room() -> bool:
 	return not _lobby.is_empty()
 
 func _connect_first() -> void:
-	if str(_with.get("address", "")) != "":
-		Client.connect_to(_with.address)
-	else:
-		Net.go_online()
+	Net.go_online(str(_with.get("address", "")))
 
 func _open_room() -> void:
 	_asked = true
 	if _with.get("lan", false):
+		# The saved run was given up in the dialog; it should not open instead.
+		TtClient.forget_local_save()
 		if not Client.start_local(true):
 			Ui.toast("Could not open a room on this computer.", "bad")
 			return
@@ -275,7 +274,7 @@ func _refresh() -> void:
 		_head.remove_child(c)
 		c.queue_free()
 	_head.add_child(MenuKit.gap())
-	(_head.get_child(1) as Label).text = {"daily": "Daily Climb", "join": "Join room %s" % _with.get("code", ""), "quick": "Quick Play"}.get(_mode, "Choose your climber") if not in_room() else ("Choose your climber" if _alone() else "The party gathers")
+	(_head.get_child(1) as Label).text = {"daily": "Daily Climb", "join": "Join room %s" % _with.get("code", ""), "quick": "Quick Play"}.get(_mode, "Choose your climber") if not in_room() else "Daily Climb" if _lobby.get("daily", false) else ("Choose your climber" if _alone() else "The party gathers")
 	if in_room() and not _alone():
 		_head.add_child(_code_plate())
 	MenuKit.clear(_bottom)
@@ -286,12 +285,13 @@ func _refresh() -> void:
 	var row := MenuKit.hbox(10)
 	bar.add_child(row)
 	if _alone():
-		row.add_child(_difficulty(300, true))
+		row.add_child(_daily_blurb() if _lobby.get("daily", false) else _difficulty(300, true))
 		row.add_child(MenuKit.gap())
 	elif in_room():
 		row.add_child(_party())
 		row.add_child(MenuKit.gap())
-		row.add_child(_difficulty(140, is_host()))
+		if not _lobby.get("daily", false):
+			row.add_child(_difficulty(140, is_host()))
 	else:
 		match _mode:
 			"solo":
@@ -299,7 +299,7 @@ func _refresh() -> void:
 				row.add_child(MenuKit.gap())
 				row.add_child(_seed_box())
 			"daily":
-				row.add_child(_blurb("One mountain a day, the same for everybody. Three twists change the rules; you see them once you set out. Today: %s." % str(TtProfile.daily_seed()).trim_prefix("DAILY-")))
+				row.add_child(_daily_blurb())
 				row.add_child(MenuKit.gap())
 			"join":
 				row.add_child(_blurb("Pick who you will be. If the party is already climbing you get cards, relics and Gold to match, and join them where they are."))
@@ -316,6 +316,9 @@ func _blurb(t: String) -> Control:
 	var l := MenuKit.para(t, 400)
 	l.size_flags_vertical = SIZE_SHRINK_CENTER
 	return l
+
+func _daily_blurb() -> Control:
+	return _blurb("One mountain a day, the same for everybody. Three twists change the rules; you see them once you set out. Today: %s." % str(TtProfile.daily_seed()).trim_prefix("DAILY-"))
 
 func _go_box() -> Control:
 	var v := MenuKit.vbox(5)

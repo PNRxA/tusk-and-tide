@@ -1,7 +1,7 @@
 class_name ChoiceOverlay
 extends Modal
 ## Asks for `me.choice` during a fight: any mix of cards, relics, potions and texts. `closed` carries the picked indices.
-## "Look around" hides it for a moment, so the fight or the map can be seen.
+## "Look Around" (also Esc, or a click beside it) hides it for a moment, so the fight can be seen.
 
 var _choice := {}
 var _picks: Array[int] = []
@@ -9,6 +9,7 @@ var _items: Array[Control] = []
 var _ok: Button
 var _count: Label
 var _peek: Button
+var _looking := false
 
 func build(choice: Dictionary) -> void:
 	_choice = choice
@@ -37,6 +38,7 @@ func build(choice: Dictionary) -> void:
 	if cards_only and rows > 2:
 		var scroll := ScrollContainer.new()
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.follow_focus = true
 		scroll.custom_minimum_size = Vector2(cols * 90 + 26, 240)
 		scroll.add_child(pad)
 		body.add_child(scroll)
@@ -45,11 +47,22 @@ func build(choice: Dictionary) -> void:
 	for i in options.size():
 		var c := _item(options[i], big)
 		c.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		c.focus_mode = FOCUS_ALL
 		c.gui_input.connect(func(e: InputEvent) -> void:
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-				_pick(i, e.double_click))
+				_pick(i, e.double_click)
+			elif Net.hit(e, "ui_accept") and not e.is_echo():
+				c.accept_event()
+				# Once more on the card that is already picked takes it.
+				_pick(i, most == 1 and _picks.has(i)))
+		c.focus_entered.connect(func() -> void:
+			set_meta("first_focus", c)
+			_refresh())
+		c.focus_exited.connect(_refresh)
 		grid.add_child(c)
 		_items.append(c)
+	if not _items.is_empty():
+		set_meta("first_focus", _items[0])
 	var foot := HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot.add_theme_constant_override("separation", 10)
@@ -70,12 +83,37 @@ func build(choice: Dictionary) -> void:
 	add_child(_peek)
 	_refresh()
 
+## Newer numbers on the same cards, while my picks stay.
+func update(choice: Dictionary) -> void:
+	if choice.options.size() != _items.size():
+		return
+	_choice = choice
+	for i in _items.size():
+		var o: Dictionary = choice.options[i]
+		if _items[i] is CardView and o.t == "card" and _items[i].card.hash() != o.card.hash():
+			_items[i].set_card(o.card)
+	_refresh()
+
+## It has to be answered, so Esc only makes way for a look at the fight.
+func cancel() -> void:
+	Audio.sfx("ui_back")
+	_look(not _looking)
+
 func _look(on: bool) -> void:
+	_looking = on
+	var back: Control = get_meta("first_focus") if has_meta("first_focus") and get_meta("first_focus") != _peek else null
 	for c in get_children():
 		if c is Control:
 			c.visible = not on
 	_peek.visible = on
 	mouse_filter = MOUSE_FILTER_IGNORE if on else MOUSE_FILTER_STOP
+	if on:
+		set_meta("item", back)
+		set_meta("first_focus", _peek)
+		_peek.grab_focus()
+	elif get_meta("item", null) != null:
+		set_meta("first_focus", get_meta("item"))
+		get_meta("item").grab_focus()
 
 func _item(o: Dictionary, big: bool) -> Control:
 	if o.t == "card":
@@ -130,6 +168,6 @@ func _refresh() -> void:
 		if c is CardView:
 			c.selected = _picks.has(i)
 		else:
-			c.self_modulate = Color(1.7, 1.5, 0.9) if _picks.has(i) else Color.WHITE
+			c.self_modulate = Color(1.7, 1.5, 0.9) if _picks.has(i) else (Color(1.35, 1.35, 1.5) if c.has_focus() else Color.WHITE)
 	_ok.disabled = _picks.is_empty() or _picks.size() < int(_choice.min)
 	_count.text = "%d / %d" % [_picks.size(), _choice.max]

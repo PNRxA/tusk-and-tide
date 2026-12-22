@@ -288,9 +288,17 @@ func _cut_off() -> bool:
 	return Client.state() == "reconnecting"
 
 func _on_reconnecting(_attempt: int, _delay: float, _why: String) -> void:
-	_hand.forgive()
+	_take_back()
 	if not _latest.is_empty():
 		_sync_mine()
+
+## The server never got (or refused) what I just played: those cards leave the stage and return to the hand.
+func _take_back() -> void:
+	_hand.forgive()
+	for uid: int in _flying.keys():
+		if not _flying[uid].get_meta("acked", false):
+			_flying[uid].queue_free()
+			_flying.erase(uid)
 
 func _mine() -> Dictionary:
 	for a: Dictionary in _latest.get("allies", []):
@@ -304,6 +312,11 @@ func _i_am_ready() -> bool:
 func _i_am_down() -> bool:
 	return not _mine().get("alive", false)
 
+## I am down and nobody who still stands is here: the fight waits for me to let it go on.
+func _left_alone() -> bool:
+	return int(_latest.get("me", 0)) != 0 and _i_am_down() and not _latest.get("allies", []).any(func(a: Dictionary) -> bool:
+		return a.alive and a.get("player") != null and Game.player(a.player).get("connected", false))
+
 func _refresh_buttons() -> void:
 	var living := 0
 	var done := 0
@@ -313,7 +326,7 @@ func _refresh_buttons() -> void:
 			done += int(a.ready)
 	var players_turn: bool = _latest.get("side", "") == "players" and _deferred == 0
 	var ready_ := _i_am_ready()
-	_end.disabled = not players_turn or _i_am_down() or _cut_off()
+	_end.disabled = not players_turn or (_i_am_down() and not _left_alone()) or _cut_off()
 	_end.texture_normal = Assets.tex("ui/end_turn_ready.png" if ready_ else "ui/end_turn_normal.png")
 	var text := "End Turn"
 	if not players_turn:
@@ -321,7 +334,7 @@ func _refresh_buttons() -> void:
 	elif int(_latest.me) == 0:
 		text = "Watching"
 	elif _i_am_down():
-		text = "Down"
+		text = "Go On" if _left_alone() else "Down"
 	elif ready_:
 		text = "Ready %d/%d" % [done, living]
 	_end_label.text = text
@@ -332,6 +345,8 @@ func _refresh_buttons() -> void:
 		_note.text = "%d of %d ready" % [done, living]
 
 func _end_help() -> Array:
+	if _left_alone():
+		return [{"title": "Go On", "text": "Nobody else is here. Let the enemies act without waiting for the others. [E]"}]
 	if _i_am_ready():
 		return [{"title": "Waiting for the others", "text": "Click to take your turn back. [E]"}]
 	return [{"title": "End Turn", "text": "The enemies act once everybody is ready. [E]"}]
@@ -344,11 +359,7 @@ func _toggle_ready() -> void:
 	Game.client.end_turn(not _i_am_ready())
 
 func _on_error(_code: String, _message: String) -> void:
-	_hand.forgive()
-	for uid: int in _flying.keys():
-		if not _flying[uid].get_meta("acked", false):
-			_flying[uid].queue_free()
-			_flying.erase(uid)
+	_take_back()
 	if _deferred == 0 and not _latest.is_empty():
 		_sync_mine()
 

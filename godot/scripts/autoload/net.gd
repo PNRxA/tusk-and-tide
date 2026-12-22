@@ -74,7 +74,7 @@ func _ready() -> void:
 		for p in l.players:
 			if int(p.id) == Client.player_id():
 				_remember(l.code, p["class"], 0, 0))
-	Client.left.connect(_forget)
+	Client.left.connect(func(_reason: String) -> void: _forget())
 	Client.achievement_unlocked.connect(func(a: Dictionary) -> void: earned.append(a))
 	Client.game_updated.connect(func(_e: Array, v: Dictionary) -> void:
 		if int(v.floor) == 0:
@@ -91,11 +91,20 @@ func server() -> String:
 	var s := str(TtProfile.setting("server", DEFAULT_SERVER)).strip_edges()
 	return s if s != "" else DEFAULT_SERVER
 
-## Sign in to the online server unless already there.
-func go_online() -> void:
-	if str(Client.server_url()) != "" and Client.state() != "offline":
+## Sign in to the online server, or the one at `address`, unless already there.
+func go_online(address := "") -> void:
+	var to := address if address != "" else server()
+	if not _leave_seat and str(Client.server_url()) != "" and Client.state() != "offline" and _host(Client.server_url()) == _host(to):
 		return
-	Client.connect_to(server())
+	Client.connect_to(to, "", _leave_seat)
+	_leave_seat = false
+
+## "ws://LOCALHOST:7777/" and "localhost" are the same place.
+static func _host(url: String) -> String:
+	var s := url.strip_edges().to_lower()
+	s = s.get_slice("://", 1) if "://" in s else s
+	s = s.trim_suffix("/")
+	return s + ":7777" if s == "localhost" or s.is_valid_ip_address() else s
 
 # ------------------------------------------------------------------ the seat we hold online
 
@@ -103,6 +112,24 @@ func go_online() -> void:
 func seat() -> Dictionary:
 	var s: Variant = TtProfile.setting("seat", {})
 	return s if s is Dictionary else {}
+
+## Signing in would bring back the seat we hold and its room, so the next sign-in gives it up instead.
+var _leave_seat := false
+
+## Open the "lobby" or "browser" screen for playing online. Whoever still has a seat on that server decides first what becomes of it.
+func visit(screen: String, with := {}) -> void:
+	var s := seat()
+	if not s.is_empty() and not with.get("lan", false) and _host(s.url) == _host(with.address if with.get("address", "") != "" else server()):
+		var m := SeatDialog.new()
+		m.build(s)
+		Ui.open(m)
+		match await m.closed:
+			"rejoin":
+				rejoin()
+				return
+			"leave": _leave_seat = true
+			_: return
+	Router.go(screen, with)
 
 func _remember(code: String, class_: String, act: int, floor_: int) -> void:
 	var url := str(Client.server_url())
@@ -117,11 +144,33 @@ func _forget() -> void:
 	if not seat().is_empty() and (Client.server_url() == "" or str(Client.server_url()) == str(seat().url)):
 		TtProfile.set_setting("seat", {})
 
-## Take the old seat again. False when it is gone, after saying so.
+## Take the old seat again and go there. False when it is gone, after saying so.
 func rejoin() -> bool:
 	var s := seat()
-	if s.is_empty() or not Client.connect_to(s.url):
+	if s.is_empty() or _rejoining or not Client.connect_to(s.url):
 		return false
+	_rejoining = true
+	var got: Variant = await signed_in()
+	_rejoining = false
+	if got is bool and got:
+		# A run opens by itself, a lobby does not.
+		var until := Time.get_ticks_msec() + 3000
+		while Game.lobby.is_empty() and Game.view.is_empty() and Time.get_ticks_msec() < until:
+			await get_tree().process_frame
+		if not Game.lobby.is_empty() and Router.current != "lobby":
+			Router.go("lobby", {"mode": "host"})
+		return true
+	if got is bool:
+		# The server answered, and does not know us any more.
+		TtProfile.set_setting("seat", {})
+		Client.disconnect_from_server()
+		Ui.toast("Room %s is closed." % s.code)
+	return false
+
+var _rejoining := false
+
+## Wait for the answer to signing in: whether our old seat came with it, or null when there was no answer.
+func signed_in() -> Variant:
 	var got := [null]
 	var on := func(_id: int, resumed: bool) -> void: got[0] = resumed
 	var off := func(_c: String, _r: String) -> void: got[0] = 0
@@ -131,20 +180,13 @@ func rejoin() -> bool:
 		await get_tree().process_frame
 	Client.connected.disconnect(on)
 	Client.disconnected.disconnect(off)
-	if got[0] is bool and got[0]:
-		return true
-	if got[0] is bool:
-		# The server answered, and does not know us any more.
-		TtProfile.set_setting("seat", {})
-		Client.disconnect_from_server()
-		Ui.toast("Room %s is closed." % s.code)
-	return false
+	return got[0] if got[0] is bool else null
 
 ## Give the seat back and go to the title. Waits for the server to hear it, but not for long.
 func leave() -> void:
 	if str(Client.room_code()) != "" and Client.is_online():
 		var heard := [false]
-		var on := func() -> void: heard[0] = true
+		var on := func(_reason: String) -> void: heard[0] = true
 		Client.left.connect(on)
 		Client.leave_room()
 		var until := Time.get_ticks_msec() + 1200

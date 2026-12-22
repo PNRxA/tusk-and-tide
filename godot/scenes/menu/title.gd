@@ -141,26 +141,25 @@ func _together() -> void:
 	MenuKit.clear(_menu)
 	_item("Host Game", _host, "Share a code")
 	_item("Join with Code", _join, "", Pal.TEXT)
-	_item("Quick Play", func() -> void: Router.go("lobby", {"mode": "quick"}), "Any open party")
-	_item("Browse Rooms", func() -> void: Router.go("browser"))
+	_item("Quick Play", func() -> void: Net.visit("lobby", {"mode": "quick"}), "Any open party")
+	_item("Browse Rooms", func() -> void: Net.visit("browser"))
 	_item("Back", _main, "", Pal.DIM)
 
-var _joining := false
-
 func _rejoin() -> void:
-	if _joining:
-		return
-	_joining = true
-	var there := await Net.rejoin()
-	_joining = false
-	if there and Router.current == "title" and not Game.lobby.is_empty():
-		Router.go("lobby", {"mode": "host"})
-	elif not there and is_inside_tree():
+	if not await Net.rejoin() and is_inside_tree():
 		_main()
 
 func _continue() -> void:
-	if not Client.start_local():
-		Ui.toast("The saved run could not be opened.", "bad")
+	if Client.state() != "offline":
+		return	# pressed twice
+	if Client.start_local() and await Net.signed_in() != false:
+		return
+	# Damaged, or from another version: nothing to go on with.
+	Client.disconnect_from_server()
+	TtClient.forget_local_save()
+	Ui.toast("The saved run could not be opened.", "bad")
+	if is_inside_tree():
+		_main()
 
 ## A new local run replaces the saved one, so ask first.
 func _new_run(with: Dictionary) -> void:
@@ -173,14 +172,14 @@ func _host() -> void:
 	Ui.open(d)
 	var r: Variant = await d.closed
 	if r is Dictionary:
-		Router.go("lobby", r)
+		Net.visit("lobby", r)
 
 func _join() -> void:
 	var d := JoinDialog.new()
 	Ui.open(d)
 	var r: Variant = await d.closed
 	if r is Dictionary:
-		Router.go("lobby", r)
+		Net.visit("lobby", r)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel") and not Ui.has_popup():

@@ -33,6 +33,8 @@ static func back() -> TextureRect:
 func _init() -> void:
 	mouse_entered.connect(_hover.bind(true))
 	mouse_exited.connect(_hover.bind(false))
+	focus_entered.connect(_focus.bind(true))
+	focus_exited.connect(_focus.bind(false))
 	focus_mode = FOCUS_NONE
 
 func base_size() -> Vector2:
@@ -72,7 +74,7 @@ func set_glow(c: Color) -> void:
 
 func set_selected(on: bool) -> void:
 	selected = on
-	glow = Pal.GOLD if on else Color.TRANSPARENT
+	glow = Pal.GOLD if on else (Color(Pal.WHITE, 0.7) if has_focus() else Color.TRANSPARENT)
 
 ## Grey out (unplayable, sold...).
 func set_dim(on: bool) -> void:
@@ -87,6 +89,12 @@ func _hover(on: bool) -> void:
 			Ui.preview(card, get_global_rect(), self)
 		else:
 			Ui.hide_preview(self)
+
+## Chosen with the arrow keys or a gamepad: the same as pointing at it.
+func _focus(on: bool) -> void:
+	if not selected:
+		glow = Color(Pal.WHITE, 0.7) if on else Color.TRANSPARENT
+	_hover(on)
 
 func _exit_tree() -> void:
 	if hover_preview:

@@ -1,0 +1,468 @@
+extends Node
+## Things that went wrong once, tried again through the real interface with recorded views and synthetic input.
+##   xvfb-run -a godot --path godot res://tests/regress.tscn -- --profile=REGRESS --out=/tmp/dir [--only=name]
+## Exits 0 when every scenario passed.
+
+const Shot := preload("res://tests/shot.gd")
+
+var opt := {}
+var failed := 0
+var errors := []
+## Set at the end of every scenario: a script error ends one early.
+var _done := false
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=", true, 1)
+		opt[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	get_tree().current_scene = null
+	Client.error.connect(func(code: String, _m: String) -> void: errors.append(code))
+	_run.call_deferred()
+
+func _run() -> void:
+	TtProfile.set_player_name("Regress")
+	TtProfile.set_setting("seen_howto", true)
+	for m in get_method_list():
+		var n: String = m.name
+		if n.begins_with("test_") and (not opt.has("only") or n == "test_" + str(opt.only)):
+			print("- ", n.trim_prefix("test_"))
+			errors.clear()
+			_done = false
+			await call(n)
+			check(_done, "it broke off")
+			Ui.close_all()
+			await wait(0.1)
+	print("REGRESS OK" if failed == 0 else "REGRESS FAILED: %d" % failed)
+	Audio.quit_game(mini(failed, 1))
+
+func check(ok: bool, what: String) -> void:
+	if not ok:
+		failed += 1
+		printerr("  FAILED: ", what)
+
+func wait(t: float) -> void:
+	await get_tree().create_timer(t).timeout
+
+func shoot(id: String) -> void:
+	await Shot.save(self, "%s/%s.png" % [opt.get("out", "user://"), id])
+
+func key(code: Key) -> void:
+	await Shot.key(self, code)
+	await wait(0.05)
+
+func pad(b: JoyButton) -> void:
+	for down in [true, false]:
+		var j := InputEventJoypadButton.new()
+		j.button_index = b
+		j.pressed = down
+		Input.parse_input_event(j)
+		await get_tree().process_frame
+		await get_tree().process_frame
+	await wait(0.05)
+
+## The run screen showing a recorded view.
+func run_with(name_: String, change := Callable()) -> Control:
+	var f := Shot.fixture(name_)
+	if change.is_valid():
+		change.call(f.view)
+	Router.current = ""
+	Game.view = f.view
+	Router.go("run", {}, true)
+	await Router.changed
+	await wait(1.2)
+	return get_tree().current_scene
+
+func again(change := Callable()) -> void:
+	var v := Game.view.duplicate(true)
+	if change.is_valid():
+		change.call(v)
+	Game.inject([], v)
+	await wait(0.1)
+
+func press(text: String) -> bool:
+	var root: Node = Ui.modals.back() if Ui.has_popup() else get_tree().current_scene
+	for b: Button in root.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and not b.disabled and b.text.begins_with(text):
+			await Shot.click(self, b.get_global_rect().get_center())
+			await wait(0.1)
+			return true
+	check(false, "no button " + text)
+	return false
+
+# ------------------------------------------------------------------ choices
+
+## Every item can be reached, picked and confirmed without a mouse, and Esc shows the fight meanwhile.
+func test_choice_keyboard() -> void:
+	await run_with("pick")
+	var d := Ui.modals.back() as ChoiceOverlay
+	check(d != null, "the fight asks")
+	await key(KEY_RIGHT)
+	check(d._items[0].has_focus(), "the first arrow finds a card")
+	await key(KEY_RIGHT)
+	await key(KEY_ENTER)
+	check(d._picks == [1], "Enter marks a card: %s" % [d._picks])
+	await key(KEY_ESCAPE)
+	check(d._looking and d._peek.is_visible_in_tree() and d._peek.has_focus(), "Esc makes way for a look")
+	await shoot("choice_looking")
+	await key(KEY_ENTER)
+	check(not d._looking and d._items[1].has_focus() and d._picks == [1], "and Enter comes back to the same card")
+	await key(KEY_RIGHT)
+	await key(KEY_ENTER)
+	await shoot("choice_keyboard")
+	var got := []
+	d.closed.connect(func(r: Variant) -> void: got.append(r))
+	for i in 3:
+		if not d._ok.has_focus():
+			await key(KEY_DOWN)
+	for i in 3:
+		if not d._ok.has_focus():
+			await key(KEY_RIGHT if d._ok.global_position.x > get_viewport().gui_get_focus_owner().global_position.x else KEY_LEFT)
+	check(d._ok.has_focus(), "Confirm can be reached")
+	await key(KEY_ENTER)
+	check(got == [[1, 2]], "the answer carries both: %s" % [got])
+	_done = true
+
+## With one card to pick, pressing A twice on it is enough.
+func test_choice_gamepad() -> void:
+	await run_with("pick", func(v: Dictionary) -> void:
+		v.me.choice.min = 1
+		v.me.choice.max = 1
+		v.me.choice.options.resize(3))
+	var d := Ui.modals.back() as ChoiceOverlay
+	var got := []
+	d.closed.connect(func(r: Variant) -> void: got.append(r))
+	await pad(JOY_BUTTON_DPAD_LEFT)
+	await pad(JOY_BUTTON_DPAD_RIGHT)
+	await pad(JOY_BUTTON_A)
+	await shoot("choice_gamepad")
+	check(got.is_empty() and d._picks == [1], "A marks: %s" % [d._picks])
+	await pad(JOY_BUTTON_B)
+	await pad(JOY_BUTTON_A)
+	check(not d._looking, "B looks, A returns")
+	await pad(JOY_BUTTON_A)
+	check(got == [[1]], "A again takes it: %s" % [got])
+	_done = true
+
+## An answer that never arrived (here: offline) is asked for again.
+func test_choice_refused() -> void:
+	await run_with("pick")
+	var d: Modal = Ui.modals.back()
+	d.close([0, 1])
+	await wait(0.2)
+	check(errors == ["offline"], "the answer was refused: %s" % [errors])
+	check(Ui.has_popup() and Ui.modals.back() is ChoiceOverlay and Ui.modals.back() != d, "the question is back")
+	_done = true
+
+## Lost on a dying line without any error: the state after the reconnection asks again.
+func test_choice_lost() -> void:
+	var run := await run_with("pick")
+	Client.error.disconnect(run._on_error)
+	Ui.modals.back().close([0, 1])
+	await again()
+	check(not Ui.has_popup(), "no hasty second question while the answer is on its way")
+	Client.connected.emit(1, true)
+	await again()
+	check(Ui.has_popup(), "asked again after the reconnection")
+	_done = true
+
+func test_choice_outside_fights() -> void:
+	await run_with("r_rewards_pick")
+	await wait(0.6)
+	var d := Ui.modals.back() as ChoiceDialog
+	check(d != null, "asked")
+	await key(KEY_RIGHT)
+	await key(KEY_ENTER)
+	await wait(1.0)
+	check(errors.has("offline") and Ui.has_popup() and Ui.modals.back() is ChoiceDialog and Ui.modals.back() != d, "refused, so asked again: %s" % [errors])
+	_done = true
+
+## A team-mate's play changes numbers on my cards: my picks stay.
+func test_choice_survives_updates() -> void:
+	await run_with("pick")
+	var d := Ui.modals.back() as ChoiceOverlay
+	await Shot.click(self, d._items[0].get_global_rect().get_center())
+	await again(func(v: Dictionary) -> void:
+		v.me.choice.options[1].card.glow = true
+		v.me.choice.options[0].card.text = "Deal [up]99[/up] damage.")
+	check(Ui.modals.back() == d and d._picks == [0], "the same dialog with the same picks")
+	check("99" in d._items[0].card.text and d._items[0].selected, "and the newest numbers")
+	await again(func(v: Dictionary) -> void: v.me.choice = null)
+	check(not Ui.has_popup(), "gone once answered")
+	_done = true
+
+# ------------------------------------------------------------------ fights
+
+## What was played on a dead line does not hang in the middle of the stage.
+func test_frozen_card() -> void:
+	var run := await run_with("combat")
+	Client.error.disconnect(run.room._on_error)
+	await key(KEY_2)
+	await key(KEY_ENTER)
+	check(run.room._flying.size() == 1, "a card is up: %d" % run.room._flying.size())
+	run.room._on_reconnecting(1, 1.0, "")
+	await wait(0.3)
+	check(run.room._flying.is_empty(), "taken back")
+	check(run.room._hand._views.size() == Game.view.room.combat.hand.size(), "and in the hand once")
+	check(run.room._flights.get_children().filter(func(c: Node) -> bool: return c is CardView).is_empty(), "nothing left on the stage")
+	_done = true
+
+## In company, too, Enter belongs to the card; T opens the chat.
+func test_enter_in_company() -> void:
+	var run := await run_with("coop")
+	var hand: Hand = run.room._hand
+	for i in 8:
+		await key(KEY_RIGHT)
+		if hand._hover and hand._hover.card.playable:
+			break
+	await key(KEY_ENTER)
+	check(hand.held != null and not run._chat._input_line.visible, "Enter picks the card up")
+	await key(KEY_ESCAPE)
+	await key(KEY_T)
+	check(run._chat._input_line.visible, "T opens the chat")
+	_done = true
+
+## Down, and everybody who still stands is away: the button lets the fight go on.
+func test_left_alone() -> void:
+	var down := func(away: bool) -> Callable:
+		return func(v: Dictionary) -> void:
+			var me: int = v.me.id
+			for a: Dictionary in v.room.combat.allies:
+				a.alive = a.player != me
+				a.ready = a.player != me
+			for p: Dictionary in v.players:
+				p.connected = p.id == me or not away
+	var run := await run_with("coop", down.call(false))
+	check(run.room._end.disabled and run.room._end_label.text == "Down", "others are here: wait")
+	await again(down.call(true))
+	await wait(0.2)
+	check(not run.room._end.disabled and run.room._end_label.text == "Go On", "nobody is here: " + run.room._end_label.text)
+	await shoot("left_alone")
+	await key(KEY_E)
+	check(errors == ["offline"], "and the key sends it")
+	_done = true
+
+func test_settings_in_a_run() -> void:
+	await run_with("combat")
+	await key(KEY_ESCAPE)
+	await press("Settings")
+	check(Ui.modals.back() is SettingsDialog, "Settings open")
+	await wait(0.2)
+	await shoot("settings_in_run")
+	Ui.close_all()
+	TtProfile.set_setting("status_shapes", true)
+	await run_with("combat")
+	await shoot("status_shapes")
+	TtProfile.set_setting("status_shapes", false)
+	_done = true
+
+# ------------------------------------------------------------------ rooms and menus
+
+## The press that shows the whole story does not choose anything yet.
+func test_story_press() -> void:
+	for way in ["mouse", "key"]:
+		errors.clear()
+		TtProfile.set_setting("text_speed", "slow")
+		var run := await run_with("r_event", func(v: Dictionary) -> void:
+			for o: Dictionary in v.room.options: o.enabled = true)
+		check(run.room._writing, "still writing")
+		var b: Button = run.room._options.get_child(0)
+		if way == "key":
+			b.grab_focus()
+		for n in 2:
+			if way == "mouse":
+				await Shot.click(self, b.get_global_rect().get_center())
+			else:
+				await key(KEY_ENTER)
+			check(not run.room._writing, "written")
+			check(errors.size() == n, "%s press %d sent %d" % [way, n + 1, errors.size()])
+	TtProfile.set_setting("text_speed", "normal")
+	_done = true
+
+## Every enemy has its page, also those that belong to no act.
+func test_bestiary() -> void:
+	Router.go("compendium", {}, true)
+	await wait(0.8)
+	await press("Bestiary")
+	var page := get_tree().current_scene
+	for e: Dictionary in TtContent.all("enemies"):
+		if e.get("act") == null:
+			e.act = 9
+		for known in [true, false]:
+			page._beast(e, known)
+			var box: Node = page._page.get_node_or_null("Beast")
+			check(box and box.get_child_count() == 3, "%s has a page" % e.id)
+		await get_tree().process_frame
+		if e.id == "lava_slimelet":
+			page._beast(e, true)
+			await wait(0.1)
+			await shoot("bestiary_no_act")
+	_done = true
+
+## A room that is set to the daily says so, instead of offering what will be ignored.
+func test_daily_again() -> void:
+	var l: Dictionary = Shot.fixture("r_lobby").view
+	l.daily = true
+	Game.view = {}
+	Game.lobby = l
+	Router.go("lobby", {"mode": "host"}, true)
+	await wait(0.8)
+	var s := get_tree().current_scene
+	var texts := s.find_children("*", "Label", true, false).map(func(x: Label) -> String: return x.text)
+	check("Daily Climb" in texts and not "Extinction" in texts, "it is the daily")
+	await shoot("lobby_daily")
+	Game.lobby = {}
+	_done = true
+
+# ------------------------------------------------------------------ connections, against a server in this process
+
+func until(done: Callable, what: String) -> void:
+	var end := Time.get_ticks_msec() + 12000
+	while not done.call():
+		if Time.get_ticks_msec() > end:
+			check(false, "waited in vain for " + what)
+			return
+		await get_tree().process_frame
+
+func toasts() -> String:
+	return " | ".join(Ui._toasts.get_children().map(func(c: Node) -> String: return str(c.get_meta("text", ""))))
+
+func at(screen: String) -> Callable:
+	return func() -> bool: return Router.current == screen and not Router.busy
+
+func title() -> void:
+	Client.disconnect_from_server()
+	Game.view = {}
+	Game.lobby = {}
+	Router.go("title", {}, true)
+	await until(at("title"), "the title")
+	await wait(0.6)
+
+## Somebody else's server, with a room of theirs. Everything online goes there.
+func friend_hosts() -> TtClient:
+	var friend := TtClient.new()
+	add_child(friend)
+	TtClient.forget_local_save()
+	friend.start_local(true)
+	friend.create_room("Seal")
+	await until(func() -> bool: return friend.room_code() != "", "a friend's room")
+	TtProfile.set_setting("server", "127.0.0.1:%d" % friend.lan_info().port)
+	return friend
+
+func sit_down(friend: TtClient) -> void:
+	await title()
+	Router.go("lobby", {"mode": "join", "code": friend.room_code()}, true)
+	await until(at("lobby"), "the lobby")
+	await wait(0.3)
+	await press("Join")
+	await until(func() -> bool: return Game.lobby.get("players", []).size() == 2, "a seat")
+	await title()
+
+func done_hosting(friend: TtClient) -> void:
+	await title()
+	friend.disconnect_from_server()
+	friend.free()
+	TtClient.forget_local_save()
+	TtProfile.set_setting("seat", {})
+
+## The invitation carries the address and the code, at once and later.
+func test_open_to_friends() -> void:
+	await title()
+	Client.play_solo("Dino", 0, "REGRESS")
+	await until(at("run"), "the run")
+	await wait(1.0)
+	var code: String = Game.view.code
+	await key(KEY_ESCAPE)
+	await press("Open to Friends")
+	check(("with code %s." % code) in toasts() and ":" in toasts(), "the whole invitation: " + toasts())
+	await wait(1.0)
+	await shoot("lan_toast")
+	await key(KEY_ESCAPE)
+	await wait(0.2)
+	await shoot("lan_menu")
+	var texts: Array = Ui.modals.back().find_children("*", "RichTextLabel", true, false).map(func(x: RichTextLabel) -> String: return x.get_parsed_text())
+	check(texts.any(func(t: String) -> bool: return code in t and str(Client.lan_info().addresses[0]) in t), "the menu keeps it: %s" % [texts])
+	await title()
+	TtClient.forget_local_save()
+	_done = true
+
+## A save that does not open says so and goes away.
+func test_dead_save() -> void:
+	await title()
+	Client.play_solo("Dino", 0, "REGRESS")
+	await until(at("run"), "the run")
+	await wait(0.5)
+	await title()
+	var dir := TtProfile.data_path().path_join("local/rooms")
+	for f in DirAccess.get_files_at(dir):
+		if not f.ends_with(".json"):
+			continue
+		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join(f)))
+		for k: String in d:
+			if k != "header":
+				d[k] = "eaten by a seal"
+		var w := FileAccess.open(dir.path_join(f), FileAccess.WRITE)
+		w.store_string(JSON.stringify(d).replace(".0,", ",").replace(".0}", "}"))
+		w.close()
+	check(not TtClient.local_save().is_empty(), "looks fine from outside")
+	Router.go("title", {}, true)
+	await wait(1.0)
+	await press("Continue")
+	await until(func() -> bool: return "could not be opened" in toasts(), "a word about it")
+	check(Router.current == "title" and TtClient.local_save().is_empty() and Client.state() == "offline", "and the menu is clean again")
+	await wait(0.4)
+	await shoot("dead_save")
+	_done = true
+
+## With a seat kept on the server, going elsewhere asks first instead of landing in the old room.
+func test_kept_seat() -> void:
+	var friend := await friend_hosts()
+	await sit_down(friend)
+	check(Net.seat().get("code") == friend.room_code(), "a kept seat")
+	Router.go("title", {}, true)
+	await wait(1.0)
+	await press("Play Together")
+	await wait(0.4)
+	await press("Quick Play")
+	check(Ui.has_popup() and Ui.modals.back() is SeatDialog, "asked")
+	await wait(0.2)
+	await shoot("kept_seat")
+	await press("Cancel")
+	check(Router.current == "title" and not Net.seat().is_empty(), "cancelled")
+	await press("Quick Play")
+	await press("Rejoin")
+	await until(at("lobby"), "the old lobby")
+	await wait(0.4)
+	check(Client.room_code() == friend.room_code(), "back in the old room")
+	await title()
+	await press("Play Together")
+	await wait(0.4)
+	var strays := []
+	Client.lobby_updated.connect(func(l: Dictionary) -> void: strays.append(l.code))
+	await press("Browse Rooms")
+	await press("Give it up")
+	await until(at("browser"), "the browser")
+	await wait(1.0)
+	check(Router.current == "browser" and strays.is_empty() and Net.seat().is_empty(), "browsing, with no old room in the way: %s" % [strays])
+	check(friend.lobby().players.size() == 1, "the friend sees the free place")
+	await done_hosting(friend)
+	_done = true
+
+## The connection comes back, the seat does not: say so and leave the dead room.
+func test_seat_lost() -> void:
+	var friend := await friend_hosts()
+	await title()
+	Router.go("lobby", {"mode": "join", "code": friend.room_code()}, true)
+	await until(at("lobby"), "the lobby")
+	await wait(0.3)
+	await press("Join")
+	await until(func() -> bool: return Game.lobby.get("players", []).size() == 2, "a seat")
+	friend.disconnect_from_server()
+	TtClient.forget_local_save()
+	await until(func() -> bool: return Client.state() == "reconnecting", "the connection to break")
+	check(friend.start_local(true), "the server is back, the room is not")
+	await until(at("title"), "the title")
+	check("Your seat in that room is gone" in toasts() and Net.seat().is_empty() and Client.state() == "offline", "told: " + toasts())
+	await wait(0.4)
+	await shoot("seat_lost")
+	await done_hosting(friend)
+	_done = true

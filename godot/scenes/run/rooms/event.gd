@@ -121,6 +121,8 @@ func _process(_delta: float) -> void:
 func _input(e: InputEvent) -> void:
 	if _writing and not Ui.has_popup() and ((e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or e.is_action_pressed("ui_accept")):
 		_finish()
+		# This press was for the text, not for the option under it.
+		get_viewport().set_input_as_handled()
 
 func on_events(events: Array) -> void:
 	for e: Dictionary in events:

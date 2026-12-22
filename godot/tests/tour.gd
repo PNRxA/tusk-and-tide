@@ -3,6 +3,7 @@ extends Node
 ##   xvfb-run -a godot --path godot res://tests/tour.tscn -- --profile=BOT --out=/tmp/dir [--class=Seal] [--runs=1] [--speed=4]
 ##       [--god=0] [--host [--party=2]] [--join=CODE] [--server=localhost:7811] [--codefile=path] [--max=600] [--menus] [--floors=12] [--again]
 ##       [--seed=X] [--quick] [--film] [--social] [--each=2] [--until=act2] [--extinction]
+##       [--cut=FILE --cuts=3]   break the line (see flaky.py) while a choice is open, answer into the void, and expect to be asked again
 ## Cards are played with mouse and keyboard; --quick sends the commands directly instead. --film also saves a
 ## strip of small pictures for everything unusual (phases, summons, burning cards...). To see the late game,
 ## start with TT_DEV_BOOST=hp=900,might=6 in the environment (debug builds only).
@@ -22,6 +23,8 @@ var hands: Hands
 var _filming := false
 var _film_n := 0
 var _bosses := []
+var _cuts := 0
+var overlays := 0
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -119,7 +122,7 @@ func _run() -> void:
 	if opt.has("server"):
 		TtProfile.set_setting("server", opt.server)
 	if not opt.has("join") and not opt.has("keep"):
-		TtClient.delete_local_save()
+		TtClient.forget_local_save()
 	Router.go("title", {}, true)
 	await wait(1.5)
 	await shoot("title")
@@ -232,7 +235,7 @@ func _climb() -> void:
 		else:
 			await wait(0.4)
 	print("steps: %d, cards: %d, turns: %d, misses: %d, answer: %s" % [steps, hands.plays, hands.turns, hands.misses, hands.latency_text()])
-	print("bosses: ", _bosses)
+	print("bosses: ", _bosses, ", choices in fights: ", overlays, ", cuts: ", _cuts)
 	await wait(1.0)
 	if Router.current != "title":
 		await fail("ended at %s" % Router.current)
@@ -331,19 +334,27 @@ func _step() -> bool:
 		var picture := "choice_" + ("card" if v.me.choice.options.size() <= 5 else "deck") + ("_relic" if v.me.choice.options[0].t == "relic" else "")
 		await shoot(picture)
 		var d: Modal = Ui.modals.back()
-		if d is ChoiceDialog:
-			var n := maxi(1, int(v.me.choice.min))
-			for i in mini(n, d._items.size()):
-				await press_c(d._items[i])
-			await wait(0.5)
-			if is_instance_valid(d) and Ui.modals.has(d):
-				await shoot(picture + "_picked")
-				if d._ok.visible and not d._ok.disabled:
-					await press_c(d._ok)
-			await wait(0.4)
-		else:
-			Client.choose(range(int(v.me.choice.min)))
+		if not d is ChoiceDialog and not d is ChoiceOverlay:
+			return false
+		if d is ChoiceOverlay:
+			overlays += 1
+			await shoot("choice_in_fight", 3)
+		var breaking: bool = opt.has("cut") and _cuts < int(opt.get("cuts", "3"))
+		if breaking:
+			_cuts += 1
+			_line("hold")
 			await wait(0.3)
+		var n := maxi(1, int(v.me.choice.min))
+		for i in mini(n, d._items.size()):
+			await press_c(d._items[i])
+		await wait(0.5)
+		if is_instance_valid(d) and Ui.modals.has(d):
+			await shoot(picture + "_picked")
+			if d._ok.visible and not d._ok.disabled:
+				await press_c(d._ok)
+		await wait(0.4)
+		if breaking:
+			return await _broken_line(v)
 		return false
 	if Ui.has_popup():
 		await shoot("popup")
@@ -442,6 +453,35 @@ func _step() -> bool:
 			await press("Back to Title")
 			await wait(1.0)
 			return true
+	return false
+
+func _line(mode: String) -> void:
+	var f := FileAccess.open(opt.cut, FileAccess.WRITE)
+	f.store_string(mode)
+	f.close()
+
+## The answer went into the void. Once the line is back the question has to be, too, unless the server answered for me.
+func _broken_line(before: Dictionary) -> bool:
+	print("CUT %d in %s: %s, dialog gone: %s" % [_cuts, before.room.t, before.me.choice.prompt, not Ui.has_popup()])
+	_line("cut")
+	var t := 0
+	while Client.state() != "reconnecting" and t < 200:
+		t += 1
+		await wait(0.1)
+	await wait(1.0)
+	await shoot("cut")
+	_line("")
+	t = 0
+	while Client.state() != "online" and t < 600:
+		t += 1
+		await wait(0.1)
+	await wait(2.0)
+	await shoot("cut_back")
+	var now: Variant = Game.view.get("me", {}).get("choice")
+	print("BACK %s in %s, choice open: %s, dialog: %s" % [Client.state(), Game.view.get("room", {}).get("t"), now != null, Ui.has_popup()])
+	if now != null and not Ui.has_popup():
+		await fail("not asked again")
+		return true
 	return false
 
 func _stop_early() -> bool:
