@@ -200,7 +200,7 @@ func _count_up(s: Dictionary) -> void:
 	for e: Dictionary in Net.earned:
 		names.append(e.name)
 	# As much as fits under the rest.
-	var fits := maxi(1, 11 - _left.get_child_count())
+	var fits := maxi(1, 10 - _left.get_child_count())
 	for i in mini(names.size(), fits):
 		_note(names[i] if i < fits - 1 or names.size() <= fits else "and %d more" % (names.size() - fits + 1), Pal.TEAL)
 

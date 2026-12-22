@@ -197,6 +197,12 @@ func busy(p: Dictionary) -> bool:
 		return p.connected and not room.council.voted.any(func(id: Variant) -> bool: return int(id) == int(p.id))
 	return super(p)
 
+## Tall lists of options reach down to the note about who is awaited; in a council the seats above them say it anyway.
+func _show_waiting() -> void:
+	super()
+	if _wait:
+		_wait.visible = (_wait.get_child(0) as Label).text != "" and (room.done or not is_council() and room.options.size() < 5)
+
 ## The option under the keyboard, so that a vote by somebody else does not take it away.
 func _focused() -> int:
 	var f := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
@@ -299,7 +305,7 @@ func _chapter_done(chapter: int) -> void:
 		var id := str(TtProfile.story(str(me()["class"])).get("keepsake", ""))
 		if id != "":
 			h.add_child(Ui.icon(Assets.relic(id)))
-			h.add_child(Ui.label("Yours to keep: %s" % Game.content("relics", id).get("name", "a keepsake"), "text", Pal.TEAL))
+			h.add_child(Ui.label("Yours to keep: %s" % Game.thing("relics", id).get("name", "a keepsake"), "text", Pal.TEAL))
 	add_child(p)
 	p.reset_size()
 	var x: float = (_book.position.x + _book.size.x / 2) if _book else 320.0

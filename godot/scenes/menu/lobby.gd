@@ -376,7 +376,7 @@ func _honours(story: Dictionary) -> void:
 		v.add_child(j)
 	var keep := str(story.get("keepsake", ""))
 	if keep != "":
-		var k: Dictionary = Game.content("relics", keep)
+		var k: Dictionary = Game.thing("relics", keep)
 		v.add_child(_token(Assets.relic(keep), story.keepsake_on, func() -> void:
 			TtProfile.set_keepsake(_class, not story.keepsake_on)
 			_show_class(), k.get("name", "Keepsake"), "%s\n[color=#a894b0]%s[/color]" % [k.get("text", ""), "Carried along. Press to leave it at home." if story.keepsake_on else "At home. Press to carry it."]))

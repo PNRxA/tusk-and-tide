@@ -67,6 +67,9 @@ func _ready() -> void:
 	var late := 0.2 if Fx.reduced else 1.6
 	var t := create_tween()
 	t.tween_property(_pic, "modulate", Color.WHITE, late)
+	# A moment for the picture alone; a press ends it.
+	if not Fx.reduced:
+		t.tween_interval(1.4)
 	t.tween_property(_band, "modulate:a", 1.0, 0.4)
 	t.tween_callback(_forward)
 	t.parallel().tween_property(_next, "modulate:a", 1.0, 0.2)
@@ -122,14 +125,14 @@ func _name_it(title: String) -> void:
 	_done = true
 	var shade := ColorRect.new()
 	shade.color = Color(Pal.NIGHT, 0.6)
-	shade.position = Vector2(0, 118)
+	shade.position = Vector2(0, 244)
 	shade.size = Vector2(640, 104)
 	add_child(shade)
 	var class_ := str(_after.id).capitalize()
 	Audio.sfx("chapter_done")
-	MenuKit.centered(self, "From now on they say", Vector2(320, 126), "text", Pal.TEXT, 2)
-	MenuKit.centered(self, "%s, %s" % [MenuKit.hero(class_).name, title], Vector2(320, 144), "huge", Pal.GOLD, 6, 640)
-	MenuKit.centered(self, "A new look is waiting where you choose your climber.", Vector2(320, 192), "text", MenuKit.SOFT, 2, 600)
-	Fx.burst(self, Vector2(320, 160), [Pal.GOLD, Pal.WHITE, Pal.TEAL], {"count": 40, "speed": 120.0})
+	MenuKit.centered(self, "From now on they say", Vector2(320, 252), "text", Pal.TEXT, 2)
+	MenuKit.centered(self, "%s, %s" % [MenuKit.hero(class_).name, title], Vector2(320, 270), "huge", Pal.GOLD, 6, 640)
+	MenuKit.centered(self, "A new look is waiting where you choose your climber.", Vector2(320, 318), "text", MenuKit.SOFT, 2, 600)
+	Fx.burst(self, Vector2(320, 286), [Pal.GOLD, Pal.WHITE, Pal.TEAL], {"count": 40, "speed": 120.0})
 	await get_tree().create_timer(1.0 if Fx.reduced else 3.4).timeout
 	_done = false
