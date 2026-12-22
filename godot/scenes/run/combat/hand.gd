@@ -26,6 +26,8 @@ var _press_at := Vector2.ZERO
 var _pressed := false
 var _held_at := 0
 var _dragging := false
+## Where the pointer was when it last chose the zoomed card.
+var _looked_at := Vector2.INF
 var _keyboard := false
 var _key_target := -1
 ## Cards are being picked with the arrows or a gamepad: which one, else -1.
@@ -188,8 +190,12 @@ func _card_at(p: Vector2) -> CardView:
 	if p.y < TOP - 2.0:
 		return null
 	# Where cards belong counts, not where they fly: while the hand is dealt a click takes the card that lands there.
-	# The zoomed card keeps the pointer for a while.
+	# The zoomed card keeps the pointer for a while, and for as long as the pointer rests: cards that a team-mate
+	# hands me push the others aside, and a press must take the one that is shown large.
+	if _hover and p.distance_to(_looked_at) < 4.0:
+		return _hover
 	if _hover and absf(p.x - _slot(_views.find(_hover)).x) < 30.0:
+		_looked_at = p
 		return _hover
 	for i in range(_views.size() - 1, -1, -1):
 		if Rect2(_slot(i) - CARD / 2, CARD).grow_individual(1, 1, 1, 12).has_point(p):
@@ -240,7 +246,10 @@ func _input(e: InputEvent) -> void:
 				_dragging = true
 			fight.mark_targets(held.card.targeting, _target_now())
 		else:
-			_set_hover(null if locked or _over_gui() else _card_at(pointer))
+			var at := null if locked or _over_gui() else _card_at(pointer)
+			if at != _hover:
+				_looked_at = pointer
+			_set_hover(at)
 	elif e is InputEventMouseButton:
 		pointer = e.position
 		if e.button_index == MOUSE_BUTTON_RIGHT and e.pressed and held:
@@ -398,6 +407,7 @@ func _browse(d: int) -> void:
 		_pick = 0 if d > 0 else _views.size() - 1
 	else:
 		_pick = posmod(_pick + d, _views.size()) if d != 0 else mini(_pick, _views.size() - 1)
+	_looked_at = Vector2.INF
 	_set_hover(_views[_pick])
 
 ## Stop picking (the arrows went to the potions).

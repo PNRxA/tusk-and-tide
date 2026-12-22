@@ -613,3 +613,30 @@ func test_seat_lost() -> void:
 	await shoot("seat_lost")
 	await done_hosting(friend)
 	_done = true
+
+## A team-mate hands me cards while I point at one: a press takes the card that is shown large, not the one that slid under the pointer.
+func test_hand_shifts() -> void:
+	for i in 4:
+		var s := await run_with("bones")
+		var hand: Hand = s.room._hand
+		var card: CardView = hand._views[i]
+		# Both edges of what can be seen of the card.
+		var at := card.position + Vector2(14 if i % 2 == 0 else 64, 40)
+		await Shot.move(self, at)
+		check(hand._hover == card, "card %d is shown large" % i)
+		await again(func(v: Dictionary) -> void:
+			for k in 3:
+				var c: Dictionary = v.room.combat.hand.back().duplicate(true)
+				c.uid = 9000 + k
+				v.room.combat.hand.append(c))
+		await wait(0.3)
+		await Shot.button(self, at, true)
+		check(hand.held == card, "card %d is taken, not %s" % [i, hand.held.card.name if hand.held else "nothing"])
+		await Shot.button(self, at, false)
+		hand.cancel()
+		# A pointer that moves on looks at what is there now.
+		await Shot.move(self, Vector2(320, 60))
+		var other: CardView = hand._views[5]
+		await Shot.move(self, hand._slot(5) + Vector2(-25, -14))
+		check(hand._hover == other, "the next card is found where it is now")
+	_done = true

@@ -258,7 +258,7 @@ func _climb() -> void:
 				break
 		else:
 			await wait(0.4)
-	print("steps: %d, cards: %d, turns: %d, misses: %d, answer: %s" % [steps, hands.plays, hands.turns, hands.misses, hands.latency_text()])
+	print("steps: %d, cards: %d, turns: %d, misses: %d, target gone: %d, answer: %s" % [steps, hands.plays, hands.turns, hands.misses, hands.beaten, hands.latency_text()])
 	print("bosses: ", _bosses, ", choices in fights: ", overlays, ", cuts: ", _cuts)
 	await wait(1.0)
 	if Router.current != "title":
@@ -478,7 +478,7 @@ func _step() -> bool:
 		"over":
 			await wait(5.0)
 			await shoot("over")
-			for i in 40:
+			for i in 80:
 				if not Ui.has_popup():
 					break
 				await wait(0.5)

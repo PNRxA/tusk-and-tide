@@ -10,12 +10,16 @@ var plays := 0
 var turns := 0
 ## Cards that were still in the hand long after they had been played.
 var misses := 0
+## Cards that came back because a team-mate had just beaten their target.
+var beaten := 0
 ## Milliseconds from the click until the server's answer reached the interface.
 var latency: Array[int] = []
 var social := false
 var _tried := {}
 var _clicked := 0
 var _waiting_for := -1
+## What happened during the current play, for the report of a miss.
+var _story: Array[String] = []
 
 func _init(n: Node, snap_: Callable) -> void:
 	node = n
@@ -23,10 +27,20 @@ func _init(n: Node, snap_: Callable) -> void:
 	Game.updated.connect(_on_update)
 
 func _on_update(events: Array, _view: Dictionary) -> void:
+	_story.append("%d got %s" % [Time.get_ticks_msec(), " ".join(events.map(func(e: Dictionary) -> String: return e.e))])
 	for e: Dictionary in events:
 		if e.e == "card_played" and Game.is_me(e.player) and int(e.card.uid) == _waiting_for:
 			latency.append(Time.get_ticks_msec() - _clicked)
 			_waiting_for = -1
+
+func _note(hand: Hand, what: String) -> void:
+	_story.append("%d %s: held %s, pressed %s, dragging %s" % [Time.get_ticks_msec(), what, hand.held.card.name if is_instance_valid(hand) and hand.held else "-", hand._pressed, hand._dragging])
+
+func _on_play(card: Dictionary, target: int) -> void:
+	_story.append("%d sent %s at %d" % [Time.get_ticks_msec(), card.name, target])
+
+func _on_error(code: String, message: String) -> void:
+	_story.append("%d refused %s: %s" % [Time.get_ticks_msec(), code, message])
 
 func _sleep(t: float) -> void:
 	await node.get_tree().create_timer(t).timeout
@@ -95,6 +109,11 @@ func _play(room: CombatScreen, hand: Hand, card: CardView) -> void:
 		goal = _weakest(room, card.card.targeting)
 		target = room.unit_center(goal) + Vector2(0, 4)
 	_waiting_for = uid
+	_story = []
+	if not hand.play.is_connected(_on_play):
+		hand.play.connect(_on_play)
+	if not Client.error.is_connected(_on_error):
+		Client.error.connect(_on_error)
 	var way := plays % 3
 	if way == 0:
 		await Shot.key(node, (KEY_0 + (hand._views.find(card) + 1) % 10) as Key)
@@ -119,14 +138,18 @@ func _play(room: CombatScreen, hand: Hand, card: CardView) -> void:
 		await snap.call("hover", 2)
 		if way == 1:
 			await Shot.click(node, at)
+			_note(hand, "clicked at %s, card at %s" % [at, card.position if is_instance_valid(card) else "-"])
 			await Shot.move(node, target)
 			await snap.call("aim", 1)
+			_note(hand, "aimed")
 			_clicked = Time.get_ticks_msec()
 			await Shot.click(node, target)
 		else:
 			await Shot.button(node, at, true)
+			_note(hand, "pressed at %s, card at %s" % [at, card.position if is_instance_valid(card) else "-"])
 			for k in 4:
 				await Shot.move(node, at.lerp(target, (k + 1) / 4.0))
+			_note(hand, "dragged")
 			await snap.call("drag", 1)
 			_clicked = Time.get_ticks_msec()
 			await Shot.button(node, target, false)
@@ -136,9 +159,14 @@ func _play(room: CombatScreen, hand: Hand, card: CardView) -> void:
 		if Game.view.room.t != "combat" or Game.view.room.combat.turn != turn or Game.view.me.choice != null or _waiting_for != uid:
 			return
 		await _sleep(0.1)
+	if _story.any(func(l: String) -> bool: return "refused bad_target" in l):
+		# A team-mate was quicker: the target is gone, and the card came back.
+		beaten += 1
+		return
 	misses += 1
 	print("MISS: %s, way %d, held %s, locked %s, deferred %d, hover %s, popup %s, cards %d, pending %s, aimed %s at %s now %s" % [title, way, hand.held.card.name if hand.held else "-",
 		hand.locked, room._deferred, hand._hover.card.name if hand._hover else "-", Ui.has_popup(), hand._views.size(), hand._pending, goal, target, room.unit_center(goal)])
+	print("  story: ", " | ".join(_story))
 	await snap.call("miss", 6)
 	await Shot.button(node, Vector2(320, 100), true, MOUSE_BUTTON_RIGHT)
 	await Shot.button(node, Vector2(320, 100), false, MOUSE_BUTTON_RIGHT)
