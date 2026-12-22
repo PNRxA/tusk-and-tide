@@ -28,7 +28,7 @@ Humour comes from character, never memes. Everything is original: no names, text
   player is ready, players' TurnEnd hooks run, then enemies act in order. Un-readying is allowed until then.
 - Enemy attacks hit **every living player**; `Who::RandomFoe` etc. for single-target ones. Intent damage is shown per viewer.
 - Enemy HP and attack damage grow with the party, fixed when combat starts: for 2 / 3 / 4 players about x2.2 / x3.4 / x4.6 HP and +23% / +46% / +64% damage in act 1,
-  x2.2 / x3.8 / x5.2 HP and +23% / +51% / +78% damage after it (big parties start slowly and snowball). Exact numbers in `crates/core/src/tune.rs`. Enemy block-gains scale x(1+0.5 per extra).
+  x2.3 / x3.9 / x5.6 HP and +23% / +51% / +78% damage after it (big parties start slowly and snowball). Exact numbers in `crates/core/src/tune.rs`. Enemy block-gains scale x(1+0.5 per extra).
   Hooks of enemies that count what heroes do (`every: n` on being hit or losing HP) count to n per player; their text writes the number as `{every:n}`.
 - A player at 0 HP is **downed** (out of the fight, hand discarded). If the fight is won they return with 1 HP + 15% max HP.
   If all are downed the run ends. Disconnected players: hidden ready=true, take damage as usual but only half.

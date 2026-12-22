@@ -255,10 +255,11 @@
         hooks: [
             (on: BlockBroken, effects: [
                 Apply(status: "ramparts", amount: N(-1), to: Me),
+                If(cond: Party(2), then: [Apply(status: "might", amount: N(1), to: Me)]),
                 If(cond: Not(StatusAtLeast(Me, "ramparts", 1)), then: [LoseHp(amount: Mul(CountOf(AllFoes), 14)), Apply(status: "stunned", amount: N(1), to: Me), Apply(status: "exposed", amount: N(2), to: Me)]),
             ]),
         ],
-        text: "The fort still has {n} walls, and fires once for each. Break his Block to bring down a wall. When the last one falls, the fort falls on him.",
+        text: "The fort still has {n} walls, and fires once for each. Break his Block to bring down a wall. When the last one falls, the fort falls on him. In front of two heroes or more, each fallen wall gives him 1 Might.",
         icon: "tower grey",
     ),
 

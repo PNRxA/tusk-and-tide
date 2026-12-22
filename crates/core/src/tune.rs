@@ -9,11 +9,13 @@ pub fn coop_hp_pct(act: i32, tier: Tier, n: i32) -> i32 {
     match (n, act) {
         (..=1, _) => 0,
         (2, ..=1) if tier == Tier::Boss => 116,
-        (2, _) => if big { 125 } else { 114 },
+        (2, ..=1) => if big { 125 } else { 114 },
+        (2, _) => if big { 137 } else { 126 },
         (3, ..=1) => match tier { Tier::Boss => 225, Tier::Elite => 257, _ => 239 },
-        (3, _) => if big { 288 } else { 266 },
+        (3, _) => if big { 302 } else { 274 },
         (_, ..=1) => match tier { Tier::Boss => 350, Tier::Elite => 380, _ => 360 },
-        _ => if big { 445 } else { 410 },
+        (_, 4..) => if big { 510 } else { 430 },
+        _ => if big { 470 } else { 425 },
     }
 }
 /// Extra enemy attack damage in percent, for a party of `n`.
