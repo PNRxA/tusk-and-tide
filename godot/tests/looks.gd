@@ -19,7 +19,7 @@ func _run() -> void:
 	TtProfile.set_setting("seen_howto", true)
 	TtProfile.set_player_name("Looker")
 	for m in ["lobby", "profile", "compendium", "join", "board", "bond", "acts", "map", "party", "tips", "hints", "dive", "names",
-			"modes", "rules", "story", "council", "heroes", "toll", "ending", "journal", "acts2"]:
+			"modes", "rules", "story", "council", "heroes", "toll", "ending", "journal", "acts2", "hilda", "duo", "morning"]:
 		if only.is_empty() or m in only:
 			await call("_" + m)
 	Audio.quit_game()
@@ -389,3 +389,106 @@ func _acts2() -> void:
 	c.queue_free()
 	Game.inject([], Game.view)
 	await snap("map_hollow", 1.6)
+
+func _hero_fight(n: int, sprites := ["mammoth", "seal_alt", "hyrax", "ptero"]) -> Dictionary:
+	TtProfile.set_setting("hints_seen", Hints.ALL.keys())
+	var v: Dictionary = _dress(Shot.fixture("coop").view, "fernwild")
+	var c: Dictionary = v.room.combat
+	var one: Dictionary = c.allies[0]
+	c.allies = []
+	for i in n:
+		var a: Dictionary = one.duplicate(true)
+		var up: String = Pal.base(sprites[i]).capitalize()
+		a.merge({"id": 1 + i, "sprite": sprites[i], "player": v.players[i].id, "name": v.players[i].name, "statuses": [], "block": 0, "hp": 71, "max_hp": 84}, true)
+		v.players[i]["class"] = up
+		c.allies.append(a)
+	for e: Dictionary in c.enemies:
+		e.id = int(e.id) + 100
+	v.players = v.players.slice(0, n)
+	var st := func(id: String, amount: int) -> Dictionary:
+		var d := Game.content("statuses", id)
+		return {"id": id, "name": d.get("name", id), "kind": d.get("kind", "Buff"), "text": d.get("text", ""), "amount": amount, "show_amount": true}
+	c.allies[0].statuses = [st.call("rumble", 10), st.call("wool", 9)]
+	c.allies[0].block = 14
+	c.hand = []
+	var ids := ["trample", "headbutt", "stomp", "wool_coat", "dig_in"]
+	var pool: Array = TtContent.all("cards").filter(func(e: Dictionary) -> bool: return e.base.pool == "Mammoth")
+	for i in 5:
+		c.hand.append(pool[i * 9].base.duplicate(true).merged({"uid": 500 + i, "playable": true}, true))
+	return v
+
+func _film(id: String, n: int, step := 0.07, crop := Rect2i(100, 60, 480, 270)) -> void:
+	var sheet := Image.create(crop.size.x * 4, crop.size.y * (n / 4), false, Image.FORMAT_RGB8)
+	for i in n:
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		img.convert(Image.FORMAT_RGB8)
+		img.resize(640, 360, Image.INTERPOLATE_NEAREST)
+		sheet.blit_rect(img, crop, Vector2i(i % 4 * crop.size.x, i / 4 * crop.size.y))
+		await wait(step)
+	sheet.save_png("%s/%s.png" % [out, id])
+
+func _hilda() -> void:
+	for n in [1, 4]:
+		var v := _hero_fight(n)
+		await _show(v)
+		await snap("hilda_%d" % n, 2.0)
+		var foes: Array = v.room.combat.enemies
+		var after: Dictionary = v.duplicate(true)
+		after.room.combat.allies[0].statuses.remove_at(0)
+		var card: Dictionary = v.room.combat.hand[2].duplicate(true).merged({"tags": ["stomp"], "kind": "Attack"}, true)
+		after.room.combat.hand = after.room.combat.hand.filter(func(c: Dictionary) -> bool: return c.uid != card.uid)
+		var events := [{"e": "card_played", "player": v.me.id, "unit": 1, "card": card, "target": foes[0].id},
+			{"e": "damage", "from": 1, "to": foes[0].id, "amount": 9, "blocked": 0, "attack": true},
+			{"e": "status_changed", "unit": 1, "status": "rumble", "delta": 2, "now": 12}]
+		for f: Dictionary in foes:
+			events.append({"e": "damage", "from": 1, "to": f.id, "amount": 24, "blocked": 0, "attack": false})
+		events.append({"e": "status_changed", "unit": 1, "status": "rumble", "delta": -12, "now": 0})
+		Engine.time_scale = 0.15
+		Game.inject(events, after)
+		await _film("avalanche_%d" % n, 24, 0.045)
+		Engine.time_scale = 1.0
+		await wait(2.0)
+
+func _duo() -> void:
+	var duos: Array = TtContent.all("cards").filter(func(e: Dictionary) -> bool: return e.base.get("duo") != null)
+	print("duo cards ", duos.size())
+	var v := _hero_fight(4)
+	v.room.combat.hand = []
+	for i in 5:
+		v.room.combat.hand.append(duos[i * 4 % duos.size()].base.duplicate(true).merged({"uid": 700 + i, "playable": true}, true))
+	await _show(v)
+	await snap("duo_hand", 2.0)
+	var card: Dictionary = v.room.combat.hand[1]
+	var after: Dictionary = v.duplicate(true)
+	after.room.combat.hand.remove_at(1)
+	Engine.time_scale = 0.2
+	Game.inject([{"e": "card_played", "player": v.me.id, "unit": 1, "card": card, "target": null}], after)
+	await _film("duo_play", 12)
+	Engine.time_scale = 1.0
+	await open("title")
+	var c := ColorRect.new()
+	c.color = Pal.NIGHT
+	c.size = Vector2(640, 360)
+	get_tree().current_scene.add_child(c)
+	for i in mini(duos.size(), 20):
+		var k := CardView.make(duos[i].base, 1, i >= 14)
+		k.position = Vector2(4 + i % 7 * 90, 4 + i / 7 * 116)
+		c.add_child(k)
+	await snap("duo_all")
+	for i in 4:
+		var k := CardView.make(duos[i * 5].base, 2)
+		k.position = Vector2(2 + i * 160, 130)
+		c.add_child(k)
+	await snap("duo_big")
+
+func _morning() -> void:
+	TtProfile.set_setting("hints_seen", Hints.ALL.keys())
+	for form: String in ["the_first_morning", "first_morning_waking", "first_morning_risen"]:
+		var v: Dictionary = _dress(Shot.fixture("boss").view, "hollow_star", false)
+		var c: Dictionary = v.room.combat
+		var d := Game.content("enemies", form)
+		c.enemies = [c.enemies[0].merged({"sprite": form, "name": d.get("name", form)}, true)]
+		c.encounter = "The First Morning"
+		await _show(v)
+		await snap(form, 2.0)

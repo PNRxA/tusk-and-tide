@@ -12,7 +12,8 @@ const DRAW := Vector2(20, 336)
 const DISCARD := Vector2(618, 336)
 const EXHAUST := Vector2(590, 336)
 const SHOW_AT := Vector2(311, 150)
-const STATUS_SFX := {"venom": "venom", "chill": "chill", "burning": "burn", "stunned": "stun", "gust": "gust", "altitude": "gust", "fair_wind": "gust"}
+const STATUS_SFX := {"venom": "venom", "chill": "chill", "burning": "burn", "stunned": "stun", "gust": "gust", "altitude": "gust", "fair_wind": "gust",
+	"wool": "knit", "rumble": "stomp"}
 
 ## Batches still waiting; raises the animation speed.
 var backlog := 0
@@ -702,6 +703,8 @@ func _event(e: Dictionary, next: Dictionary, c: Dictionary, view: Dictionary) ->
 					var v: CardView = _flying[e.card]
 					_flying.erase(e.card)
 					send_off(v, e.to)
+				elif e.to == "Hand" and _deferred == 0 and not _turned:
+					Audio.sfx("remember", -4.0)
 				elif e.to != "Hand" and _deferred > 0:
 					# Outside a turn change the hand is already the newest, and may hold this card again.
 					_hand.remove(e.card, e.to == "Exhaust")
@@ -854,7 +857,16 @@ func _card_played(e: Dictionary, u: UnitNode) -> void:
 	var tags: Array = card.get("tags", [])
 	if "shiny" in tags:
 		_glitter(u)
-	if "dive" in tags:
+	if card.get("duo") != null:
+		DuoMark.at(_fx, u.position + u.head() + Vector2(0, -6), str(card.pool), str(card.duo))
+	if "memory" in tags:
+		Audio.sfx("remember")
+		Fx.burst(_fx, u.position + u.chest(), [Color("fff3d8"), Pal.GOLD, Color("cd99e6")], {"count": 12, "speed": 34.0, "gravity": -50.0, "life": 0.9, "box": Vector2(22, 26)})
+	if "stomp" in tags:
+		await u.stomp(speed(), int(card.get("cost", 1)))
+		for f: int in targets("Enemy"):
+			units[f].hop()
+	elif "dive" in tags:
 		Audio.sfx("dive")
 		var foes := targets("Enemy")
 		var to := Vector2.INF
@@ -927,8 +939,8 @@ func _damage(e: Dictionary, next: Dictionary) -> void:
 		u.set_block(u.block - blocked)
 		u.set_hp(u.hp - amount)
 	if e.attack:
-		if from and from.hero and from.view.sprite != "dino":
-			Slash.at(_fx, at, "slash", Pal.CLASS.get(from.view.sprite, Pal.WHITE), 1.0 + minf(amount, 30) / 40.0)
+		if from and from.hero and Pal.base(from.view.sprite) != "dino":
+			Slash.at(_fx, at, "slash", Pal.CLASS.get(Pal.base(from.view.sprite), Pal.WHITE), 1.0 + minf(amount, 30) / 40.0)
 		elif from:
 			Slash.at(_fx, at, "claw", Pal.RED_LIGHT, 0.9 + minf(amount, 30) / 45.0)
 	else:
@@ -989,13 +1001,29 @@ func _status(e: Dictionary, u: UnitNode, c: Dictionary) -> void:
 	var good: bool = (s.kind == "Buff") == (int(e.delta) > 0)
 	if int(e.delta) == 0 or (int(e.delta) < 0 and s.kind == "Debuff") or (int(e.now) == 0 and int(e.delta) < 0):
 		return
-	Audio.sfx(STATUS_SFX.get(e.status, "buff" if good else "debuff"))
+	# The last bit of snow: see `breaking`.
+	var breaks: bool = e.status == "rumble" and int(e.now) >= RumbleBar.FULL
+	if not breaks:
+		Audio.sfx(STATUS_SFX.get(e.status, "buff" if good else "debuff"), -6.0 if e.status == "rumble" else 0.0)
+	if e.status == "wool":
+		Fx.burst(_fx, u.position + u.chest(), [Color("85deb1"), Color("3c8f87"), Color("fff3d8")], {"count": 12, "speed": 40.0, "gravity": 30.0, "box": Vector2(16, 18), "life": 0.7})
 	var color := Pal.GREEN if good else Pal.VIOLET
 	var l := _word(u, ("%+d %s" % [e.delta, s.name]) if s.get("show_amount", true) else str(s.name), color)
 	var i := Ui.icon(Assets.status(e.status), Vector2(12, 12))
 	i.position = Vector2(-14, 0)
 	l.add_child(i)
+	if breaks:
+		await _avalanche(u)
+		return
 	await _wait(0.13)
+
+## The whole mountain comes down; the damage that follows lands as the snow passes over them.
+func _avalanche(u: UnitNode) -> void:
+	await _wait(0.12)
+	Avalanche.over(_fx, u.position.x + 24.0, 640.0, GROUND)
+	_word(u, "Avalanche!", Pal.WHITE)
+	u.sprite.play("cast")
+	await _wait(Avalanche.HIT)
 
 func _potion_used(e: Dictionary) -> void:
 	Audio.sfx("potion")

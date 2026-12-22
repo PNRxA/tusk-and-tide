@@ -1,6 +1,7 @@
 class_name HpBar
 extends Control
 ## HP bar with a pale "just lost" part that catches up, and a shield with the Block number.
+## Block that Wool will keep is knitted: that share of the bar has stitches, and the shield wears teal once all of it is.
 
 const H := 10
 
@@ -8,6 +9,7 @@ var hp := 0
 var max_hp := 1
 var block := 0
 var venom := 0
+var wool := 0
 var _lag := 0.0
 var _lag_wait := 0.0
 var _text: Label
@@ -50,16 +52,18 @@ func set_width(w: int) -> void:
 	_text.size = Vector2(w + 20, 14)
 	queue_redraw()
 
-func put(new_hp: int, new_max: int, new_block: int, new_venom := 0) -> void:
+func put(new_hp: int, new_max: int, new_block: int, new_venom := 0, new_wool := 0) -> void:
 	if new_hp < hp:
 		_lag_wait = 0.45
 	var grew := new_block > block
 	hp = new_hp
 	max_hp = maxi(1, new_max)
 	venom = new_venom
+	wool = new_wool
 	block = new_block
 	_text.text = "%d/%d" % [hp, max_hp]
 	_shield.visible = block > 0
+	_shield.modulate = Color(0.62, 1.0, 0.86) if wool > 0 and wool >= block else Color.WHITE
 	_shield_text.text = str(block)
 	if grew and is_inside_tree() and not Fx.reduced:
 		_shield.pivot_offset = Vector2(9, 9)
@@ -89,6 +93,28 @@ func _draw() -> void:
 		return
 	var w := _width(hp)
 	_fill("block" if block > 0 else "hp", 0.0, w)
+	if block > 0 and wool > 0:
+		_knit(ceilf(w * minf(1.0, float(wool) / block)))
 	if venom > 0:
 		var left := _width(hp - venom) if venom < hp else 0.0
 		_fill("venom", left, w - left)
+
+## Rows of little stitches, like the front of a jumper.
+func _knit(w: float) -> void:
+	var dark := Color("1f6f6c")
+	var mid := Color("3fae9b")
+	var pale := Color("a5efcf")
+	draw_rect(Rect2(2, 2, w, H - 4), mid)
+	var x := 0
+	while x < int(w):
+		for y in 6:
+			# A "v" four wide and three high, twice over each other.
+			var c := x % 4
+			var r := y % 3
+			if (c == 0 and r == 0) or (c == 2 and r == 0) or (c == 1 and r == 1):
+				draw_rect(Rect2(2 + x, 2 + y, 1, 1), pale)
+			elif c == 3 or (c == 1 and r == 2):
+				draw_rect(Rect2(2 + x, 2 + y, 1, 1), dark)
+		x += 1
+	if w < size.x - 5.0:
+		draw_rect(Rect2(2 + w, 2, 1, H - 4), Color("fff3d8"))

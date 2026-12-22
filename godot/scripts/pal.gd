@@ -35,8 +35,12 @@ const RARITY := {"starter": Color("988d95"), "common": Color("dcc6a0"), "uncommo
 	"boss": Color("f4844d"), "shop": Color("f79f97"), "event": Color("cd99e6"), "special": Color("fcbb41")}
 
 ## "Dino" or "dino" -> its colour.
+## The hero behind a sprite id: other clothes, same animal.
+static func base(id: Variant) -> String:
+	return str(id).to_lower().trim_suffix("_alt")
+
 static func of_class(c: Variant) -> Color:
-	return CLASS.get(str(c).to_lower(), TEXT)
+	return CLASS.get(base(c), TEXT)
 
 static func of_rarity(r: Variant) -> Color:
 	return RARITY.get(str(r).to_lower(), TEXT)

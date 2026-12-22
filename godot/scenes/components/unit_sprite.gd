@@ -26,6 +26,8 @@ static func make(sprite_id: String) -> UnitSprite:
 func set_sprite(sprite_id: String) -> void:
 	id = sprite_id
 	sheet = Assets.sheet(id)
+	if sheet.is_empty():
+		sheet = Assets.sheet(Pal.base(id))	# other clothes not sewn yet
 	if _spr == null:
 		_spr = Sprite2D.new()
 		_spr.centered = false

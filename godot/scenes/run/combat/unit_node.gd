@@ -19,6 +19,7 @@ var block := 0
 var gone := false
 var _statuses := {}
 var _status_box: HFlowContainer
+var _rumble: RumbleBar
 var _intent: HBoxContainer
 var _intent_key := ""
 var _name: Label
@@ -46,6 +47,8 @@ func _setup(v: Dictionary) -> void:
 	body.add_child(sprite)
 	bar = HpBar.make(48)
 	add_child(bar)
+	_rumble = RumbleBar.make()
+	add_child(_rumble)
 	_status_box = HFlowContainer.new()
 	_status_box.alignment = FlowContainer.ALIGNMENT_CENTER
 	_status_box.add_theme_constant_override("h_separation", 2)
@@ -87,7 +90,9 @@ func _fit() -> void:
 	bar.position = Vector2(-width / 2.0, 4)
 	var sw := maxi(width + 14, 70)
 	_status_box.size = Vector2(sw, 14)
-	_status_box.position = Vector2(-sw / 2.0, 15)
+	_rumble.position = Vector2(-width / 2.0, 12)
+	_rumble.size = Vector2(width, RumbleBar.H)
+	_status_box.position = Vector2(-sw / 2.0, 18 if _rumble.visible else 15)
 	_name.size = _name.get_minimum_size()
 	_name.position = Vector2(-_name.size.x / 2, b.position.y - 15).round()
 	hit.position = Vector2(b.position.x - 3, b.position.y - 3)
@@ -166,9 +171,16 @@ func show_down(down: bool) -> void:
 	sprite.speed = 0.0 if down else 1.0
 	bar.visible = not down
 	_status_box.visible = not down
+	if down:
+		_rumble.hide()
 
 func _refresh_bar() -> void:
-	bar.put(hp, view.max_hp, block, int(_statuses.venom.status.amount) if _statuses.has("venom") else 0)
+	bar.put(hp, view.max_hp, block, _amount("venom"), _amount("wool"))
+	_rumble.put(_amount("rumble") if hero and not gone else 0)
+	_status_box.position.y = 18 if _rumble.visible else 15
+
+func _amount(sid: String) -> int:
+	return int(_statuses[sid].status.amount) if _statuses.has(sid) else 0
 
 func set_hp(n: int) -> void:
 	hp = maxi(0, n)
@@ -329,6 +341,29 @@ func lunge(speed: float, far := 18.0) -> void:
 	t.tween_property(body, "position:x", 0.0, 0.22 / speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await get_tree().create_timer(0.17 / speed).timeout
 
+## A heavy step: up a little, down a lot. Returns when the foot lands.
+func stomp(speed: float, weight := 1) -> void:
+	sprite.speed = speed
+	sprite.play("attack")
+	var t := create_tween()
+	t.tween_property(body, "position", Vector2(8, -16), 0.17 / speed).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	t.tween_property(body, "position", Vector2(16, 0), 0.07 / speed).set_ease(Tween.EASE_IN)
+	t.tween_interval(0.12 / speed)
+	t.tween_property(body, "position:x", 0.0, 0.25 / speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await get_tree().create_timer(0.24 / speed).timeout
+	Audio.sfx("stomp")
+	Fx.shake(2.5 + maxi(weight, 1) * 1.4)
+	for side in [-1, 1]:
+		Fx.burst(self, Vector2(16 + side * 16, 0), [Pal.WHITE, Color("dcc6a0"), Color("988d95")], {"count": 9 + maxi(weight, 1) * 4, "speed": 90.0, "gravity": 110.0, "box": Vector2(8, 2), "dir": Vector2(side, -0.8), "spread": 35.0})
+
+## The ground shook.
+func hop() -> void:
+	if Fx.reduced or gone:
+		return
+	var t := create_tween()
+	t.tween_property(body, "position:y", -5.0, 0.06).set_ease(Tween.EASE_OUT)
+	t.tween_property(body, "position:y", 0.0, 0.08).set_ease(Tween.EASE_IN)
+
 func cast(speed: float) -> void:
 	sprite.speed = speed
 	sprite.play("cast")
@@ -366,7 +401,7 @@ func recoil(amount: int) -> void:
 	t.tween_property(body, "position:x", 0.0, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _hide_ui() -> void:
-	for c: CanvasItem in [bar, _status_box, _intent, _name, _target, _badge]:
+	for c: CanvasItem in [bar, _rumble, _status_box, _intent, _name, _target, _badge]:
 		c.visible = false
 	hit.mouse_filter = Control.MOUSE_FILTER_IGNORE
 

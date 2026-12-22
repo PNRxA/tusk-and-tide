@@ -60,7 +60,7 @@ static func hero(class_: String) -> Dictionary:
 ## The cry of a hero, by class or sprite id.
 static func bark(id: String) -> String:
 	for c: String in HEROES:
-		if HEROES[c].id == id.to_lower():
+		if HEROES[c].id == Pal.base(id):
 			return HEROES[c].bark
 	return "buff"
 

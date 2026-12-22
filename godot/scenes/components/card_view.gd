@@ -135,6 +135,8 @@ func _build() -> void:
 		at.region = Rect2(0, 0, 78, 61)
 		fr = at
 	_add(fr, Vector2.ZERO, base_size() / k)
+	if card.get("duo") != null:
+		_duo()
 	var up := int(card.get("upgrades", 0)) > 0
 	var cost := int(card.get("cost", -2))
 	var name_color := Pal.GREEN if up else Pal.WHITE
@@ -201,6 +203,10 @@ func _build() -> void:
 	r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_root.add_child(r)
 	_fit(r, st)
+
+## Two paws at the corner of the picture.
+func _duo() -> void:
+	_add(Assets.tex("cards/frames/duo.png"), Vector2.ZERO, base_size() / k) if not compact else _add(Assets.tex("ui/duo_small.png"), Vector2(60, 42), Vector2(12, 12))
 
 func _name_width(s: String) -> float:
 	return Ui.tight_font().get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
