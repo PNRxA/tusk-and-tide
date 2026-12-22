@@ -1,0 +1,33 @@
+[
+    // Easy
+    (id: "by_viper", name: "A Courtesy", act: 3, region: "boneyard", tier: Easy, enemies: ["sand_viper"]),
+    (id: "by_raptor", name: "Twice as Dead", act: 3, region: "boneyard", tier: Easy, enemies: ["fossil_raptor"]),
+    (id: "by_beetle", name: "Just Sorting", act: 3, region: "boneyard", tier: Easy, enemies: ["bone_beetle"]),
+    (id: "by_scorpion", name: "High Noon", act: 3, region: "boneyard", tier: Easy, enemies: ["sun_scorpion"]),
+    (id: "by_tortoise", name: "Sitting Tenant", act: 3, region: "boneyard", tier: Easy, enemies: ["skull_tortoise"]),
+    (id: "by_cactus", name: "Free Hugs", act: 3, region: "boneyard", tier: Easy, enemies: ["cactus_ancient"]),
+    // Normal
+    (id: "by_viper_devil", name: "Something in the Wind", act: 3, region: "boneyard", tier: Normal, enemies: ["sand_viper", "dust_devil"]),
+    (id: "by_nomad_scorpion", name: "The Caravan and Its Guard", act: 3, region: "boneyard", tier: Normal, enemies: ["sun_scorpion", "oviraptor_nomad"]),
+    (id: "by_tar", name: "What the Tar Kept", act: 3, region: "boneyard", tier: Normal, enemies: ["tar_thing"], weight: 7),
+    (id: "by_tar_raptor", name: "Stuck in the Past", act: 3, region: "boneyard", tier: Normal, enemies: ["fossil_raptor", "tar_thing"], weight: 6),
+    (id: "by_vulture_raptor", name: "A Brief Service", act: 3, region: "boneyard", tier: Normal, enemies: ["fossil_raptor", "vulture_cleric"]),
+    (id: "by_beetle_viper", name: "Under the Sand", act: 3, region: "boneyard", tier: Normal, enemies: ["bone_beetle", "sand_viper"]),
+    (id: "by_devils", name: "Two Winds, One Hat", act: 3, region: "boneyard", tier: Normal, enemies: ["dust_devil", "dust_devil"]),
+    (id: "by_cactus_scorpion", name: "The Pointed End of the Day", act: 3, region: "boneyard", tier: Normal, enemies: ["sun_scorpion", "cactus_ancient"], weight: 6),
+    (id: "by_tortoise_vulture", name: "The Long Wait", act: 3, region: "boneyard", tier: Normal, enemies: ["skull_tortoise", "vulture_cleric"]),
+    (id: "by_nomads", name: "Competitive Pricing", act: 3, region: "boneyard", tier: Normal, enemies: ["oviraptor_nomad", "oviraptor_nomad"]),
+    (id: "by_beetle_raptor", name: "Grave Goods", act: 3, region: "boneyard", tier: Normal, enemies: ["fossil_raptor", "bone_beetle"]),
+    (id: "by_nomad_devil", name: "Everything Must Go", act: 3, region: "boneyard", tier: Normal, enemies: ["dust_devil", "oviraptor_nomad"]),
+    // Elite
+    (id: "by_three_horn", name: "Old Three-Horn", act: 3, region: "boneyard", tier: Elite, enemies: ["fossil_triceratops"]),
+    (id: "by_paleontologist", name: "Please Do Not Touch the Exhibits", act: 3, region: "boneyard", tier: Elite, enemies: ["the_paleontologist"]),
+    (id: "by_scarab", name: "The Amber Scarab", act: 3, region: "boneyard", tier: Elite, enemies: ["amber_scarab"]),
+    // Boss
+    (id: "by_skeleton_crew", name: "The Skeleton Crew", act: 3, region: "boneyard", tier: Boss, enemies: ["the_skeleton_crew_a", "the_skeleton_crew_b"]),
+    (id: "by_titan", name: "The Sandstone Titan", act: 3, region: "boneyard", tier: Boss, enemies: ["sandstone_titan"]),
+    // Event
+    (id: "ev_caravan", name: "Refund Policy", act: 3, region: "boneyard", tier: Event, enemies: ["oviraptor_nomad", "sand_viper"]),
+    (id: "ev_exhibit", name: "The Exhibit Objects", act: 3, region: "boneyard", tier: Event, enemies: ["fossil_raptor", "bone_beetle"]),
+    (id: "ev_ribcage", name: "What Was in the Ribs", act: 3, region: "boneyard", tier: Event, enemies: ["skull_tortoise"]),
+]
