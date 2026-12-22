@@ -12,6 +12,9 @@ const FRIENDLY := {
 	"internal": ["Something broke", "The server had a problem. Your run is saved up to the last step."],
 }
 
+## Achievements of the current run, for its last screen.
+var earned: Array[Dictionary] = []
+
 var _bar: PanelContainer
 var _bar_text: Label
 var _bar_spin: TextureRect
@@ -23,6 +26,7 @@ var _attempt := 0
 func _ready() -> void:
 	layer = 80
 	process_mode = PROCESS_MODE_ALWAYS
+	SettingsDialog.apply_window()
 	var top := MarginContainer.new()
 	top.set_anchors_preset(Control.PRESET_FULL_RECT)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -46,6 +50,10 @@ func _ready() -> void:
 		_attempt = attempt
 		_delay_until = Time.get_ticks_msec() / 1000.0 + delay)
 	Client.disconnected.connect(_on_disconnected)
+	Client.achievement_unlocked.connect(func(a: Dictionary) -> void: earned.append(a))
+	Client.game_updated.connect(func(_e: Array, v: Dictionary) -> void:
+		if int(v.floor) == 0:
+			earned.clear())
 
 ## The address online play uses.
 func server() -> String:

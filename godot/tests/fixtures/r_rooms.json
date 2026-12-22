@@ -1,0 +1,1 @@
+[{"code": "KELP7", "host": "Bramble", "players": 2, "max_players": 4, "act": 1, "floor": 5, "extinction": 0, "started": true}, {"code": "MUD3R", "host": "Duchess", "players": 1, "max_players": 4, "act": 0, "floor": 0, "extinction": 3, "started": false}, {"code": "HYRAX", "host": "Pip", "players": 4, "max_players": 4, "act": 3, "floor": 38, "extinction": 0, "started": true}]

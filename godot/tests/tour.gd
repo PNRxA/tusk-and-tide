@@ -1,0 +1,317 @@
+extends Node
+## Plays whole runs through the real interface: clicks buttons, cards and map nodes like a person would.
+##   xvfb-run -a godot --path godot res://tests/tour.tscn -- --profile=BOT --out=/tmp/dir [--class=Seal] [--runs=1] [--speed=4]
+##       [--god=0] [--join=CODE] [--host] [--max=600]
+## Saves a picture of every kind of screen it meets. Exits 0 when a run ended and the title came back.
+
+const Shot := preload("res://tests/shot.gd")
+var opt := {}
+var shots := {}
+var started := 0
+var steps := 0
+var last_key := ""
+var stuck := 0
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=", true, 1)
+		opt[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	get_tree().current_scene = null
+	Engine.time_scale = float(opt.get("speed", "4"))
+	_run.call_deferred()
+
+func wait(t: float) -> void:
+	await get_tree().create_timer(t).timeout
+
+func shoot(id: String) -> void:
+	var n := int(shots.get(id, 0))
+	if n >= int(opt.get("each", "2")):
+		return
+	shots[id] = n + 1
+	await Shot.save(self, "%s/%s_%d.png" % [opt.get("out", "user://"), id, n])
+
+func find_button(root: Node, text: String) -> BaseButton:
+	for c in root.find_children("*", "Button", true, false):
+		var b := c as Button
+		if b.is_visible_in_tree() and not b.disabled and (b.text == text or b.text.begins_with(text)):
+			return b
+	return null
+
+func press(text: String) -> bool:
+	var root: Node = Ui.modals.back() if Ui.has_popup() else get_tree().current_scene
+	var b := find_button(root, text)
+	if b == null:
+		return false
+	await Shot.click(self, b.get_global_rect().get_center())
+	return true
+
+func press_c(c: Control) -> void:
+	await Shot.click(self, c.get_global_rect().get_center())
+
+func fail(why: String) -> void:
+	printerr("TOUR FAILED: ", why)
+	await shoot("failed")
+	get_tree().quit(1)
+
+func _run() -> void:
+	TtProfile.set_player_name(str(opt.get("name", "Bot")))
+	TtProfile.set_setting("seen_howto", true)
+	if opt.has("server"):
+		TtProfile.set_setting("server", opt.server)
+	if not opt.has("join") and not opt.has("keep"):
+		TtClient.delete_local_save()
+	Router.go("title", {}, true)
+	await wait(1.5)
+	await shoot("title")
+	if opt.has("host") or opt.has("join"):
+		await press("Play Together")
+		await wait(0.6)
+		if opt.has("host"):
+			await press("Host Game")
+			await wait(0.5)
+			await shoot("host_dialog")
+			await press("Open the room")
+		else:
+			var code: String = opt.join
+			while code == "@":
+				await wait(0.5)
+				var f := FileAccess.open("/tmp/tt_room_code", FileAccess.READ)
+				if f:
+					code = f.get_as_text().strip_edges()
+					code = code if code != "" else "@"
+			await press("Join with Code")
+			await wait(0.5)
+			for ch in code:
+				var e := InputEventKey.new()
+				e.unicode = ch.unicode_at(0)
+				e.keycode = OS.find_keycode_from_string(ch)
+				e.pressed = true
+				Input.parse_input_event(e)
+				await get_tree().process_frame
+				e = e.duplicate()
+				e.pressed = false
+				Input.parse_input_event(e)
+				await get_tree().process_frame
+			await wait(0.3)
+			await shoot("join_dialog")
+			await press("Next")
+	else:
+		await press("Daily Climb" if opt.has("daily") else "Play Solo")
+	await wait(2.0)
+	if Router.current != "lobby":
+		await fail("no lobby, at " + Router.current)
+		return
+	await press_c(get_tree().current_scene._tabs[opt.get("class", "Dino")])
+	await wait(0.6)
+	await shoot("lobby")
+	if opt.has("host"):
+		await wait(1.0)
+		var f := FileAccess.open("/tmp/tt_room_code", FileAccess.WRITE)
+		f.store_string(Client.room_code())
+		f.close()
+		while Game.lobby.get("players", []).size() < int(opt.get("party", "2")):
+			await wait(0.5)
+		await wait(1.0)
+		await shoot("lobby_full")
+	if not await press("Set out") and not await press("Join") and not await press("Ready!"):
+		await fail("no start button")
+		return
+	await wait(1.5)
+	if Router.current == "lobby":
+		await press("Ready!")
+	await wait(1.0)
+	while steps < int(opt.get("max", "3000")):
+		steps += 1
+		if Router.current == "run" and not Game.view.is_empty() and not Router.busy:
+			if await _step():
+				break
+		else:
+			await wait(0.4)
+	print("steps: ", steps, " shots: ", shots)
+	await wait(1.0)
+	if Router.current != "title":
+		await fail("ended at %s" % Router.current)
+		return
+	await shoot("title_after")
+	print("TOUR OK")
+	get_tree().quit(0)
+
+func _step() -> bool:
+	var v: Dictionary = Game.view
+	var key := JSON.stringify([v.room.t, v.map.at, v.map.votes, v.me, v.room, v.players]).md5_text()
+	stuck = stuck + 1 if key == last_key else 0
+	last_key = key
+	if stuck > 60 and not opt.has("host") and not opt.has("join") or stuck > 400:
+		await fail("stuck in " + str(v.room.t))
+		return true
+	var run := get_tree().current_scene
+	if run == null or run.get("_pumping") or run.room == null:
+		await wait(0.2)
+		return false
+	var mine := Game.player(v.me.id)
+	if v.me.choice != null:
+		await wait(0.9)
+		if not Ui.has_popup():
+			return false
+		var picture := "choice_" + ("card" if v.me.choice.options.size() <= 5 else "deck") + ("_relic" if v.me.choice.options[0].t == "relic" else "")
+		await shoot(picture)
+		var d: Modal = Ui.modals.back()
+		if d is ChoiceDialog:
+			var n := maxi(1, int(v.me.choice.min))
+			for i in mini(n, d._items.size()):
+				await press_c(d._items[i])
+			await wait(0.5)
+			if is_instance_valid(d) and Ui.modals.has(d):
+				await shoot(picture + "_picked")
+				if d._ok.visible and not d._ok.disabled:
+					await press_c(d._ok)
+			await wait(0.4)
+		else:
+			Client.choose(range(int(v.me.choice.min)))
+			await wait(0.3)
+		return false
+	if Ui.has_popup():
+		await shoot("popup")
+		Ui.close_all()
+		await wait(0.2)
+		return false
+	match str(v.room.t):
+		"map":
+			await wait(1.2)
+			if not mine.ready:
+				await shoot("map")
+				var want: Array = v.map.options.duplicate()
+				# See every kind of room.
+				want.sort_custom(func(a: int, b: int) -> bool: return _taste(v, a) > _taste(v, b))
+				await press_c(run.room._spots[int(want[0])])
+			await wait(0.5)
+		"combat":
+			await shoot("combat")
+			await _fight(v)
+		"rewards":
+			await wait(0.6)
+			if mine.ready:
+				await wait(0.5)
+			elif not v.room.rewards.is_empty() and (v.room.rewards[0].t != "potion" or v.me.potions.has(null)):
+				await shoot("rewards")
+				await press_c(run.room._list.get_child(0))
+				await wait(0.4)
+			else:
+				await shoot("rewards_empty")
+				await press_c(run.room._done)
+		"shop":
+			await wait(1.0)
+			await shoot("shop")
+			if mine.ready:
+				return false
+			for i in v.room.items.size():
+				var it: Dictionary = v.room.items[i]
+				if not it.sold and int(it.price) <= int(mine.gold) and (it.item.t != "potion" or v.me.potions.has(null)):
+					run.room._buy(i, Vector2(300, 200))
+					await wait(0.6)
+					await shoot("shop_bought")
+					return false
+			await press_c(run.room._done)
+		"rest":
+			await wait(0.8)
+			await shoot("rest" if not v.room.taken else "rest_done")
+			if mine.ready:
+				return false
+			if v.room.taken:
+				await press_c(run.room._done)
+			else:
+				var pick := 0 if float(mine.hp) / mine.max_hp < 0.6 else 1
+				await press_c(run.room._row.get_child(pick))
+			await wait(0.4)
+		"event":
+			await wait(0.5)
+			if run.room._writing:
+				await Shot.click(self, Vector2(320, 300))
+				await wait(0.4)
+			await shoot("blessing" if int(v.floor) == 0 else "event" if not v.room.done else "event_done")
+			if mine.ready:
+				return false
+			if v.room.done:
+				await press_c(run.room._done)
+			else:
+				for i in v.room.options.size():
+					if v.room.options[i].enabled:
+						await press_c(run.room._options.get_child(i))
+						break
+			await wait(0.4)
+		"treasure":
+			await wait(0.8)
+			await shoot("treasure" if not v.room.opened else "treasure_open")
+			if mine.ready:
+				return false
+			await press_c(run.room._chest if not v.room.opened else run.room._done)
+			await wait(1.5)
+		"over":
+			await wait(5.0)
+			await shoot("over")
+			if opt.has("again") and started == 0:
+				started = 1
+				await press("Climb Again")
+				await wait(2.0)
+				await shoot("lobby_again")
+				await press("Ready!")
+				await wait(2.0)
+				return false
+			await press("Back to Title")
+			await wait(1.0)
+			return true
+	return false
+
+func _taste(v: Dictionary, id: int) -> int:
+	for n in v.map.nodes:
+		if int(n.id) == id:
+			return int({"shop": 5, "rest": 4, "event": 3, "treasure": 6, "combat": 1, "elite": 0, "boss": 0}[n.kind]) - 4 * int(shots.get({"rest": "rest_done"}.get(n.kind, n.kind), 0)) / 2
+	return 0
+
+func _fight(v: Dictionary) -> void:
+	var c: Dictionary = v.room.combat
+	if c.side != "players":
+		await wait(0.2)
+		return
+	var foes: Array = c.enemies.filter(func(e: Dictionary) -> bool: return e.alive)
+	var mine: Dictionary = {}
+	for a: Dictionary in c.allies:
+		if int(a.id) == int(c.me):
+			mine = a
+	if mine.is_empty() or not mine.alive or foes.is_empty() or mine.ready:
+		await wait(0.3)
+		return
+	foes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.hp + a.block < b.hp + b.block)
+	var threat := 0
+	for f: Dictionary in foes:
+		if f.intent != null and f.intent.damage != null:
+			threat += int(f.intent.damage) * int(f.intent.times)
+	var best := {}
+	var score := -1
+	for card: Dictionary in c.hand:
+		if not card.playable:
+			continue
+		var s := int(card.cost) * 2 + int(card.rarity in ["Rare", "Uncommon"])
+		s += 9 if card.kind == "Power" else 0
+		s += 7 if card.kind == "Skill" and threat > int(mine.block) + 3 else (3 if card.kind == "Attack" else 0)
+		if s > score:
+			score = s
+			best = card
+	if best.is_empty():
+		Client.end_turn()
+		await wait(0.4)
+		return
+	var to := -1
+	match str(best.targeting):
+		"Enemy": to = int(foes[0].id)
+		"Player": to = int(c.me)
+		"Ally":
+			for a: Dictionary in c.allies:
+				if int(a.id) != int(c.me) and a.alive:
+					to = int(a.id)
+			if to < 0:
+				Client.end_turn()
+				await wait(0.4)
+				return
+	Client.play_card(best.uid, to)
+	await wait(0.25)

@@ -1,0 +1,209 @@
+extends RoomBase
+## The end of a run: score, who did what, what it unlocked, and the way on.
+
+var _left: VBoxContainer
+var _again: Button
+var _speed := 1.0
+
+func _build() -> void:
+	var win: bool = room.victory
+	add_child(MenuKit.bg("victory" if win else "defeat", 0.0 if win else 0.1))
+	add_child(MenuKit.motes("motes" if win else "snow", 34))
+	var s: Dictionary = room.summary
+	var head := "Dawn" if win else "The Climb Ends"
+	MenuKit.centered(self, head, Vector2(320, 12), "huge", Pal.GOLD if win else Pal.PINK, 6, 500)
+	var line := "The Long Night is over. The star goes out like a candle, and somewhere below, birds." if win else _epitaph(s)
+	MenuKit.centered(self, line, Vector2(320, 48), "text", Pal.TEXT, 3, 620)
+	var a := Ui.panel("panel")
+	a.position = Vector2(8, 72)
+	a.custom_minimum_size = Vector2(192, 240)
+	add_child(a)
+	_left = MenuKit.vbox(3)
+	a.add_child(_left)
+	MenuKit.enter(a, 1)
+	var b := Ui.panel("panel")
+	b.position = Vector2(206, 72)
+	b.custom_minimum_size = Vector2(426, 240)
+	add_child(b)
+	MenuKit.enter(b, 3)
+	_table(b, s)
+	var foot := MenuKit.hbox(8)
+	foot.position = Vector2(8, 326)
+	foot.size = Vector2(624, 26)
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	add_child(foot)
+	var seed_ := Ui.button("Seed %s" % s.seed, func() -> void:
+		DisplayServer.clipboard_set(s.seed)
+		Ui.toast("Seed copied.", "good"))
+	seed_.theme_type_variation = "Flat"
+	seed_.add_theme_constant_override("outline_size", 2)
+	seed_.add_theme_color_override("font_outline_color", Pal.INK)
+	foot.add_child(seed_)
+	foot.add_child(MenuKit.gap())
+	foot.add_child(Ui.button("Back to Title", _title, 110))
+	_again = Ui.button("Climb Again", _climb_again, 120)
+	_again.theme_type_variation = "Primary"
+	foot.add_child(_again)
+	set_meta("first_focus", _again)
+	Game.lobby_changed.connect(func(_l: Dictionary) -> void:
+		if not _going:
+			Ui.toast("The party is getting ready to climb again.", "good"))
+	_count_up(s)
+
+var _going := false
+
+func _show_waiting() -> void:
+	pass
+
+func _epitaph(s: Dictionary) -> String:
+	if s.get("killed_by") == null:
+		return "The Spine keeps its secrets for another day."
+	return "Beaten on floor %d by %s." % [s.floors, s.killed_by]
+
+func _climb_again() -> void:
+	_going = true
+	if Game.lobby.is_empty():
+		_again.disabled = true
+		Game.lobby_changed.connect(func(_l: Dictionary) -> void: Router.go("lobby", {"mode": "host"}), CONNECT_ONE_SHOT)
+		Client.return_to_lobby()
+	else:
+		Router.go("lobby", {"mode": "host"})
+
+func _title() -> void:
+	Client.leave_room()
+	Client.disconnect_from_server()
+	Game.view = {}
+	Game.lobby = {}
+	Router.go("title")
+
+# ------------------------------------------------------------------ score
+
+func _row(name_: String, value: String, color := Pal.TEXT) -> Label:
+	var h := MenuKit.hbox(4)
+	h.add_child(Ui.label(name_, "text", MenuKit.SOFT))
+	h.add_child(MenuKit.gap())
+	var l := Ui.label(value, "text", color)
+	h.add_child(l)
+	_left.add_child(h)
+	return l
+
+func _count_up(s: Dictionary) -> void:
+	var rows := [["Floors climbed", s.floors], ["Enemies beaten", s.enemies_slain], ["Elites beaten", s.elites_slain], ["Bosses beaten", s.bosses_slain]]
+	if int(s.extinction) > 0:
+		rows.append(["Extinction level", s.extinction])
+	if s.daily:
+		_left.add_child(Ui.label("Daily Climb", "text", Pal.TEAL))
+	var pace := 0.3 if Fx.reduced else 1.0
+	await get_tree().create_timer(0.5 * pace).timeout
+	for r in rows:
+		var l := _row(r[0], "0")
+		await _roll_to(l, int(r[1]), 0.28 * pace)
+		if not is_inside_tree():
+			return
+	_left.add_child(Ui.icon(Assets.tex("ui/divider.png"), Vector2(160, 9)))
+	var t := MenuKit.hbox(4)
+	t.add_child(Ui.label("Score", "title", Pal.GOLD))
+	t.add_child(MenuKit.gap())
+	var n := Ui.label("0", "huge", Pal.WHITE)
+	t.add_child(n)
+	_left.add_child(t)
+	await _roll_to(n, int(s.score), 0.9 * pace)
+	if not is_inside_tree():
+		return
+	Audio.sfx("reward")
+	Fx.burst(self, n.global_position + n.size / 2, [Pal.WHITE, Pal.GOLD, Pal.EMBER], {"count": 24, "speed": 100.0})
+	var mine := str(me().get("class", "Dino"))
+	var stats: Dictionary = TtProfile.class_stats(mine)
+	if int(stats.get("best_score", 0)) <= int(s.score) and int(s.score) > 0:
+		_note("New best for %s" % MenuKit.hero(mine).name, Pal.GOLD)
+	if room.victory and int(TtProfile.max_extinction(mine)) == int(s.extinction) + 1:
+		_note("Extinction %d unlocked" % (int(s.extinction) + 1), Pal.RED_LIGHT)
+	var names := []
+	for e: Dictionary in Net.earned:
+		names.append(e.name)
+	for i in mini(names.size(), 3):
+		_note(names[i] if i < 2 or names.size() == 3 else "and %d more" % (names.size() - 2), Pal.TEAL)
+
+func _note(text: String, color: Color) -> void:
+	var h := MenuKit.hbox(4)
+	var i := Ui.icon(Assets.tex("ui/ready.png"))
+	i.size_flags_vertical = SIZE_SHRINK_CENTER
+	h.add_child(i)
+	h.add_child(Ui.label(text, "text", color))
+	_left.add_child(h)
+	MenuKit.enter(h)
+
+func _roll_to(l: Label, to: int, time: float) -> void:
+	var t := l.create_tween()
+	t.tween_method(func(v: float) -> void:
+		var x := str(int(v))
+		if x != l.text:
+			l.text = x
+			Audio.sfx("coin", -10.0), 0.0, float(to), time)
+	await t.finished
+	if is_instance_valid(l):
+		l.text = str(to)
+
+# ------------------------------------------------------------------ the party
+
+func _table(p: Control, s: Dictionary) -> void:
+	var v := MenuKit.vbox(5)
+	p.add_child(v)
+	var solo: bool = s.players.size() == 1
+	var best := {}
+	for k in ["damage_dealt", "block_gained", "healing", "cards_played"]:
+		best[k] = 0
+		for q: Dictionary in s.players:
+			best[k] = maxi(best[k], int(q[k]))
+	for i in s.players.size():
+		var q: Dictionary = s.players[i]
+		var row := MenuKit.hbox(8)
+		var pic := MenuKit.head(q["class"], Vector2(32, 32))
+		pic.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.add_child(pic)
+		var col := MenuKit.vbox(1)
+		var top := MenuKit.hbox(6)
+		top.add_child(Ui.label(q.name if not solo else MenuKit.hero(q["class"]).name, "title", Pal.PLAYER[i % 4] if not solo else Pal.of_class(q["class"])))
+		col.add_child(top)
+		var grid := GridContainer.new()
+		grid.columns = 6 if solo else 10
+		grid.add_theme_constant_override("h_separation", 4)
+		grid.add_theme_constant_override("v_separation", 2)
+		for e in [["Damage", "damage_dealt"], ["Block", "block_gained"], ["Cards", "cards_played"], ["Healed", "healing"], ["Hurt", "damage_taken"]]:
+			grid.add_child(Ui.label(e[0], "text", Pal.DIM))
+			var n := Ui.label(str(q[e[1]]), "text", Pal.GOLD if not solo and best.get(e[1], -1) == int(q[e[1]]) and int(q[e[1]]) > 0 else Pal.WHITE)
+			grid.add_child(n)
+		col.add_child(grid)
+		row.add_child(col)
+		row.add_child(MenuKit.gap())
+		var d := Ui.button("Deck", func() -> void: Ui.show_cards("%s's Deck" % q.name, q.deck))
+		d.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.add_child(d)
+		v.add_child(row)
+		if s.players.size() <= 3:
+			var flow := HFlowContainer.new()
+			flow.add_theme_constant_override("h_separation", 3)
+			for r: Dictionary in q.relics:
+				flow.add_child(RelicIcon.make(r))
+			v.add_child(flow)
+		if i < s.players.size() - 1:
+			var line := ColorRect.new()
+			line.color = Color("382f41")
+			line.custom_minimum_size.y = 1
+			v.add_child(line)
+	if solo:
+		v.add_child(Ui.icon(Assets.tex("ui/divider.png"), Vector2(400, 9)))
+		var f := HFlowContainer.new()
+		f.add_theme_constant_override("h_separation", 6)
+		f.add_theme_constant_override("v_separation", 0)
+		var counts := {}
+		for c: Dictionary in s.players[0].deck:
+			counts[c.name] = int(counts.get(c.name, 0)) + 1
+		var shown := 0
+		for k: String in counts:
+			if shown >= 26:
+				f.add_child(Ui.label("and more", "text", Pal.DIM))
+				break
+			f.add_child(Ui.label(k if counts[k] == 1 else "%d %s" % [counts[k], k], "text", MenuKit.SOFT))
+			shown += 1
+		v.add_child(f)
