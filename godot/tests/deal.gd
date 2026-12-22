@@ -78,6 +78,17 @@ func _turn(i: int) -> void:
 	var offset := (i * 37) % 420
 	var way: String = WAYS[i % WAYS.size()]
 	await wait(offset / 1000.0)
+	# Some cards ask something back. The question has to be on the screen; it is not what is tested here.
+	if Game.view.me.choice != null:
+		await wait(1.0)
+		if not Ui.has_popup() and Game.view.me.choice != null:
+			_lost += 1
+			print("LOST turn %d: a choice is pending, but nothing asks for it" % Game.view.room.combat.turn)
+		while Game.view.me.choice != null:
+			Client.choose(range(maxi(1, int(Game.view.me.choice.min))))
+			await wait(0.4)
+		await _pass(room)
+		return
 	var picks := range(hand._views.size()).filter(func(k: int) -> bool: return hand._views[k].card.playable and hand._views[k].card.targeting == "None")
 	if picks.is_empty() or Ui.has_popup():
 		Ui.close_all()

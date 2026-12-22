@@ -201,7 +201,7 @@ func busy(p: Dictionary) -> bool:
 func _show_waiting() -> void:
 	super()
 	if _wait:
-		_wait.visible = (_wait.get_child(0) as Label).text != "" and (room.done or not is_council() and room.options.size() < 5)
+		_wait.visible = (_wait.get_child(0) as Label).text != "" and (room.done or not is_council() and room.options.size() < (2 if _book else 5))
 
 ## The option under the keyboard, so that a vote by somebody else does not take it away.
 func _focused() -> int:
