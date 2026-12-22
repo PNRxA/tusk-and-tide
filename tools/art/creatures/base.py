@@ -10,7 +10,7 @@ from px import *  # noqa: F401,F403
 from px import Canvas, _hash, _sh
 
 REG = {}
-PAD, TOP = 40, 28    # generous working margins; frames() crops them away again
+PAD, TOP = 58, 30    # generous working margins; frames() crops them away again
 
 
 class Pose:
