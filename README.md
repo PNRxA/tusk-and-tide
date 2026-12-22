@@ -1,25 +1,30 @@
 # Tusk & Tide
 
-A pixel-art deckbuilding roguelike for one to four players. A dinosaur, a seal and a hyrax climb a mountain that grows
-out of the sea, to have a word with the star that has been falling on it for sixty-six million years.
+A pixel-art deckbuilding roguelike for one to four players. A dinosaur, a seal, a hyrax and a pterosaur climb a
+mountain that grows out of the sea, to have a word with the star that has been falling on it for sixty-six million years.
 
 ![Title screen](docs/screenshots/title.png)
 
 - **Solo and co-op are the same game.** Friends join with a five-letter code at any moment, even in the middle of a fight. Leave, lose
   the connection or restart the server: the seat and the run are still there. Everyone plays at the same time.
-- **Three climbers, nine ways to play them.** Rexa bites and hatches eggs, Marlow turns the tides, Pip brings a thousand cousins.
-- **A lot of mountain.** 265 cards that all upgrade, 108 relics, 34 potions, 42 meetings, nine act bosses and the Long Night,
-  15 Extinction levels, a daily climb, achievements and a compendium.
+- **Four climbers, twelve ways to play them.** Rexa bites and hatches eggs, Marlow turns the tides, Pip brings a thousand cousins, and
+  Kite, who is not technically a dinosaur, gains height, dives, and hoards other people's spoons.
+- **Never quite the same mountain.** Every act takes one of two ways up: the Fernwild or the Saltmarsh, the Frostbite Shelf or the Sunless
+  Trench, Emberpeak or the Boneyard. Each has its own enemies, meetings, bosses and music.
+- **A lot of it.** 315 cards that all upgrade, 121 relics, 38 potions, 57 meetings, 112 enemies, 15 act bosses and the Long Night,
+  15 Extinction levels, 48 achievements and a compendium.
+- **Reasons to come back.** Every run deepens your Bond with its climber, which unlocks new cards, relics and potions. The Daily Climb gives
+  everyone the same mountain, and a server keeps the leaderboard, for climbers alone and together.
 - Mouse, keyboard or gamepad.
 
 | | |
 |---|---|
-| ![Three players against a crab and a mossback](docs/screenshots/coop.png) | ![Four players against Grandfather Mud](docs/screenshots/boss-party.png) |
-| ![The Kraken](docs/screenshots/kraken.png) | ![The Long Night](docs/screenshots/long-night.png) |
-| ![The map of an act](docs/screenshots/map.png) | ![A meeting on the way](docs/screenshots/meeting.png) |
+| ![Four players against Grandfather Mud](docs/screenshots/boss-party.png) | ![Kite in the Saltmarsh](docs/screenshots/saltmarsh.png) |
+| ![The King of the Deep, in the Sunless Trench](docs/screenshots/king-of-the-deep.png) | ![The Skeleton Crew, in the Boneyard](docs/screenshots/boneyard.png) |
+| ![The Long Night](docs/screenshots/long-night.png) | ![A meeting on the way](docs/screenshots/meeting.png) |
 | ![The Last Dodo's shop](docs/screenshots/shop.png) | ![Choosing climbers](docs/screenshots/lobby.png) |
 
-Some of these were taken with extra HP for testing, hence the healthy climbers.
+Some of these were taken with extra HP or damage for testing, hence the healthy climbers and the large numbers.
 
 ## Quick start
 
@@ -48,8 +53,8 @@ If Godot has another name: `make run GODOT=/path/to/godot`. Solo play needs no s
 
 | | Host | Friends |
 |---|---|---|
-| **Same network** | Play Together, Host Game, **Same network**. Or open a running solo game from its menu | Join with Code, **Same network**, the address and code from the host's screen |
-| **Online** | Everyone enters the same server under Settings. Then Host Game, **Online** | Join with Code, Quick Play or Browse Rooms |
+| **Same network** | Play Together, Host Game, **Same network**. Or open a running solo game from its menu | **Join a Game**: it is in the list of games nearby. If not, choose **Same network** and type the address and code from the host's screen |
+| **Online** | Everyone enters the same server under Settings. Then Host Game, **Online** | **Join a Game** with the code, Quick Play or Browse Rooms |
 
 If you leave or the game closes, the title screen offers to rejoin.
 
