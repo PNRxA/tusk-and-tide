@@ -1,0 +1,19 @@
+// Power statuses granted by neutral cards.
+[
+  (id: "wayfinding", name: "Wayfinding", kind: Buff, modifiers: [DrawPerTurn(1)],
+   text: "Draw {n} more cards at the start of each turn.", icon: "unrolled map tan"),
+  (id: "stubborn", name: "Stubborn", kind: Buff,
+   hooks: [(on: HpLost, once_per_turn: true, effects: [Block(amount: Stacks)])],
+   text: "The first time you lose HP each turn, gain {n} Block.", icon: "planted hoof grey"),
+  (id: "held_in_amber", name: "Held in Amber", kind: Buff, decay: ClearTurnStart, stacks: false, modifiers: [RetainHand],
+   text: "Your hand is not discarded at the end of this turn.", icon: "cards in amber gold"),
+  (id: "tortoise_patience", name: "Tortoise Patience", kind: Buff,
+   hooks: [(on: TurnEnd, when: AtLeast(Energy, 1), effects: [Block(amount: Stacks), Apply(status: "next_draw", amount: N(1), to: Me)])],
+   text: "If you end your turn with unspent Energy, gain {n} Block and draw 1 more card next turn.", icon: "sleepy tortoise green"),
+  (id: "all_boats_rise", name: "All Boats Rise", kind: Buff,
+   hooks: [(on: TurnEnd, effects: [Block(amount: Stacks, to: AllAllies)])],
+   text: "At the end of your turn, everyone in the party gains {n} Block.", icon: "wave lifting boats blue"),
+  (id: "night_watch", name: "Night Watch", kind: Buff,
+   hooks: [(on: TurnEnd, effects: [Block(amount: Stacks, to: LowestHpAlly)])],
+   text: "At the end of your turn, the party member with the least HP gains {n} Block.", icon: "lantern yellow"),
+]
