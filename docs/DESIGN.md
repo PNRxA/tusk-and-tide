@@ -96,8 +96,8 @@ Spritesheets: horizontal strips, `idle` (4 frames, 160ms), `attack` (3), `hurt` 
 Cards are 78x108 in-game frames per pool+kind+rarity with 66x40 art window; relic/potion/status icons 16x16 (status 12x12), map icons 16x16, backgrounds 640x360 (each act: combat bg, boss bg; plus map parchment, title, shop, rest, event frames, treasure).
 ### Art vocabulary (CardDef.art)
 `motif`: claw, bite, tail, stomp, roar, skull, horn, egg, cracked_egg, hatchling, feather, wing, leaf, fern, bone, heart, shield, scale, spike, flipper, fish, herring, wave, whirlpool, bubble, ice_shard, snowflake, iceberg, anchor, bell,
-trident, helmet, shell, pearl, moon, sun, sunbeam, star, meteor, hyrax, hyrax_group, tusk, tooth, burrow, rock, boulder, eye, paw, drop, venom_drop, skull_drop, flame, lava, ash, smoke, bolt, spiral, arrow_up, arrow_down, cards, scroll, crown, potion, berry, meal, bed, chain, net, banner, hands, footprints, amber, mushroom, whistle, drum, mirror, hourglass, sword, lantern.
-`bg`: jungle, swamp, cave, ice, sea, deep, beach, sky, sunset, night, volcano, plain, dawn, void.
+trident, helmet, shell, pearl, moon, sun, sunbeam, star, meteor, hyrax, hyrax_group, tusk, tooth, burrow, rock, boulder, eye, paw, drop, venom_drop, skull_drop, flame, lava, ash, smoke, bolt, spiral, arrow_up, arrow_down, cards, scroll, crown, potion, berry, meal, bed, chain, net, banner, hands, footprints, amber, mushroom, whistle, drum, mirror, hourglass, sword, lantern, ptero, beak, crest, goggles, spoon, button, compass, cloud, kite, whirlwind, nest, map.
+`bg`: jungle, swamp, cave, ice, sea, deep, beach, sky, sunset, night, volcano, plain, dawn, void, marsh, trench, dunes.
 `fx`: none, slash, triple_slash, impact, sparkle, glow, speed, swirl, drip, embers, snow, rings, cracks, shadow.
 Relic/potion/status `icon` = free text description; tools/art hand-draws each.
 ### Asset paths (keyed by id; client loads by convention, falls back to `missing.png`)
