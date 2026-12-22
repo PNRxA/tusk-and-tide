@@ -248,7 +248,8 @@ fn check_hello(text: &str) -> Result<(String, Option<String>), (&'static str, St
 impl Session {
     async fn pump(&self, stream: &mut futures_util::stream::SplitStream<Ws>) {
         let rate = self.hub.cfg.messages_per_sec;
-        let (mut all, mut chat, mut rooms) = (Bucket::new(rate, rate * 2.0), Bucket::new(1.0, 5.0), Bucket::new(0.5, 6.0));
+        let (mut all, mut chat) = (Bucket::new(rate, rate * 2.0), Bucket::new(1.0, 5.0));
+        let (mut rooms, mut boards) = (Bucket::new(0.5, 6.0), Bucket::new(0.5, 8.0));
         let mut strikes = 0.0f32;
         let mut last_scold: Option<Instant> = None;
         let mut shutdown = self.hub.shutdown.subscribe();
@@ -291,6 +292,7 @@ impl Session {
                         let bucket = match &m {
                             ClientMsg::Chat { .. } | ClientMsg::Emote { .. } | ClientMsg::Ping { .. } => Some(&mut chat),
                             ClientMsg::CreateRoom { .. } | ClientMsg::JoinRoom { .. } | ClientMsg::QuickPlay { .. } | ClientMsg::ListRooms => Some(&mut rooms),
+                            ClientMsg::GetDaily { .. } => Some(&mut boards),
                             _ => None,
                         };
                         if bucket.is_none_or(Bucket::take) {
@@ -322,31 +324,38 @@ impl Session {
         }
     }
 
-    fn seat(&self, class: Class) -> Seat {
-        Seat::new(self.id, self.name.clone(), class, self.token_hash.clone(), Some(self.out.clone()))
+    fn seat(&self, class: Class, bond: i32) -> Seat {
+        Seat::new(self.id, self.name.clone(), class, bond, self.token_hash.clone(), Some(self.out.clone()))
     }
 
     async fn message(&self, m: ClientMsg) {
         match m {
             ClientMsg::Heartbeat | ClientMsg::Hello { .. } => {}
             ClientMsg::ListRooms => self.out.send_msg(&ServerMsg::Rooms { rooms: self.hub.public_rooms() }),
-            ClientMsg::CreateRoom { class, extinction, seed, public, daily, .. } => {
-                self.create(class, RoomOptions { extinction, seed, public, daily }).await;
+            ClientMsg::CreateRoom { class, extinction, seed, public, daily, bond } => {
+                self.create(self.seat(class, bond), RoomOptions { extinction, seed, public, daily }).await;
             }
-            ClientMsg::JoinRoom { code, class, .. } => {
-                if let Err((code, message)) = self.join(&util::clean_code(&code), class).await {
+            ClientMsg::JoinRoom { code, class, bond } => {
+                if let Err((code, message)) = self.join(&util::clean_code(&code), self.seat(class, bond)).await {
                     self.out.error(code, message);
                 }
             }
-            ClientMsg::QuickPlay { class, .. } => {
+            ClientMsg::QuickPlay { class, bond } => {
                 let current = self.hub.room_of(self.id).map(|r| crate::hub::lock(&r.meta).info.code.clone());
                 for r in self.hub.public_rooms().into_iter().filter(|r| Some(&r.code) != current.as_ref()).take(10) {
-                    if self.join(&r.code, class).await.is_ok() {
+                    if self.join(&r.code, self.seat(class, bond)).await.is_ok() {
                         return;
                     }
                 }
-                self.create(class, RoomOptions { extinction: 0, seed: None, public: true, daily: false }).await;
+                self.create(self.seat(class, bond), RoomOptions { extinction: 0, seed: None, public: true, daily: false }).await;
             }
+            ClientMsg::GetDaily { date } => match &self.hub.daily {
+                None => self.out.error("not_offered", "Only online servers keep a daily leaderboard."),
+                Some(d) => match d.show(&date, &self.token_hash, util::unix_now()) {
+                    Some(m) => self.out.send_msg(&m),
+                    None => self.out.error("bad_date", "There is no leaderboard for that day."),
+                },
+            },
             ClientMsg::LeaveRoom => {
                 // `Left` is the last word on the old room, so wait until it has fallen silent.
                 self.leave_behind(self.hub.room_of(self.id)).await;
@@ -361,18 +370,18 @@ impl Session {
         }
     }
 
-    async fn create(&self, class: Class, opts: RoomOptions) {
-        match self.hub.create_room(opts, self.seat(class), self.ip) {
+    async fn create(&self, seat: Seat, opts: RoomOptions) {
+        match self.hub.create_room(opts, seat, self.ip) {
             Ok((_, old)) => self.leave_behind(old).await,
             Err(m) => self.out.error("server_full", m),
         }
     }
 
-    async fn join(&self, code: &str, class: Class) -> Result<(), (&'static str, String)> {
+    async fn join(&self, code: &str, seat: Seat) -> Result<(), (&'static str, String)> {
         let gone = || ("no_such_room", format!("There is no room {code}."));
         let room = self.hub.room(code).ok_or_else(gone)?;
         let (reply, answer) = oneshot::channel();
-        room.tx.send(RoomMsg::Join { seat: self.seat(class), reply }).await.map_err(|_| gone())?;
+        room.tx.send(RoomMsg::Join { seat, reply }).await.map_err(|_| gone())?;
         answer.await.map_err(|_| gone())??;
         let old = self.hub.seat(self.id, code);
         self.leave_behind(old).await;

@@ -1,5 +1,6 @@
 //! `TtProfile`: the local profile for scripts. Everything is static: `TtProfile.name()`.
 use crate::{
+    client::parse_class,
     convert::{dict_of, from_variant, to_variant},
     profile::{ACHIEVEMENTS, Achievement, Profile, ProfileFile},
 };
@@ -8,6 +9,7 @@ use std::{
     path::PathBuf,
     sync::{Mutex, MutexGuard, OnceLock, PoisonError},
 };
+use tt_core::{bond, schema::Class};
 
 /// `user://`, or `user://profiles/<NAME>` when the game was started with `-- --profile=NAME`
 /// (handy for playing two copies on one computer).
@@ -49,6 +51,27 @@ pub fn achievement_dict(a: &Achievement, p: &Profile) -> VarDictionary {
     vdict! { "id" => a.id, "name" => a.name, "description" => a.description, "unlocked" => at.is_some(), "unlocked_at" => at.copied().unwrap_or(0) as i64, "progress" => progress, "target" => target }
 }
 
+/// Level, total and progress, as `TtProfile.bond` shows them.
+fn bond_state(score: i32) -> VarDictionary {
+    let (level, into, needed) = bond::progress(score);
+    vdict! { "level" => level, "max_level" => bond::MAX, "score" => score, "into" => into, "needed" => needed }
+}
+
+/// `TtProfile.last_bond()`.
+pub fn bond_dict(p: &Profile) -> VarDictionary {
+    let Some(g) = &p.last_bond else { return VarDictionary::new() };
+    let Some(class) = parse_class(&g.class) else { return VarDictionary::new() };
+    let unlocked: VarArray = (bond::level_for(g.before) + 1..=bond::level_for(g.after)).flat_map(|l| unlocks(class, l)).map(|d| d.to_variant()).collect();
+    vdict! { "class" => g.class.as_str(), "gained" => g.after - g.before, "before" => &bond_state(g.before), "after" => &bond_state(g.after), "unlocked" => &unlocked }
+}
+
+/// What a Bond level adds: `{level, kind, id}`.
+pub fn unlocks(class: Class, level: i32) -> Vec<VarDictionary> {
+    let u = bond::unlocked_at(class, level);
+    let all = [("cards", u.cards), ("relics", u.relics), ("potions", u.potions)];
+    all.into_iter().flat_map(|(kind, ids)| ids.into_iter().map(move |id| vdict! { "level" => level, "kind" => kind, "id" => id.as_str() })).collect()
+}
+
 /// Local player profile, kept in `user://profile.json`. All functions are static.
 #[derive(GodotClass)]
 #[class(no_init, base=RefCounted)]
@@ -82,10 +105,31 @@ impl TtProfile {
         with(|p| p.settings.insert(key.to_string(), v));
         save();
     }
-    /// `{runs, wins, best_score, best_floor, max_extinction, best_win}` for "Dino", "Seal" or "Hyrax".
+    /// `{runs, wins, best_score, best_floor, max_extinction, best_win}` for "Dino", "Seal", "Hyrax" or "Ptero".
     #[func]
     fn class_stats(class: GString) -> VarDictionary {
         dict_of(&with(|p| p.class(&crate::client::class_name(&class.to_string()))))
+    }
+    /// Bond with a class: `{level, max_level, score, into, needed}`.
+    #[func]
+    fn bond(class: GString) -> VarDictionary {
+        bond_state(with(|p| p.bond(&crate::client::class_name(&class.to_string())).1))
+    }
+    /// What the last finished run did for the Bond: `{class, gained, before, after, unlocked: [{level, kind, id}]}`, or `{}`.
+    #[func]
+    fn last_bond() -> VarDictionary {
+        with(|p| bond_dict(p))
+    }
+    /// The gain has been shown.
+    #[func]
+    fn clear_last_bond() {
+        with(|p| p.last_bond = None);
+        save();
+    }
+    /// Can this card, relic or potion be offered yet? Without a class: class items by their own class, neutral ones by the best Bond.
+    #[func]
+    fn is_unlocked(kind: GString, id: GString, #[opt(default = "")] class: GString) -> bool {
+        with(|p| p.is_unlocked(&kind.to_string(), &id.to_string(), parse_class(&class.to_string())))
     }
     /// Highest Extinction level this class may choose.
     #[func]

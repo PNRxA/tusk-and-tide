@@ -1,6 +1,7 @@
 //! Shared registry: who is connected, which rooms exist. Locks are short and never held across awaits.
 use crate::{
     config::{Config, TrustProxy},
+    daily::{self, Boards},
     room::{self, Meta, Out, RoomMsg, Seat},
     store::Store,
     util,
@@ -69,6 +70,8 @@ fn count_down(m: &mut HashMap<IpAddr, usize>, ip: IpAddr) {
 pub struct Hub {
     pub cfg: Config,
     pub store: Store,
+    /// `None` = not offered.
+    pub daily: Option<Boards>,
     state: Mutex<State>,
     conn_ids: AtomicU64,
     pub shutdown: watch::Sender<bool>,
@@ -92,10 +95,12 @@ impl Hub {
     /// Returns the hub and a receiver that closes once everything has shut down.
     pub fn new(cfg: Config) -> std::io::Result<(Arc<Hub>, mpsc::Receiver<()>)> {
         let store = Store::open(cfg.data_dir.as_deref())?;
+        let daily = cfg.daily_board.then(|| Boards::open(cfg.data_dir.as_deref(), util::unix_now())).transpose()?;
         let (alive, drained) = mpsc::channel(1);
         let hub = Arc::new(Hub {
             cfg,
             store,
+            daily,
             state: Default::default(),
             conn_ids: AtomicU64::new(1),
             shutdown: watch::channel(false).0,
@@ -215,6 +220,7 @@ impl Hub {
     /// Resume the identity behind `token`, or make a new one.
     pub fn sign_in(&self, token: Option<String>, out: &Out) -> Welcome {
         let mut st = lock(&self.state);
+        let mut known = None;
         if let Some(token) = token {
             let token_hash = util::hash_token(&token);
             if let Some(&id) = st.by_token.get(&token_hash) {
@@ -227,8 +233,10 @@ impl Hub {
                 let room = room_code.and_then(|c| st.rooms.get(&c).cloned());
                 return Welcome { id, token, token_hash, room };
             }
+            // Idle identities are forgotten, but whoever is on a daily board stays the same person.
+            known = self.daily.as_ref().is_some_and(|d| d.knows(&token_hash)).then_some(token);
         }
-        let token = util::new_token();
+        let token = known.unwrap_or_else(util::new_token);
         let token_hash = util::hash_token(&token);
         st.last_id += 1;
         let id = st.last_id;
@@ -349,6 +357,16 @@ impl Hub {
             self.store.delete(code);
         }
         tracing::info!(%code, delete, "room closed");
+    }
+
+    /// A Daily Climb is over: enter it on its board.
+    pub fn record_daily(self: &Arc<Self>, date: &str, r: daily::Result) {
+        let score = r.score;
+        if self.daily.as_ref().is_some_and(|d| d.record(date, r, util::unix_now())) {
+            tracing::info!(date, score, "daily result recorded");
+            let hub = self.clone();
+            tokio::task::spawn_blocking(move || hub.daily.as_ref().map(Boards::write));
+        }
     }
 
     /// Public rooms somebody is actually in, waiting lobbies first.

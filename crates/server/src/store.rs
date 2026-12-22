@@ -7,7 +7,10 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-use tt_core::{protocol::PlayerId, schema::Class};
+use tt_core::{
+    protocol::{DailyPlayer, PlayerId},
+    schema::Class,
+};
 
 pub const SAVE_FORMAT: u32 = 1;
 
@@ -18,6 +21,9 @@ pub struct SavedSeat {
     pub class: Class,
     /// SHA-256 of the player's token. The token itself never touches the disk on the server.
     pub token_hash: String,
+    /// Bond with the class, for what a run offers.
+    #[serde(default = "tt_core::bond::everything")]
+    pub bond: i32,
     /// Was here when the room was saved.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub connected: bool,
@@ -45,6 +51,9 @@ pub struct RoomHeader {
     /// Played with the dev boost: must stay private.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub boosted: bool,
+    /// Climbers of a daily run who have left it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub departed: Vec<DailyPlayer>,
     pub seats: Vec<SavedSeat>,
 }
 impl RoomHeader {

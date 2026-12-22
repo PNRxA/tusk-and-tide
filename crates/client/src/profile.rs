@@ -9,6 +9,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use tt_core::{
+    bond,
     protocol::*,
     schema::{Class, Tier},
 };
@@ -31,11 +32,18 @@ saved! {
         pub achievements: BTreeMap<String, u64>,
         /// Facts gathered about the run in progress.
         pub current: Tracker,
+        /// What the last run did for the Bond, until the player has seen it.
+        pub last_bond: Option<BondGain>,
         /// Key of the last run written to the history. `runs` has them too, but not in profiles from before that.
         pub last_recorded: String,
     }
 
+    /// Total score with a class before and after a run.
+    pub struct BondGain { pub class: String, pub before: i32, pub after: i32 }
+
     pub struct ClassStats {
+        /// Score of all runs together, which is what the Bond grows from. `None` in profiles from before there was one.
+        pub total_score: Option<i32>,
         pub runs: i32,
         pub wins: i32,
         pub best_score: i32,
@@ -78,6 +86,7 @@ saved! {
         pub potions: BTreeSet<String>,
         pub enemies: BTreeSet<String>,
         pub events: BTreeSet<String>,
+        pub regions: BTreeSet<String>,
     }
 
     pub struct Tracker {
@@ -88,6 +97,9 @@ saved! {
         pub hp_lost: i32,
         pub cards_this_turn: i32,
         pub potions: i32,
+        pub drawn_this_turn: i32,
+        /// Shiny things played in this fight.
+        pub shinies: i32,
         pub act: i32,
         pub fights_won: i32,
         /// Floor, turn and my HP in the fight as last seen.
@@ -144,7 +156,8 @@ pub static ACHIEVEMENTS: &[Achievement] = &[
     feat("dino_win", "Last Rex Standing", "Win a run as Rexa."),
     feat("seal_win", "Honour. Duty. Herring.", "Win a run as Marlow."),
     feat("hyrax_win", "Technically, a Champion", "Win a run as Pip."),
-    goal("all_classes", "Strange Family", "Win a run with each of the three climbers.", |p| p.classes.values().filter(|c| c.wins > 0).count() as i32, 3),
+    feat("ptero_win", "Now Look Who's Extinct", "Win a run as Kite."),
+    goal("all_classes", "Strange Family", "Win a run with each of the four climbers.", |p| p.classes.values().filter(|c| c.wins > 0).count() as i32, 4),
     feat("coop_win", "Better Together", "Win a run with at least one friend."),
     feat("full_party", "Four on the Spine", "Win a fight with a party of four."),
     feat("nobody_left", "Nobody Left Behind", "Win a fight while a team-mate is down."),
@@ -170,6 +183,13 @@ pub static ACHIEVEMENTS: &[Achievement] = &[
     feat("rich", "Dragon-ish", "Hold 500 gold at once."),
     feat("small_deck", "Travelling Light", "Win with 15 cards or fewer."),
     feat("big_deck", "Prepared for Anything", "Win with 40 cards or more."),
+    feat("altitude_10", "Service Ceiling", "Have 10 Altitude."),
+    feat("shiny_5", "Finders Keepers", "Play 5 shiny things in one fight."),
+    feat("draw_15", "Second Wind", "Draw 15 cards in one turn."),
+    feat("trench_boss", "Lights On", "Beat the boss of the Sunless Trench."),
+    goal("regions", "Well Travelled", "Set foot in all seven regions.", |p| p.seen.regions.len() as i32, tt_core::model::REGIONS.len() as i32),
+    goal("bond_5", "Best Friends", "Reach Bond 5 with a climber.", |p| p.bonds().max().unwrap_or(0), bond::MAX),
+    goal("bond_all", "One of the Family", "Reach Bond 2 with all four climbers.", |p| p.bonds().filter(|b| *b >= 2).count() as i32, 4),
     goal("runs_25", "Old Hand", "Finish 25 runs.", |p| p.lifetime.runs, 25),
     goal("enemies_500", "Food Chain", "Defeat 500 enemies.", |p| p.lifetime.enemies, 500),
     goal("bosses_25", "Giant Problems", "Defeat 25 bosses.", |p| p.lifetime.bosses, 25),
@@ -213,6 +233,40 @@ fn hp_at_last_blow(events: &[GameEvent], won_at: usize, view: &GameView, my_unit
 }
 
 impl Profile {
+    /// Bond level and total score with a class.
+    pub fn bond(&self, class: &str) -> (i32, i32) {
+        let score = self.classes.get(class).and_then(|c| c.total_score).unwrap_or(0);
+        (bond::level_for(score), score)
+    }
+    fn bonds(&self) -> impl Iterator<Item = i32> {
+        tt_core::model::CLASSES.into_iter().map(|c| self.bond(class_key(c)).0)
+    }
+
+    /// Runs from before there was a Bond count too, as far as the history goes back.
+    fn backfill(&mut self) {
+        for (class, c) in &mut self.classes {
+            if c.total_score.is_none() {
+                let known = self.runs.iter().filter(|r| r.class == *class).map(|r| r.score.max(0)).fold(0, i32::saturating_add);
+                c.total_score = Some(known.max(c.best_score));
+            }
+        }
+    }
+
+    /// Without a class: things of a class by the Bond with it, neutral ones by the best there is.
+    pub fn is_unlocked(&self, kind: &str, id: &str, class: Option<Class>) -> bool {
+        let db = tt_core::content::content();
+        let found = match kind {
+            "cards" => db.cards.get(id).map(|x| (x.pool, x.unlock)),
+            "relics" => db.relics.get(id).map(|x| (x.pool, x.unlock)),
+            "potions" => db.potions.get(id).map(|x| (x.pool, x.unlock)),
+            _ => None,
+        };
+        let Some((pool, needed)) = found else { return true };
+        let own = tt_core::model::CLASSES.into_iter().find(|c| tt_core::model::class_pool(*c) == pool);
+        let have = own.or(class).map_or_else(|| self.bonds().max().unwrap_or(0), |c| self.bond(class_key(c)).0);
+        have >= needed
+    }
+
     pub fn class(&self, class: &str) -> ClassStats {
         self.classes.get(class).cloned().unwrap_or(ClassStats { best_win: -1, ..Default::default() })
     }
@@ -260,6 +314,9 @@ impl Profile {
             self.current = Tracker { key, act: view.act, ..Default::default() };
         }
         self.discover(view);
+        if !view.region.is_empty() && !self.seen.regions.contains(&view.region) {
+            self.seen.regions.insert(view.region.clone());
+        }
 
         let my_unit = match &view.room {
             RoomView::Combat { combat } => Some(combat.me),
@@ -316,10 +373,21 @@ impl Profile {
             GameEvent::CombatStarted { tier, .. } => {
                 let t = &mut self.current;
                 (t.in_fight, t.tier, t.hp_lost, t.cards_this_turn, t.potions) = (true, Some(*tier), 0, 0, 0);
+                (t.shinies, t.drawn_this_turn) = (0, 0);
                 t.downed.clear();
             }
-            GameEvent::TurnStarted { side, .. } if side == "players" => self.current.cards_this_turn = 0,
-            GameEvent::CardPlayed { player, .. } if *player == me => {
+            GameEvent::TurnStarted { side, .. } if side == "players" => (self.current.cards_this_turn, self.current.drawn_this_turn) = (0, 0),
+            GameEvent::CardsDrawn { player, cards } if *player == me => {
+                self.current.drawn_this_turn += cards.len() as i32;
+                if self.current.drawn_this_turn >= 15 {
+                    self.unlock("draw_15", won);
+                }
+            }
+            GameEvent::CardPlayed { player, card, .. } if *player == me => {
+                self.current.shinies += i32::from(card.tags.iter().any(|t| t == "shiny"));
+                if self.current.shinies >= 5 {
+                    self.unlock("shiny_5", won);
+                }
                 self.current.cards_this_turn += 1;
                 if self.current.cards_this_turn >= 15 {
                     self.unlock("cards_15", won);
@@ -371,6 +439,9 @@ impl Profile {
                 self.unlock("last_one_up", won);
             }
         }
+        if t.tier == Some(Tier::Boss) && view.region == "trench" {
+            self.unlock("trench_boss", won);
+        }
         if t.hp_lost == 0 && t.tier == Some(Tier::Elite) {
             self.unlock("clean_elite", won);
         }
@@ -405,6 +476,9 @@ impl Profile {
                 }
                 if stacks(u, "colony") >= 15 {
                     self.unlock("colony_15", won);
+                }
+                if stacks(u, "altitude") >= 10 {
+                    self.unlock("altitude_10", won);
                 }
                 if stacks(u, "might") >= 12 {
                     self.unlock("might_12", won);
@@ -484,6 +558,10 @@ impl Profile {
 
         let mut c = self.class(&class);
         c.runs += 1;
+        let before = c.total_score.unwrap_or(0);
+        let after = before.saturating_add(s.score.max(0));
+        c.total_score = Some(after);
+        self.last_bond = Some(BondGain { class: class.clone(), before, after });
         c.best_score = c.best_score.max(s.score);
         c.best_floor = c.best_floor.max(s.floors);
         if victory {
@@ -523,7 +601,7 @@ impl Profile {
 
         if victory {
             self.unlock("dawn", won);
-            self.unlock(["dino_win", "seal_win", "hyrax_win"][mine.class as usize], won);
+            self.unlock(["dino_win", "seal_win", "hyrax_win", "ptero_win"][mine.class as usize], won);
             if party > 1 {
                 self.unlock("coop_win", won);
             }
@@ -555,7 +633,7 @@ impl ProfileFile {
     /// Never fails: a damaged file is set aside, the backup is tried, and whatever fields can be read are kept.
     pub fn open(path: PathBuf) -> ProfileFile {
         let backup = path.with_extension("json.bak");
-        let profile = match read(&path) {
+        let mut profile = match read(&path) {
             Read::Good(p) => *p,
             Read::Missing => match read(&backup) {
                 Read::Good(p) | Read::Partial(p) => *p,
@@ -569,6 +647,7 @@ impl ProfileFile {
                 }
             }
         };
+        profile.backfill();
         ProfileFile { profile, path, saved: None }
     }
 

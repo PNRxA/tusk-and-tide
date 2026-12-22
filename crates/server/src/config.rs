@@ -88,6 +88,8 @@ pub struct Config {
     pub messages_per_sec: f64,
     /// Outgoing messages queued per client before it is considered stuck and dropped.
     pub send_queue: usize,
+    /// Keep a leaderboard of the Daily Climb.
+    pub daily_board: bool,
     /// Strengthen everybody in private rooms, to test the late game.
     pub dev_boost: Option<DevBoost>,
     /// Test hook: `use_potion` with slot 666 makes the engine call panic.
@@ -117,6 +119,7 @@ impl Default for Config {
             max_message: 16 * 1024,
             messages_per_sec: 25.0,
             send_queue: 128,
+            daily_board: true,
             dev_boost: None,
             chaos: false,
         }
@@ -138,6 +141,8 @@ impl Config {
             // Once the player at this computer has left, nobody can come back to the run.
             close_when_deserted: true,
             restart_grace: Duration::from_secs(20),
+            // Among one or two friends there is nothing to compare, and no server to trust.
+            daily_board: false,
             dev_boost,
             ..Config::default()
         }

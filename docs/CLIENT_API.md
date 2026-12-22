@@ -9,6 +9,8 @@ intentions; the server decides everything.
 | `TtProfile` (static) | Name, settings, statistics, discoveries, achievements. In `user://profile.json` |
 | `TtContent` (static) | Compendium data |
 
+Classes are `"Dino"`, `"Seal"`, `"Hyrax"` and `"Ptero"` everywhere.
+
 Wire data arrives as plain Dictionaries and Arrays with the field names of
 [`crates/core/src/protocol.rs`](../crates/core/src/protocol.rs), which is the reference for every shape below.
 Integers are ints, missing values are `null`. Tagged enums carry their tag in the dictionary: `view.room.t`
@@ -45,6 +47,8 @@ start from `Client.view()` / `Client.lobby()`.
 | New solo run | `Client.play_solo(class, extinction := 0, seed := "", daily := false)` replaces the local save: confirm first | `game_updated` |
 | Play with friends at home | `Client.start_local(true)`, then `create_room(...)`; show `Client.lan_info()` | `lobby_updated` |
 | Open a running solo game to LAN | `Client.set_lan(true)` | brief reconnect, then `game_updated` |
+| Games on this network | `Client.start_lan_search()` when the join screen opens, `stop_lan_search()` when it closes. Join with `connect_to(g.address)` and `join_room(g.code, class)` | `lan_games(games)` whenever the list changes |
+| Daily leaderboard | `Client.request_daily(date := "")` while on an online server; `""` is today (UTC) | `daily_board(board)`, or `error("not_offered" / "bad_date", ...)` |
 | Online | `Client.connect_to("play.example.com", name := "")`; an empty name uses the profile's | `connected(player_id, resumed)` |
 | Rejoin button | `Net.seat()`: `{}` or `{url, code, class, act, floor}` of the last seat on somebody else's server | `await Net.rejoin()` |
 | Join, quick play or browse while `Net.seat()` is on that server | Ask first. Rejoin, or give it up: `Client.connect_to(url, "", true)`, then `join_room(...)`, `quick_play(...)` or `list_rooms()` right behind it | `connected(_, false)`, `left("requested")`, then the new room. Nothing of the old room is shown |
@@ -64,7 +68,10 @@ While a game is open to LAN, `Client.lan_info()` is `{addresses, port, code}`, a
 
 `Client.server_url()` is the online server in use, `""` offline or in a local game.
 
-Joining a friend on the LAN is `connect_to("192.168.1.5:7777")`. Bare names use `wss://`; bare IP addresses and `localhost` use `ws://` and port 7777.
+Such a game also announces itself on the network (UDP broadcast, port 7778) as long as it can be joined: from the lobby or first
+view until the run is over or the game is closed. Solo runs that were not opened are never announced.
+
+Joining a friend on the LAN by hand is `connect_to("192.168.1.5:7777")`. Bare names use `wss://`; bare IP addresses and `localhost` use `ws://` and port 7777.
 
 ## `TtClient` signals
 
@@ -83,17 +90,22 @@ Joining a friend on the LAN is `connect_to("192.168.1.5:7777")`. Bare names use 
 | `presence(player_id, player_name, what)` | joined, left, disconnected, reconnected |
 | `turn_timer(waiting_for: Array, seconds: int)` | Everybody waits for these idle players; in `seconds` the server acts for them. An empty list cancels |
 | `achievement_unlocked(achievement: Dictionary)` | Right after the `game_updated` that earned it |
+| `lan_games(games: Array)` | The whole list each time, joinable ones first: `id, address, code, host, players, max_players, act, floor, extinction, started, daily, compatible`. `compatible == false`: another version of the game, joining will fail. `players == max_players`: full. A game that goes quiet disappears within 7 s. Names are already safe |
+| `daily_board(board: Dictionary)` | `date, solo, party, mine`. Entries, best first, at most 100 each: `rank, score, floors, victory, players: [{name, class}]`. `mine` is your own entry or `null`, also when you are too far down for the list; `mine.players.size() > 1` = party board. `rank` starts at 1 |
+| `bond_gained(gain: Dictionary)` | Right after the `game_updated` that ended a run: `TtProfile.last_bond()` |
 | `error(code: String, message: String)` | A refused request; `message` is fit to show. After a refused in-game command `game_updated([], view)` follows with the unchanged state, so that an open choice can be asked again. A command given while offline fails with `offline`; the state then comes after `connected` |
 
 Useful error codes: `offline`, `local_server`, `bad_address`, `no_such_room`, `room_full`, `run_over`, `not_host`, `rate_limited`,
-`server_full`, `server_restarting`, plus the rules engine's own (not enough energy and so on).
+`server_full`, `server_restarting`, `not_offered`, `bad_date`, `lan_search`, plus the rules engine's own (not enough energy and so on).
 
 ## `TtClient` methods
 
 State: `state()` ("offline", "connecting", "online", "reconnecting"), `is_online()`, `is_local()`, `is_lan()`, `lan_address()`, `lan_info()`, `latency_ms()`, `player_id()`, `room_code()`, `view()`, `lobby()`.
 
 Lobby: `create_room(class, extinction := 0, seed := "", public := false, daily := false)`, `join_room`, `quick_play`, `list_rooms`, `leave_room`, `return_to_lobby`,
-`set_class(class)`, `set_ready(bool)`, and for the host `set_extinction(level)`, `set_public(bool)` (also during a run). The run starts when every connected player is ready.
+`set_class(class)` (the client sends your Bond with that class along), `set_ready(bool)`, and for the host `set_extinction(level)`, `set_public(bool)` (also during a run). The run starts when every connected player is ready.
+
+LAN and daily: `start_lan_search()` (false if the system does not allow it, with `error("lan_search", ...)`), `stop_lan_search()`, `is_lan_searching()`, `request_daily(date := "")`.
 
 Social: `send_chat(text)`, `send_emote(id)`, `ping_unit(unit)`, `ping_node(node)`.
 
@@ -122,6 +134,20 @@ units are what cards target, player ids are what `give_potion` and chat use. `Un
 
 `TtClient` feeds the profile and saves it. A damaged file is set aside as `profile.json.damaged` and the backup is used.
 
+### Bond
+
+Every finished run adds its score to the Bond with its class, level 0 to 5. Cards, relics and potions with `unlock > 0` are offered only
+to players whose Bond with *their* class is at least that (daily runs offer everything). Runs from before there was a Bond count.
+
+| Method | |
+|---|---|
+| `bond(class)` | `{level, max_level, score, into, needed}`: `score` is the total, the bar shows `into` of `needed`; both are 0 at the top |
+| `last_bond()` | What the last finished run did, `{}` if there is nothing to show: `{class, gained, before, after, unlocked}`. `before` and `after` are like `bond(class)`; `unlocked` is `[{level, kind, id}]` in the order to reveal them, `kind` being a `TtContent` section. Kept across restarts until `clear_last_bond()` or the next run |
+| `clear_last_bond()` | Call it once shown |
+| `is_unlocked(kind, id, class := "")` | For the compendium. Without a class: class items by their own class, neutral ones by the best Bond with any |
+
+`TtContent.bond_unlocks(class, level)` lists what one level adds, `[{level, kind, id}]`.
+
 ## `TtContent`
 
 `all(section)`, `find(section, id)` (or `{}`), `count(section)`, `version()`, `protocol_version()`. Shapes are in
@@ -129,9 +155,9 @@ units are what cards target, player ids are what `give_potion` and chat use. `Un
 
 | Section | Entry |
 |---|---|
-| `cards` | `{base: CardView, upgraded: CardView or null, coop_only}` |
-| `relics` | `{pool, coop_only, relic: RelicView}` |
-| `potions` | `{pool, potion: PotionView}` |
+| `cards` | `{base: CardView, upgraded: CardView or null, coop_only, unlock}` |
+| `relics` | `{pool, coop_only, unlock, relic: RelicView}` |
+| `potions` | `{pool, unlock, potion: PotionView}` |
 | `enemies` | `{id, name, hp: [min, max], lore, act, tier, statuses, moves: [{name, intent, text}]}` |
 | `statuses`, `keywords` | `{id, name, text}` (+ `kind` for statuses), also for `[kw=id]` tooltips |
 | `events` | `{id, name, acts, art, text}` |

@@ -19,6 +19,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
 if-addrs = "0.13"
+socket2 = "0.6"
 
 [dev-dependencies]
 rand.workspace = true

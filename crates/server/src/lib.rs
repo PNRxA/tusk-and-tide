@@ -1,9 +1,11 @@
 //! Authoritative room server for Tusk & Tide: library (embeddable in the game) and `tt-server` binary.
 //!
 //! Layout: [`conn`] talks to one client, [`hub`] knows who and what exists, [`room`] is an actor that
-//! owns one party's lobby and run, [`engine`] fences calls into the rules, [`store`] keeps room files.
+//! owns one party's lobby and run, [`engine`] fences calls into the rules, [`store`] keeps room files,
+//! [`daily`] the leaderboard.
 mod config;
 mod conn;
+mod daily;
 mod embedded;
 mod engine;
 mod hub;
@@ -66,6 +68,9 @@ impl Server {
         // Resolves to None once every room and connection task has dropped its guard.
         if tokio::time::timeout(Duration::from_secs(10), self.drained.recv()).await.is_err() {
             tracing::warn!("some connections did not finish in time");
+        }
+        if let Some(d) = &self.hub.daily {
+            d.write();
         }
         tracing::info!("stopped");
     }

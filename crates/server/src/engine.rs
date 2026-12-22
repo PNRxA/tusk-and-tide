@@ -33,19 +33,19 @@ fn fenced<T>(what: &str, f: impl FnOnce() -> T) -> Result<T, Fault> {
 }
 
 impl Game {
-    pub fn start(code: &str, seed: &str, extinction: i32, daily: bool, players: &[(PlayerId, String, Class)]) -> Result<(Game, Events), Fault> {
+    pub fn start(code: &str, seed: &str, extinction: i32, daily: bool, players: &[(PlayerId, String, Class, i32)]) -> Result<(Game, Events), Fault> {
         fenced("start", || {
             let cfg = RunConfig { code: code.into(), seed: seed.into(), extinction, daily };
             let mut run = Run::new(cfg);
             let mut ev = vec![];
-            for (id, name, class) in players {
-                ev.extend(run.add_player(*id, name, *class));
+            for (id, name, class, bond) in players {
+                ev.extend(run.add_player_with(*id, name, *class, *bond));
             }
             (Game(run), ev)
         })
     }
-    pub fn add_player(&mut self, id: PlayerId, name: &str, class: Class) -> Result<Events, Fault> {
-        fenced("add_player", || self.0.add_player(id, name, class))
+    pub fn add_player(&mut self, id: PlayerId, name: &str, class: Class, bond: i32) -> Result<Events, Fault> {
+        fenced("add_player", || self.0.add_player_with(id, name, class, bond))
     }
     pub fn boost(&mut self, id: PlayerId, b: DevBoost) {
         let _ = fenced("boost", || self.0.dev_boost(id, b.hp, b.might));

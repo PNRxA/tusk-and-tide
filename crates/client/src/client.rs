@@ -1,6 +1,7 @@
 //! `TtClient`: everything the UI needs to play, online or alone.
 use crate::{
     convert::{dict_of, from_variant, to_array, to_dict},
+    lan::{Announcer, Listener, Notice},
     net::{Event, Link, normalise_url},
     profile_api as profile,
 };
@@ -18,7 +19,10 @@ use tt_server::{DEFAULT_PORT, Embedded};
 const LOCAL: &str = "local";
 
 pub fn parse_class(s: &str) -> Option<Class> {
-    [("dino", Class::Dino), ("seal", Class::Seal), ("hyrax", Class::Hyrax), ("ptero", Class::Ptero)].into_iter().find(|(n, _)| s.eq_ignore_ascii_case(n)).map(|(_, c)| c)
+    [("dino", Class::Dino), ("seal", Class::Seal), ("hyrax", Class::Hyrax), ("ptero", Class::Ptero)]
+        .into_iter()
+        .find(|(n, _)| s.eq_ignore_ascii_case(n))
+        .map(|(_, c)| c)
 }
 
 /// "hyrax" -> "Hyrax"; unknown names pass through.
@@ -60,6 +64,10 @@ pub struct TtClient {
     /// `leave_room` was called and not answered yet.
     leaving: bool,
     since_save: f64,
+    /// Tells the network about our game, while it is open to it.
+    announcer: Option<Announcer>,
+    /// Hears about other people's.
+    listener: Option<Listener>,
 }
 
 #[godot_api]
@@ -81,6 +89,11 @@ impl INode for TtClient {
             }
             self.handle(e);
         }
+        // Only the newest list matters.
+        if let Some(games) = self.listener.as_ref().and_then(|l| l.rx.try_iter().last()) {
+            let games: VarArray = games.iter().map(|g| dict_of(g).to_variant()).collect();
+            self.signals().lan_games().emit(&games);
+        }
         self.since_save += delta;
         if self.since_save > 5.0 {
             self.since_save = 0.0;
@@ -90,11 +103,22 @@ impl INode for TtClient {
 
     fn exit_tree(&mut self) {
         self.close();
+        self.listener = None;
         profile::save();
     }
 }
 
 impl TtClient {
+    /// Say what is going on in our room to whoever listens on the network.
+    fn announce(&self, notice: Option<Notice>) {
+        if let Some(a) = &self.announcer {
+            a.set(notice);
+        }
+    }
+    fn lan_port(&self) -> u16 {
+        self.embedded.as_ref().map_or(0, Embedded::port)
+    }
+
     fn handle(&mut self, e: Event) {
         match e {
             Event::Connected { player, token, resumed } => {
@@ -149,7 +173,7 @@ impl TtClient {
 
     fn message(&mut self, json: &Value, typed: Option<ServerMsg>) {
         let tag = json["t"].as_str().unwrap_or("");
-        if self.giving_up && !matches!(tag, "left" | "error" | "rooms") {
+        if self.giving_up && !matches!(tag, "left" | "error" | "rooms" | "daily") {
             return; // the last words of a room nobody wants to see
         }
         match tag {
@@ -157,6 +181,19 @@ impl TtClient {
                 self.view = VarDictionary::new();
                 self.lobby = dict(&json["lobby"]);
                 self.code = json["lobby"]["code"].as_str().unwrap_or("").into();
+                if let Some(ServerMsg::Lobby { lobby }) = typed {
+                    self.announce(Some(Notice {
+                        port: self.lan_port(),
+                        host: lobby.players.iter().find(|p| p.id == lobby.host).map(|p| p.name.clone()).unwrap_or_default(),
+                        players: lobby.players.len() as u32,
+                        code: lobby.code,
+                        act: 0,
+                        floor: 0,
+                        extinction: lobby.extinction,
+                        started: false,
+                        daily: lobby.daily,
+                    }));
+                }
                 let d = self.lobby.clone();
                 self.signals().lobby_updated().emit(&d);
             }
@@ -166,18 +203,38 @@ impl TtClient {
                 self.code = json["view"]["code"].as_str().unwrap_or("").into();
                 let (events, view) = (array(&json["events"]), self.view.clone());
                 // The profile learns first, so that a results screen already shows this run.
-                let mut earned = vec![];
+                let (mut earned, mut bond) = (vec![], None);
                 if let Some(ServerMsg::Update { events, view, .. }) = typed {
+                    let me = view.players.iter().find(|p| p.id == view.me.id);
+                    let notice = me.map(|me| Notice {
+                        port: self.lan_port(),
+                        code: view.code.clone(),
+                        host: me.name.clone(),
+                        players: view.players.len() as u32,
+                        act: view.act,
+                        floor: view.floor,
+                        extinction: view.extinction,
+                        started: true,
+                        daily: view.seed.starts_with("DAILY-"),
+                    });
+                    // Nobody can join a run that is over.
+                    self.announce(notice.filter(|_| !matches!(view.room, RoomView::Over { .. })));
+                    let runs = profile::with(|p| p.lifetime.runs);
                     earned = profile::with(|p| p.observe(&events, &view).into_iter().map(|a| profile::achievement_dict(a, p)).collect::<Vec<_>>());
+                    bond = profile::with(|p| (p.lifetime.runs > runs).then(|| profile::bond_dict(p)));
                     if !earned.is_empty() || matches!(view.room, RoomView::Over { .. }) {
                         profile::save();
                     }
                 }
                 self.signals().game_updated().emit(&events, &view);
+                if let Some(b) = bond.filter(|b| !b.is_empty()) {
+                    self.signals().bond_gained().emit(&b);
+                }
                 for a in earned {
                     self.signals().achievement_unlocked().emit(&a);
                 }
             }
+            "daily" => self.signals().daily_board().emit(&dict(json)),
             "rooms" => self.signals().rooms().emit(&array(&json["rooms"])),
             "chat" => self.signals().chat().emit(int(&json["from"]), &string(&json["name"]), &string(&json["text"])),
             "emote" => self.signals().emote().emit(int(&json["from"]), &string(&json["emote"])),
@@ -195,6 +252,7 @@ impl TtClient {
     }
 
     fn forget_room(&mut self) {
+        self.announce(None);
         self.lobby = VarDictionary::new();
         self.view = VarDictionary::new();
         self.code.clear();
@@ -217,16 +275,17 @@ impl TtClient {
         self.send(ClientMsg::Cmd { cmd });
     }
 
-    fn with_class(&mut self, class: &GString, f: impl FnOnce(Class) -> ClientMsg) {
+    fn with_class(&mut self, class: &GString, f: impl FnOnce(Class, i32) -> ClientMsg) {
         match parse_class(&class.to_string()) {
-            Some(c) => self.send(f(c)),
-            None => self.fail("bad_class", "Choose Dino, Seal or Hyrax."),
+            Some(c) => self.send(f(c, profile::with(|p| p.bond(crate::profile::class_key(c)).0))),
+            None => self.fail("bad_class", "Choose Dino, Seal, Hyrax or Ptero."),
         }
     }
 
     fn close(&mut self) {
         self.generation += 1;
         self.link = None;
+        self.announcer = None; // says goodbye
         self.embedded = None; // waits for the save to be written
         self.state = State::Offline;
         self.queued.clear();
@@ -341,6 +400,17 @@ impl TtClient {
     /// `{id, name, description, ...}` as in `TtProfile.achievements()`.
     #[signal]
     fn achievement_unlocked(achievement: VarDictionary);
+    /// Games open on the same network, after `start_lan_search()`: the whole list whenever it changes, joinable ones first.
+    /// `{id, address, code, host, players, max_players, act, floor, extinction, started, daily, compatible}`.
+    /// Join with `connect_to(game.address)` and `join_room(game.code, class)`.
+    #[signal]
+    fn lan_games(games: VarArray);
+    /// Answer to `request_daily`: `{date, solo, party, mine}`.
+    #[signal]
+    fn daily_board(board: VarDictionary);
+    /// A run has ended: `TtProfile.last_bond()`. Right after its `game_updated`.
+    #[signal]
+    fn bond_gained(gain: VarDictionary);
 
     // ----------------------------------------------------------- connection
 
@@ -384,6 +454,10 @@ impl TtClient {
             Ok(s) => {
                 let url = format!("ws://127.0.0.1:{}", s.port());
                 self.embedded = Some(s);
+                if lan {
+                    // Friends can still type the address if this fails.
+                    self.announcer = Announcer::start().inspect_err(|e| godot_warn!("cannot announce the game on the network: {e}")).ok();
+                }
                 self.open(url, player_name(&GString::new()), LOCAL.into())
             }
             Err(e) => {
@@ -403,7 +477,7 @@ impl TtClient {
         #[opt(default = false)] daily: bool,
     ) -> bool {
         if parse_class(&class.to_string()).is_none() {
-            self.fail("bad_class", "Choose Dino, Seal or Hyrax.");
+            self.fail("bad_class", "Choose Dino, Seal, Hyrax or Ptero.");
             return false;
         }
         self.close();
@@ -503,6 +577,25 @@ impl TtClient {
         let addresses: PackedStringArray = lan_ips().into_iter().map(|ip| GString::from(format!("{ip}:{}", e.port()).as_str())).collect();
         vdict! { "addresses" => &addresses, "port" => i64::from(e.port()), "code" => self.code.as_str() }
     }
+    /// Listen for games on the same network; `lan_games` follows once there is one. Independent of any connection.
+    /// False (and an `error` "lan_search") if the system does not allow it.
+    #[func]
+    fn start_lan_search(&mut self) -> bool {
+        self.listener = None;
+        match Listener::start() {
+            Ok(l) => self.listener = Some(l),
+            Err(e) => self.fail("lan_search", &format!("Cannot look for games on this network: {e}")),
+        }
+        self.listener.is_some()
+    }
+    #[func]
+    fn stop_lan_search(&mut self) {
+        self.listener = None;
+    }
+    #[func]
+    fn is_lan_searching(&self) -> bool {
+        self.listener.is_some()
+    }
     /// Round trip in milliseconds.
     #[func]
     fn latency_ms(&self) -> i64 {
@@ -537,7 +630,7 @@ impl TtClient {
 
     // ---------------------------------------------------------------- rooms
 
-    /// Classes are "Dino", "Seal" and "Hyrax" (any case). An empty seed means random.
+    /// Classes are "Dino", "Seal", "Hyrax" and "Ptero" (any case). An empty seed means random.
     #[func]
     fn create_room(
         &mut self,
@@ -548,20 +641,25 @@ impl TtClient {
         #[opt(default = false)] daily: bool,
     ) {
         let seed = Some(seed.to_string()).filter(|s| !s.trim().is_empty());
-        self.with_class(&class, |class| ClientMsg::CreateRoom { class, extinction, seed, public, daily, bond: tt_core::bond::MAX });
+        self.with_class(&class, |class, bond| ClientMsg::CreateRoom { class, extinction, seed, public, daily, bond });
     }
     /// Works at any time, including in the middle of a run.
     #[func]
     fn join_room(&mut self, code: GString, class: GString) {
-        self.with_class(&class, |class| ClientMsg::JoinRoom { code: code.to_string(), class, bond: tt_core::bond::MAX });
+        self.with_class(&class, |class, bond| ClientMsg::JoinRoom { code: code.to_string(), class, bond });
     }
     #[func]
     fn quick_play(&mut self, class: GString) {
-        self.with_class(&class, |class| ClientMsg::QuickPlay { class, bond: tt_core::bond::MAX });
+        self.with_class(&class, |class, bond| ClientMsg::QuickPlay { class, bond });
     }
     #[func]
     fn list_rooms(&mut self) {
         self.send(ClientMsg::ListRooms);
+    }
+    /// Ask an online server for the leaderboard of a UTC day, "2026-12-31"; "" = today. Answer: `daily_board`.
+    #[func]
+    fn request_daily(&mut self, #[opt(default = "")] date: GString) {
+        self.send(ClientMsg::GetDaily { date: date.to_string() });
     }
     /// Give up your seat for good.
     #[func]
@@ -576,7 +674,7 @@ impl TtClient {
     }
     #[func]
     fn set_class(&mut self, class: GString) {
-        self.with_class(&class, |class| ClientMsg::SetClass { class, bond: tt_core::bond::MAX });
+        self.with_class(&class, |class, bond| ClientMsg::SetClass { class, bond });
     }
     /// The run starts when every connected player is ready.
     #[func]

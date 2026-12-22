@@ -59,6 +59,12 @@ impl TtContent {
     fn count(section: GString) -> i64 {
         book().all.get(section.to_string()).and_then(Value::as_array).map_or(0, |a| a.len() as i64)
     }
+    /// What a Bond level (1 to 5) adds for a class: `[{level, kind, id}]`, `kind` being a section.
+    #[func]
+    fn bond_unlocks(class: GString, level: i32) -> VarArray {
+        let class = crate::client::parse_class(&class.to_string());
+        class.into_iter().flat_map(|c| crate::profile_api::unlocks(c, level)).map(|d| d.to_variant()).collect()
+    }
     #[func]
     fn protocol_version() -> i64 {
         i64::from(tt_core::protocol::PROTOCOL_VERSION)

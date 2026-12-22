@@ -5,6 +5,7 @@ use godot::prelude::*;
 mod client;
 mod content;
 mod convert;
+mod lan;
 mod net;
 mod profile;
 mod profile_api;
