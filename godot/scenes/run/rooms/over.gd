@@ -107,7 +107,7 @@ func _rise(p: Control, late: float) -> void:
 func _epitaph(s: Dictionary) -> String:
 	if s.get("killed_by") == null:
 		return "The Spine keeps its secrets for another day."
-	return "Beaten on floor %d%s by %s." % [s.floors, " of loop %d" % s.loop if int(s.get("loop", 0)) > 0 else "", s.killed_by]
+	return "Beaten on floor %d%s by %s." % [s.floors, ", in loop %d," % s.loop if int(s.get("loop", 0)) > 0 else "", s.killed_by]
 
 func _climb_again() -> void:
 	_going = true
@@ -240,6 +240,7 @@ func _table(p: Control, s: Dictionary) -> void:
 	var v := MenuKit.vbox(5)
 	p.add_child(v)
 	var solo: bool = s.players.size() == 1
+	var many := false
 	var best := {}
 	for k in ["damage_dealt", "block_gained", "healing", "cards_played"]:
 		best[k] = 0
@@ -272,7 +273,10 @@ func _table(p: Control, s: Dictionary) -> void:
 		v.add_child(row)
 		if s.players.size() <= 3:
 			var flow := HFlowContainer.new()
-			flow.add_theme_constant_override("h_separation", 3)
+			# An endless climb collects a lot: at most two rows alone and one in a party, closer together if need be.
+			var each := ceili(q.relics.size() / (2.0 if solo else 1.0))
+			flow.add_theme_constant_override("h_separation", 3 if each <= 21 else maxi(-12, floori((400.0 - 16 * each) / (each - 1))))
+			many = q.relics.size() > 21
 			for r: Dictionary in q.relics:
 				flow.add_child(RelicIcon.make(r))
 			v.add_child(flow)
@@ -289,11 +293,19 @@ func _table(p: Control, s: Dictionary) -> void:
 		var counts := {}
 		for c: Dictionary in s.players[0].deck:
 			counts[c.name] = int(counts.get(c.name, 0)) + 1
-		var shown := 0
+		# As many lines as fit above the buttons, with room for "and more" on the last.
+		var lines := 8 if many else 9
+		var line := 1
+		var used := 0.0
 		for k: String in counts:
-			if shown >= 46:
-				f.add_child(Ui.label("and more", "text", Pal.DIM))
-				break
-			f.add_child(Ui.label(k if counts[k] == 1 else "%d %s" % [counts[k], k], "text", MenuKit.SOFT))
-			shown += 1
+			var said := k if counts[k] == 1 else "%d %s" % [counts[k], k]
+			var w := Ui.font("text").get_string_size(said, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 6
+			if used + w > (400 if line < lines else 340):
+				if line == lines:
+					f.add_child(Ui.label("and more", "text", Pal.DIM))
+					break
+				line += 1
+				used = 0.0
+			used += w
+			f.add_child(Ui.label(said, "text", MenuKit.SOFT))
 		v.add_child(f)

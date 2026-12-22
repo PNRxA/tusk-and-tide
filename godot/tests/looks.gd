@@ -19,7 +19,7 @@ func _run() -> void:
 	TtProfile.set_setting("seen_howto", true)
 	TtProfile.set_player_name("Looker")
 	for m in ["lobby", "profile", "compendium", "join", "board", "bond", "acts", "map", "party", "tips", "hints", "dive", "names",
-			"modes", "rules", "story", "council", "heroes", "toll", "ending", "journal", "acts2", "hilda", "duo", "morning", "rooms", "weekly", "strip", "pages", "readme"]:
+			"modes", "rules", "story", "council", "heroes", "toll", "ending", "journal", "acts2", "hilda", "duo", "morning", "rooms", "weekly", "strip", "pages", "readme", "long"]:
 		if only.is_empty() or m in only:
 			await call("_" + m)
 	Audio.quit_game()
@@ -364,6 +364,24 @@ func _ending() -> void:
 	d._forward()
 	await snap("ending_title", 1.2)
 	await snap("ending_over", 8.0)
+
+## Results of a climb that went on and on: three packs full of relics, or one with a deck of eighty.
+func _long() -> void:
+	for n: int in [1, 3]:
+		var f := Shot.fixture("r_over")
+		var v: Dictionary = f.view.duplicate(true)
+		var sum: Dictionary = v.room.summary
+		var relics: Array = TtContent.all("relics").slice(0, 44).map(func(e: Dictionary) -> Dictionary: return e.relic)
+		var cards: Array = TtContent.all("cards").slice(0, 80).map(func(e: Dictionary) -> Dictionary: return e.base)
+		sum.players = range(n).map(func(i: int) -> Dictionary:
+			var q: Dictionary = sum.players[i % sum.players.size()].duplicate(true)
+			q.relics = relics
+			q.deck = cards
+			return q)
+		sum.loop = 3
+		Game.view = v
+		await open("run")
+		await snap("long_%d" % n, 7.0)
 
 func _journal() -> void:
 	await open("profile")

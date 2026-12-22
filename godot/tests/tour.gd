@@ -594,6 +594,9 @@ func _step() -> bool:
 				await press_c(part("_row", 0))
 			await wait(0.8)
 		"over":
+			if int(v.get("loop", 0)) < int(opt.get("loops", "0")):
+				await fail("the climb ended in loop %d, before loop %s" % [int(v.get("loop", 0)), opt.loops])
+				return false
 			for i in 20:
 				await wait(0.5)
 				if Ui.has_popup() and Ui.modals.back() is EndingScreen:
