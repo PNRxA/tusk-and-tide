@@ -1,0 +1,331 @@
+extends Control
+## The screen during a run: bars and pop-ups around the current room. Every update from the server goes
+## through a queue, so a room finishes animating one before it sees the next.
+
+const MUSIC := {"map": "map", "shop": "shop_rest", "rest": "shop_rest", "event": "map", "treasure": "map"}
+
+var room: Control
+var room_type := ""
+var _room_layer: Control
+var _bar: TopBar
+var _party: PartyPanel
+var _chat: ChatBox
+var _queue := []
+var _pumping := false
+var _choice: ChoiceDialog
+var _choice_key := ""
+
+func _ready() -> void:
+	set_anchors_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	_room_layer = Control.new()
+	_room_layer.set_anchors_preset(PRESET_FULL_RECT)
+	_room_layer.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_room_layer)
+	var hud := CanvasLayer.new()
+	hud.layer = 10
+	add_child(hud)
+	_bar = TopBar.new()
+	hud.add_child(_bar)
+	_party = PartyPanel.new()
+	hud.add_child(_party)
+	_chat = ChatBox.new()
+	hud.add_child(_chat)
+	_bar.map_pressed.connect(show_map)
+	_bar.deck_pressed.connect(show_deck)
+	_bar.menu_pressed.connect(show_menu)
+	_bar.chat_pressed.connect(func() -> void: _chat.open())
+	_bar.emote_pressed.connect(func() -> void: _chat.toggle_wheel())
+	_bar.potion_chosen.connect(_potion_menu)
+	var c := Game.client
+	c.chat.connect(_chat.add_line)
+	c.emote.connect(_on_emote)
+	c.ping.connect(_on_ping)
+	c.presence.connect(_on_presence)
+	c.turn_timer.connect(_on_timer)
+	Game.updated.connect(_on_update)
+	if not Game.view.is_empty():
+		_on_update([], Game.view)
+
+func _exit_tree() -> void:
+	Ui.close_all()
+
+# ------------------------------------------------------------------ updates
+
+func _on_update(events: Array, view: Dictionary) -> void:
+	_queue.append([events, view])
+	if room is CombatScreen:
+		room.backlog = _queue.size() - 1
+		room.peek(events, view)
+	if not _pumping:
+		_pump()
+
+func _pump() -> void:
+	_pumping = true
+	while not _queue.is_empty() and is_inside_tree():
+		var events: Array = _queue[0][0]
+		var view: Dictionary = _queue[0][1]
+		if room is CombatScreen:
+			room.backlog = _queue.size() - 1
+		var kind: String = view.room.t
+		# Two fights in a row are still two rooms.
+		var changed := kind != room_type or events.any(func(e: Dictionary) -> bool: return e.e == "combat_started")
+		var leaving := changed and room is CombatScreen
+		if leaving:
+			await room.play(events, view)
+		if changed:
+			await _swap(view)
+		if not is_inside_tree():
+			return
+		_react(events)
+		if room is CombatScreen:
+			if changed:
+				room.peek(events, view)
+			await room.play(events, view)
+		else:
+			if room.has_method("on_events"):
+				room.on_events(events)
+			if room.has_method("update_view"):
+				room.update_view(view)
+		if not is_inside_tree():
+			return
+		_bar.update_view(view)
+		_party.update_view(view)
+		_queue.pop_front()
+		if _queue.is_empty():
+			_show_choice(view.me.get("choice"))
+	_pumping = false
+
+func _swap(view: Dictionary) -> void:
+	var kind: String = view.room.t
+	var first := room == null
+	if not first:
+		if room.has_method("leave"):
+			await room.leave()
+		await Router.cover()
+		if not is_inside_tree():
+			return
+		room.queue_free()
+		_room_layer.remove_child(room)
+	Ui.close_all()
+	room_type = kind
+	room = _make_room(kind)
+	_room_layer.add_child(room)
+	if room is CombatScreen:
+		room.relic_fired.connect(func(player: int, id: String) -> void:
+			if Game.is_me(player): _bar.relic_fired(id))
+	if room.has_method("update_view"):
+		room.update_view(view)
+	_bar.update_view(view)
+	_party.update_view(view)
+	_music(view)
+	if not first:
+		Router.uncover()
+
+func _make_room(kind: String) -> Control:
+	var path := "res://scenes/run/combat/combat.tscn" if kind == "combat" else "res://scenes/run/rooms/%s.tscn" % kind
+	if ResourceLoader.exists(path):
+		return load(path).instantiate()
+	var c := Control.new()
+	c.set_anchors_preset(PRESET_FULL_RECT)
+	var l := Ui.label("%s\n(not built yet)" % kind.capitalize(), "title")
+	l.set_anchors_preset(PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	c.add_child(l)
+	return c
+
+func _music(view: Dictionary) -> void:
+	var kind: String = view.room.t
+	match kind:
+		"combat":
+			match view.room.combat.tier:
+				"Boss": Audio.music("final_boss" if int(view.act) == 4 else "boss", 0.5)
+				"Elite": Audio.music("elite", 0.6)
+				_: Audio.music("act%d" % view.act)
+		"over": Audio.music("victory" if view.room.victory else "defeat", 0.6)
+		_:
+			if MUSIC.has(kind):
+				Audio.music(MUSIC[kind])
+
+## Sounds and notes that do not depend on the room.
+func _react(events: Array) -> void:
+	for e: Dictionary in events:
+		var mine: bool = e.get("player") != null and Game.is_me(e.player)
+		match e.e:
+			"act_started":
+				if int(e.act) > 0:
+					Ui.toast("Act %d: %s" % [e.act, e.name], "gold")
+			"player_joined":
+				if not mine:
+					Audio.sfx("player_join")
+					Ui.toast("%s has joined the climb." % e.name, "good")
+			"relic_gained":
+				if mine:
+					Audio.sfx("relic")
+			"potion_gained":
+				if mine:
+					Audio.sfx("potion")
+			"deck_upgraded":
+				if mine:
+					Audio.sfx("upgrade")
+			"deck_added":
+				if mine:
+					Audio.sfx("card_draw")
+			"gold_changed":
+				if mine and not room is CombatScreen:
+					Audio.sfx("coin")
+			"room_entered":
+				Audio.sfx("footsteps")
+
+# ------------------------------------------------------------------ choices
+
+func _show_choice(choice: Variant) -> void:
+	var key := JSON.stringify(choice) if choice != null else ""
+	if key == _choice_key:
+		return
+	_choice_key = key
+	if is_instance_valid(_choice):
+		var old := _choice
+		_choice = null
+		old.close(null)
+	if choice == null:
+		return
+	var d := ChoiceDialog.new()
+	d.build(choice)
+	_choice = d
+	d.closed.connect(func(picks: Variant) -> void:
+		if picks is Array and _choice == d:
+			_choice = null
+			Game.client.choose(picks))
+	Ui.open(d)
+
+# ------------------------------------------------------------------ bars
+
+func show_deck() -> void:
+	if not Ui.has_popup():
+		Ui.show_cards("Your Deck", Game.view.me.deck)
+
+func show_map() -> void:
+	if room_type == "map" or Ui.has_popup():
+		return
+	var path := "res://scenes/run/rooms/map.tscn"
+	if not ResourceLoader.exists(path):
+		return
+	var m := Modal.new()
+	var map: Control = load(path).instantiate()
+	map.set_meta("overlay", true)
+	m.frame.get_parent().visible = false
+	m.add_child(map)
+	var back := Ui.button("Back", m.cancel, 60)
+	back.position = Vector2(572, 330)
+	m.add_child(back)
+	Ui.open(m)
+	map.update_view(Game.view)
+
+func show_menu() -> void:
+	if Ui.has_popup():
+		return
+	var m := Modal.new()
+	var solo: bool = Game.client.is_local()
+	var t := Ui.label("Paused" if solo and Game.view.players.size() == 1 else "Menu", "title", Pal.GOLD)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m.body.add_child(t)
+	m.body.add_child(Ui.button("Resume", m.cancel, 150))
+	if ResourceLoader.exists("res://scenes/components/settings_dialog.gd"):
+		m.body.add_child(Ui.button("Settings", func() -> void: Ui.open(load("res://scenes/components/settings_dialog.gd").new())))
+	if solo and not Game.client.is_lan():
+		m.body.add_child(Ui.button("Open to Friends (LAN)", func() -> void:
+			m.close(null)
+			if Game.client.set_lan(true):
+				Ui.toast("Friends can join %s with code %s." % [Game.client.lan_address(), Game.client.room_code()], "good")))
+	m.body.add_child(Ui.button("Save and Quit" if solo else "Leave (Keep Seat)", func() -> void:
+		m.close(null)
+		Game.client.disconnect_from_server()
+		Game.view = {}
+		Router.go("title")))
+	var give_up := Ui.button("Abandon Run" if solo else "Give Up Seat", func() -> void:
+		if await Ui.confirm("Abandon this run?", "It cannot be continued."):
+			Game.client.leave_room()
+			Game.view = {}
+			Router.go("title"))
+	give_up.theme_type_variation = "Red"
+	m.body.add_child(give_up)
+	Ui.open(m)
+
+func _potion_menu(slot: int) -> void:
+	var p: Variant = Game.view.me.potions[slot]
+	if p == null or Ui.has_popup():
+		return
+	var m := Modal.new()
+	var h := HBoxContainer.new()
+	h.add_child(Ui.icon(Assets.potion(p.id), Vector2(32, 32)))
+	var v := VBoxContainer.new()
+	v.add_child(Ui.label(p.name, "title", Pal.of_rarity(p.rarity)))
+	var r := Ui.rich(p.text)
+	r.custom_minimum_size.x = 170
+	v.add_child(r)
+	h.add_child(v)
+	m.body.add_child(h)
+	var use := Ui.button("Drink" if p.targeting != "Enemy" else "Throw", func() -> void:
+		m.close(null)
+		if p.targeting == "None" or not room is CombatScreen:
+			Game.client.use_potion(slot)
+		else:
+			room.aim_potion(slot, p, _bar.potion_rect(slot).get_center()))
+	use.theme_type_variation = "Primary"
+	use.disabled = not p.usable
+	m.body.add_child(use)
+	for q: Dictionary in Game.view.players:
+		if not Game.is_me(q.id):
+			m.body.add_child(Ui.button("Give to %s" % q.name, func() -> void:
+				m.close(null)
+				Game.client.give_potion(slot, q.id)))
+	m.body.add_child(Ui.button("Throw Away", func() -> void:
+		m.close(null)
+		Game.client.discard_potion(slot)))
+	Ui.open(m)
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not e.is_pressed() or e.is_echo() or Ui.has_popup():
+		return
+	if e.is_action_pressed("ui_cancel"):
+		show_menu()
+	elif e.is_action_pressed("show_deck"):
+		show_deck()
+	elif e.is_action_pressed("show_map"):
+		show_map()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+# ------------------------------------------------------------------ social
+
+func _on_emote(player: int, id: String) -> void:
+	var at := Vector2.INF
+	if room is CombatScreen:
+		at = room.bubble_at(player)
+	if at == Vector2.INF:
+		at = _party.bubble_at(player)
+	if at == Vector2.INF:
+		at = Vector2(320, 80)
+	_chat.bubble(at, id)
+
+func _on_ping(player: int, unit: int, node: int) -> void:
+	if unit >= 0 and room is CombatScreen:
+		room.show_ping(player, unit)
+	elif node >= 0 and room and room.has_method("show_ping"):
+		room.show_ping(player, node)
+
+func _on_presence(player: int, player_name: String, what: String) -> void:
+	if Game.is_me(player):
+		return
+	Audio.sfx("player_join" if what in ["joined", "reconnected"] else "player_leave")
+	Ui.toast("%s %s." % [player_name, {"joined": "joined", "left": "left", "disconnected": "lost the connection", "reconnected": "is back"}.get(what, what)],
+		"good" if what in ["joined", "reconnected"] else "info")
+
+func _on_timer(waiting_for: Array, seconds: int) -> void:
+	if room and room.has_method("turn_timer"):
+		room.turn_timer(waiting_for, seconds)
+	elif waiting_for.any(Game.is_me):
+		Ui.toast("Everybody waits for you: %d seconds." % seconds, "bad")

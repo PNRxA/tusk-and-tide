@@ -1,0 +1,312 @@
+class_name UnitNode
+extends Node2D
+## One combatant on the stage: sprite, shadow, HP, statuses, intent. The origin is on the ground.
+
+signal hovered(unit: UnitNode, on: bool)
+
+var id := 0
+var view := {}
+var hero := false
+var seat := -1
+var coop := false
+var home := Vector2.ZERO
+var sprite: UnitSprite
+var body: Node2D
+var bar: HpBar
+var hit: Control
+var hp := 0
+var block := 0
+var gone := false
+var _statuses := {}
+var _status_box: HFlowContainer
+var _intent: HBoxContainer
+var _intent_key := ""
+var _name: Label
+var _badge: TextureRect
+var _target: NinePatchRect
+var _hovering := false
+var _time := randf() * 6.0
+var _move: Tween
+
+static func make(v: Dictionary, seat_ := -1, coop_ := false) -> UnitNode:
+	var u := UnitNode.new()
+	u.seat = seat_
+	u.coop = coop_
+	u._setup(v)
+	return u
+
+func _setup(v: Dictionary) -> void:
+	id = v.id
+	hero = v.get("player") != null
+	body = Node2D.new()
+	add_child(body)
+	sprite = UnitSprite.make(v.sprite)
+	body.add_child(sprite)
+	var b := sprite.bounds
+	var width := clampi(int(b.size.x * 0.9) & ~1, 48, 130)
+	bar = HpBar.make(width)
+	bar.position = Vector2(-width / 2.0, 4)
+	add_child(bar)
+	_status_box = HFlowContainer.new()
+	_status_box.alignment = FlowContainer.ALIGNMENT_CENTER
+	_status_box.add_theme_constant_override("h_separation", 2)
+	_status_box.add_theme_constant_override("v_separation", 0)
+	var sw := maxi(width + 14, 70)
+	_status_box.size = Vector2(sw, 14)
+	_status_box.position = Vector2(-sw / 2.0, 15)
+	_status_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_status_box)
+	_name = Ui.label(v.name, "small", Pal.PLAYER[seat % 4].lightened(0.35) if seat >= 0 else Pal.WHITE, 2)
+	_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_name)
+	_name.size = _name.get_minimum_size()
+	_name.position = Vector2(-_name.size.x / 2, b.position.y - 11).round()
+	_name.visible = coop and hero
+	_intent = HBoxContainer.new()
+	_intent.add_theme_constant_override("separation", 1)
+	_intent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_intent)
+	_badge = Ui.icon(Assets.tex("ui/ready.png"))
+	_badge.visible = false
+	add_child(_badge)
+	_target = NinePatchRect.new()
+	_target.texture = Assets.tex("ui/target.png")
+	for s in ["left", "top", "right", "bottom"]:
+		_target.set("patch_margin_" + s, 8)
+	_target.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_target.visible = false
+	add_child(_target)
+	hit = Control.new()
+	hit.position = b.position - Vector2(3, 3)
+	hit.size = b.size + Vector2(6, 20)
+	hit.mouse_filter = Control.MOUSE_FILTER_PASS
+	hit.mouse_entered.connect(func() -> void: hovered.emit(self, true))
+	hit.mouse_exited.connect(func() -> void: hovered.emit(self, false))
+	add_child(hit)
+	move_child(hit, 0)
+	sync(v)
+
+func place(pos: Vector2, animated: bool) -> void:
+	if pos.round() == home:
+		return
+	home = pos.round()
+	if _move:
+		_move.kill()
+	if animated:
+		_move = create_tween()
+		_move.tween_property(self, "position", home, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		position = home
+
+func head() -> Vector2:
+	return Vector2(0, sprite.bounds.position.y)
+
+func chest() -> Vector2:
+	return Vector2(0, sprite.bounds.position.y * 0.55).round()
+
+## Bounds on the stage.
+func rect() -> Rect2:
+	return Rect2(position + sprite.bounds.position, sprite.bounds.size)
+
+func alive() -> bool:
+	return not gone and bool(view.get("alive", true))
+
+## Everything as the view says.
+func sync(v: Dictionary) -> void:
+	view = v
+	hp = v.hp
+	block = v.block
+	var ids := {}
+	for s: Dictionary in v.statuses:
+		ids[s.id] = true
+		_put_status(s)
+	for k: String in _statuses.keys():
+		if not ids.has(k):
+			_drop_status(k)
+	_refresh_bar()
+	if hero:
+		show_down(not v.alive)
+	set_intent(v.get("intent"))
+
+func show_down(down: bool) -> void:
+	sprite.set_ghost(down)
+	sprite.speed = 0.0 if down else 1.0
+	bar.visible = not down
+	_status_box.visible = not down
+
+func _refresh_bar() -> void:
+	bar.put(hp, view.max_hp, block, int(_statuses.venom.status.amount) if _statuses.has("venom") else 0)
+
+func set_hp(n: int) -> void:
+	hp = maxi(0, n)
+	_refresh_bar()
+
+func set_block(n: int) -> void:
+	block = maxi(0, n)
+	_refresh_bar()
+
+func _put_status(s: Dictionary) -> StatusIcon:
+	var i: StatusIcon = _statuses.get(s.id)
+	if i == null:
+		i = StatusIcon.make(s)
+		_statuses[s.id] = i
+		_status_box.add_child(i)
+	else:
+		i.set_status(s)
+	return i
+
+func _drop_status(k: String) -> void:
+	if _statuses.has(k):
+		_statuses[k].queue_free()
+		_statuses.erase(k)
+
+func change_status(s: Dictionary) -> void:
+	if int(s.amount) == 0:
+		_drop_status(s.id)
+	else:
+		_put_status(s).pulse()
+	_refresh_bar()
+
+func status_view(sid: String) -> Dictionary:
+	return _statuses[sid].status if _statuses.has(sid) else {}
+
+func set_intent(i: Variant) -> void:
+	var key := JSON.stringify(i)
+	if key == _intent_key:
+		return
+	_clear_intent()
+	_intent_key = key
+	if i == null:
+		return
+	_intent.add_child(Ui.icon(Assets.intent(i.kind)))
+	if i.get("damage") != null:
+		var t := str(i.damage)
+		if int(i.times) > 1:
+			t += "x%d" % i.times
+		var l := Ui.label(t, "title", Pal.WHITE, 3)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_intent.add_child(l)
+	_intent.reset_size()
+	if is_inside_tree() and not Fx.reduced:
+		_intent.modulate.a = 0.0
+		create_tween().tween_property(_intent, "modulate:a", 1.0, 0.25)
+
+func hide_intent() -> void:
+	_clear_intent()
+
+func _clear_intent() -> void:
+	_intent_key = "?"
+	for c in _intent.get_children():
+		_intent.remove_child(c)
+		c.queue_free()
+
+func set_ready(on: bool) -> void:
+	_badge.visible = on and coop and hero and alive()
+
+func set_hover(on: bool) -> void:
+	_hovering = on
+	_name.visible = on or (coop and hero)
+	_outline()
+
+func _outline() -> void:
+	var c := Color.TRANSPARENT
+	if _target.visible and _target.modulate.a == 1.0:
+		c = Pal.GOLD
+	elif _hovering:
+		c = Pal.WHITE
+	sprite.set_outline(c)
+
+## Corner marks: may be picked / is picked.
+func set_target(on: bool, picked := false) -> void:
+	_target.visible = on
+	_target.modulate = Color.WHITE if picked else Color(1, 1, 1, 0.5)
+	_outline()
+
+func sections() -> Array:
+	var out := []
+	var i: Variant = view.get("intent")
+	if i != null and alive():
+		out.append({"title": i.name, "text": i.text, "icon": Assets.intent(i.kind), "color": Pal.EMBER})
+	for k: String in _statuses:
+		out.append(_statuses[k].section())
+	if hero or out.is_empty():
+		out.push_front({"title": view.name, "text": "Down until the fight is won." if hero and not alive() else "", "color": Pal.TEXT if seat < 0 else Pal.PLAYER[seat % 4].lightened(0.3)})
+	return out
+
+func _process(delta: float) -> void:
+	_time += delta
+	var lift := 0.0 if Fx.reduced else roundf(sin(_time * 2.6) * 1.6)
+	var y := sprite.bounds.position.y - 20.0
+	if _name.visible and not hero:
+		y -= 9.0
+	_intent.position = Vector2(roundf(-_intent.size.x / 2), y + lift)
+	_badge.position = Vector2(roundf(_name.size.x / 2) + 1, _name.position.y - 1)
+	if _target.visible:
+		var g := 5.0 if Fx.reduced else roundf(absf(sin(_time * 5.0)) * 2.0) + 4.0
+		_target.position = sprite.bounds.position - Vector2(g, g)
+		_target.size = sprite.bounds.size + Vector2(g, g) * 2.0
+
+func _draw() -> void:
+	var w := roundi(sprite.bounds.size.x * 0.46)
+	for i in range(-5, 5):
+		var r := roundf(sqrt(1.0 - pow((i + 0.5) / 5.0, 2.0)) * w)
+		draw_rect(Rect2(-r, i, r * 2, 1), Color(Pal.NIGHT, 0.38))
+
+# ------------------------------------------------------------------ motion
+
+## Dash towards the opponents and back. Returns when the blow should land.
+func lunge(speed: float, far := 18.0) -> void:
+	sprite.speed = speed
+	sprite.play("attack")
+	var d := far if hero else -far
+	var t := create_tween()
+	t.tween_property(body, "position:x", -d * 0.3, 0.09 / speed).set_ease(Tween.EASE_OUT)
+	t.tween_property(body, "position:x", d, 0.08 / speed).set_ease(Tween.EASE_IN)
+	t.tween_interval(0.1 / speed)
+	t.tween_property(body, "position:x", 0.0, 0.22 / speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await get_tree().create_timer(0.17 / speed).timeout
+
+func cast(speed: float) -> void:
+	sprite.speed = speed
+	sprite.play("cast")
+	var t := create_tween()
+	t.tween_property(body, "position:y", -5.0, 0.09 / speed).set_ease(Tween.EASE_OUT)
+	t.tween_property(body, "position:y", 0.0, 0.12 / speed).set_ease(Tween.EASE_IN)
+	await get_tree().create_timer(0.12 / speed).timeout
+
+func recoil(amount: int) -> void:
+	sprite.play("hurt")
+	sprite.flash(Color.WHITE)
+	var d := clampf(4.0 + amount * 0.25, 4.0, 14.0) * (-1.0 if hero else 1.0)
+	var t := create_tween()
+	t.tween_property(body, "position:x", d, 0.04)
+	t.tween_property(body, "position:x", 0.0, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+func _hide_ui() -> void:
+	for c: CanvasItem in [bar, _status_box, _intent, _name, _target, _badge]:
+		c.visible = false
+	hit.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func die(boss: bool) -> void:
+	gone = true
+	_hide_ui()
+	sprite.speed = 0.0
+	var mid := sprite.bounds.get_center()
+	if boss:
+		for i in 6:
+			sprite.flash(Color.WHITE, 0.12)
+			Fx.shake(4.0)
+			Fx.burst(self, mid + Vector2(randf_range(-40, 40), randf_range(-30, 30)), [Pal.WHITE, Pal.GOLD, Pal.EMBER], {"count": 18})
+			await get_tree().create_timer(0.16).timeout
+	Fx.burst(self, mid, [Pal.WHITE, Pal.GOLD, Pal.EMBER, Color("6b1f52")], {"count": 60 if boss else 26, "box": sprite.bounds.size * 0.3, "speed": 120.0, "life": 0.8})
+	await sprite.dissolve(1.1 if boss else 0.55)
+	queue_free()
+
+func flee() -> void:
+	gone = true
+	_hide_ui()
+	sprite.scale.x = -1
+	var t := create_tween()
+	t.tween_property(self, "position:x", position.x + 260, 0.6).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	await t.finished
+	queue_free()

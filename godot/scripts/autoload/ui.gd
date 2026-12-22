@@ -157,7 +157,7 @@ func icon(tex: Texture2D, size := Vector2.ZERO) -> TextureRect:
 
 # ------------------------------------------------------------------ tooltips
 
-## `sections` is called when the pointer enters and returns an Array of {title, text, icon, color}.
+## `sections` is called when the pointer enters and returns an Array of {title, text, icon, color} or {card}.
 func tip(c: Control, sections: Callable) -> void:
 	c.mouse_entered.connect(func() -> void: show_tip(c.get_global_rect(), sections.call(), c))
 	c.mouse_exited.connect(func() -> void: hide_tip(c))
@@ -180,7 +180,12 @@ func card_sections(card: Dictionary) -> Array:
 	for m in _re("\\[kw=([^\\]]*)\\]").search_all(str(card.get("text", ""))):
 		if not ids.has(m.get_string(1)):
 			ids.append(m.get_string(1))
-	for id in ids:
+	for id: String in ids:
+		if id.begins_with("card:"):
+			var c := Game.thing("cards", id.substr(5))
+			if not c.is_empty():
+				out.append({"card": c})
+			continue
 		var h := Game.help(id)
 		if h.text != "":
 			out.append(h)

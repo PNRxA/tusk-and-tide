@@ -72,17 +72,20 @@ static func move(n: Node, pos: Vector2) -> void:
 	await n.get_tree().process_frame
 	await n.get_tree().process_frame
 
-static func click(n: Node, pos: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
+static func click(n: Node, pos: Vector2, which := MOUSE_BUTTON_LEFT) -> void:
 	await move(n, pos)
-	for down in [true, false]:
-		var e := InputEventMouseButton.new()
-		e.button_index = button
-		e.pressed = down
-		e.position = pos * _scale(n)
-		e.global_position = e.position
-		Input.parse_input_event(e)
-		await n.get_tree().process_frame
-		await n.get_tree().process_frame
+	await button(n, pos, true, which)
+	await button(n, pos, false, which)
+
+static func button(n: Node, pos: Vector2, down: bool, which := MOUSE_BUTTON_LEFT) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = which
+	e.pressed = down
+	e.position = pos * _scale(n)
+	e.global_position = e.position
+	Input.parse_input_event(e)
+	await n.get_tree().process_frame
+	await n.get_tree().process_frame
 
 static func key(n: Node, code: Key) -> void:
 	for down in [true, false]:

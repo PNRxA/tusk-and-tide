@@ -68,27 +68,29 @@ func is_me(id: int) -> bool:
 
 # -------------------------------------------------------------- content lookups
 
-## Calls a TtContent function that takes an id; {} when it does not exist or knows nothing.
-func content(fn: String, id: String) -> Dictionary:
-	var key := fn + ":" + id
+## A compendium entry (see TtContent in docs/CLIENT_API.md), or {}. Sections: cards, relics, potions, enemies, statuses, keywords, events.
+func content(section: String, id: String) -> Dictionary:
+	var key := section + ":" + id
 	if not _names.has(key):
-		var r: Variant = null
-		if ClassDB.class_has_method("TtContent", fn):
-			r = ClassDB.class_call_static("TtContent", fn, id)
-		_names[key] = r if r is Dictionary else {}
+		_names[key] = TtContent.find(section, id)
 	return _names[key]
 
-## Display name for a content id, e.g. name_of("relic", "warm_stone").
-func name_of(kind: String, id: String) -> String:
-	return str(content(kind, id).get("name", id.capitalize()))
+## The CardView / RelicView / PotionView / status entry behind an id, or {}.
+func thing(section: String, id: String) -> Dictionary:
+	var e := content(section, id)
+	return e.get({"cards": "base", "relics": "relic", "potions": "potion"}.get(section, ""), e)
 
-## Help for a [kw=id] link: {title, text}. Ids are statuses, rules keywords or "card:<id>".
+## Display name for a content id, e.g. name_of("relics", "warm_stone").
+func name_of(section: String, id: String) -> String:
+	return str(thing(section, id).get("name", id.capitalize()))
+
+## Help for a [kw=id] link: {title, text, icon}. Ids are statuses, rules keywords or "card:<id>".
 func help(id: String) -> Dictionary:
 	if id.begins_with("card:"):
-		var c := content("card", id.substr(5))
-		return {"title": c.get("name", id.substr(5).capitalize()), "text": c.get("text", "")}
-	var s := content("status", id)
+		var c := thing("cards", id.substr(5))
+		return {"title": c.get("name", id.substr(5).capitalize()), "text": c.get("text", ""), "color": Pal.of_rarity(c.get("rarity", ""))}
+	var s := content("statuses", id)
 	if s.is_empty():
-		s = content("keyword", id)
-	var t := str(s.get("text", s.get("description", "")))
-	return {"title": s.get("name", id.capitalize()), "text": t, "icon": Assets.find("statuses/%s.png" % id)}
+		s = content("keywords", id)
+	var pic := Assets.find("statuses/%s.png" % id)
+	return {"title": s.get("name", id.capitalize()), "text": str(s.get("text", "")), "icon": pic if pic else Assets.find("keywords/%s.png" % id)}

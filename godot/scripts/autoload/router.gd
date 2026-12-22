@@ -26,7 +26,7 @@ func _ready() -> void:
 	add_child(_cover)
 
 func path_of(screen: String) -> String:
-	for p in ["res://scenes/%s/%s.tscn" % [screen, screen], "res://scenes/%s.tscn" % screen]:
+	for p in ["res://scenes/%s/%s.tscn" % [screen, screen], "res://scenes/%s.tscn" % screen, "res://scenes/menu/%s.tscn" % screen]:
 		if ResourceLoader.exists(p):
 			return p
 	return ""

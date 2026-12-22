@@ -5,7 +5,7 @@ The viewport is **640x360**. Fonts are pixel-exact only at their own size, so us
 
 | Autoload | |
 |---|---|
-| `Game` | `client` (send commands), `view`, `lobby`, signals `updated(events, view)`, `lobby_changed(lobby)`; `my_id()`, `player(id)`, `name_of(kind, id)`, `help(id)` |
+| `Game` | `client` (send commands), `view`, `lobby`, signals `updated(events, view)`, `lobby_changed(lobby)`; `my_id()`, `player(id)`, `name_of(section, id)`, `help(id)`, `thing(section, id)` |
 | `Router` | `go("title")` opens `scenes/title/title.tscn` behind a pixel transition; `args` reach the screen's `setup(args)`. The first `game_updated` opens `run` by itself. Without a server a `disconnected` signal returns to `title` |
 | `Ui` | `label(text, style, color)`, `rich(markup)`, `button(text, callable)`, `panel(box)` (`panel`, `panel_dark`, `panel_wood`, `panel_parchment`, `tooltip`, `slot`, `ribbon`), `icon(texture)`, `tip(control, func(): return [{title, text}])`, `toast(text, kind)`, `await confirm(...)`, `show_cards(title, cards)`, `await pick_cards(...)`, `open(modal)` |
 | `Assets` | `card(id)`, `relic(id)`, `potion(id)`, `status(id)`, `intent(kind)`, `map_icon(kind)`, `event_art(id)`, `bg(name)`, `sheet(id)`; missing art falls back |
@@ -26,8 +26,8 @@ Components (`scenes/components`, made in code): `CardView.make(card, scale, comp
 - `func on_events(events: Array)` (optional): what just happened, before `update_view`.
 - `func leave()` (optional, may `await`): last animation before the room goes away.
 
-The top bar covers y 0-24. The party panel sits at the left edge below it and only in co-op (x 0-92); keep important controls out of there,
-and out of the bottom-left corner (chat button, 24x24). `Game.view.me.choice` is handled by the shell for all rooms.
+The top bar and relic row cover y 0-44. The party panel sits at the left edge below them, only in co-op (x 0-92, y 46-120); keep important controls out of there.
+`Game.view.me.choice` is handled by the shell for all rooms.
 
 ## Looking at screens
 

@@ -21,6 +21,12 @@ func show_for(anchor: Rect2, sections: Array, who: Object, avoid: Array = []) ->
 	_box.add_theme_constant_override("separation", 2)
 	_box.modulate.a = 0.0
 	for s: Dictionary in sections:
+		if s.has("card"):
+			var v := CardView.make(s.card)
+			v.mouse_filter = MOUSE_FILTER_IGNORE
+			v.size_flags_horizontal = SIZE_SHRINK_BEGIN
+			_box.add_child(v)
+			continue
 		_box.add_child(_section(s))
 	add_child(_box)
 	var b := _box
