@@ -108,7 +108,7 @@ func part(name_: String, child := -1) -> Variant:
 func fail(why: String) -> void:
 	printerr("TOUR FAILED: ", why)
 	await shoot("failed")
-	get_tree().quit(1)
+	Audio.quit_game(1)
 
 func _run() -> void:
 	TtProfile.set_player_name(str(opt.get("name", "Bot")))
@@ -123,13 +123,42 @@ func _run() -> void:
 	if opt.has("menus"):
 		await _menus()
 		return
-	if opt.has("host") or opt.has("join"):
+	var via := str(opt.get("via", ""))
+	if via in ["Continue", "Rejoin"]:
+		if not await press(via):
+			await fail("no " + via)
+			return
+		var t := 0
+		while Router.current == "title" and t < 60:
+			t += 1
+			await wait(0.25)
+		await wait(1.5)
+		await shoot(via.to_lower())
+		if Router.current == "run":
+			await _climb()
+			return
+	elif via != "":
+		await press("Play Together")
+		await wait(0.6)
+		await press(via)
+		if via == "Browse Rooms":
+			await wait(2.5)
+			await shoot("browser")
+			await press_c(get_tree().current_scene._list.get_child(0))
+	elif opt.has("host") or opt.has("join"):
 		await press("Play Together")
 		await wait(0.6)
 		if opt.has("host"):
 			await press("Host Game")
 			await wait(0.5)
 			await shoot("host_dialog")
+			if opt.has("seed"):
+				(Ui.modals.back() as HostDialog)._seed.text = opt.seed
+			if opt.has("lan"):
+				await press("Same network")
+			if opt.has("public"):
+				await press("Show in the public")
+			await shoot("host_dialog_set")
 			await press("Open the room")
 		else:
 			var code: String = opt.join
@@ -141,6 +170,12 @@ func _run() -> void:
 					code = code if code != "" else "@"
 			await press("Join with Code")
 			await wait(0.5)
+			if opt.has("address"):
+				var d: JoinDialog = Ui.modals.back()
+				d._where.select(1)
+				d._where.item_selected.emit(1)
+				d._addr.text = opt.address
+				d._code.grab_focus()
 			for ch in code:
 				var e := InputEventKey.new()
 				e.unicode = ch.unicode_at(0)
@@ -183,6 +218,9 @@ func _run() -> void:
 		if Router.current == "lobby" and not Ui.has_popup():
 			await press("Ready!")
 	await wait(1.0)
+	await _climb()
+
+func _climb() -> void:
 	while steps < int(opt.get("max", "3000")):
 		steps += 1
 		if Router.current == "run" and not Game.view.is_empty() and not Router.busy:
@@ -198,7 +236,7 @@ func _run() -> void:
 		return
 	await shoot("title_after")
 	print("TOUR OK")
-	get_tree().quit(0)
+	Audio.quit_game(0)
 
 ## Every page of every menu, by clicking through it.
 func _menus() -> void:
@@ -244,7 +282,7 @@ func _menus() -> void:
 	await press("Back")
 	await wait(1.5)
 	print("TOUR OK")
-	get_tree().quit(0)
+	Audio.quit_game(0)
 
 func _step() -> bool:
 	var v: Dictionary = Game.view
@@ -340,7 +378,7 @@ func _step() -> bool:
 			if v.room.taken:
 				await press_c(part("_done"))
 			else:
-				var pick := 0 if float(mine.hp) / mine.max_hp < 0.6 else 1
+				var pick := 0 if float(mine.hp) / mine.max_hp < 0.6 or not v.room.actions[1].enabled else 1
 				await press_c(part("_row", pick))
 			await wait(0.4)
 		"event":

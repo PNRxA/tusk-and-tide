@@ -29,6 +29,12 @@ func _ready() -> void:
 			Ui.toast("Welcome back.", "good")
 		_was_lost = false)
 	client.achievement_unlocked.connect(func(a: Dictionary) -> void:
+		# It is known before the blow that earned it has landed on screen.
+		await get_tree().process_frame
+		while Router.current == "run" and get_tree().current_scene and get_tree().current_scene.get("_pumping"):
+			await get_tree().process_frame
+		if view.get("room", {}).get("t", "") == "over":
+			return	# the last screen lists them
 		Audio.sfx("reward")
 		Ui.toast("Achievement: %s" % a.name, "gold"))
 

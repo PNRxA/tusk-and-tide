@@ -125,14 +125,17 @@ func _main() -> void:
 		for s in save.get("seats", []):
 			who = MenuKit.hero(str(s.get("class", ""))).name if who == "" else who
 		_item("Continue", _continue, "%s, act %d, floor %d" % [who, save.get("act", 1), save.get("floor", 0)], Pal.GOLD)
-	_item("Play Solo", func() -> void: _new_run({"mode": "solo"}), "", Pal.TEXT if not save.is_empty() else Pal.GOLD)
+	var seat := Net.seat()
+	if not seat.is_empty():
+		_item("Rejoin %s" % seat.code, _rejoin, "%s, act %d, floor %d" % [MenuKit.hero(seat["class"]).name, seat.act, seat.floor] if int(seat.act) > 0 else "In the lobby", Pal.GOLD)
+	_item("Play Solo", func() -> void: _new_run({"mode": "solo"}), "", Pal.TEXT if not save.is_empty() or not seat.is_empty() else Pal.GOLD)
 	_item("Play Together", _together, "2 to 4 players")
 	_item("Daily Climb", func() -> void: _new_run({"mode": "daily"}), "Done for today" if TtProfile.daily_done() else "")
 	_item("Compendium", func() -> void: Router.go("compendium"))
 	_item("Profile", func() -> void: Router.go("profile"))
 	_item("Settings", func() -> void: Ui.open(SettingsDialog.new()))
 	if not OS.has_feature("web"):
-		_item("Quit", func() -> void: get_tree().quit())
+		_item("Quit", func() -> void: Audio.quit_game())
 
 func _together() -> void:
 	MenuKit.clear(_menu)
@@ -141,6 +144,19 @@ func _together() -> void:
 	_item("Quick Play", func() -> void: Router.go("lobby", {"mode": "quick"}), "Any open party")
 	_item("Browse Rooms", func() -> void: Router.go("browser"))
 	_item("Back", _main, "", Pal.DIM)
+
+var _joining := false
+
+func _rejoin() -> void:
+	if _joining:
+		return
+	_joining = true
+	var there := await Net.rejoin()
+	_joining = false
+	if there and Router.current == "title" and not Game.lobby.is_empty():
+		Router.go("lobby", {"mode": "host"})
+	elif not there and is_inside_tree():
+		_main()
 
 func _continue() -> void:
 	if not Client.start_local():

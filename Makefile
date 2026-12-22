@@ -3,7 +3,7 @@ GODOT ?= godot
 PORT ?= 7777
 export GODOT
 
-.PHONY: help ext ext-release run play2 editor server test lint fmt smoke export docker clean
+.PHONY: help ext ext-release run play2 editor server test lint fmt art tour smoke export docker clean
 
 help: ## Show this help
 	@grep -hE '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 14
@@ -32,6 +32,16 @@ test: ## Rust tests
 lint: ## What CI checks
 	cargo fmt -p tt-server -p tt-client --check
 	cargo clippy --workspace --all-targets -- -D warnings
+	python3 tools/art/check.py
+
+art: ## Draw the art of new content ids, import it and check that nothing is missing
+	cd tools/art && python3 build.py
+	$(GODOT) --headless --path godot --import
+	python3 tools/art/check.py
+
+tour: ext ## Watch a robot play a whole boosted run through the real interface; pictures in dist/tour
+	mkdir -p dist/tour
+	TT_DEV_BOOST=1 $(GODOT) --path godot res://tests/tour.tscn -- --profile=TOUR --out=$(CURDIR)/dist/tour --speed=2 --max=20000
 
 fmt: ## Format
 	cargo fmt -p tt-server -p tt-client

@@ -262,9 +262,7 @@ func show_menu() -> void:
 		Router.go("title")))
 	var give_up := Ui.button("Abandon Run" if solo else "Give Up Seat", func() -> void:
 		if await Ui.confirm("Abandon this run?", "It cannot be continued."):
-			Game.client.leave_room()
-			Game.view = {}
-			Router.go("title"))
+			Net.leave())
 	give_up.theme_type_variation = "Red"
 	m.body.add_child(give_up)
 	Ui.open(m)

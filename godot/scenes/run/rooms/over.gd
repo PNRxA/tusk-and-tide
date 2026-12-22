@@ -79,11 +79,7 @@ func _climb_again() -> void:
 		Router.go("lobby", {"mode": "host"})
 
 func _title() -> void:
-	Client.leave_room()
-	Client.disconnect_from_server()
-	Game.view = {}
-	Game.lobby = {}
-	Router.go("title")
+	Net.leave()
 
 # ------------------------------------------------------------------ score
 
@@ -210,7 +206,7 @@ func _table(p: Control, s: Dictionary) -> void:
 			counts[c.name] = int(counts.get(c.name, 0)) + 1
 		var shown := 0
 		for k: String in counts:
-			if shown >= 26:
+			if shown >= 46:
 				f.add_child(Ui.label("and more", "text", Pal.DIM))
 				break
 			f.add_child(Ui.label(k if counts[k] == 1 else "%d %s" % [counts[k], k], "text", MenuKit.SOFT))

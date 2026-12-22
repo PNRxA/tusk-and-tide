@@ -82,7 +82,7 @@ func tight_font() -> Font:
 	if not _fonts.has("tight"):
 		var f := FontVariation.new()
 		f.base_font = font("small")
-		f.spacing_space = -2
+		f.spacing_space = -1
 		_fonts.tight = f
 	return _fonts.tight
 func font_size(style: String) -> int: return FONT[style][1]
@@ -139,6 +139,14 @@ func box(id: String) -> StyleBox:
 	if not _boxes.has(id):
 		_boxes[id] = ThemeBuilder.box(id, _meta.get(ThemeBuilder.ALIAS.get(id, id), {}))
 	return _boxes[id]
+
+## The same, lit up.
+func lit_box(id: String) -> StyleBox:
+	var key := id + "*"
+	if not _boxes.has(key):
+		_boxes[key] = box(id).duplicate()
+		_boxes[key].modulate_color = Color(1.7, 1.55, 1.75)
+	return _boxes[key]
 
 func panel(id := "panel") -> PanelContainer:
 	var p := PanelContainer.new()
@@ -228,6 +236,11 @@ func hide_preview(who: Object = null) -> void:
 	_preview_owner = null
 
 # ------------------------------------------------------------------ toasts
+
+## Move the toasts sideways off the middle, for screens with something to read there. 0 = middle.
+func shift_toasts(x: float) -> void:
+	_toasts.offset_left = x
+	_toasts.offset_right = x
 
 func toast(text: String, kind := "info") -> void:
 	for t in _toasts.get_children():

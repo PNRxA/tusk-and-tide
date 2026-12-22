@@ -33,8 +33,8 @@ func _ready() -> void:
 	add_child(top)
 	_bar = Ui.panel("tooltip")
 	_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_bar.size_flags_vertical = Control.SIZE_SHRINK_END
-	top.add_theme_constant_override("margin_bottom", 26)
+	_bar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	top.add_theme_constant_override("margin_top", 30)
 	top.add_child(_bar)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -54,10 +54,21 @@ func _ready() -> void:
 	Client.lobby_updated.connect(func(_l: Dictionary) -> void:
 		if Router.current == "run" and Game.view.get("room", {}).get("t", "") != "over":
 			Router.go("lobby", {"mode": "host"}))
+	Client.lobby_updated.connect(func(l: Dictionary) -> void:
+		for p in l.players:
+			if int(p.id) == Client.player_id():
+				_remember(l.code, p["class"], 0, 0))
+	Client.left.connect(_forget)
 	Client.achievement_unlocked.connect(func(a: Dictionary) -> void: earned.append(a))
 	Client.game_updated.connect(func(_e: Array, v: Dictionary) -> void:
 		if int(v.floor) == 0:
-			earned.clear())
+			earned.clear()
+		if v.room.t == "over":
+			_forget()
+		else:
+			for p in v.players:
+				if int(p.id) == int(v.me.id):
+					_remember(v.code, p["class"], int(v.act), int(v.floor)))
 
 ## The address online play uses.
 func server() -> String:
@@ -69,6 +80,65 @@ func go_online() -> void:
 	if Client.is_online() and not Client.is_local():
 		return
 	Client.connect_to(server())
+
+# ------------------------------------------------------------------ the seat we hold online
+
+## Where we last sat on somebody else's server: {url, code, class, act, floor}, or {}.
+func seat() -> Dictionary:
+	var s: Variant = TtProfile.setting("seat", {})
+	return s if s is Dictionary else {}
+
+func _remember(code: String, class_: String, act: int, floor_: int) -> void:
+	var url := str(Client.server_url())
+	if url == "":
+		return
+	var s := {"url": url, "code": code, "class": class_, "act": act, "floor": floor_}
+	var old := seat()
+	if str(old.get("code", "")) != code or int(old.get("floor", -1)) != floor_ or int(old.get("act", -1)) != act or old.get("url") != url:
+		TtProfile.set_setting("seat", s)
+
+func _forget() -> void:
+	if not seat().is_empty() and (Client.server_url() == "" or str(Client.server_url()) == str(seat().url)):
+		TtProfile.set_setting("seat", {})
+
+## Take the old seat again. False when it is gone, after saying so.
+func rejoin() -> bool:
+	var s := seat()
+	if s.is_empty() or not Client.connect_to(s.url):
+		return false
+	var got := [null]
+	var on := func(_id: int, resumed: bool) -> void: got[0] = resumed
+	var off := func(_c: String, _r: String) -> void: got[0] = 0
+	Client.connected.connect(on)
+	Client.disconnected.connect(off)
+	while got[0] == null and Client.state() != "offline":
+		await get_tree().process_frame
+	Client.connected.disconnect(on)
+	Client.disconnected.disconnect(off)
+	if got[0] is bool and got[0]:
+		return true
+	if got[0] is bool:
+		# The server answered, and does not know us any more.
+		TtProfile.set_setting("seat", {})
+		Client.disconnect_from_server()
+		Ui.toast("Room %s is closed." % s.code)
+	return false
+
+## Give the seat back and go to the title. Waits for the server to hear it, but not for long.
+func leave() -> void:
+	if str(Client.room_code()) != "" and Client.is_online():
+		var heard := [false]
+		var on := func() -> void: heard[0] = true
+		Client.left.connect(on)
+		Client.leave_room()
+		var until := Time.get_ticks_msec() + 1200
+		while not heard[0] and Time.get_ticks_msec() < until:
+			await get_tree().process_frame
+		Client.left.disconnect(on)
+	Client.disconnect_from_server()
+	Game.view = {}
+	Game.lobby = {}
+	Router.go("title")
 
 func _give_up() -> void:
 	Client.disconnect_from_server()

@@ -31,6 +31,14 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
 
+  art:
+    name: Art
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --break-system-packages pillow numpy
+      - run: python3 tools/art/check.py # every id has its picture, every picture its import
+
   server:
     name: Server
     needs: check
@@ -104,8 +112,8 @@ jobs:
         run: |
           base=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/Godot_v$GODOT_VERSION
           mkdir -p ~/godot ~/.local/share/godot/export_templates
-          curl -fsSLo /tmp/godot.zip "${base}_linux.x86_64.zip"
-          curl -fsSLo /tmp/templates.tpz "${base}_export_templates.tpz"
+          curl -fsSL --retry 5 --retry-all-errors -o /tmp/godot.zip "${base}_linux.x86_64.zip"
+          curl -fsSL --retry 5 --retry-all-errors -o /tmp/templates.tpz "${base}_export_templates.tpz"
           unzip -q /tmp/godot.zip -d ~/godot
           mv ~/godot/Godot_v* ~/godot/godot
           unzip -q /tmp/templates.tpz -d /tmp

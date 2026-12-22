@@ -198,11 +198,6 @@ static func tab(text: String, act: Callable, width: int) -> Button:
 		b.add_theme_color_override(c, Pal.WHITE)
 	return b
 
-static var _hot: StyleBoxTexture
-
 ## The dark panel, lit up: for hovered plaques.
 static func hot() -> StyleBox:
-	if _hot == null:
-		_hot = Ui.box("panel_dark").duplicate()
-		_hot.modulate_color = Color(1.7, 1.55, 1.75)
-	return _hot
+	return Ui.lit_box("panel_dark")

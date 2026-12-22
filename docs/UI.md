@@ -31,5 +31,14 @@ The top bar and relic row cover y 0-44. The party panel sits at the left edge be
 
 ## Looking at screens
 
-`xvfb-run -a godot --path godot res://tests/shot.tscn -- --profile=SHOT --out=/tmp/x.png --screen=title`, or `--fixture=combat`
-(`tests/make_fixtures.py` writes those), with `--mouse=x,y`, `--click=x,y`, `--wait=s`.
+All of these need a display (`xvfb-run -a` provides one) and take `--profile=NAME`, which keeps them away from your own save.
+
+- One screen: `godot --path godot res://tests/shot.tscn -- --profile=SHOT --out=/tmp/x.png --screen=title`, or `--fixture=combat`,
+  with `--mouse=x,y`, `--click=x,y`, `--wait=s`. `tests/make_fixtures.py` writes the combat fixtures; `r_*.json` are recorded rooms.
+- Whole runs: `godot --path godot res://tests/tour.tscn -- --profile=BOT --out=/tmp/dir --class=Seal --seed=QA9 --speed=3` plays
+  with real mouse and keyboard input and saves a picture of everything it meets. `--film` adds strips of phases, summons and
+  deaths. `--host --party=3` and `--join=@` play together, `--via=Continue`, `--via=Rejoin`, `--via="Quick Play"`, `--via="Browse Rooms"` start
+  from those buttons. It prints cards that did not play and the time from release to answer.
+- The robot is a poor climber. `TT_DEV_BOOST=hp=900,might=6` in the environment gives everybody that much more, in debug builds of the
+  game and on `tt-server --dev-boost hp=900,might=6`. Boosted rooms cannot be made public, and the server logs a warning.
+- Seeds that meet every boss between them: `QA0`, `QA9`, `QA15` (until content changes).

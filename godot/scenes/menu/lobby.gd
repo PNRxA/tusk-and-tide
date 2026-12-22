@@ -24,6 +24,9 @@ var _seed: LineEdit
 var _tide := 0.0
 
 func _ready() -> void:
+	# Over the climber rather than over the text beside it.
+	Ui.shift_toasts(-104)
+	tree_exited.connect(Ui.shift_toasts.bind(0))
 	Audio.music("title")
 	_class = str(TtProfile.setting("last_class", "Dino"))
 	if not MenuKit.HEROES.has(_class):
@@ -131,11 +134,7 @@ func _leave() -> void:
 	Audio.sfx("ui_back")
 	if in_room() and _lobby.players.size() > 1 and not await Ui.confirm("Leave the room?", "", "Leave", "Stay"):
 		return
-	if in_room():
-		Client.leave_room()
-	Client.disconnect_from_server()
-	Game.lobby = {}
-	Router.go("title")
+	Net.leave()
 
 func _pick(c: String, say := true) -> void:
 	if _me().get("ready", false):

@@ -7,4 +7,4 @@ godot=${GODOT:-godot}
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 timeout 60 "$godot" --headless --path godot -s tests/smoke.gd -- --profile=SMOKE 2>&1 | tee "$log"
-grep -q "SMOKE OK" "$log" && ! grep -q "SCRIPT ERROR\|panicked" "$log"
+grep -q "SMOKE OK" "$log" && ! grep -q "SCRIPT ERROR\|panicked\|Failed loading resource" "$log"

@@ -94,6 +94,7 @@ func _ready() -> void:
 	_end.position = Vector2(554, 262)
 	_end.focus_mode = FOCUS_NONE
 	_end.pressed.connect(_toggle_ready)
+	Client.reconnecting.connect(_on_reconnecting)
 	Ui.tip(_end, _end_help)
 	_hud.add_child(_end)
 	_end_label = Ui.label("End Turn", "text", Pal.WHITE, 3)
@@ -271,7 +272,7 @@ func _sync_mine() -> void:
 	var burnt := {}
 	for c: Dictionary in _latest.exhaust:
 		burnt[c.uid] = true
-	_hand.set_locked(_latest.side != "players" or _i_am_ready() or _i_am_down())
+	_hand.set_locked(_latest.side != "players" or _i_am_ready() or _i_am_down() or _cut_off())
 	_hand.sync(_latest.hand, burnt)
 	var full: bool = int(_latest.energy) > 0
 	_energy.text = "%d/%d" % [_latest.energy, _latest.max_energy]
@@ -281,6 +282,15 @@ func _sync_mine() -> void:
 		_piles[id][1].text = str(count)
 		_piles[id][0].visible = id != "exhaust" or count > 0
 	_refresh_buttons()
+
+## Without a server nothing can be played; the state that follows the reconnection unlocks everything.
+func _cut_off() -> bool:
+	return Client.state() == "reconnecting"
+
+func _on_reconnecting(_attempt: int, _delay: float, _why: String) -> void:
+	_hand.forgive()
+	if not _latest.is_empty():
+		_sync_mine()
 
 func _mine() -> Dictionary:
 	for a: Dictionary in _latest.get("allies", []):
@@ -303,7 +313,7 @@ func _refresh_buttons() -> void:
 			done += int(a.ready)
 	var players_turn: bool = _latest.get("side", "") == "players" and _deferred == 0
 	var ready_ := _i_am_ready()
-	_end.disabled = not players_turn or _i_am_down()
+	_end.disabled = not players_turn or _i_am_down() or _cut_off()
 	_end.texture_normal = Assets.tex("ui/end_turn_ready.png" if ready_ else "ui/end_turn_normal.png")
 	var text := "End Turn"
 	if not players_turn:

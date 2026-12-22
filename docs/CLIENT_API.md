@@ -45,15 +45,18 @@ start from `Client.view()` / `Client.lobby()`.
 | Play with friends at home | `Client.start_local(true)`, then `create_room(...)`; show `Client.lan_address()` and `Client.room_code()` | `lobby_updated` |
 | Open a running solo game to LAN | `Client.set_lan(true)` | brief reconnect, then `game_updated` |
 | Online | `Client.connect_to("play.example.com", name := "")`; an empty name uses the profile's | `connected(player_id, resumed)` |
+| Rejoin button | `Net.seat()`: `{}` or `{url, code, class, act, floor}` of the last seat on somebody else's server | `await Net.rejoin()` |
 | Browse / quick play | `list_rooms()` -> `rooms`; `quick_play(class)` | `lobby_updated` or `game_updated` |
 | Join by code | `join_room(code, class)`, any time, even in the middle of a fight | `lobby_updated` or `game_updated` |
 | Go again | `return_to_lobby()` once `view.room.t == "over"` | everybody gets `lobby_updated`; keep showing the results until the player moves on |
-| Quit to title | `disconnect_from_server()` keeps the seat; `leave_room()` gives it up (solo: abandons the run) | |
+| Quit to title | `disconnect_from_server()` keeps the seat; `await Net.leave()` gives it up (solo: abandons the run) and waits until the server has heard it | |
 
 Requests made while still connecting are sent as soon as the connection stands, so
 `Client.connect_to(url); Client.join_room(code, "Seal")` just works. In-game commands are never queued.
 If `connected` says `resumed`, the player is back in their old room and its state follows at once; joining or
 creating another room gives up the old seat.
+
+`Client.server_url()` is the online server in use, `""` offline or in a local game.
 
 Joining a friend on the LAN is `connect_to("192.168.1.5:7777")`. Bare names use `wss://`; bare IP addresses and `localhost` use `ws://` and port 7777.
 

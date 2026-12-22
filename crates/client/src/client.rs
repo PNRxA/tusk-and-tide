@@ -460,6 +460,12 @@ impl TtClient {
         GString::from(self.code.as_str())
     }
 
+    /// Address of the online server in use, "" when offline or playing locally. Good for `connect_to`.
+    #[func]
+    fn server_url(&self) -> GString {
+        GString::from(if self.link.is_none() || self.embedded.is_some() { "" } else { self.token_key.as_str() })
+    }
+
     // ---------------------------------------------------------------- rooms
 
     /// Classes are "Dino", "Seal" and "Hyrax" (any case). An empty seed means random.

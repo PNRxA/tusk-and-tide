@@ -19,6 +19,7 @@ var _voices: Array[AudioStreamPlayer] = []
 var _next := 0
 var _last := {}
 var _fade: Tween
+var _closing := false
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
@@ -32,6 +33,22 @@ func _ready() -> void:
 	for i in VOICES:
 		_voices.append(_player("Sfx"))
 	apply_volumes()
+	get_tree().auto_accept_quit = false
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		quit_game()
+
+## Leave the game. The mixer needs a moment to let go of its sounds, or Godot complains about leaks.
+func quit_game(code := 0) -> void:
+	_closing = true
+	if _fade:
+		_fade.kill()
+	for p: AudioStreamPlayer in _players + _voices:
+		p.stop()
+		p.stream = null
+	await get_tree().create_timer(0.2, true, false, true).timeout
+	get_tree().quit(code)
 
 func _player(bus: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
@@ -52,7 +69,7 @@ func set_volume(which: String, value: float) -> void:
 
 ## Crossfade to a track. Repeating the current one does nothing; "" fades to silence.
 func music(id: String, fade := 1.2) -> void:
-	if id == current:
+	if id == current or _closing:
 		return
 	current = id
 	var stream := Assets.music(id) if id != "" else null
@@ -73,7 +90,7 @@ func music(id: String, fade := 1.2) -> void:
 ## `gain` in dB; `pitch` multiplies, with a small random variation on top.
 func sfx(id: String, gain := 0.0, pitch := 1.0) -> void:
 	var now := Time.get_ticks_msec()
-	if now - int(_last.get(id, -1000)) < GAP:
+	if _closing or now - int(_last.get(id, -1000)) < GAP:
 		return
 	var stream := Assets.sfx(id)
 	if stream == null:

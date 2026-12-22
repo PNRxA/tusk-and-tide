@@ -58,7 +58,7 @@ func _run() -> void:
 	if opt.has("click") or opt.has("mouse") or opt.has("call"):
 		await get_tree().create_timer(float(opt.get("wait2", "0.5"))).timeout
 	await save(self, opt.get("out", "user://shot.png"))
-	get_tree().quit()
+	Audio.quit_game()
 
 func _vec(s: String) -> Vector2:
 	return Vector2(float(s.get_slice(",", 0)), float(s.get_slice(",", 1)))
