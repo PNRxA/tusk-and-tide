@@ -1,4 +1,5 @@
 from .base import *
+from .base import _hash, _sh
 
 DINO = "clay"
 

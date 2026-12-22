@@ -7,9 +7,10 @@ but keeps the light top-left. p (Pose) drives animation parameters.
 import math
 
 from px import *  # noqa: F401,F403
-from px import Canvas
+from px import Canvas, _hash, _sh
 
 REG = {}
+PAD, TOP = 40, 28    # generous working margins; frames() crops them away again
 
 
 class Pose:
@@ -45,9 +46,9 @@ class Pose:
         return max(0.0, self.atk)
 
 
-def creature(cid, w, h, flip=False, cast=False, rim=None, lunge=6, lean=0.10, breathe=0.022, group="", fly=False, shade=5, pad=8):
+def creature(cid, w, h, flip=False, cast=False, rim=None, lunge=6, lean=0.10, breathe=0.022, group="", fly=False, shade=5):
     def deco(fn):
-        REG[cid] = dict(fn=fn, w=w + pad * 2, pad=pad, h=h, flip=flip, cast=cast, rim=rim, lunge=lunge, lean=lean, breathe=breathe, group=group, fly=fly, shade=shade)
+        REG[cid] = dict(fn=fn, w=w + PAD * 2, pad=PAD, h=h + TOP, top=TOP, flip=flip, cast=cast, rim=rim, lunge=lunge, lean=lean, breathe=breathe, group=group, fly=fly, shade=shade)
         return fn
     return deco
 
@@ -59,19 +60,41 @@ def render(cid, anim="idle", i=0):
     r = REG[cid]
     c = Canvas(r["w"], r["h"], flip=r["flip"])
     p = Pose(anim, i)
-    g, cx = r["h"], r["w"] / 2
+    g, cx = r["h"] - r["top"], r["w"] / 2
     dx = p.wind * r["lunge"] * 0.5 - p.hit * r["lunge"] + p.hurt * 3
     sh = (p.hit - p.wind * 0.7 - p.hurt * 1.1) * r["lean"]
     sy = 1 + p.b * r["breathe"] * (0 if r["fly"] else 1) - p.wind * 0.05 - p.hurt * 0.04 + p.cast * 0.02
     dy = (p.q * 1.5 if r["fly"] else 0)
-    with c.at(dx=dx + r["pad"], dy=dy, cx=cx - r["pad"], cy=g, sx=1 + (1 - sy) * 0.6, sy=sy, shear=sh):
+    with c.at(dx=dx + r["pad"], dy=dy + r["top"], cx=cx - r["pad"], cy=g, sx=1 + (1 - sy) * 0.6, sy=sy, shear=sh):
         r["fn"](c, p)
     if r["shade"]:
-        c.ground_shade(g - r["shade"], g)
+        c.ground_shade(r["h"] - r["shade"], r["h"])
     if r["rim"]:
         c.rim(*r["rim"])
     c.finish()
     return c
+
+
+def anims_of(cid):
+    return ANIMS + ([("cast", 2, 6)] if REG[cid]["cast"] else [])
+
+
+def frames(cid):
+    """All frames, cropped to a common box that keeps the ground at the bottom and the centre in the centre.
+    Returns (w, h, body_box_of_idle0, {anim: [Image]})."""
+    cs = {n: [render(cid, n, i) for i in range(k)] for n, k, _ in anims_of(cid)}
+    m = np.any([c.ramp >= 0 for v in cs.values() for c in v], 0)
+    H, W = m.shape
+    xs, ys = np.where(m.any(0))[0], np.where(m.any(1))[0]
+    half = int(min(W // 2, max(W / 2 - xs.min(), xs.max() + 1 - W / 2) + 1))
+    y0, x0, x1 = max(0, int(ys.min()) - 1), W // 2 - half, W // 2 + half
+    b = cs["idle"][0].ramp >= 0
+    bx, by = np.where(b.any(0))[0], np.where(b.any(1))[0]
+    box = [int(bx.min()) - x0, int(by.min()) - y0, int(bx.max() - bx.min()) + 1, int(by.max() - by.min()) + 1]
+    clip = bool(m[:, 0].any() or m[:, -1].any() or m[0].any())
+    if clip:
+        print("clipped:", cid)
+    return x1 - x0, H - y0, box, {n: [c.image().crop((x0, y0, x1, H)) for c in v] for n, v in cs.items()}
 
 
 # ---------------------------------------------------------------- anatomy helpers
@@ -127,3 +150,39 @@ def teeth(c, pts, step=3, l=2, up=False, big=()):
             n += 1
             k += step
         k -= L
+
+
+def dleg(c, x, y, g, s, ramp, foot=1.0, step=0.0, claw=True, sickle=False, **kw):
+    """Digitigrade hind leg: hip (x, y), ground y=g, s = thigh radius."""
+    h = g - y
+    ax, ay = x + s * 0.5 + step, g - h * 0.24
+    fx = x - s * 0.1 + step
+    c.part(limb([(x, y, s), (x - s * 0.55 + step * .5, y + h * 0.45, s * 0.52), (ax, ay, s * 0.33), (fx, g - s * 0.32, s * 0.32)]), ramp, **kw)
+    L = s * 1.15 * foot
+    c.part(limb([(fx + s * .2, g - s * .34, s * .34), (fx - L, g - s * .28, s * .28)], smooth=False), ramp, line=None, shadow=0, **kw)
+    if claw:
+        for k in range(3):
+            c.stamp(fx - L - s * .2 + k * max(2, L * .42), g - 2, ["w", "W"])
+    if sickle:
+        c.stamp(fx - L * .3, g - s * .3 - 5, ["ww.", ".Ww", ".Ww", ".w."])
+
+
+def spikes(c, pts, ramp, l=5, w=4, ang=-90, **kw):
+    """Row of triangular spikes at the given (x, y[, length[, angle]]) points."""
+    for p in pts:
+        x, y = p[0], p[1]
+        L = p[2] if len(p) > 2 else l
+        a = math.radians(p[3] if len(p) > 3 else ang)
+        ux, uy = math.cos(a), math.sin(a)
+        c.part(poly([(x - uy * w / 2, y + ux * w / 2), (x + ux * L, y + uy * L), (x + uy * w / 2, y - ux * w / 2), (x - ux * 2, y - uy * 2)]), ramp, **kw)
+
+
+def glow_dot(c, x, y, ramp="ember", r=1):
+    c.part(ell(x, y, r + .8), ramp, flat=4, line=None, shadow=0, fixed=True)
+    c.part(ell(x, y, r * .6), ramp, flat=5, line=None, shadow=0, fixed=True)
+
+
+def drops(c, pts, ramp, p=None, lev=4):
+    for k, (x, y) in enumerate(pts):
+        o = ((p.i if p and p.anim == "idle" else 0) + k) % 4
+        c.stamp(x, y + o * 1.5, ["a", "b"] if k % 2 else [".a", "ba"], keys={"a": (ramp, lev), "b": (ramp, 5)})

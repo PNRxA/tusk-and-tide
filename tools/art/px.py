@@ -607,19 +607,28 @@ def _despeckle(L, m):
     return out
 
 
-def sheet(images, cols=6, scale=4, pad=6, bg=(58, 60, 78), labels=None):
-    """Contact sheet for eyeballing."""
+def sheet(images, width=1560, scale=4, pad=6, bg=(58, 60, 78), labels=None):
+    """Contact sheet for eyeballing: images flow into rows of at most `width` pixels, bottoms aligned."""
     from PIL import ImageDraw
-    W, H = max(i.width for i in images), max(i.height for i in images)
-    rows = (len(images) + cols - 1) // cols
     lab = 10 if labels else 0
-    S = Image.new("RGB", (cols * (W * scale + pad) + pad, rows * (H * scale + pad + lab) + pad), bg)
-    d = ImageDraw.Draw(S)
+    rows, row, x = [], [], pad
     for k, im in enumerate(images):
-        x = pad + (k % cols) * (W * scale + pad)
-        y = pad + (k // cols) * (H * scale + pad + lab)
-        big = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
-        S.paste(big, (x + (W - im.width) * scale // 2, y + (H - im.height) * scale), big if im.mode == "RGBA" else None)
-        if labels:
-            d.text((x, y + H * scale), labels[k], fill=(220, 220, 220))
+        if row and x + im.width * scale + pad > width:
+            rows.append(row)
+            row, x = [], pad
+        row.append((k, x))
+        x += im.width * scale + pad
+    rows.append(row)
+    hs = [max(images[k].height for k, _ in r) * scale + pad + lab for r in rows]
+    S = Image.new("RGB", (width, sum(hs) + pad), bg)
+    d = ImageDraw.Draw(S)
+    y = pad
+    for r, h in zip(rows, hs):
+        for k, x in r:
+            im = images[k].convert("RGBA")
+            big = im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+            S.paste(big, (x, y + h - pad - lab - big.height), big)
+            if labels:
+                d.text((x, y + h - pad - lab), labels[k], fill=(220, 220, 220))
+        y += h
     return S
