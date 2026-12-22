@@ -1,0 +1,12 @@
+"""Creature modules. Importing them fills base.REG."""
+import importlib
+import os
+
+MODULES = ["heroes", "act1", "act2", "act3", "act4"]
+
+
+def load():
+    here = os.path.dirname(os.path.abspath(__file__))
+    for m in MODULES:
+        if os.path.exists(os.path.join(here, m + ".py")):
+            importlib.import_module("creatures." + m)

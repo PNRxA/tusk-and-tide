@@ -33,6 +33,7 @@ LUT = np.array([RAMPS[n] for n in NAMES], dtype=np.uint8)
 
 _L = np.array([-0.52, -0.70, 0.49])
 _L = _L / np.linalg.norm(_L)
+_LF = np.array([-0.10, -0.80, 0.59])
 
 KEYS = {
     "k": ("stone", 0), "K": ("stone", 1), "w": ("bone", 5), "W": ("bone", 4), "b": ("bone", 3), "B": ("bone", 2),
@@ -363,6 +364,7 @@ class Canvas:
         self.fix = np.zeros((h, w), bool)       # emissive / hand placed: untouched by shading passes
         self.noline = np.zeros((h, w), bool)    # pixels that should not grow an outline
         self.M = np.eye(3)
+        self.light = _LF if flip else _L        # right-facing figures get a more frontal light so faces stay lit
         self.anchor = (0, 0)
         yy, xx = np.mgrid[0:h, 0:w]
         self.X, self.Y = xx, yy
@@ -420,7 +422,7 @@ class Canvas:
             gx = (hp[1:-1, 2:] - hp[1:-1, :-2]) * 0.5 * puff
             gy = (hp[2:, 1:-1] - hp[:-2, 1:-1]) * 0.5 * puff
             nz = 1 / np.sqrt(gx * gx + gy * gy + 1)
-            v = (-gx * _L[0] - gy * _L[1] + _L[2]) * nz
+            v = (-gx * self.light[0] - gy * self.light[1] + self.light[2]) * nz
             v = (v + 0.35) / 1.35
             v = 0.55 + (v - 0.55) * con + amb
             if tex is not None:
@@ -522,6 +524,32 @@ class Canvas:
         """Little fang/claw pointing down (or up)."""
         s = -1 if up else 1
         self.part(poly([(x, y), (x + w, y), (x + w / 2 + dx, y + s * l)]), ramp, lo=3, line=None, shadow=0, amb=0.2)
+
+    def blit(self, o, x, y, d=0, ramp=None, mirror=False):
+        """Paste another canvas (e.g. a prop) with its top-left at (x, y); d shifts shade, ramp recolours."""
+        R, L, F = (a[:, ::-1] if mirror else a for a in (o.ramp, o.lev, o.fix))
+        x, y = int(x), int(y)
+        x0, y0, x1, y1 = max(x, 0), max(y, 0), min(x + o.w, self.w), min(y + o.h, self.h)
+        if x1 <= x0 or y1 <= y0:
+            return
+        s = (slice(y0 - y, y1 - y), slice(x0 - x, x1 - x))
+        t = (slice(y0, y1), slice(x0, x1))
+        m = R[s] >= 0
+        self.ramp[t] = np.where(m, RID[ramp] if ramp else R[s], self.ramp[t])
+        self.lev[t] = np.where(m, np.clip(L[s] + d, 0, 5), self.lev[t])
+        self.fix[t] = np.where(m, F[s], self.fix[t])
+
+    def fill(self, m, ramp, lev):
+        """Flat paint a boolean mask; lev may be an array."""
+        self.ramp[m] = RID[ramp]
+        self.lev[m] = lev[m] if isinstance(lev, np.ndarray) else lev
+
+    def bands(self, v, ramp, within=None, dith=0.6):
+        """Quantise a 0..5 field into ramp levels with ordered (Bayer) dithering between bands."""
+        B = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0 - 0.47
+        L = np.clip(np.floor(v + 0.5 + dith * B[self.Y % 4, self.X % 4]), 0, 5).astype(int)
+        m = np.ones(L.shape, bool) if within is None else within
+        self.fill(m, ramp, L)
 
     # -- finishing
     def rim(self, ramp, lev=4, side=1, amount=1.0):
