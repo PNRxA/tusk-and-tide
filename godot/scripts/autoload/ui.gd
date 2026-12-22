@@ -21,6 +21,7 @@ var _preview: CardView
 var _preview_owner: Object
 var _boxes := {}
 var _meta := {}
+var _cursor_scale := 0
 
 func _ready() -> void:
 	layer = 50
@@ -32,7 +33,7 @@ func _ready() -> void:
 	if f:
 		var d: Variant = JSON.parse_string(f.get_as_text())
 		if d is Dictionary:
-			_meta = d
+			_meta = d.get("nine_patch", {})
 	ThemeBuilder.fill(ThemeDB.get_project_theme())
 	var top := CanvasLayer.new()
 	top.layer = 70
@@ -47,12 +48,31 @@ func _ready() -> void:
 	_toasts.alignment = BoxContainer.ALIGNMENT_BEGIN
 	top.add_child(_toasts)
 	get_tree().node_added.connect(_on_node_added)
+	get_window().size_changed.connect(_cursors)
+	_cursors()
+
+## Pixel cursors, scaled like the rest of the picture.
+func _cursors() -> void:
+	var k := maxi(1, mini(get_window().size.x / 640, get_window().size.y / 360))
+	if k == _cursor_scale:
+		return
+	_cursor_scale = k
+	for c in [["cursor", Input.CURSOR_ARROW, Vector2(1, 1)], ["cursor_hand", Input.CURSOR_POINTING_HAND, Vector2(7, 1)]]:
+		var t := Assets.ui(c[0])
+		if t:
+			var img := t.get_image()
+			img.resize(img.get_width() * k, img.get_height() * k, Image.INTERPOLATE_NEAREST)
+			Input.set_custom_mouse_cursor(ImageTexture.create_from_image(img), c[1], c[2] * k)
 
 func _on_node_added(n: Node) -> void:
 	if n is BaseButton and not n.has_meta("silent"):
 		n.mouse_entered.connect(func() -> void:
 			if not n.disabled: Audio.sfx("ui_hover"))
 		n.pressed.connect(func() -> void: Audio.sfx("ui_click"))
+
+func _exit_tree() -> void:
+	for shape in [Input.CURSOR_ARROW, Input.CURSOR_POINTING_HAND]:
+		Input.set_custom_mouse_cursor(null, shape)
 
 # ------------------------------------------------------------------ look
 
@@ -109,7 +129,7 @@ func _re(p: String) -> RegEx:
 ## Uses assets/ui/<name>.png when it exists, else a drawn one.
 func box(id: String) -> StyleBox:
 	if not _boxes.has(id):
-		_boxes[id] = ThemeBuilder.box(id, _meta.get(id, {}))
+		_boxes[id] = ThemeBuilder.box(id, _meta.get(ThemeBuilder.ALIAS.get(id, id), {}))
 	return _boxes[id]
 
 func panel(id := "panel") -> PanelContainer:

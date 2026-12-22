@@ -7,12 +7,12 @@ The viewport is **640x360**. Fonts are pixel-exact only at their own size, so us
 |---|---|
 | `Game` | `client` (send commands), `view`, `lobby`, signals `updated(events, view)`, `lobby_changed(lobby)`; `my_id()`, `player(id)`, `name_of(kind, id)`, `help(id)` |
 | `Router` | `go("title")` opens `scenes/title/title.tscn` behind a pixel transition; `args` reach the screen's `setup(args)`. The first `game_updated` opens `run` by itself. Without a server a `disconnected` signal returns to `title` |
-| `Ui` | `label(text, style, color)`, `rich(markup)`, `button(text, callable)`, `panel(box)`, `icon(texture)`, `tip(control, func(): return [{title, text}])`, `toast(text, kind)`, `await confirm(...)`, `show_cards(title, cards)`, `await pick_cards(...)`, `open(modal)` |
+| `Ui` | `label(text, style, color)`, `rich(markup)`, `button(text, callable)`, `panel(box)` (`panel`, `panel_dark`, `panel_wood`, `panel_parchment`, `tooltip`, `slot`, `ribbon`), `icon(texture)`, `tip(control, func(): return [{title, text}])`, `toast(text, kind)`, `await confirm(...)`, `show_cards(title, cards)`, `await pick_cards(...)`, `open(modal)` |
 | `Assets` | `card(id)`, `relic(id)`, `potion(id)`, `status(id)`, `intent(kind)`, `map_icon(kind)`, `event_art(id)`, `bg(name)`, `sheet(id)`; missing art falls back |
 | `Audio` | `music(id)` crossfades, `sfx(id)`. Buttons already have hover and click sounds |
 | `Fx` | `shake`, `flash`, `float_text`, `burst`; `Fx.reduced` is the reduced-motion setting |
 
-Label styles: `huge` (32), `title` (16), `text` (11, default), `small` (8). Button variations (`theme_type_variation`): `Primary`, `Flat`. Colours: `Pal`.
+Label styles: `huge` (32), `title` (16), `text` (11, default), `small` (8). Button variations (`theme_type_variation`): `Primary`, `Blue`, `Red`, `Green`, `Tab` (toggle), `Flat`. Colours: `Pal`.
 
 Components (`scenes/components`, made in code): `CardView.make(card, scale, compact)`, `RelicIcon.make(relic)`, `PotionIcon.make(potion_or_null)`,
 `StatusIcon.make(status)`, `UnitSprite.make(id)` (origin at the feet), `Modal`, `CardGrid`, `ConfirmDialog`.

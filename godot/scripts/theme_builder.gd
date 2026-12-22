@@ -15,22 +15,25 @@ const DRAWN := {
 }
 ## Content margins: left, top, right, bottom.
 const PAD := {"panel": [10, 9, 10, 9], "panel_dark": [8, 7, 8, 7], "tooltip": [6, 4, 6, 4], "chip": [5, 2, 5, 2], "slot": [2, 2, 2, 2],
+	"panel_wood": [12, 12, 12, 12], "panel_parchment": [11, 10, 11, 10], "tab": [8, 4, 8, 3], "tab_active": [8, 4, 8, 3], "ribbon": [16, 1, 16, 6],
+	"slider_track": [3, 4, 3, 4], "slider_fill": [3, 4, 3, 4], "bar_frame": [2, 2, 2, 2], "focus": [2, 2, 2, 2],
 	"input": [6, 3, 6, 3], "scroll": [3, 3, 3, 3], "scroll_grabber": [3, 3, 3, 3]}
 
+## Style name -> file in assets/ui.
+const ALIAS := {"panel": "panel_stone", "button": "button_normal", "button_primary": "button_primary_normal", "scroll": "scroll_track", "focus": "select"}
+
 static func box(id: String, meta: Dictionary) -> StyleBox:
-	var pad: Array = PAD.get(id, [9, 3, 9, 4])
-	if id == "button_pressed" or id == "button_primary_pressed":
-		pad = [9, 4, 9, 3]
+	var pad: Array = PAD.get(id, [9, 3, 9, 5])
+	if id.ends_with("_pressed"):
+		pad = [9, 4, 9, 4]
 	var s := StyleBoxTexture.new()
-	var t := Assets.ui(id)
-	var m: Variant = meta.get("margin", meta.get("margins", meta.get("patch", 5)))
+	var t := Assets.ui(ALIAS.get(id, id))
+	var m: Variant = [meta.get("left", 5), meta.get("top", 5), meta.get("right", 5), meta.get("bottom", 5)]
 	if t == null:
 		var d: Array = DRAWN.get(id, DRAWN.panel)
 		t = _draw(Color(d[0]), Color(d[1]), Color(d[2]), Color(d[3]))
-		m = 4
+		m = [4, 4, 4, 4]
 	s.texture = t
-	if not m is Array:
-		m = [m, m, m, m]
 	for i in 4:
 		s.set_texture_margin([SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM][i], float(m[i]))
 		s.set_content_margin([SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM][i], float(pad[i]))
@@ -72,12 +75,21 @@ static func fill(t: Theme) -> void:
 		t.set_color("font_focus_color", c, Pal.WHITE)
 		t.set_color("font_pressed_color", c, Pal.GOLD)
 		t.set_color("font_disabled_color", c, Color("786a75"))
-	t.set_type_variation("Primary", "Button")
-	t.set_stylebox("normal", "Primary", Ui.box("button_primary"))
-	t.set_stylebox("hover", "Primary", Ui.box("button_primary_hover"))
-	t.set_stylebox("pressed", "Primary", Ui.box("button_primary_pressed"))
-	for c in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
-		t.set_color(c, "Primary", Pal.WHITE)
+	for v in ["Primary", "Blue", "Red", "Green"]:
+		t.set_type_variation(v, "Button")
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			t.set_stylebox(st, v, Ui.box("button_%s_%s" % [v.to_lower(), st]))
+		t.set_stylebox("hover_pressed", v, Ui.box("button_%s_pressed" % v.to_lower()))
+		for c in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+			t.set_color(c, v, Pal.WHITE)
+	t.set_type_variation("Tab", "Button")
+	for st in ["normal", "hover", "disabled"]:
+		t.set_stylebox(st, "Tab", Ui.box("tab"))
+	for st in ["pressed", "hover_pressed"]:
+		t.set_stylebox(st, "Tab", Ui.box("tab_active"))
+	for v in ["Button", "Primary", "Blue", "Red", "Green", "Tab"]:
+		t.set_constant("outline_size", v, 2)
+		t.set_color("font_outline_color", v, Color("35203a"))
 	t.set_type_variation("Flat", "Button")
 	for s in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		var e := StyleBoxEmpty.new()
@@ -97,3 +109,21 @@ static func fill(t: Theme) -> void:
 		t.set_stylebox("scroll", c, Ui.box("scroll"))
 		for g in ["grabber", "grabber_highlight", "grabber_pressed"]:
 			t.set_stylebox(g, c, Ui.box("scroll_grabber"))
+	for c in ["CheckBox", "CheckButton"]:
+		for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			var e := StyleBoxEmpty.new()
+			e.set_content_margin_all(2)
+			t.set_stylebox(st, c, e)
+		t.set_stylebox("focus", c, Ui.box("focus"))
+		t.set_color("font_hover_color", c, Pal.WHITE)
+		t.set_color("font_pressed_color", c, Pal.TEXT)
+		t.set_color("font_focus_color", c, Pal.WHITE)
+		if Assets.ui("check_on"):
+			t.set_icon("checked", c, Assets.ui("check_on"))
+			t.set_icon("unchecked", c, Assets.ui("check_off"))
+	t.set_stylebox("slider", "HSlider", Ui.box("slider_track"))
+	t.set_stylebox("grabber_area", "HSlider", Ui.box("slider_fill"))
+	t.set_stylebox("grabber_area_highlight", "HSlider", Ui.box("slider_fill"))
+	if Assets.ui("slider_grabber"):
+		for g in ["grabber", "grabber_highlight", "grabber_disabled"]:
+			t.set_icon(g, "HSlider", Assets.ui("slider_grabber"))

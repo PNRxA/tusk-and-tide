@@ -12,12 +12,7 @@ static func make(p: Variant, k := 1) -> PotionIcon:
 	i.custom_minimum_size = Vector2(16, 16) * k
 	i.size = i.custom_minimum_size
 	if p == null:
-		var s := Panel.new()
-		s.add_theme_stylebox_override("panel", Ui.box("slot"))
-		s.size = i.size
-		s.modulate.a = 0.6
-		s.mouse_filter = MOUSE_FILTER_IGNORE
-		i.add_child(s)
+		i.add_child(Ui.icon(Assets.tex("ui/potion_slot.png"), i.size))
 		Ui.tip(i, func() -> Array: return [{"title": "Empty potion slot", "text": ""}])
 	else:
 		i.add_child(Ui.icon(Assets.potion(p.id), i.size))
