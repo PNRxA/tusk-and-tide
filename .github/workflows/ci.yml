@@ -22,7 +22,7 @@ jobs:
     name: Format, lint, test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -35,7 +35,7 @@ jobs:
     name: Art
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: pip install --break-system-packages pillow numpy
       - run: python3 tools/art/check.py # every id has its picture, every picture its import
 
@@ -44,14 +44,15 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked -p tt-server
-      - uses: actions/upload-artifact@v4
+      - run: tar -C target/release -czf tt-server-linux-x86_64.tar.gz tt-server # artifacts forget that a file is executable; tar does not
+      - uses: actions/upload-artifact@v7
         with:
           name: tt-server-linux-x86_64
-          path: target/release/tt-server
+          path: tt-server-linux-x86_64.tar.gz
           if-no-files-found: error
 
   extension:
@@ -69,7 +70,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.name == 'macos' && 'x86_64-apple-darwin,aarch64-apple-darwin' || '' }}
@@ -82,7 +83,7 @@ jobs:
           for t in x86_64-apple-darwin aarch64-apple-darwin; do cargo build --release --locked -p tt-client --target $t; done
           mkdir -p godot/bin/macos
           lipo -create -output godot/bin/macos/libtt_client.release.dylib target/{x86_64,aarch64}-apple-darwin/release/libtt_client.dylib
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: extension-${{ matrix.name }}
           path: godot/bin
@@ -93,15 +94,15 @@ jobs:
     needs: extension
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: extension-*
           path: godot/bin
           merge-multiple: true
       - name: Cache Godot
         id: godot
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/godot
@@ -126,16 +127,19 @@ jobs:
           scripts/smoke.sh
           rm godot/bin/linux/libtt_client.debug.x86_64.so
       - name: Export
-        run: for p in linux windows macos; do scripts/export.sh $p; done
-      - uses: actions/upload-artifact@v4
+        run: |
+          for p in linux windows macos; do scripts/export.sh $p; done
+          tar -C dist/linux -czf dist/tusk-and-tide-linux.tar.gz .
+      - uses: actions/upload-artifact@v7
         with:
           name: tusk-and-tide-linux
-          path: dist/linux
-      - uses: actions/upload-artifact@v4
+          path: dist/tusk-and-tide-linux.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
         with:
           name: tusk-and-tide-windows
           path: dist/windows
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tusk-and-tide-macos
           path: dist/macos
