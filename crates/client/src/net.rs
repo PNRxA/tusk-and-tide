@@ -179,7 +179,21 @@ impl Worker {
     async fn once(&mut self, attempt: &mut u32) -> End {
         let cfg = WebSocketConfig::default().max_message_size(Some(32 << 20)).max_frame_size(Some(32 << 20));
         let connecting = connect_async_tls_with_config(self.url.as_str(), Some(cfg), true, Some(Connector::Rustls(self.tls.clone())));
-        let ws = match tokio::time::timeout(CONNECT_TIMEOUT, connecting).await {
+        let connecting = tokio::time::timeout(CONNECT_TIMEOUT, connecting);
+        tokio::pin!(connecting);
+        let connected = loop {
+            tokio::select! {
+                biased;
+                // Once the game has let go of this link it must not sign in: that would throw out its successor.
+                // Orders from before the hello are stale, as in `run`.
+                o = self.orders.recv() => if o.is_none() { return End::Stopped },
+                c = &mut connecting => break c,
+            }
+        };
+        if self.orders.is_closed() {
+            return End::Stopped;
+        }
+        let ws = match connected {
             Err(_) => return End::Lost("The server did not answer.".into()),
             Ok(Err(e)) => return End::Lost(friendly(&e)),
             Ok(Ok((ws, _))) => ws,
@@ -321,6 +335,41 @@ mod tests {
         let Event::Connected { player: again, resumed, .. } = wait(&link, |e| matches!(e, Event::Connected { .. })) else { unreachable!() };
         assert_eq!((again, resumed), (player, true));
         wait(&link, |e| matches!(e, Event::Message { json, .. } if json["t"] == "lobby"));
+    }
+
+    /// Give up while the line is slow, sign in again on a better one: the old attempt must stay away.
+    #[test]
+    fn a_dropped_link_does_not_sign_in_later() {
+        let server = local(Config::default());
+        let upstream = server.addr();
+        let (tell, told) = std_mpsc::channel();
+        std::thread::spawn(move || {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            tell.send(l.local_addr().unwrap().port()).unwrap();
+            let (mut c, _) = l.accept().unwrap();
+            tell.send(0).unwrap();
+            std::thread::sleep(Duration::from_millis(800));
+            let mut up = std::net::TcpStream::connect(upstream).unwrap();
+            let (mut c2, mut up2) = (c.try_clone().unwrap(), up.try_clone().unwrap());
+            std::thread::spawn(move || std::io::copy(&mut up2, &mut c2));
+            let _ = std::io::copy(&mut c, &mut up);
+        });
+        let slow = format!("ws://127.0.0.1:{}", told.recv().unwrap());
+        let url = format!("ws://{upstream}");
+        let first = Link::open(url.clone(), "Pip".into(), None).unwrap();
+        let Event::Connected { token, .. } = wait(&first, |e| matches!(e, Event::Connected { .. })) else { unreachable!() };
+        first.send(ClientMsg::CreateRoom { class: tt_core::schema::Class::Hyrax, extinction: 0, seed: None, public: false, daily: false });
+        wait(&first, |e| matches!(e, Event::Message { json, .. } if json["t"] == "lobby"));
+
+        let old = Link::open(slow, "Pip".into(), Some(token.clone())).unwrap();
+        told.recv().unwrap(); // it is connecting
+        drop(old);
+        let new = Link::open(url, "Pip".into(), Some(token)).unwrap();
+        wait(&new, |e| matches!(e, Event::Connected { resumed: true, .. }));
+        let end = Instant::now() + Duration::from_millis(1500);
+        while let Ok(e) = new.rx.recv_timeout(end.saturating_duration_since(Instant::now())) {
+            assert!(!matches!(e, Event::Reconnecting { .. } | Event::Disconnected { .. }), "thrown out by the old link");
+        }
     }
 
     #[test]

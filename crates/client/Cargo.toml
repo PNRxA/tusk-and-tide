@@ -21,6 +21,7 @@ webpki-roots = "1"
 if-addrs = "0.13"
 
 [dev-dependencies]
+rand.workspace = true
 tokio = { version = "1", features = ["io-util"] }
 tempfile = "3"
 rcgen = "0.14"

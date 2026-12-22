@@ -1190,6 +1190,7 @@ dependencies = [
  "futures-util",
  "godot",
  "if-addrs",
+ "rand",
  "rcgen",
  "rustls",
  "serde",

@@ -31,7 +31,7 @@ saved! {
         pub achievements: BTreeMap<String, u64>,
         /// Facts gathered about the run in progress.
         pub current: Tracker,
-        /// The last run written to the history, so that looking at its summary twice counts once.
+        /// Key of the last run written to the history. `runs` has them too, but not in profiles from before that.
         pub last_recorded: String,
     }
 
@@ -55,6 +55,8 @@ saved! {
     }
 
     pub struct RunRecord {
+        /// Tells runs apart, so that one seen again later is not counted again.
+        pub key: String,
         pub time: u64,
         pub class: String,
         pub victory: bool,
@@ -88,6 +90,10 @@ saved! {
         pub potions: i32,
         pub act: i32,
         pub fights_won: i32,
+        /// Floor, turn and my HP in the fight as last seen.
+        pub last_seen: Option<(i32, i32, i32)>,
+        /// The connection was away: check whether something happened in the meantime.
+        pub resync: bool,
         /// Units downed in this fight, by player.
         pub downed: BTreeSet<PlayerId>,
     }
@@ -190,6 +196,21 @@ fn stacks(u: &UnitView, id: &str) -> i32 {
     u.statuses.iter().filter(|s| s.id == id).map(|s| s.amount).sum()
 }
 
+/// My HP when the last enemy went down. Relics that heal at the end of a fight have already done so in
+/// `view`, and they do it before `CombatWon`: take back whatever came after the final death.
+fn hp_at_last_blow(events: &[GameEvent], won_at: usize, view: &GameView, my_unit: Option<UnitId>) -> i32 {
+    let blow = events[..won_at].iter().rposition(|e| matches!(e, GameEvent::Died { .. } | GameEvent::Fled { .. })).unwrap_or(won_at);
+    let gained: i32 = events[blow..]
+        .iter()
+        .map(|e| match e {
+            GameEvent::Healed { unit, amount } if Some(*unit) == my_unit => *amount,
+            GameEvent::HpChanged { player, delta } if *player == view.me.id => *delta,
+            _ => 0,
+        })
+        .sum();
+    view.players.iter().find(|p| p.id == view.me.id).map_or(0, |p| p.hp - gained)
+}
+
 impl Profile {
     pub fn class(&self, class: &str) -> ClassStats {
         self.classes.get(class).cloned().unwrap_or(ClassStats { best_win: -1, ..Default::default() })
@@ -202,6 +223,32 @@ impl Profile {
         let Some(a) = ACHIEVEMENTS.iter().find(|a| a.id == id) else { return debug_assert!(false, "no achievement {id}") };
         self.achievements.insert(id.into(), now());
         out.push(a);
+    }
+
+    /// The connection was lost and is back; fights go on without us.
+    pub fn missed_updates(&mut self) {
+        self.current.resync = true;
+    }
+
+    /// Compare the first state after an absence with the last one before it.
+    fn catch_up(&mut self, now: Option<(i32, i32, i32)>) {
+        let t = &mut self.current;
+        if !std::mem::take(&mut t.resync) || !t.in_fight {
+            return;
+        }
+        match (t.last_seen, now) {
+            // Still the moment we left.
+            (Some(then), Some(now)) if then.0 == now.0 && then.1 == now.1 && now.2 >= then.2 => {}
+            // The same fight, but some of it went unseen.
+            (Some(then), Some(now)) if then.0 == now.0 => t.hp_lost = t.hp_lost.max(1),
+            // Another fight, treated like one joined half-way.
+            (_, Some(_)) => t.in_fight = false,
+            // It ended without us, or is ending in this very update.
+            (_, None) => {
+                t.hp_lost = t.hp_lost.max(1);
+                t.in_fight = false;
+            }
+        }
     }
 
     /// Learn from one server update. Returns achievements earned just now.
@@ -218,6 +265,11 @@ impl Profile {
             _ => self.current.unit,
         };
         self.current.unit = my_unit;
+        let seen_now = match &view.room {
+            RoomView::Combat { combat } => combat.allies.iter().find(|u| u.id == combat.me).map(|u| (view.floor, combat.turn, if u.alive { u.hp } else { 0 })),
+            _ => None,
+        };
+        self.catch_up(seen_now);
         // Joined or resumed in the middle of a fight.
         if let RoomView::Combat { combat } = &view.room
             && !self.current.in_fight
@@ -232,8 +284,18 @@ impl Profile {
                 ..self.current.clone()
             };
         }
-        for e in events {
-            self.event(e, view, my_unit, &mut won);
+        if seen_now.is_some() {
+            self.current.last_seen = seen_now;
+        }
+        for (i, e) in events.iter().enumerate() {
+            if matches!(e, GameEvent::CombatWon) {
+                self.fight_won(view, hp_at_last_blow(events, i, view, my_unit), &mut won);
+            } else {
+                self.event(e, view, my_unit, &mut won);
+            }
+        }
+        if let RoomView::Combat { combat } = &view.room {
+            self.current.tier = Some(combat.tier);
         }
         self.state(view, &mut won);
         if let RoomView::Over { victory, summary } = &view.room {
@@ -286,12 +348,11 @@ impl Profile {
             GameEvent::PlayerRevived { player } if self.current.in_fight => {
                 self.current.downed.remove(player);
             }
-            GameEvent::CombatWon => self.fight_won(view, won),
             _ => {}
         }
     }
 
-    fn fight_won(&mut self, view: &GameView, won: &mut Vec<&'static Achievement>) {
+    fn fight_won(&mut self, view: &GameView, hp: i32, won: &mut Vec<&'static Achievement>) {
         let t = self.current.clone();
         self.current.in_fight = false;
         self.current.fights_won += 1;
@@ -315,7 +376,7 @@ impl Profile {
         if t.hp_lost == 0 && t.tier == Some(Tier::Boss) {
             self.unlock("clean_boss", won);
         }
-        if view.players.iter().any(|p| p.id == view.me.id && (1..=3).contains(&p.hp)) {
+        if (1..=3).contains(&hp) {
             self.unlock("close_call", won);
         }
     }
@@ -397,10 +458,10 @@ impl Profile {
     fn finish(&mut self, victory: bool, s: &RunSummary, view: &GameView, won: &mut Vec<&'static Achievement>) {
         let Some(mine) = s.players.iter().find(|p| p.id == view.me.id) else { return };
         let key = format!("{}/{}/{}/{}", view.code, s.seed, s.floors, mine.cards_played);
-        if self.last_recorded == key {
+        if self.last_recorded == key || self.runs.iter().any(|r| r.key == key) {
             return;
         }
-        self.last_recorded = key;
+        self.last_recorded = key.clone();
         self.current.in_fight = false;
         let party = s.players.len();
         let class = class_key(mine.class).to_string();
@@ -436,6 +497,7 @@ impl Profile {
         self.runs.insert(
             0,
             RunRecord {
+                key,
                 time: now(),
                 class,
                 victory,
@@ -558,6 +620,7 @@ fn read(path: &Path) -> Read {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tt_core::run::{Run, RunConfig};
 
     #[test]
     fn survives_damage() {
@@ -663,5 +726,143 @@ mod tests {
         assert_eq!((p.runs.len(), p.lifetime.enemies), (1, 30));
         assert_eq!((p.class("Hyrax").max_extinction, p.class("Hyrax").best_win), (3, 2));
         assert_eq!((p.class("Dino").max_extinction, p.class("Dino").best_win), (0, -1));
+    }
+
+    /// HP counts when the last enemy falls, not after the relics that heal at the end of a fight.
+    #[test]
+    fn a_close_call_survives_the_starter_relic() {
+        fn set_hp(v: &mut Value, hp: i32) {
+            match v {
+                Value::Object(o) => {
+                    if o.get("player") == Some(&1.into()) && o.contains_key("statuses") {
+                        o.insert("hp".into(), hp.into());
+                    }
+                    o.values_mut().for_each(|v| set_hp(v, hp));
+                }
+                Value::Array(a) => a.iter_mut().for_each(|v| set_hp(v, hp)),
+                _ => {}
+            }
+        }
+        use rand::SeedableRng;
+        let mut run = Run::new(RunConfig { code: "ABCDE".into(), seed: "CLOSE".into(), extinction: 0, daily: false });
+        run.add_player(1, "Rexa", Class::Dino);
+        let mut rng = SeedableRng::seed_from_u64(1);
+        let mut p = Profile::default();
+        for _ in 0..2000 {
+            let cmd = tt_core::bot::greedy(&run, 1, &mut rng);
+            let fighting = matches!(run.view(1).room, RoomView::Combat { .. });
+            let play = matches!(cmd, Command::PlayCard { .. });
+            if fighting {
+                let mut v = serde_json::to_value(&run).unwrap();
+                set_hp(&mut v, if play { 2 } else { 60 });
+                run = serde_json::from_value(v).unwrap();
+            }
+            let events = run.apply(1, cmd).unwrap();
+            let view = run.view(1);
+            let hp = view.players[0].hp;
+            assert!(view.players[0].relics.iter().any(|r| r.id == "amber_heart"));
+            let earned = p.observe(&events, &view).iter().any(|a| a.id == "close_call");
+            if play && events.contains(&GameEvent::CombatWon) {
+                assert!(earned && hp > 3, "won at 2 HP, healed to {hp}, earned: {earned}");
+                return;
+            }
+            assert!(!earned, "won with plenty of HP");
+        }
+        panic!("no fight was won with a card");
+    }
+
+    fn over(seed: &str) -> GameView {
+        let mine = PlayerStats {
+            id: 7,
+            name: "Pip".into(),
+            class: Class::Hyrax,
+            damage_dealt: 9,
+            damage_taken: 0,
+            block_gained: 0,
+            cards_played: 3,
+            healing: 0,
+            deck: vec![],
+            relics: vec![],
+        };
+        let summary = RunSummary {
+            score: 10,
+            floors: 8,
+            act: 1,
+            enemies_slain: 3,
+            elites_slain: 0,
+            bosses_slain: 0,
+            extinction: 0,
+            killed_by: None,
+            daily: false,
+            seed: seed.into(),
+            players: vec![mine],
+        };
+        GameView { seed: seed.into(), ..view(RoomView::Over { victory: false, summary }, 1) }
+    }
+
+    #[test]
+    fn a_run_seen_again_after_another_counts_once() {
+        let mut p = Profile::default();
+        for seed in ["A", "B", "A", "B"] {
+            p.observe(&[], &over(seed));
+        }
+        assert_eq!((p.lifetime.runs, p.runs.len(), p.class("Hyrax").runs), (2, 2, 2));
+        // A profile from before runs had keys still knows its latest one.
+        p.runs.iter_mut().for_each(|r| r.key.clear());
+        p.observe(&[], &over("B"));
+        assert_eq!(p.lifetime.runs, 2);
+    }
+
+    #[test]
+    fn a_fight_partly_missed_is_not_a_clean_one() {
+        let fight = |floor: i32, turn: i32, hp: i32, tier: Tier| {
+            let unit = UnitView {
+                id: 1,
+                name: "Pip".into(),
+                sprite: "hyrax".into(),
+                player: Some(7),
+                hp,
+                max_hp: 66,
+                block: 0,
+                alive: true,
+                statuses: vec![],
+                intent: None,
+                ready: false,
+                energy: 3,
+                hand_size: 0,
+            };
+            let combat = CombatView {
+                turn,
+                side: "players".into(),
+                tier,
+                encounter: "x".into(),
+                me: 1,
+                energy: 3,
+                max_energy: 3,
+                hand: vec![],
+                draw: vec![],
+                discard: vec![],
+                exhaust: vec![],
+                allies: vec![unit],
+                enemies: vec![],
+            };
+            GameView { floor, ..view(RoomView::Combat { combat: Box::new(combat) }, 1) }
+        };
+        let start = |tier| [GameEvent::CombatStarted { encounter: "x".into(), tier }];
+        // Away during an elite fight; then `back` is what the first view shows, and the fight is won.
+        let after = |back: &GameView| {
+            let mut p = Profile::default();
+            p.observe(&start(Tier::Elite), &fight(5, 1, 40, Tier::Elite));
+            p.missed_updates();
+            p.observe(&[], back);
+            p.observe(&[GameEvent::CombatWon], &view(RoomView::Map, 1));
+            p.achievements.contains_key("clean_elite")
+        };
+        assert!(after(&fight(5, 1, 40, Tier::Elite)), "nothing was missed");
+        assert!(!after(&fight(5, 2, 33, Tier::Elite)), "hurt while away");
+        assert!(!after(&fight(5, 2, 40, Tier::Elite)), "a turn was missed");
+        assert!(!after(&fight(6, 1, 40, Tier::Normal)), "another fight");
+        assert!(after(&fight(7, 1, 40, Tier::Elite)), "another elite, from its beginning");
+        assert!(!after(&view(RoomView::Map, 1)), "over without us");
     }
 }

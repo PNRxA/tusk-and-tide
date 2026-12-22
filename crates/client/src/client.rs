@@ -101,6 +101,9 @@ impl TtClient {
                 remember_token(&self.token_key, &token);
                 self.state = State::Online;
                 self.player = i64::from(player);
+                if resumed {
+                    profile::with(|p| p.missed_updates());
+                }
                 let giving_up = self.giving_up;
                 let left = match (resumed, giving_up) {
                     (true, true) => {
@@ -420,7 +423,7 @@ impl TtClient {
         let tokens = read_tokens();
         let mine = |r: &tt_server::RoomHeader| tokens.get(LOCAL).is_some_and(|t| r.seats_token(t));
         let Some(mut run) = tt_server::saved_runs(&local_dir()).into_iter().find(mine) else { return VarDictionary::new() };
-        run.seats.iter_mut().for_each(|s| s.token_hash.clear());
+        run.seats.iter_mut().for_each(|s| (s.token_hash, s.connected) = (String::new(), false));
         dict_of(&run)
     }
 
