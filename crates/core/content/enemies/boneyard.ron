@@ -221,7 +221,7 @@
     (
         id: "sandstone_titan",
         name: "The Sandstone Titan",
-        hp: (436, 454),
+        hp: (456, 474),
         start: [("sleeping_mountain", 3)],
         moves: [
             (id: "settle", name: "Settle", intent: Sleep, effects: [Block(amount: N(12))]),

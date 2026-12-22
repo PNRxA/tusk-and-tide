@@ -180,7 +180,7 @@
     (
         id: "the_undertow",
         name: "The Undertow",
-        hp: (188, 196),
+        hp: (178, 186),
         moves: [
             (id: "drag_down", name: "Drag Down", intent: AttackDebuff, effects: [Damage(amount: N(7)), Apply(status: "undertow", amount: N(2), to: AllFoes)]),
             (id: "swallow_ship", name: "Swallow a Ship", intent: Attack, effects: [Damage(amount: N(15))]),

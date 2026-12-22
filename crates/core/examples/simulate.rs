@@ -1,12 +1,12 @@
 //! Plays whole runs with bots and reports balance numbers.
-//! `cargo run --release -p tt-core --example simulate -- [runs] [players] [greedy|planner|random] [extinction]`
+//! `cargo run --release -p tt-core --example simulate -- [runs] [players] [greedy|planner|random] [extinction] [brief|full] [first seed]`
 use std::collections::BTreeMap;
-use tt_core::{bot, model::{Rand, stream}, protocol::Command, run::*};
+use tt_core::{bot, model::{REGIONS, Rand, stream}, protocol::Command, run::*};
 
 type Bot = fn(&Run, u32, &mut Rand) -> Command;
 
 #[derive(Default)]
-struct Stats { runs: u32, wins: u32, floors: i64, acts: BTreeMap<i32, u32>, stuck: u32, deaths: BTreeMap<String, u32>, fights: BTreeMap<(i32, String, String), Fight>, class: BTreeMap<String, (u32, u32, i64)>, commands: u64, longest: (usize, String) }
+struct Stats { runs: u32, wins: u32, floors: i64, acts: BTreeMap<i32, u32>, stuck: u32, deaths: BTreeMap<String, u32>, /** region: (entered, died in) */ regions: BTreeMap<String, (u32, u32)>, fights: BTreeMap<(i32, String, String), Fight>, class: BTreeMap<String, (u32, u32, i64)>, commands: u64, longest: (usize, String) }
 #[derive(Default, Clone)]
 struct Fight { n: u32, turns: i64, lost: i64, wiped: u32 }
 
@@ -17,7 +17,8 @@ fn main() {
     let party: usize = arg(2).and_then(|x| x.parse().ok()).unwrap_or(1);
     let bot: Bot = match arg(3).as_deref() { Some("random") => bot::random, Some("planner") => bot::planner, _ => bot::greedy };
     let ext: i32 = arg(4).and_then(|x| x.parse().ok()).unwrap_or(0);
-    let brief = arg(5).is_some();
+    let brief = arg(5).is_some_and(|x| x != "full");
+    let first: u32 = arg(6).and_then(|x| x.parse().ok()).unwrap_or(0);
     let next = std::sync::atomic::AtomicU32::new(0);
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(3));
     let parts: Vec<Stats> = std::thread::scope(|s| {
@@ -26,7 +27,7 @@ fn main() {
             loop {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if i >= runs { return st; }
-                play(i, party, bot, ext, &mut st);
+                play(first + i, party, bot, ext, &mut st);
             }
         })).collect();
         h.into_iter().map(|h| h.join().expect("a run panicked")).collect()
@@ -37,6 +38,7 @@ fn main() {
         if p.longest.0 > t.longest.0 { t.longest = p.longest; }
         for (k, v) in p.acts { *t.acts.entry(k).or_default() += v; }
         for (k, v) in p.deaths { *t.deaths.entry(k).or_default() += v; }
+        for (k, v) in p.regions { let c = t.regions.entry(k).or_default(); c.0 += v.0; c.1 += v.1; }
         for (k, v) in p.class { let c = t.class.entry(k).or_default(); c.0 += v.0; c.1 += v.1; c.2 += v.2; }
         for (k, v) in p.fights { let f = t.fights.entry(k).or_default(); f.n += v.n; f.turns += v.turns; f.lost += v.lost; f.wiped += v.wiped; }
     }
@@ -44,6 +46,7 @@ fn main() {
         t.runs, 100.0 * f64::from(t.wins) / f64::from(t.runs.max(1)), t.floors as f64 / f64::from(t.runs.max(1)), t.stuck, t.commands, t.longest.0, t.longest.1);
     println!("ended in act: {:?}", t.acts);
     for (k, (n, w, f)) in &t.class { println!("  {k:<22} {n:>5} runs {:>5.1}% won, floor {:.1}", 100.0 * f64::from(*w) / f64::from(*n), *f as f64 / f64::from(*n)); }
+    for (_, id, name) in REGIONS { if let Some((n, d)) = t.regions.get(id) { println!("  {name:<22} {n:>5} entered {:>5.1}% died", 100.0 * f64::from(*d) / f64::from(*n)); } }
     if brief { return; }
     let mut d: Vec<_> = t.deaths.into_iter().collect();
     d.sort_by_key(|x| std::cmp::Reverse(x.1));
@@ -70,7 +73,9 @@ fn play(i: u32, party: usize, think: Bot, ext: i32, st: &mut Stats) {
     let mut fight: Option<((i32, String, String), i32, i64)> = None;
     let mut in_turn = 0;
     let hp = |run: &Run| run.party_hp();
+    let mut region = String::new();
     for step in 0..60_000 {
+        if run.region() != region { region = run.region().into(); st.regions.entry(region.clone()).or_default().0 += 1; }
         if run.is_over() { break; }
         let mut progressed = false;
         for n in 1..=party as u32 {
@@ -100,6 +105,7 @@ fn play(i: u32, party: usize, think: Bot, ext: i32, st: &mut Stats) {
     st.wins += u32::from(won);
     st.floors += i64::from(s.floors);
     *st.acts.entry(s.act).or_default() += 1;
+    if !won { st.regions.entry(region).or_default().1 += 1; }
     if !won { *st.deaths.entry(s.killed_by.unwrap_or("?".into())).or_default() += 1; }
     team.sort();
     let c = st.class.entry(team.join("+")).or_default();

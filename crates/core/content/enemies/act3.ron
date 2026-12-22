@@ -247,7 +247,7 @@
     (
         id: "volcano_heart",
         name: "The Volcano's Heart",
-        hp: (340, 356),
+        hp: (322, 338),
         start: [("mantle", 1)],
         hooks: [
             (on: CombatStart, effects: [Block(amount: N(35)), Apply(status: "scorched_ground", amount: N(2), to: AllFoes)]),
@@ -265,7 +265,7 @@
     (
         id: "pterodactyl_twins_a",
         name: "Dusk",
-        hp: (212, 222),
+        hp: (221, 231),
         moves: [
             (id: "evening_dive", name: "Evening Dive", intent: Attack, effects: [Damage(amount: N(13))]),
             (id: "climb", name: "Climb", intent: AttackDefend, effects: [Damage(amount: N(6)), Apply(status: "aloft", amount: N(1), to: Me)]),
@@ -279,7 +279,7 @@
     (
         id: "pterodactyl_twins_b",
         name: "Dawn",
-        hp: (212, 222),
+        hp: (221, 231),
         moves: [
             (id: "climb", name: "Climb", intent: AttackDefend, effects: [Damage(amount: N(6)), Apply(status: "aloft", amount: N(1), to: Me)]),
             (id: "sun_talons", name: "Sun Talons", intent: Attack, effects: [Damage(amount: N(4), times: N(3))]),

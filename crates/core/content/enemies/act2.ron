@@ -268,7 +268,7 @@
     (
         id: "kraken",
         name: "The Kraken",
-        hp: (271, 285),
+        hp: (284, 298),
         moves: [
             (id: "ink", name: "Ink", intent: AttackDebuff, effects: [Damage(amount: N(6)), Apply(status: "weary", amount: N(1), to: AllFoes), AddCard(card: "daze", pile: Discard, count: N(1), to: AllFoes)]),
             (id: "beak", name: "Beak", intent: Attack, effects: [Damage(amount: N(18))]),
