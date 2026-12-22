@@ -2,3 +2,4 @@
 pub mod content;
 pub mod protocol;
 pub mod schema;
+pub mod validate;

@@ -39,6 +39,8 @@ wire! {
         Ping { #[serde(default)] unit: Option<UnitId>, #[serde(default)] node: Option<u32> },
         Heartbeat,
         Cmd { cmd: Command },
+        /// After a run is over: take the whole party back to the lobby to go again.
+        ReturnToLobby,
     }
 
     /// In-run commands, applied by `Run::apply`.
@@ -93,6 +95,9 @@ wire! {
         /// Presence changes: joined, left, disconnected, reconnected.
         Presence { player: PlayerId, name: String, what: String },
         Left,
+        /// The party is waiting for these players; the server acts for them when `seconds` runs out.
+        /// Empty `waiting_for` = timer cancelled.
+        TurnTimer { waiting_for: Vec<PlayerId>, seconds: u32 },
         Error { code: String, message: String },
     }
 
