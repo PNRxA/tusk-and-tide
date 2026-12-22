@@ -135,3 +135,34 @@ fn same_seed_same_run_even_through_a_save() {
         assert_eq!(play(false), play(true));
     });
 }
+
+/// Real saves of the version before the expansion: no regions, no Bond, three heroes.
+#[test]
+fn saves_of_the_first_version_play_on() {
+    for (what, text) in [("road", include_str!("saves/before_expansion_road.json")), ("fight", include_str!("saves/before_expansion_fight.json"))] {
+        assert!(!text.contains("\"region\"") && !text.contains("\"bond\""));
+        let mut r: Run = serde_json::from_str(text).unwrap();
+        check(&r, what);
+        let (home, act) = (r.region().to_string(), r.summary().act);
+        assert_eq!(home, if act == 1 { "fernwild" } else { "frostbite" }, "{what}");
+        assert_eq!(r.view(1).region, home);
+        let mut rng: Rand = stream(what, "bot");
+        for step in 0.. {
+            if r.is_over() { break; }
+            assert!(step < 60_000, "{what} never ends");
+            for id in r.players() { let c = bot::greedy(&r, id, &mut rng); let _ = r.apply(id, c); }
+            if r.summary().act == act { assert_eq!(r.region(), home); }
+            check(&r, what);
+        }
+    }
+}
+
+#[test]
+fn both_regions_of_every_act_are_reached() {
+    let mut seen = std::collections::BTreeSet::new();
+    for i in 0..40 {
+        let r = new_run(&format!("where{i}"), 1, 0, false);
+        seen.insert(r.region().to_string());
+    }
+    assert_eq!(seen.into_iter().collect::<Vec<_>>(), ["fernwild", "saltmarsh"]);
+}

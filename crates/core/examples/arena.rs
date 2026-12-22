@@ -69,12 +69,11 @@ fn main() {
         let max = r.state_players().iter().map(|p| f64::from(p.max_hp)).sum::<f64>() / party as f64;
         play(&mut r, &format!("{f}/{n}"), |r| {
             match (r.fight_info(), &mut now) {
-                (Some((k, t)), Some(x)) if x.0 == k.2 => x.2 = t,
+                (Some((k, t)), Some(x)) if x.0.ends_with(&k.2) => x.2 = t,
                 (Some((k, t)), _) => now = Some((format!("{:<7}{}", k.1, k.2), hp, t)),
                 (None, Some(x)) => { fights.push((x.0.clone(), (x.1 - r.party_hp()) as f64 * 100.0 / max, x.2)); now = None; }
                 _ => {}
             }
-            if let (Some(x), Some((k, _))) = (&mut now, r.fight_info()) && !x.0.ends_with(&k.2) { x.0 = k.2; }
             hp = r.party_hp();
             act(r) != want || (bosses && r.fight_info().is_none() && on_map(r).is_none())
         });
