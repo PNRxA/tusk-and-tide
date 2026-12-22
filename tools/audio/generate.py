@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""Build every music and sfx file of Tusk & Tide from manifest.json.
+
+Sources, per manifest entry ("source"):
+  music   ElevenLabs POST /v1/music
+  sfx     ElevenLabs POST /v1/sound-generation
+  synth   made here with numpy, free (see SYNTHS)
+
+Raw API downloads are cached in tools/audio/raw (git-ignored), so changing only the
+post-processing costs nothing. Existing outputs are skipped.
+
+  python3 tools/audio/generate.py                    # make what is missing
+  python3 tools/audio/generate.py --only boss,coin   # just these ids
+  python3 tools/audio/generate.py --force            # redo post-processing from cached raw
+  python3 tools/audio/generate.py --reroll --only x  # pay for a new take of x
+  python3 tools/audio/generate.py --dry-run          # show the plan and estimated credits
+  python3 tools/audio/generate.py --check            # verify the outputs only
+
+Needs python3, numpy, and ffmpeg with libvorbis. ELEVENLABS_API_KEY is optional: leave it
+unset where a proxy adds the key.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+RAW = HERE / "raw"
+OUT = HERE.parent.parent / "godot" / "assets" / "audio"
+API = "https://api.elevenlabs.io/v1"
+SR = 44100
+# Credits per second of audio, measured on a Starter plan in December 2026.
+COST = {"music": 30, "sfx": 10}
+
+
+# ---------------------------------------------------------------- API
+
+def request(path, body=None):
+    headers = {"content-type": "application/json"}
+    if os.environ.get("ELEVENLABS_API_KEY"):
+        headers["xi-api-key"] = os.environ["ELEVENLABS_API_KEY"]
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(f"{API}/{path}", data=data, headers=headers)
+    with urllib.request.urlopen(req, timeout=300) as r:
+        return r.read()
+
+
+def reported():
+    """Credits left according to the API. This can lag minutes behind what was really spent."""
+    for attempt in range(6):
+        try:
+            s = json.loads(request("user/subscription"))
+            return s["character_limit"] - s["character_count"]
+        except urllib.error.HTTPError as err:
+            if err.code != 429 or attempt == 5:
+                raise
+            time.sleep(10 * (attempt + 1))
+
+
+def ledger():
+    """Our own record of the last day's paid requests: [time, credits reported before it, estimate]."""
+    path = RAW / "ledger.json"
+    rows = json.loads(path.read_text()) if path.exists() else []
+    return [r for r in rows if r[0] > time.time() - 86400]
+
+
+def remaining():
+    """The most pessimistic reading of the reported figure and our own ledger."""
+    left, spent = reported(), 0
+    for _, before, cost in reversed(ledger()):
+        spent += cost
+        left = min(left, before - spent)
+    return left
+
+
+def record(cost):
+    RAW.mkdir(exist_ok=True)
+    rows = ledger() + [[time.time(), reported(), cost]]
+    (RAW / "ledger.json").write_text(json.dumps(rows))
+
+
+def estimate(e):
+    return int(np.ceil(COST.get(e["source"], 0) * e.get("seconds", 0)))
+
+
+def download(e, style, floor):
+    """Fetch the raw take, refusing if it could take the account below `floor` credits."""
+    left = remaining()
+    if left - estimate(e) < floor:
+        sys.exit(f"STOP: {left} credits left, {e['id']} needs ~{estimate(e)}, floor is {floor}")
+    if e["source"] == "music":
+        path = "music?output_format=mp3_44100_128"
+        body = {"prompt": f"{e['prompt']} {style['music']}", "music_length_ms": int(e["seconds"] * 1000),
+                "force_instrumental": True}
+    else:
+        path = "sound-generation?output_format=mp3_44100_128"
+        body = {"text": f"{e['prompt']}, {style['sfx']}", "duration_seconds": e["seconds"],
+                "prompt_influence": e.get("prompt_influence", 0.5)}
+    for attempt in range(4):
+        try:
+            # Recorded first, so a failed request counts too: it may still have been charged.
+            record(estimate(e))
+            audio = request(path, body)
+            break
+        except urllib.error.HTTPError as err:
+            print(f"  {e['id']}: HTTP {err.code} {err.read()[:300]!r}")
+            if err.code != 429 or attempt == 3:
+                raise
+            time.sleep(15 * (attempt + 1))
+            if remaining() - estimate(e) < floor:
+                sys.exit("STOP: credit floor reached while retrying")
+    RAW.mkdir(exist_ok=True)
+    (RAW / f"{e['id']}.mp3").write_bytes(audio)
+
+
+# ---------------------------------------------------------------- audio helpers
+
+def decode(path, channels):
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le", "-ac", str(channels),
+                        "-ar", str(SR), "-"], capture_output=True, check=True)
+    return np.frombuffer(r.stdout, np.float32).reshape(-1, channels).astype(np.float64)
+
+
+def encode(x, path, quality):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", str(x.shape[1]),
+                    "-i", "-", "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact",
+                    "-c:a", "libvorbis", "-q:a", str(quality), str(path)],
+                   input=x.astype(np.float32).tobytes(), check=True)
+
+
+def lufs(x):
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-f", "f32le", "-ar", str(SR), "-ac", str(x.shape[1]),
+                        "-i", "-", "-af", "ebur128", "-f", "null", "-"],
+                       input=x.astype(np.float32).tobytes(), capture_output=True, check=True)
+    return float(re.findall(r"I:\s+(-?[\d.]+|-inf) LUFS", r.stderr.decode())[-1])
+
+
+def db(v):
+    return 20 * np.log10(max(v, 1e-9))
+
+
+def rms_frames(x, size):
+    m = x.mean(axis=1)
+    n = len(m) // size
+    return np.sqrt((m[:n * size].reshape(n, size) ** 2).mean(axis=1) + 1e-12)
+
+
+def trim(x, threshold_db):
+    """Cut leading and trailing audio below threshold (relative to the peak), then de-click the ends."""
+    size = SR // 200
+    env = np.abs(x).max(axis=1)
+    env = env[:len(env) // size * size].reshape(-1, size).max(axis=1)
+    loud = np.nonzero(env > env.max() * 10 ** (threshold_db / 20))[0]
+    return x[max(0, loud[0] - 1) * size:(loud[-1] + 2) * size].copy()
+
+
+def fade(x, seconds_in, seconds_out):
+    a, b = max(1, int(SR * seconds_in)), min(len(x), max(1, int(SR * seconds_out)))
+    x[:a] *= np.linspace(0, 1, a)[:, None]
+    x[-b:] *= (np.cos(np.linspace(0, np.pi, b)) * 0.5 + 0.5)[:, None]
+    return x
+
+
+def soft_limit(x, ceiling=0.84, knee=0.6):
+    """Memoryless limiter: it cannot disturb a loop seam."""
+    a = np.abs(x)
+    over = knee + (ceiling - knee) * np.tanh((a - knee) / (ceiling - knee))
+    return np.sign(x) * np.where(a > knee, over, a)
+
+
+def tame(x, crest_db=18):
+    """Limit lone spikes until peak/rms is at most crest_db, so crackles and taps are not too quiet."""
+    for _ in range(12):
+        x = x / np.abs(x).max()
+        if -db(np.sqrt((x ** 2).mean())) <= crest_db:
+            break
+        x = soft_limit(x * 1.35, 0.99, 0.5)
+    return x
+
+
+def to_loudness(x, target):
+    x = x * 10 ** ((target - lufs(x)) / 20)
+    x = soft_limit(x)
+    return soft_limit(x * 10 ** ((target - lufs(x)) / 20))
+
+
+# ---------------------------------------------------------------- loops
+
+HOP = 512
+LENGTH_BONUS = 0.01  # similarity given up per second of music kept
+
+
+def features(x):
+    """Log spectra in ~48 log-spaced bands every HOP samples: captures both beat and harmony."""
+    m, n = x.mean(axis=1), 4096
+    count = (len(m) - n) // HOP
+    edges = np.unique(np.geomspace(4, n // 2, 49).astype(int))
+    out = np.empty((count, len(edges) - 1))
+    win = np.hanning(n)
+    for i in range(count):
+        s = np.abs(np.fft.rfft(m[i * HOP:i * HOP + n] * win))
+        out[i] = np.log(np.add.reduceat(s, edges)[:len(edges) - 1] + 1e-2)
+    return out - out.mean(axis=0)
+
+
+def make_loop(x, xfade=1.0):
+    """Find the two most alike moments near the head and tail, and crossfade the tail into the head there.
+
+    The file ends on the samples that lead into its own first sample, so the wrap is continuous.
+    """
+    # Drop a quiet intro and a final fade or ring-out.
+    size = SR // 4
+    env = np.convolve(rms_frames(x, size), np.ones(4) / 4, "same")
+    solid = np.nonzero(env > np.median(env) * 0.5)[0]
+    x = x[max(0, solid[0] - 1) * size:(solid[-1] + 1) * size]
+    xf = int(SR * xfade)
+    f = features(x)
+    w = int(2.0 * SR / HOP)
+    head = range(0, int(8 * SR / HOP), 2)
+    last = len(f) - w - 1
+    best = (-9, 0, 0)
+    for s in head:
+        a = f[s:s + w]
+        a = a / np.linalg.norm(a)
+        for e in range(max(s + w, last - int(10 * SR / HOP)), last):
+            b = f[e:e + w]
+            score = (a * b).sum() / np.linalg.norm(b)
+            score += LENGTH_BONUS * (e - s) * HOP / SR  # mild preference for keeping more music
+            if score > best[0]:
+                best = (score, s * HOP, e * HOP)
+    _, s, e = best
+    # Refine to the sample: align waveforms within +-25 ms.
+    m = x.mean(axis=1)
+    r = SR // 40
+    a, b = m[s:s + xf], m[max(0, e - r):e + xf + r]
+    size = 1 << (len(b) + len(a)).bit_length()
+    corr = np.fft.irfft(np.fft.rfft(b, size) * np.conj(np.fft.rfft(a, size)), size)[:len(b) - len(a) + 1]
+    e = max(0, e - r) + int(np.argmax(corr))
+    body = x[s + xf:e + xf].copy()
+    t = np.linspace(0, 1, xf, endpoint=False)[:, None]
+    a, b = x[s:s + xf], body[-xf:]
+    c = float(np.clip((a * b).sum() / np.sqrt((a ** 2).sum() * (b ** 2).sum() + 1e-12), 0, 1))
+    # Equal power for unrelated audio, equal gain for identical audio.
+    gain = 1 / np.sqrt(t ** 2 + (1 - t) ** 2 + 2 * c * t * (1 - t))
+    body[-xf:] = (b * (1 - t) + a * t) * gain
+    print(f"  loop {s / SR:.2f}s -> {e / SR:.2f}s, similarity {best[0] - LENGTH_BONUS * (e - s) / SR:.2f}, wave corr {c:.2f}")
+    return body
+
+
+def seam(x):
+    """(sample step at the wrap / the 99.9th percentile step, level change in dB over 250 ms each side)."""
+    step = np.abs(np.diff(x, axis=0)).max(axis=1)
+    k = SR // 4
+    level = db(np.sqrt((x[:k] ** 2).mean())) - db(np.sqrt((x[-k:] ** 2).mean()))
+    return float(np.abs(x[0] - x[-1]).max() / (np.percentile(step, 99.9) + 1e-9)), float(level)
+
+
+# ---------------------------------------------------------------- synth (free sounds)
+
+def note(name):
+    """'A4', 'F#5' -> Hz"""
+    k = {"C": -9, "D": -7, "E": -5, "F": -4, "G": -2, "A": 0, "B": 2}[name[0]] + ("#" in name)
+    return 440 * 2 ** (int(name[-1]) - 4 + k / 12)
+
+
+def tone(freq, seconds, wave="pulse", decay=8.0, to=None, duty=0.25):
+    t = np.arange(int(SR * seconds)) / SR
+    f = np.geomspace(freq, to or freq, len(t))
+    phase = np.cumsum(f) / SR
+    y = np.zeros(len(t))
+    # Additive, so nothing aliases.
+    for h in range(1, 24):
+        amp = {"pulse": 2 / (np.pi * h) * np.sin(np.pi * h * duty),
+               "tri": 8 / np.pi ** 2 / h ** 2 * (1 if h % 4 == 1 else -1) if h % 2 else 0,
+               "sine": float(h == 1),
+               "marimba": {1: 1.0, 4: 0.35, 10: 0.08}.get(h, 0)}[wave]
+        if amp:
+            y += np.where(f * h < 16000, amp, 0) * np.sin(2 * np.pi * h * phase) \
+                * (np.exp(-t * h * 3) if wave == "marimba" else 1)
+    return y * np.exp(-t * decay) * np.minimum(1, t / 0.002)
+
+
+def tune(notes, step, seconds, wave="pulse", decay=8.0, echo=0.0, duty=0.25):
+    y = np.zeros(int(SR * (step * len(notes) + seconds + (0.3 if echo else 0))))
+    for i, n in enumerate(notes):
+        for c in n.split("+"):
+            v = tone(note(c), seconds, wave, decay, duty=duty)
+            y[int(i * step * SR):][:len(v)] += v
+    if echo:
+        d = int(0.11 * SR)
+        y[d:] += echo * y[:-d]
+    return y
+
+
+SYNTHS = {
+    # Tiny wood-and-chip interface ticks.
+    "ui_click": lambda: tone(note("D5"), 0.09, "marimba", 35) + 0.25 * tone(note("D6"), 0.09, "pulse", 70),
+    "ui_hover": lambda: tone(note("A5"), 0.05, "marimba", 60),
+    "ui_back": lambda: tune(["A4", "D4"], 0.055, 0.1, "marimba", 30),
+    "ui_error": lambda: tune(["D#3", "D3"], 0.09, 0.14, "pulse", 14, duty=0.5),
+    "card_hover": lambda: tone(note("D6"), 0.06, "tri", 55, to=note("E6")),
+    "vote": lambda: tune(["D5", "A5"], 0.07, 0.22, "marimba", 14, 0.2),
+    "ping": lambda: tune(["A5", "D6"], 0.08, 0.35, "tri", 9, 0.35),
+    "emote": lambda: tone(note("G4"), 0.16, "pulse", 10, to=note("D5"), duty=0.5),
+    # The game's motif is D F# A G A. These quote it.
+    "player_join": lambda: tune(["D5", "F#5", "A5", "G5", "A5"], 0.085, 0.4, "pulse", 9, 0.3),
+    "player_leave": lambda: tune(["A5", "G5", "D5"], 0.11, 0.35, "pulse", 9, 0.3),
+    "turn_start": lambda: tune(["D5", "F#5", "A5+D6"], 0.075, 0.5, "marimba", 7, 0.25),
+    "turn_end": lambda: tune(["A4", "D4+A3"], 0.09, 0.4, "marimba", 9, 0.2),
+    "energy": lambda: tune(["D5", "A5", "D6", "F#6"], 0.04, 0.25, "pulse", 13, 0.3, duty=0.125),
+}
+
+
+# ---------------------------------------------------------------- build and check
+
+def build(e):
+    if e["kind"] == "music":
+        x = decode(RAW / f"{e['id']}.mp3", 2)
+        if e.get("loop"):
+            x = make_loop(x)
+        else:
+            x = fade(trim(x, -48), 0.003, e.get("fade", 1.0))
+        return to_loudness(x, -18)
+    x = SYNTHS[e["id"]]()[:, None] if e["source"] == "synth" else decode(RAW / f"{e['id']}.mp3", 1)
+    x -= x.mean(axis=0)
+    x = tame(trim(x, -46))
+    x = trim(x, -40)[:int(SR * e.get("max_seconds", 9))]
+    x = fade(x, 0.002, min(0.25, len(x) / SR * 0.3))
+    return x / np.abs(x).max() * 10 ** (-3 / 20)
+
+
+def out_path(e):
+    return OUT / e["kind"] / f"{e['id']}.ogg"
+
+
+def check(e):
+    """Objective checks of the encoded file. Returns a list of problems."""
+    path, bad = out_path(e), []
+    if not path.exists():
+        return ["missing"]
+    music = e["kind"] == "music"
+    x = decode(path, 2 if music else 1)
+    sec, peak = len(x) / SR, db(np.abs(x).max())
+    line = f"{e['kind']}/{e['id']:<13} {sec:6.2f}s peak {peak:6.1f} dB"
+    if peak > -0.1:
+        bad.append("clipped")
+    if music:
+        loud = lufs(x)
+        line += f"  {loud:6.1f} LUFS"
+        if abs(loud + 18) > 1:
+            bad.append("loudness")
+        if e.get("loop"):
+            step, level = seam(x)
+            gap = db(rms_frames(x, SR // 2).min())
+            line += f"  seam step x{step:.2f} level {level:+.1f} dB  quietest 0.5s {gap:.0f} dB"
+            if step > 1.5:
+                bad.append("seam click")
+            if abs(level) > 9:
+                bad.append("seam level jump")
+            if gap < -50:
+                bad.append("silent gap")
+            if sec < 20:
+                bad.append("short loop")
+    else:
+        head = np.argmax(np.abs(x[:, 0]) > 0.05) / SR
+        rms = db(np.sqrt((x ** 2).mean()))
+        line += f"  rms {rms:6.1f} dB  onset {head * 1000:4.0f} ms"
+        if abs(peak + 3) > 1.2:
+            bad.append("peak level")
+        if head > 0.25:
+            bad.append("late onset")
+        if not 0.02 < sec < 5:
+            bad.append("duration")
+        if rms < -40:
+            bad.append("nearly silent")
+    print(line + ("   <-- " + ", ".join(bad) if bad else ""))
+    return bad
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--only", help="comma-separated ids")
+    p.add_argument("--force", action="store_true", help="rebuild outputs (cached raw takes are reused)")
+    p.add_argument("--reroll", action="store_true", help="download new takes (needs --only)")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--check", action="store_true")
+    p.add_argument("--floor", type=int, default=2000, help="never go below this many credits (default 2000)")
+    a = p.parse_args()
+    if a.reroll and not a.only:
+        p.error("--reroll needs --only")
+    manifest = json.loads((HERE / "manifest.json").read_text())
+    entries = [dict(e, kind=kind, id=i) for kind in ("music", "sfx") for i, e in manifest[kind].items()]
+    if a.only:
+        want = set(a.only.split(","))
+        if want - {e["id"] for e in entries}:
+            p.error(f"unknown ids: {', '.join(sorted(want - {e['id'] for e in entries}))}")
+        entries = [e for e in entries if e["id"] in want]
+    if not a.check:
+        total = 0
+        for e in entries:
+            if out_path(e).exists() and not (a.force or a.reroll):
+                continue
+            paid = e["source"] != "synth" and (a.reroll or not (RAW / f"{e['id']}.mp3").exists())
+            total += estimate(e) if paid else 0
+            print(f"{e['kind']}/{e['id']}: {e['source']}" + (f", ~{estimate(e)} credits" if paid else ", no credits"))
+            if a.dry_run:
+                continue
+            if paid:
+                download(e, manifest["style"], a.floor)
+            x, music = build(e), e["kind"] == "music"
+            encode(x, out_path(e), 4 if music else 5)
+            if not music:  # Vorbis moves the peak of short sounds: measure it and correct
+                for _ in range(2):
+                    x *= 10 ** (-3 / 20) / np.abs(decode(out_path(e), 1)).max()
+                    encode(x, out_path(e), 5)
+        print(f"estimated credits: {total}")
+        if a.dry_run:
+            return
+    if sum(bool(check(e)) for e in entries):
+        sys.exit("some checks failed")
+
+
+if __name__ == "__main__":
+    main()

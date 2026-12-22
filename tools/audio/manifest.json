@@ -1,0 +1,301 @@
+{
+  "style": {
+    "music": "Chiptune-tinged orchestral folk, clean retro video game mix. Instrumental, no lead vocals, no lyrics.",
+    "sfx": "close, dry, retro fantasy video game sound effect, no music, no speech"
+  },
+  "music": {
+    "title": {
+      "source": "music",
+      "seconds": 54,
+      "loop": true,
+      "prompt": "Main theme of a pixel art adventure about a dinosaur, a seal and a hyrax climbing a mountain that grows out of the sea. D major, 96 BPM, 4/4. Wood flute states the motif D-F#-A-G-A, a soft square-wave lead answers it, over warm strings, plucked folk guitar, marimba and light hand drums. Hopeful, wry, a bit mythic. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "map": {
+      "source": "music",
+      "seconds": 34,
+      "loop": true,
+      "prompt": "Map screen music for choosing a path up a mountain. D major, 84 BPM, 4/4. Sparse pizzicato strings, marimba and a soft chiptune arpeggio, wood flute hinting at the motif D-F#-A-G-A. Curious, light, unhurried, plenty of space. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "act1": {
+      "source": "music",
+      "seconds": 54,
+      "loop": true,
+      "prompt": "Card battle music in a prehistoric fern jungle. D minor with dorian colour, 112 BPM, 4/4. Marimba ostinato, wood flute melody built on the motif D-F-A-G-A, hand drums, shakers, upright bass, small square-wave lead accents. Playful, adventurous, thoughtful enough to loop for hours. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "act2": {
+      "source": "music",
+      "seconds": 54,
+      "loop": true,
+      "prompt": "Card battle music on a moonlit ice shelf. D minor, 100 BPM, 4/4. Glassy bells and celesta play the motif D-F-A-G-A, low wordless humming choir pad, soft cello, triangle-wave bass, brushed frosty percussion. Cold, beautiful, quietly tense. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "act3": {
+      "source": "music",
+      "seconds": 54,
+      "loop": true,
+      "prompt": "Card battle music on an erupting volcano. D phrygian, 126 BPM, 4/4. Taiko drums, distorted chiptune square bass riff, low brass, frantic marimba, the motif D-F-A-G-A in horns. Hot, dangerous, propulsive. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "act4": {
+      "source": "music",
+      "seconds": 46,
+      "loop": true,
+      "prompt": "Card battle music beneath a falling star frozen over a mountain summit. D minor, 104 BPM, 4/4. Cosmic pipe organ chords, fast glittering chiptune arpeggios, deep synth bass, distant timpani, the motif D-F-A-G-A slow and huge. Vast, eerie, resolute. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "elite": {
+      "source": "music",
+      "seconds": 36,
+      "loop": true,
+      "prompt": "Elite enemy battle music, short and fierce. D minor, 138 BPM, 4/4. Driving hand drums and low toms, staccato strings, gritty square-wave bass, wood flute stabs quoting the motif D-F-A-G-A. Stalking, tense, dangerous. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "boss": {
+      "source": "music",
+      "seconds": 54,
+      "loop": true,
+      "prompt": "Boss battle music for a pixel art fantasy game. D minor, 148 BPM, 4/4. Driving taiko and snare, galloping string ostinato, heroic horns and square-wave lead trading the motif D-F-A-G-A, pumping chip bass. Relentless, heroic, high stakes. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "final_boss": {
+      "source": "music",
+      "seconds": 52,
+      "loop": true,
+      "prompt": "Final boss battle music against a falling star that ends the age of dinosaurs. D minor, 152 BPM, 4/4. Full orchestra, thunderous taiko, pipe organ, blazing chiptune arpeggios, low wordless choir, the motif D-F-A-G-A as a huge brass theme. Apocalyptic, defiant, epic. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "shop_rest": {
+      "source": "music",
+      "seconds": 44,
+      "loop": true,
+      "prompt": "Cosy campfire and shop music. D major, 76 BPM, 3/4 waltz. Fingerpicked nylon guitar, soft accordion, wood flute gently playing the motif D-F#-A-G-A, music box, light triangle-wave bass. Warm, sleepy, safe, a little funny. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "victory": {
+      "source": "music",
+      "seconds": 10,
+      "fade": 1.0,
+      "prompt": "Short victory fanfare sting for a pixel art fantasy adventure game. Chiptune-tinged orchestral folk in D major, 100 BPM: wood flute and square-wave lead play a rising five-note motif D-F#-A-G-A, answered by warm brass, marimba and hand drums, ending on one bright held final chord. Triumphant, warm, a little wry."
+    },
+    "defeat": {
+      "source": "music",
+      "seconds": 10,
+      "fade": 2.0,
+      "prompt": "Short defeat sting for a pixel art fantasy adventure game. D minor, 66 BPM: lone wood flute plays the motif D-F-A-G-A falling and slowing, over low strings, one soft bell and a fading triangle-wave bass, ending on a quiet held chord. Sad, gentle, dignified, a little wry."
+    }
+  },
+  "sfx": {
+    "card_draw": {
+      "source": "sfx",
+      "seconds": 0.5,
+      "prompt": "Single playing card drawn from a deck, quick papery slide"
+    },
+    "card_play": {
+      "source": "sfx",
+      "seconds": 0.6,
+      "prompt": "Playing card snapped down onto a wooden table with a soft magical whoosh"
+    },
+    "card_hover": {
+      "source": "synth"
+    },
+    "card_discard": {
+      "source": "sfx",
+      "seconds": 0.6,
+      "prompt": "Playing card flicked away onto a pile, papery swish"
+    },
+    "card_exhaust": {
+      "source": "sfx",
+      "seconds": 1,
+      "prompt": "Paper card burning up into ash, quick fizzle and crackle"
+    },
+    "shuffle": {
+      "source": "sfx",
+      "seconds": 1,
+      "prompt": "Deck of cards riffle shuffled quickly"
+    },
+    "hit_light": {
+      "source": "sfx",
+      "seconds": 0.5,
+      "prompt": "Light claw swipe and small impact, quick thwack"
+    },
+    "hit_heavy": {
+      "source": "sfx",
+      "seconds": 0.8,
+      "prompt": "Heavy beast bite and body slam impact, deep punchy thud"
+    },
+    "hit_blocked": {
+      "source": "sfx",
+      "seconds": 0.6,
+      "prompt": "Attack blocked by a sturdy wooden and bone shield, dull clack"
+    },
+    "block_gain": {
+      "source": "sfx",
+      "seconds": 0.7,
+      "prompt": "Raising a protective shield, solid leathery thump with a short shimmer"
+    },
+    "block_break": {
+      "source": "sfx",
+      "seconds": 0.8,
+      "prompt": "Shield of bone and ice shattering"
+    },
+    "buff": {
+      "source": "sfx",
+      "seconds": 0.9,
+      "prompt": "Power-up, rising warm chime with bright 8-bit sparkle"
+    },
+    "debuff": {
+      "source": "sfx",
+      "seconds": 0.9,
+      "prompt": "Curse applied, descending wobbly murky 8-bit tone"
+    },
+    "heal": {
+      "source": "sfx",
+      "seconds": 1,
+      "prompt": "Gentle healing magic, soft bells and warm shimmer"
+    },
+    "venom": {
+      "source": "sfx",
+      "seconds": 0.8,
+      "prompt": "Venom dripping and bubbling, wet toxic hiss"
+    },
+    "chill": {
+      "source": "sfx",
+      "seconds": 0.9,
+      "prompt": "Frost magic, ice crystals quickly forming and crackling"
+    },
+    "burn": {
+      "source": "sfx",
+      "seconds": 0.9,
+      "prompt": "Burst of flame igniting, quick fiery whoosh"
+    },
+    "stun": {
+      "source": "sfx",
+      "seconds": 0.9,
+      "prompt": "Cartoon dizzy stun, bonk followed by wobbling bell"
+    },
+    "energy": {
+      "source": "synth"
+    },
+    "turn_start": {
+      "source": "synth"
+    },
+    "turn_end": {
+      "source": "synth"
+    },
+    "enemy_die": {
+      "source": "sfx",
+      "seconds": 1,
+      "prompt": "Small fantasy monster defeated, short grunt and poof of dust"
+    },
+    "boss_die": {
+      "source": "sfx",
+      "seconds": 2.5,
+      "prompt": "Giant monster collapses, long dying groan, crashing earth-shaking fall and settling rubble"
+    },
+    "coin": {
+      "source": "sfx",
+      "seconds": 0.6,
+      "prompt": "A few gold coins clinking"
+    },
+    "buy": {
+      "source": "sfx",
+      "seconds": 0.9,
+      "prompt": "Shop purchase, coins dropped on a wooden counter and a small bell ding"
+    },
+    "potion": {
+      "source": "sfx",
+      "seconds": 1,
+      "prompt": "Uncorking a small glass bottle and gulping a potion"
+    },
+    "relic": {
+      "source": "sfx",
+      "seconds": 1.5,
+      "prompt": "Ancient relic discovered, mysterious resonant chime with sparkle"
+    },
+    "chest": {
+      "source": "sfx",
+      "seconds": 1.4,
+      "prompt": "Old wooden treasure chest creaking open with a magical glint"
+    },
+    "upgrade": {
+      "source": "sfx",
+      "seconds": 1.1,
+      "prompt": "Blacksmith hammer strikes twice on an anvil, bright magical ring"
+    },
+    "ui_click": {
+      "source": "synth"
+    },
+    "ui_hover": {
+      "source": "synth"
+    },
+    "ui_back": {
+      "source": "synth"
+    },
+    "ui_error": {
+      "source": "synth"
+    },
+    "map_move": {
+      "source": "sfx",
+      "seconds": 0.8,
+      "prompt": "Travel marker stamped on a parchment map, paper rustle and soft thump"
+    },
+    "vote": {
+      "source": "synth"
+    },
+    "player_join": {
+      "source": "synth"
+    },
+    "player_leave": {
+      "source": "synth"
+    },
+    "emote": {
+      "source": "synth"
+    },
+    "ping": {
+      "source": "synth"
+    },
+    "roar_dino": {
+      "source": "sfx",
+      "seconds": 1.5,
+      "prompt": "Small tyrannosaur roar, throaty and proud, slightly comic"
+    },
+    "bark_seal": {
+      "source": "sfx",
+      "seconds": 1,
+      "prompt": "Single sea seal bark, noble and slightly comic, honking"
+    },
+    "bark_hyrax": {
+      "source": "sfx",
+      "seconds": 1,
+      "prompt": "Rock hyrax sharp squeaky warning bark, small furry animal"
+    },
+    "egg_crack": {
+      "source": "sfx",
+      "seconds": 0.7,
+      "prompt": "Large egg cracking open, shell splitting"
+    },
+    "splash": {
+      "source": "sfx",
+      "seconds": 0.9,
+      "prompt": "Water splash, wave slap"
+    },
+    "footsteps": {
+      "source": "sfx",
+      "seconds": 1.5,
+      "prompt": "Four brisk footsteps walking on gravel, evenly spaced, step step step step"
+    },
+    "campfire": {
+      "source": "sfx",
+      "seconds": 3,
+      "prompt": "Campfire crackling, wood popping, cosy"
+    },
+    "thunder": {
+      "source": "sfx",
+      "seconds": 2.2,
+      "prompt": "Thunder crack followed by a rolling rumble"
+    },
+    "summon": {
+      "source": "sfx",
+      "seconds": 1.1,
+      "prompt": "Creature summoned, swirling magical whoosh ending in a pop"
+    },
+    "reward": {
+      "source": "sfx",
+      "seconds": 1.4,
+      "prompt": "Reward collected, cheerful short rising jingle of marimba and 8-bit chime"
+    }
+  }
+}
