@@ -374,8 +374,8 @@ func show_pile(id: String) -> void:
 	_hand.cancel()
 	Ui.show_cards(_piles[id][2], _latest[id], "Sorted by name, not in the order you will draw them." if id == "draw" else "")
 
-func _unhandled_key_input(e: InputEvent) -> void:
-	if Ui.has_popup() or not e.is_pressed() or e.is_echo():
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouse or Ui.has_popup() or not e.is_pressed() or e.is_echo():
 		return
 	if e.is_action_pressed("end_turn"):
 		_toggle_ready()
@@ -385,12 +385,28 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		show_pile("discard")
 	elif e.is_action_pressed("exhaust_pile"):
 		show_pile("exhaust")
-	elif e.is_action_pressed("ui_cancel") and aiming_potion():
+	elif Net.hit(e, "ui_cancel") and aiming_potion():
+		_potion = {}
+		end_aim()
+	elif aiming_potion() and (Net.hit(e, "ui_left") or Net.hit(e, "ui_right")):
+		_step_potion(-1 if Net.hit(e, "ui_left") else 1)
+	elif aiming_potion() and Net.hit(e, "ui_accept"):
+		if _potion.get("at", -1) < 0:
+			_step_potion(1)
+		Game.client.use_potion(_potion.slot, _potion.at)
 		_potion = {}
 		end_aim()
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+func _step_potion(d: int) -> void:
+	var ids := targets(_potion.targeting)
+	if ids.is_empty():
+		return
+	_potion.at = ids[posmod(ids.find(_potion.get("at", -1)) + d, ids.size())] if _potion.get("at", -1) >= 0 else ids[0]
+	show_aim(_potion.from, unit_center(_potion.at), _potion.at)
+	mark_targets(_potion.targeting, _potion.at)
 
 func targets(kind: String) -> Array:
 	var out := []

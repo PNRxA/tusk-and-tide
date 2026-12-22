@@ -59,7 +59,7 @@ func show_rooms(rooms: Array) -> void:
 func _row(r: Dictionary) -> Control:
 	var full: bool = r.players >= r.max_players
 	var b := MenuKit.plaque(Vector2(486, 38), func() -> void:
-		Router.go("lobby", {"mode": "join", "code": r.code, "address": Net.server()}))
+		Router.go("lobby", {"mode": "join", "code": r.code}))
 	b.toggle_mode = false
 	b.add_theme_stylebox_override("pressed", Ui.box("panel_dark"))
 	b.add_theme_stylebox_override("disabled", Ui.box("panel_dark"))

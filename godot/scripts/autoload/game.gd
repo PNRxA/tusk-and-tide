@@ -11,6 +11,8 @@ var view := {}
 var lobby := {}
 ## Keep the run screen from replacing the current screen (tests with recorded views).
 var offline_view := false
+## Where the party stood on the map last time it was drawn: [act, node]. For the map only.
+var map_token := [0, -1]
 var _names := {}
 var _was_lost := false
 

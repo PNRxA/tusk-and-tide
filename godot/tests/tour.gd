@@ -11,7 +11,7 @@ extends Node
 
 const Shot := preload("res://tests/shot.gd")
 const Hands := preload("res://tests/hands.gd")
-const DRAMA := ["phase_changed", "summoned", "player_downed", "fled", "died", "status_changed", "card_moved", "card_added", "act_started", "combat_won"]
+const DRAMA := ["phase_changed", "summoned", "player_downed", "fled", "died", "status_changed", "card_moved", "card_added", "act_started", "combat_won", "player_joined"]
 var opt := {}
 var shots := {}
 var started := 0
@@ -210,7 +210,7 @@ func _run() -> void:
 			await wait(0.5)
 		await wait(1.0)
 		await shoot("lobby_full")
-	if not await press("Set out") and not await press("Join") and not await press("Ready!"):
+	if not await press("Set out") and not await press("Join") and not await press("Find a party") and not await press("Ready!"):
 		await fail("no start button")
 		return
 	while Router.current == "lobby":
@@ -378,7 +378,12 @@ func _step() -> bool:
 			if v.room.taken:
 				await press_c(part("_done"))
 			else:
-				var pick := 0 if float(mine.hp) / mine.max_hp < 0.6 or not v.room.actions[1].enabled else 1
+				var pick := 0 if float(mine.hp) / mine.max_hp < 0.6 else 1
+				if not v.room.actions[pick].enabled:
+					pick = v.room.actions.find_custom(func(a: Dictionary) -> bool: return a.enabled)
+				if pick < 0:
+					await press_c(part("_done"))
+					return false
 				await press_c(part("_row", pick))
 			await wait(0.4)
 		"event":

@@ -164,6 +164,14 @@ func _draw_potions(potions: Array) -> void:
 		p.pressed.connect(func() -> void: potion_chosen.emit(i))
 		_potions.add_child(p)
 
+## For keys and gamepads. False when there is no potion.
+func focus_potions() -> bool:
+	for c in _potions.get_children():
+		if c is PotionIcon and c.focus_mode == FOCUS_ALL and not c.is_queued_for_deletion():
+			c.grab_focus()
+			return true
+	return false
+
 func potion_rect(slot: int) -> Rect2:
 	var c := _potions.get_child(slot) if slot < _potions.get_child_count() else null
 	return c.get_global_rect() if c else Rect2(100, 4, 16, 16)

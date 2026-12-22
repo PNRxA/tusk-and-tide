@@ -14,7 +14,9 @@ const KINDS := {
 	"rest": ["Campfire", "Heal, or improve a card."], "treasure": ["Treasure", "A chest with a relic."], "boss": ["Boss", ""],
 }
 ## Where the party token was, so that it can walk on from there: [act, node].
-static var _last := [0, -1]
+var _last: Array:
+	get: return Game.map_token
+	set(v): Game.map_token = v
 
 var _clip: Control
 var _sheet: Control

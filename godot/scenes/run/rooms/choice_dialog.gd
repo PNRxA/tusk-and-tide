@@ -26,6 +26,8 @@ func build(choice: Dictionary) -> void:
 		_spread()
 	else:
 		_deck()
+	if not _items.is_empty():
+		set_meta("first_focus", _items[0])
 	var foot := MenuKit.hbox(10)
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	_note = Ui.label("", "text", Pal.DIM)

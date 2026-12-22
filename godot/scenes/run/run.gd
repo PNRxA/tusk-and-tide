@@ -108,6 +108,7 @@ func _swap(view: Dictionary, new_act := false) -> void:
 			return
 		room.queue_free()
 		_room_layer.remove_child(room)
+		room = null
 		if new_act:
 			await ActCard.show_for(self, view)
 			if not is_inside_tree():
@@ -300,8 +301,8 @@ func _potion_menu(slot: int) -> void:
 		Game.client.discard_potion(slot)))
 	Ui.open(m)
 
-func _unhandled_key_input(e: InputEvent) -> void:
-	if not e.is_pressed() or e.is_echo() or Ui.has_popup():
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouse or not e.is_pressed() or e.is_echo() or Ui.has_popup():
 		return
 	if e.is_action_pressed("ui_cancel"):
 		show_menu()
@@ -309,6 +310,12 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		show_deck()
 	elif e.is_action_pressed("show_map"):
 		show_map()
+	elif room is CombatScreen and Net.hit(e, "ui_up"):
+		if _bar.focus_potions():
+			room._hand.rest_pick()
+	elif room is CombatScreen and Net.hit(e, "ui_down"):
+		get_viewport().gui_release_focus()
+		room._hand._browse(0)
 	else:
 		return
 	get_viewport().set_input_as_handled()

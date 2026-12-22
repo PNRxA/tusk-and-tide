@@ -23,8 +23,24 @@ var _since := 0.0
 var _delay_until := 0.0
 var _attempt := 0
 
+## What the buttons of a gamepad do, on top of the project's keys. The d-pad and left stick move, as Godot has it.
+const PAD := {
+	"ui_accept": [JOY_BUTTON_A], "ui_cancel": [JOY_BUTTON_B, JOY_BUTTON_START], "end_turn": [JOY_BUTTON_Y], "show_deck": [JOY_BUTTON_X],
+	"draw_pile": [JOY_BUTTON_LEFT_SHOULDER], "discard_pile": [JOY_BUTTON_RIGHT_SHOULDER], "show_map": [JOY_BUTTON_BACK],
+}
+
+## A key or gamepad press of `action`; a stick counts once per push.
+static func hit(e: InputEvent, action: String) -> bool:
+	return not e is InputEventMouse and e.is_action_pressed(action) and (not e is InputEventJoypadMotion or Input.is_action_just_pressed(action))
+
 func _ready() -> void:
 	layer = 80
+	for a: String in PAD:
+		for b: JoyButton in PAD[a]:
+			var j := InputEventJoypadButton.new()
+			j.device = -1
+			j.button_index = b
+			InputMap.action_add_event(a, j)
 	process_mode = PROCESS_MODE_ALWAYS
 	SettingsDialog.apply_window()
 	var top := MarginContainer.new()
@@ -77,7 +93,7 @@ func server() -> String:
 
 ## Sign in to the online server unless already there.
 func go_online() -> void:
-	if Client.is_online() and not Client.is_local():
+	if str(Client.server_url()) != "" and Client.state() != "offline":
 		return
 	Client.connect_to(server())
 
@@ -178,7 +194,7 @@ func _on_disconnected(code: String, reason: String) -> void:
 func _input(e: InputEvent) -> void:
 	var vp := get_viewport()
 	var owner_ := vp.gui_get_focus_owner()
-	if e is InputEventMouseButton and e.pressed and owner_ is BaseButton:
+	if e is InputEventMouseButton and e.pressed and (owner_ is BaseButton or owner_ is PotionIcon):
 		# At once: losing focus during a press would cancel it.
 		owner_.release_focus()
 		return

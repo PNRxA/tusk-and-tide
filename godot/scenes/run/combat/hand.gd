@@ -27,6 +27,8 @@ var _pressed := false
 var _dragging := false
 var _keyboard := false
 var _key_target := -1
+## Cards are being picked with the arrows or a gamepad: which one, else -1.
+var _pick := -1
 
 func _init() -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
@@ -78,6 +80,8 @@ func sync(hand: Array, exhausted := {}) -> void:
 		if not keep.has(uid):
 			remove(uid, exhausted.has(uid))
 	_views = order
+	if _pick >= 0 and held == null and not locked:
+		_browse.call_deferred(0)
 	for i in mini(drawn, 5):
 		get_tree().create_timer(0.02 + i * 0.07).timeout.connect(Audio.sfx.bind("card_draw", 0.0, 0.94 + i * 0.03))
 	for i in _views.size():
@@ -221,12 +225,13 @@ func _input(e: InputEvent) -> void:
 	if Ui.has_popup() or fight.aiming_potion():
 		_set_hover(null)
 		return
-	if e is InputEventKey and held:
+	if not e is InputEventMouse and held:
 		# While a card is up, Enter and Esc belong to it.
 		_key(e)
 	elif e is InputEventMouseMotion:
 		pointer = e.position
 		_keyboard = false
+		_pick = -1
 		if held:
 			if _pressed and pointer.distance_to(_press_at) > 7.0:
 				_dragging = true
@@ -319,8 +324,8 @@ func cancel() -> void:
 	_pressed = false
 	_keyboard = false
 
-func _unhandled_key_input(e: InputEvent) -> void:
-	if held == null and not Ui.has_popup() and not fight.aiming_potion():
+func _unhandled_input(e: InputEvent) -> void:
+	if not e is InputEventMouse and held == null and not Ui.has_popup() and not fight.aiming_potion():
 		_key(e)
 
 func _key(e: InputEvent) -> void:
@@ -344,18 +349,52 @@ func _key(e: InputEvent) -> void:
 					_step_target(0)
 			return
 	if held == null:
+		if locked or _views.is_empty():
+			return
+		if Net.hit(e, "ui_right"):
+			_browse(1)
+		elif Net.hit(e, "ui_left"):
+			_browse(-1)
+		elif Net.hit(e, "ui_accept") and _pick >= 0 and _hover:
+			var v := _hover
+			if _hold(v):
+				_keyboard = true
+				_key_target = -1
+				pointer = v.position + Vector2(39, -20)
+				if _needs_target(v):
+					_step_target(0)
+		else:
+			return
+		get_viewport().set_input_as_handled()
 		return
-	if e.is_action_pressed("ui_cancel"):
+	if Net.hit(e, "ui_cancel"):
 		cancel()
-	elif e.is_action_pressed("ui_accept"):
+		if _pick >= 0:
+			_browse(0)
+	elif Net.hit(e, "ui_accept"):
 		_confirm_key()
-	elif e.is_action_pressed("ui_right") or e.is_action_pressed("ui_focus_next"):
+	elif Net.hit(e, "ui_right") or Net.hit(e, "ui_focus_next"):
 		_step_target(1)
-	elif e.is_action_pressed("ui_left"):
+	elif Net.hit(e, "ui_left"):
 		_step_target(-1)
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+## Look at the next card along; 0 = the same place again, after the hand changed.
+func _browse(d: int) -> void:
+	if _views.is_empty() or locked or held or Ui.has_popup():
+		return
+	if _pick < 0:
+		_pick = 0 if d > 0 else _views.size() - 1
+	else:
+		_pick = posmod(_pick + d, _views.size()) if d != 0 else mini(_pick, _views.size() - 1)
+	_set_hover(_views[_pick])
+
+## Stop picking (the arrows went to the potions).
+func rest_pick() -> void:
+	_pick = -1
+	_set_hover(null)
 
 func _step_target(d: int) -> void:
 	var ids := fight.targets(held.card.targeting)
