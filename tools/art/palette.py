@@ -52,6 +52,24 @@ RAMPS = {
     "a4far":  _h("1a1640 241d52 302664 40317a 564292 7a5cac"),
     "a4near": _h("06061a 0c0c26 151436 201e4a 322e66 504a8c"),
     "a4glow": _h("301a50 6a2a78 b04494 ea7cae fcc0c8 fff4e4"),
+    # --- expansion (appended so ramp numbers above never move)
+    "plum":   _h("2a1036 58205a 8c3078 c44c94 ea88b4 fcd4d4"),
+    "a5sky":  _h("5c6478 8a8486 b8a48c dcc490 f2e0a8 fff6d2"),
+    "a5far":  _h("6e7480 848686 9c9a8c b6ae94 cec6a0 e6deb8"),
+    "a5mid":  _h("35505c 456468 5c7a72 7c927c a0ac88 cac898"),
+    "a5near": _h("1a2836 263a44 36504e 4e6a56 728658 a4a868"),
+    "a5fg":   _h("0e1622 15222e 1f323a 2e4644 486050 6c805a"),
+    "a5mud":  _h("2a2834 3e3a44 5a5054 7c6c62 a69078 d2bc94"),
+    "a6sky":  _h("050a1c 081630 0c2648 143c62 20587c 3a7e98"),
+    "a6far":  _h("081428 0c2038 12304c 1a4460 286078 40848e"),
+    "a6near": _h("040814 08101f 0e1c30 162c44 24445c 3c6878"),
+    "a6sand": _h("0a1026 141e3a 22304e 364a66 526c80 7e9a9e"),
+    "a6glow": _h("0c3c50 126a74 1ca494 4cdcae a4f8c8 eefff0"),
+    "a7sky":  _h("7c4868 b0647a d88a78 f0b078 fad28a fff0bc"),
+    "a7far":  _h("9a607c b47c84 cc9886 e0b28a f0cc96 fae4b4"),
+    "a7mid":  _h("6c3c5c 8a5466 ae7468 cc946c e4b67c f6d898"),
+    "a7near": _h("38203e 52304c 744a58 9a6a60 c08e6c e2b684"),
+    "a7sand": _h("664060 8c5c68 b88472 dcae80 f4d6a0 fff4d0"),
 }
 
 INK = RAMPS["stone"][0]

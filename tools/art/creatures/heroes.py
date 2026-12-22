@@ -195,3 +195,104 @@ def hyrax(c, p):
     c.part(limb([(33, 42, 3.4), (30 - p.hit * 8 - p.cast * 4, 48 - up, 3), (25 - p.hit * 12 - p.cast * 6, 46 - up * 1.4, 2.6)]), R, tex=T, amb=.08)
     c.px(23 - p.hit * 12 - p.cast * 6, 46 - up * 1.4, R, 0)
     c.px(23 - p.hit * 12 - p.cast * 6, 48 - up * 1.4, R, 0)
+
+
+@creature("ptero", 64, 66, flip=True, cast=True, lunge=9, lean=.08)
+def ptero(c, p):
+    """Kite: lanky, vain young pterosaur. Enormous crest, white silk scarf, brass goggles, a stolen spoon."""
+    R = "plum"
+    w = p.s * 1.5
+    o = min(1.0, p.cast * 1.0 + p.hit * .75)        # how far the wings are flung open
+    G = 66
+
+    def hand(x, y):
+        c.stamp(x - 2, y - 1, ["w..", "Ww.", "w.."])
+
+    def open_wing(x, y, k, amb):
+        """Raised wing: arm to the wrist, then the one absurdly long finger."""
+        ex, ey = x + 12, y + 3 - 4 * k
+        wx, wy = x + 17 + 5 * k, y - 8 - 7 * k
+        tx, ty = x + 40 + 5 * k, y + 8 - 12 * k
+        c.part(blob([(x - 2, y - 2, 1), (ex, ey - 2), (wx, wy, 1), (wx + 13, wy + 1), (tx, ty, 1), (tx - 11, y + 5), (x + 28, y + 13, 1), (x + 20, y + 9), (x + 14, y + 17, 1), (x + 4, y + 11)]), "pink", amb=amb, con=.9)
+        c.line([(wx + 1, wy + 2), (x + 28, y + 11)], "pink", 1, over=True); c.line([(wx, wy + 3), (x + 14, y + 14)], "pink", 1, over=True)
+        c.part(limb([(x, y, 3.4), (ex, ey, 2.6), (wx, wy, 2.2)], smooth=False), R, amb=amb + .05)
+        c.part(limb([(wx, wy, 2.2), (wx + 14, wy + 1, 1.7), (tx, ty, .8)]), R, amb=amb + .05)
+        c.stamp(wx - 2, wy - 3, ["w.w", "W.W"])
+    if o > .3:
+        open_wing(36, 33, o + .35, -.22)
+    # little tail
+    c.part(limb([(40, 47, 3.4), (47, 51, 2), (52, 50 + w * .6, 1)]), R, amb=-.1)
+    # legs: all knee
+    for hx, d, amb in ((38, 5, -.28), (34, 0, .0)):
+        c.part(limb([(hx, 48, 3.6), (hx + 1.5 + d * .3, 55, 2.1), (hx + d * .4, G - 2.2, 1.7)]), R, amb=amb)
+        c.part(limb([(hx + 1 + d * .4, G - 2, 1.8), (hx - 6 + d * .4, G - 1.6, 1.5)], smooth=False), R, amb=amb)
+        c.stamp(hx - 8 + d * .4, G - 2, ["w.w", "W.W"])
+    # slim body, cream front
+    b = c.part(blob([(27, 34), (33, 30), (41, 35), (43, 45), (38, 52), (30, 51), (26, 43)]), R, tex=fur(.14, 1, 2, 5, 5))
+    c.mark(blob([(22, 34), (29, 35), (32, 42), (31, 54), (22, 54)]), "bone", within=b)
+    # satchel on the far-back hip with a spoon poking out
+    c.line([(29, 35), (36, 42), (43, 47)], "fur", 1, w=2)
+    # far hand resting on the scarf
+    if o <= .3:
+        c.part(limb([(29, 37, 2.6), (23, 42, 2), (22 - p.wind * 2, 37 - p.wind * 2, 1.7)]), R, amb=-.15)
+    # neck
+    nk = -p.hit * 4 + p.wind * 3
+    c.part(limb([(33, 36, 4.6), (31 + nk * .4, 29, 3.6), (31 + nk * .8, 20, 3.6)]), R)
+    # folded near wing: elbow back, long finger trailing like coat-tails
+    if o <= .3:
+        k = p.wind * 3
+        c.part(blob([(33, 34, 1), (43, 36), (49 + k, 43), (57 + k, 55 + w * .5), (60 + k, 64 + w * .3, 1), (51 + k, 58 + w * .4), (45, 58, 1), (39, 50), (31, 47, 1)]), "pink", amb=-.06, con=1.0)
+        c.line([(37, 44), (47 + k, 52), (56 + k, 60)], "pink", 1, over=True); c.line([(36, 46), (43, 55)], "pink", 1, over=True)
+        c.part(limb([(35, 35, 3.6), (44 + k, 41, 2.8), (33, 46, 2.4)]), R, tex=fur(.12, 1, 2, 5, 5), amb=.05)
+        c.part(limb([(33, 46, 2.3), (45 + k * .6, 47, 1.9), (54 + k, 54 + w * .4, 1.5), (60 + k, 64 + w * .3, .7)]), R, amb=.1)
+        c.stamp(28, 45, [".w..", "wW..", ".wW.", "..w."])
+    # satchel
+    c.part(limb([(47, 36 + w * .2, .8), (45, 45, .8)], smooth=False), "steel", lo=4, shadow=0)
+    c.part(ell(48, 32.5 + w * .2, 2.7, 3.6, 14), "steel", con=1.3, amb=.12)
+    c.px(47, 31 + w * .2, "steel", 5); c.px(48, 34 + w * .2, "steel", 2)
+    c.part(blob([(40, 45, 1), (51, 44, 1), (53, 52), (50, 56), (42, 56), (39, 52)]), "fur", con=1.1)
+    c.part(blob([(39, 44, 1), (52, 43, 1), (52, 48), (46, 51), (40, 49)]), "fur", amb=.14)
+    c.part(rect(45, 48, 3, 4), "gold", flat=4)
+    if o > .3:
+        open_wing(33, 37, o, .04)
+    # scarf tails streaming behind
+    c.part(blob([(34, 29), (42, 30 - w), (50, 27 + w), (57, 31 - w, 1), (55, 26 + w), (58, 23, 1), (49, 23 + w), (42, 25 - w), (35, 25)]), "bone", amb=-.12, con=1.1)
+    # head
+    with c.at(dx=nk - 1, dy=p.b * .4 - 4, rot=-p.hit * 5 + p.wind * 9 + p.cast * 8, cx=31, cy=26):
+        # crest: a sail that enters rooms first
+        cr = c.part(blob([(22, 12), (28, 3), (38, -3), (49, -6), (59, -10 + w * .3), (67, -18 + w * .6, 1), (71, -7 + w * .5), (68, 3 + w * .3), (59, 14), (47, 21), (34, 24)]), R, con=1.1, amb=-.06)
+        c.mark(blob([(38, 18), (48, 6), (60, 0), (68, -16), (80, -8), (70, 10), (52, 26), (42, 26)]), "pink", within=cr)
+        c.mark(blob([(48, 20), (60, 10), (67, -2), (69, -16), (80, -8), (72, 10), (56, 24)]), "gold", within=cr)
+        for q in ([(34, 9), (47, 1), (60, -4), (66, -11)], [(38, 14), (52, 7), (63, 0), (67, -7)]):
+            c.line(q, R, 1, smooth=True, over=True)
+        c.line([(31, 3), (40, -2), (50, -4), (59, -8), (65, -14)], "pink", 5, smooth=True, over=True)
+        # lower bill
+        with c.at(rot=-p.mouth * 19, cx=27, cy=25):
+            c.part(blob([(30, 22), (18, 25), (5, 28, 1), (14, 31), (25, 32), (31, 28)]), "gold", amb=-.1)
+            if p.mouth > .25:
+                c.part(blob([(28, 23), (12, 26.5), (26, 28)]), "pink", hi=3, line=None, shadow=0)
+        # skull and long bill
+        hd = c.part(blob([(19, 13), (24, 5), (33, 2), (42, 7), (44, 17), (39, 27), (29, 30), (21, 26)]), R, amb=.06)
+        c.mark(blob([(16, 23), (27, 24), (36, 26), (36, 34), (20, 34)]), "bone", d=1, within=hd)
+        c.part(blob([(23, 11), (16, 14), (6, 19), (-4, 27, 1), (8, 27), (18, 27), (24, 26), (25, 18)]), "gold", con=1.15, amb=.06)
+        c.line([(-1, 27), (10, 27), (20, 27), (25, 25), (29, 24), (32, 21)], "gold", 0)      # an insufferable smile
+        c.px(33, 20, "gold", 0)
+        c.line([(12, 18), (15, 17)], "gold", 0); c.mark(ell(3, 23, 7, 3, -30), None, d=1)
+        # goggles shoved up on the brow
+        c.line([(31, 6), (38, 7), (44, 12)], "fur", 1, w=3); c.line([(31, 6), (38, 7), (43, 11)], "fur", 3)
+        c.part(ell(20, 6.5, 3.6, 4.4), "gold", con=1.2, amb=-.1)
+        c.part(ell(28, 4.5, 5.8, 5.6), "gold", con=1.3)
+        c.part(ell(27.8, 4.5, 3.9, 3.7), "teal", flat=3, line=None, shadow=0)
+        c.stamp(25, 2, [".CC.", "CCc.", "Cc..", "...t"])
+        # eye: half-lidded, long-lashed, thoroughly pleased with itself
+        if p.blink:
+            c.stamp(26, 14, ["........kk", "k......k..", "kk....kkk.", ".kkkkkk..."])
+        else:
+            c.stamp(25, 10, ["........k.k", "..kkkkkkkk.", "kkkkkkkkkkk", "kwwkkkkkk..", ".wwkwkVkw..", ".wwkkkVkw..", ".wwkVVVkw..", "..wwkkkw...", "...kkkk...."])
+        for x in (33, 35, 37):
+            c.px(x, 22, "pink", 4); c.px(x - 1, 23, "pink", 4)
+    # scarf collar on top
+    c.part(limb([(25 + nk * .3, 32, 2.8), (30 + nk * .3, 34, 3.3), (37, 31, 3)]), "bone", con=1.15, amb=.03)
+    c.line([(27, 33), (31, 35), (36, 32)], "bone", 2)
+    c.part(blob([(26, 34), (30, 35), (29, 42 + w * .4), (25, 44 + w * .5, 1), (24, 39)]), "bone", con=1.1)
+    c.line([(25, 41 + w * .5), (28, 40 + w * .5)], "plum", 3)
