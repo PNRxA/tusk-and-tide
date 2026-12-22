@@ -109,17 +109,21 @@ fn outside(run: &Run, p: &Player, rng: &mut Rand, careful: bool) -> Command {
 }
 
 /// Tries every play one step ahead and keeps the best. Plays like a decent beginner.
-pub fn greedy(run: &Run, id: PlayerId, rng: &mut Rand) -> Command {
-    let Some(p) = run.pr(id) else { return Command::Proceed };
-    if !p.choices.is_empty() { return choice(run, p, rng).unwrap_or(Command::Proceed); }
-    let Room::Combat(c) = &run.room else { return outside(run, p, rng, true) };
-    let Some(f) = c.fighter(id) else { return Command::EndTurn { ready: true } };
+pub fn greedy(run: &Run, id: PlayerId, rng: &mut Rand) -> Command { think(run, id, 0, rng).1 }
+/// Looks at the best few plays, and what each could be followed by. Plays like someone who has read the cards.
+pub fn planner(run: &Run, id: PlayerId, rng: &mut Rand) -> Command { think(run, id, 2, rng).1 }
+
+fn options(run: &Run, id: PlayerId, rng: &mut Rand) -> Option<Vec<Command>> {
+    let p = run.pr(id)?;
+    if !p.choices.is_empty() { return None; }
+    let Room::Combat(c) = &run.room else { return None };
+    let f = c.fighter(id)?;
     let look = Look { c, players: &run.players, db: run.db };
     let mut tries: Vec<Command> = vec![];
     if let Some(a) = f.pending.as_ref().map(|p| &p.ask) {
         if a.max == 1 { tries.extend((0..a.options.len() as u32).map(|i| Command::Choose { picks: vec![i] })); if a.min == 0 { tries.push(Command::Choose { picks: vec![] }); } }
         else { for _ in 0..6 { tries.extend(choice(run, p, rng)); } }
-        return best(run, id, tries, None, rng);
+        return Some(tries);
     }
     let mut seen = vec![];
     for card in &f.hand {
@@ -138,19 +142,26 @@ pub fn greedy(run: &Run, id: PlayerId, rng: &mut Rand) -> Command {
             tries.extend(look.targets(d.targeting, f.unit).into_iter().map(|t| Command::UsePotion { slot: slot as u32, target: Some(t) }));
         }
     }
-    best(run, id, tries, Some(Command::EndTurn { ready: true }), rng)
+    Some(tries)
 }
 
-fn best(run: &Run, id: PlayerId, tries: Vec<Command>, or: Option<Command>, rng: &mut Rand) -> Command {
-    let mut top = or.as_ref().map(|_| score(run, id) + 0.2);
-    let mut pick = or.clone();
+/// (value, best command). `depth` = further plays to look ahead.
+fn think(run: &Run, id: PlayerId, depth: usize, rng: &mut Rand) -> (f64, Command) {
+    let Some(p) = run.pr(id) else { return (0.0, Command::Proceed) };
+    let Some(tries) = options(run, id, rng) else {
+        return (score(run, id), choice(run, p, rng).unwrap_or_else(|| if matches!(run.room, Room::Combat(_)) { Command::EndTurn { ready: true } } else { outside(run, p, rng, true) }));
+    };
+    let pending = matches!(&run.room, Room::Combat(c) if c.fighter(id).is_some_and(|f| f.pending.is_some()));
+    let mut seen: Vec<(f64, Command, Run)> = vec![];
     for cmd in tries {
         let mut next = run.clone();
         if next.apply(id, cmd.clone()).is_err() { continue; }
-        let s = score(&next, id) + rng.random_range(0.0..0.1);
-        if top.is_none_or(|t| s > t) { top = Some(s); pick = Some(cmd); }
+        seen.push((score(&next, id) + rng.random_range(0.0..0.1), cmd, next));
     }
-    pick.unwrap_or(Command::Choose { picks: vec![] })
+    let stop = if pending { None } else { Some((score(run, id) + 0.2, Command::EndTurn { ready: true })) };
+    seen.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let plays = seen.into_iter().take(if depth > 0 { 4 } else { 1 }).map(|(s, cmd, next)| (if depth > 0 { think(&next, id, depth - 1, rng).0.max(s) } else { s }, cmd));
+    plays.chain(stop).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((0.0, Command::Choose { picks: vec![] }))
 }
 
 fn score(run: &Run, id: PlayerId) -> f64 {

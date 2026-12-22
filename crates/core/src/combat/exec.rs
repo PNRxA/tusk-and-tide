@@ -66,6 +66,7 @@ impl Fight<'_> {
             if self.steps > STEP_LIMIT || (f.ctx.kind != CtxKind::Dying && !self.c.alive(f.ctx.me)) { continue; }
             let Some(e) = f.todo.pop_front() else { continue };
             self.depth = f.ctx.depth;
+            self.via.clone_from(&f.ctx.via);
             let ask = self.effect(&e, &mut f);
             let Some(ask) = ask else {
                 if !f.todo.is_empty() { t.ops.push(Op::Frame(f)); }
@@ -385,7 +386,8 @@ impl Fight<'_> {
         if (h.once_per_turn && st.turn) || (h.once_per_combat && st.combat) { return; }
         let mut ctx = Ctx {
             me: unit, kind: if h.on == Trigger::Died && !self.c.alive(unit) { CtxKind::Dying } else { CtxKind::Hook }, source: info.source,
-            subject: info.card.clone(), status: info.status.clone(), stacks, trigger: info.amount, killed: info.killed, depth: self.depth + 1, ..Ctx::default()
+            subject: info.card.clone(), status: info.status.clone(), stacks, trigger: info.amount, killed: info.killed, depth: self.depth + 1,
+            via: if let Src::Status(id) = &src { Some(id.clone()) } else { None }, ..Ctx::default()
         };
         if let Src::Card(uid) = src {
             ctx.card = Some(uid);
@@ -680,9 +682,10 @@ impl Fight<'_> {
             self.ev.push(GameEvent::Popup { unit: id, text: "Not yet!".into() });
             return;
         }
-        let killer = from.filter(|f| *f != id).and_then(|f| self.c.unit(f)).map(|u| u.name.clone());
+        let killer = from.filter(|f| *f != id).and_then(|f| self.c.unit(f)).map(|u| u.name.clone())
+            .or_else(|| self.via.as_ref().and_then(|s| self.db.statuses.get(s)).map(|d| d.name.clone()));
         if let Some(u) = self.unit(id) { u.hp = 0; u.alive = false; u.block = 0; u.statuses.clear(); }
-        if killer.is_some() || self.c.killed_by.is_none() { self.c.killed_by = killer.or(Some("Their own wounds".into())); }
+        if killer.is_some() || self.c.killed_by.is_none() { self.c.killed_by = killer.or(Some("Bad judgement".into())); }
         if let Some(f) = self.fighter(pid) {
             f.pending = None;
             f.queue.clear();

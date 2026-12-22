@@ -1,6 +1,5 @@
 //! Read-only rules maths: who is selected, how much, and what the numbers are after modifiers.
 use super::*;
-use crate::tune;
 
 /// Everything an effect can refer to while it resolves.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -25,6 +24,8 @@ pub struct Ctx {
     pub grow: i32,
     pub bonus: i32,
     pub depth: u8,
+    /// Status whose hook this is.
+    pub via: Option<Id>,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum CtxKind { #[default] Hook, Card, Potion, Move, /** last words: runs although the owner is dead */ Dying }

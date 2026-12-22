@@ -1,7 +1,9 @@
 //! Plays whole runs with bots and reports balance numbers.
-//! `cargo run --release -p tt-core --example simulate -- [runs] [players] [greedy|random] [extinction]`
+//! `cargo run --release -p tt-core --example simulate -- [runs] [players] [greedy|planner|random] [extinction]`
 use std::collections::BTreeMap;
-use tt_core::{bot, model::{Rand, stream}, run::*, schema::*};
+use tt_core::{bot, model::{Rand, stream}, protocol::Command, run::*, schema::*};
+
+type Bot = fn(&Run, u32, &mut Rand) -> Command;
 
 #[derive(Default)]
 struct Stats { runs: u32, wins: u32, floors: i64, acts: BTreeMap<i32, u32>, stuck: u32, deaths: BTreeMap<String, u32>, fights: BTreeMap<(i32, String, String), Fight>, class: BTreeMap<String, (u32, u32, i64)>, commands: u64, longest: (usize, String) }
@@ -13,7 +15,7 @@ fn main() {
     let arg = |i: usize| a.get(i).cloned();
     let runs: u32 = arg(1).and_then(|x| x.parse().ok()).unwrap_or(100);
     let party: usize = arg(2).and_then(|x| x.parse().ok()).unwrap_or(1);
-    let greedy = arg(3).is_none_or(|x| x != "random");
+    let bot: Bot = match arg(3).as_deref() { Some("random") => bot::random, Some("planner") => bot::planner, _ => bot::greedy };
     let ext: i32 = arg(4).and_then(|x| x.parse().ok()).unwrap_or(0);
     let brief = arg(5).is_some();
     let next = std::sync::atomic::AtomicU32::new(0);
@@ -24,7 +26,7 @@ fn main() {
             loop {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if i >= runs { return st; }
-                play(i, party, greedy, ext, &mut st);
+                play(i, party, bot, ext, &mut st);
             }
         })).collect();
         h.into_iter().map(|h| h.join().expect("a run panicked")).collect()
@@ -53,7 +55,7 @@ fn main() {
     }
 }
 
-fn play(i: u32, party: usize, greedy: bool, ext: i32, st: &mut Stats) {
+fn play(i: u32, party: usize, think: Bot, ext: i32, st: &mut Stats) {
     let seed = format!("sim{i}");
     let mut rng: Rand = stream(&seed, "bot");
     let mut run = Run::new(RunConfig { code: "SIM".into(), seed, extinction: ext, daily: false });
@@ -73,7 +75,7 @@ fn play(i: u32, party: usize, greedy: bool, ext: i32, st: &mut Stats) {
         let mut progressed = false;
         for n in 1..=party as u32 {
             if run.is_over() { break; }
-            let cmd = if greedy { bot::greedy(&run, n, &mut rng) } else { bot::random(&run, n, &mut rng) };
+            let cmd = think(&run, n, &mut rng);
             st.commands += 1;
             let before = hp(&run);
             progressed |= run.apply(n, cmd).is_ok();
@@ -89,7 +91,7 @@ fn play(i: u32, party: usize, greedy: bool, ext: i32, st: &mut Stats) {
                 if in_turn > st.longest.0 { st.longest = (in_turn, format!("{} seed sim{i} turn {turn}", key.2)); }
             } else if let Some(f) = fight.take() { let lost = run.is_over() && !run.victory(); close(st, f, hp(&run), lost); }
         }
-        if !progressed && greedy && step > 50_000 { break; }
+        if !progressed && step > 50_000 { break; }
     }
     st.runs += 1;
     if !run.is_over() { st.stuck += 1; println!("stuck: sim{i} {:?}", run.fight_info()); }

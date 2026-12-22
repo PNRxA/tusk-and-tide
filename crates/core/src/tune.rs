@@ -27,3 +27,7 @@ pub const EASY_FIGHTS: i32 = 3;
 /// Extinction bonuses to enemy numbers, percent.
 pub const EXT_DAMAGE_PCT: i32 = 12;
 pub const EXT_HP_PCT: i32 = 10;
+
+/// From this turn on every enemy gains Might each turn, so no fight can stall forever.
+pub const RESTLESS_TURN: i32 = 40;
+pub const RESTLESS_MIGHT: i32 = 4;

@@ -203,7 +203,7 @@ impl Run {
     /// Run something inside the current fight, if there is one.
     fn with_fight<T>(&mut self, f: impl FnOnce(&mut Fight) -> T) -> Option<T> {
         let Room::Combat(c) = &mut self.room else { return None };
-        let mut fight = Fight { c, players: &mut self.players, db: self.db, ev: &mut self.ev, uid: &mut self.uid, fired: vec![], steps: 0, depth: 0 };
+        let mut fight = Fight { c, players: &mut self.players, db: self.db, ev: &mut self.ev, uid: &mut self.uid, fired: vec![], steps: 0, depth: 0, via: None };
         let out = f(&mut fight);
         // Units own HP during a fight; mirror it for everyone else.
         for x in &c.fighters {

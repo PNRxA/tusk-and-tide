@@ -2,7 +2,7 @@
 //!
 //! Effects run on small serialisable stacks (`Task`). When a player has to pick cards half-way, only
 //! that player's stack is parked in `Fighter::pending`; everybody else keeps playing.
-use crate::{content::Content, model::*, protocol::*, schema::*};
+use crate::{content::Content, model::*, protocol::*, schema::*, tune};
 use rand::{Rng, seq::SliceRandom};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
@@ -138,6 +138,8 @@ pub struct Fight<'a> {
     pub steps: u32,
     /// Hook nesting of the frame being resolved.
     pub depth: u8,
+    /// Status whose hook is being resolved, to name what killed someone.
+    pub via: Option<Id>,
 }
 
 impl Combat {
@@ -315,7 +317,13 @@ impl Fight<'_> {
         for u in &mut self.c.units {
             for h in u.hooks.iter_mut().chain(u.statuses.iter_mut().flat_map(|s| s.hooks.iter_mut())) { h.turn = false; }
         }
-        for u in self.c.foes() { self.choose_move(u); }
+        for u in self.c.foes() {
+            self.choose_move(u);
+            if self.c.turn >= tune::RESTLESS_TURN {
+                self.set_status(u, "might", tune::RESTLESS_MIGHT);
+                self.ev.push(GameEvent::Popup { unit: u, text: "Restless".into() });
+            }
+        }
         self.ev.push(GameEvent::TurnStarted { side: "players".into(), turn: self.c.turn });
         for (p, u) in self.heroes() {
             let fresh = self.fighter(p).is_some_and(|f| std::mem::take(&mut f.fresh));
