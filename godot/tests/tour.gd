@@ -478,10 +478,15 @@ func _step() -> bool:
 		"over":
 			await wait(5.0)
 			await shoot("over")
-			for i in 80:
-				if not Ui.has_popup():
+			# The Bond dialog comes after the bar has run, and takes its time.
+			var quiet := 0
+			for i in 160:
+				quiet = 0 if Ui.has_popup() else quiet + 1
+				if quiet > 8:
 					break
 				await wait(0.5)
+				if not Ui.has_popup():
+					continue
 				if find_button(Ui.modals.back(), "Wonderful"):
 					await shoot("bond_up")
 					await press("Wonderful")
