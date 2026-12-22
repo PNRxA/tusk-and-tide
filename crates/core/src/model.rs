@@ -139,6 +139,14 @@ pub enum RunChoice {
     Upgrade { n: i32, smith: bool },
     Transform { n: i32 },
     Duplicate,
+    /// No free slot for this one: leave it, or another, behind.
+    Potion { id: Id },
+    /// Not a question: effects that wait for the deck choices before them.
+    Then(Vec<RunEffect>),
+}
+impl RunChoice {
+    /// Picks cards from the deck.
+    pub fn of_deck(&self) -> bool { matches!(self, RunChoice::Remove { .. } | RunChoice::Upgrade { .. } | RunChoice::Transform { .. } | RunChoice::Duplicate) }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -184,6 +192,8 @@ pub struct Player {
     pub relics: Vec<Relic>,
     pub potions: Vec<Option<Id>>,
     pub choices: VecDeque<RunChoice>,
+    /// Questions asked so far, to number them.
+    #[serde(default)] pub questions: u32,
     /// Dropped in and still picking their catch-up rewards: nobody waits for them.
     pub catching_up: bool,
     pub removals: i32,
@@ -204,7 +214,7 @@ impl Player {
         let hp = class_hp(class);
         Player {
             id, name: name.chars().take(24).collect(), class, connected: true, hp, max_hp: hp, gold: 99,
-            deck: vec![], relics: vec![], potions: vec![None; 3], choices: VecDeque::new(), catching_up: false,
+            deck: vec![], relics: vec![], potions: vec![None; 3], choices: VecDeque::new(), questions: 0, catching_up: false,
             removals: 0, lifts: 0, potion_chance: 40, rare_pity: -5, here: Here::default(), tally: Tally::default(),
             rng: stream(seed, &format!("player{seat}")), draw_rng: stream(seed, &format!("draw{seat}")),
         }
@@ -227,6 +237,8 @@ impl Player {
         self.gold = now;
         delta
     }
+    /// Drop the front choice; what comes next is a new question.
+    pub fn next_question(&mut self) -> Option<RunChoice> { self.questions += 1; self.choices.pop_front() }
     pub fn has_relic(&self, id: &str) -> bool { self.relics.iter().any(|r| r.id == id) }
     pub fn starter(class: Class) -> (&'static [(&'static str, usize)], &'static str) {
         STARTERS.iter().find(|s| s.0 == class).map(|s| (s.1, s.2)).unwrap_or((&[], ""))

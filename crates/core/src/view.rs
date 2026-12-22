@@ -68,7 +68,7 @@ impl Look<'_> {
             id: u.id, name: u.name.clone(), sprite: u.form.as_ref().unwrap_or(&u.sprite).clone(), player: u.player, hp: u.hp, max_hp: u.max_hp, block: u.block, alive: u.alive,
             statuses: u.statuses.iter().filter_map(|s| {
                 let d = self.db.statuses.get(&s.id)?;
-                Some(StatusView { id: s.id.clone(), name: d.name.clone(), kind: d.kind, amount: s.n, text: status_text(d, s.n, self.chill_limit(u)), show_amount: d.stacks })
+                Some(StatusView { id: s.id.clone(), name: d.name.clone(), kind: d.kind, amount: s.n, text: status_text(d, s.n, self.chill_limit(u), self.heal_pct(u.id)), show_amount: d.stacks })
             }).collect(),
             intent: if u.player.is_none() && u.alive { self.intent(u, viewer) } else { None },
             ready: f.is_some_and(|f| f.ready) || away, energy: f.map_or(0, |f| f.energy), hand_size: f.map_or(0, |f| f.hand.len() as i32),
@@ -105,8 +105,10 @@ impl Look<'_> {
 
     pub fn ask_view(self, p: PlayerId) -> Option<ChoiceView> {
         let f = self.c.fighter(p)?;
-        let ask = &f.pending.as_ref()?.ask;
+        let Pending { ask, id, .. } = f.pending.as_ref()?;
+        // Odd in a fight, even outside: see `Run::choice_view`.
         Some(ChoiceView {
+            id: id.wrapping_mul(2) | 1,
             prompt: ask.prompt.clone(), min: ask.min, max: ask.max,
             options: ask.options.iter().map(|c| ChoiceOption::Card { card: self.card_view(f, f.card(c.uid).unwrap_or(c)) }).collect(),
         })

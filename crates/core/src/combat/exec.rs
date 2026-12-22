@@ -7,10 +7,19 @@ const DEPTH_LIMIT: u8 = 12;
 
 /// Effects still to run, sharing one context.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Frame { pub ctx: Ctx, pub todo: VecDeque<Effect> }
-impl Frame {
-    pub fn new(ctx: Ctx, effects: &[Effect]) -> Frame { Frame { ctx, todo: effects.iter().cloned().collect() } }
+pub struct Frame {
+    pub ctx: Ctx,
+    pub todo: VecDeque<Effect>,
+    /// Hits still to come of the attack being resolved; hooks run between them.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub swing: Option<Swing>,
 }
+impl Frame {
+    pub fn new(ctx: Ctx, effects: &[Effect]) -> Frame { Frame { ctx, todo: effects.iter().cloned().collect(), swing: None } }
+}
+
+/// The rest of a multi-hit attack.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Swing { pub base: i32, pub times: i32, pub to: Who }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Op {
@@ -64,12 +73,18 @@ impl Fight<'_> {
                 continue;
             };
             if self.steps > STEP_LIMIT || (f.ctx.kind != CtxKind::Dying && !self.c.alive(f.ctx.me)) { continue; }
-            let Some(e) = f.todo.pop_front() else { continue };
             self.depth = f.ctx.depth;
             self.via.clone_from(&f.ctx.via);
+            self.reacting = f.ctx.kind == CtxKind::Hook;
+            if self.swing(&mut f) {
+                t.ops.push(Op::Frame(f));
+                t.ops.extend(self.fired.drain(..).rev());
+                continue;
+            }
+            let Some(e) = f.todo.pop_front() else { continue };
             let ask = self.effect(&e, &mut f);
             let Some(ask) = ask else {
-                if !f.todo.is_empty() { t.ops.push(Op::Frame(f)); }
+                if !f.todo.is_empty() || f.swing.is_some() { t.ops.push(Op::Frame(f)); }
                 t.ops.extend(self.fired.drain(..).rev());
                 continue;
             };
@@ -81,7 +96,8 @@ impl Fight<'_> {
                 t.ops.extend(self.fired.drain(..).rev());
             } else if driver == Some(pid) {
                 t.ops.push(Op::Frame(f));
-                if let Some(x) = self.fighter(pid) { x.pending = Some(Pending { ask, task: t }); }
+                let id = self.player(pid).map_or(0, |p| { p.questions += 1; p.questions });
+                if let Some(x) = self.fighter(pid) { x.pending = Some(Pending { ask, task: t, id }); }
                 return;
             } else {
                 // Someone else's hook wants a pick: hand it to them and carry on.
@@ -92,10 +108,11 @@ impl Fight<'_> {
     }
 
     pub(super) fn resolve(&mut self, p: PlayerId, pending: Pending, picks: &[u32]) {
-        let Pending { ask, task: mut t } = pending;
+        let Pending { ask, task: mut t, .. } = pending;
         let cards: Vec<Card> = picks.iter().filter_map(|i| ask.options.get(*i as usize).cloned()).collect();
         if let Some(Op::Frame(mut f)) = t.ops.pop() {
             self.depth = f.ctx.depth;
+            self.reacting = f.ctx.kind == CtxKind::Hook;
             self.perform(ask.act, cards, &mut f);
             t.ops.push(Op::Frame(f));
             t.ops.extend(self.fired.drain(..).rev());
@@ -117,7 +134,11 @@ impl Fight<'_> {
                     if !fresh { self.shift_status(u, &id, -1); }
                 }
             }
-            Op::Act(u) => self.act(u),
+            Op::Act(u) => {
+                self.acting = Some(u);
+                self.spared.clear();
+                self.act(u);
+            }
             Op::TurnBegin(p) => self.turn_begin(p),
             Op::DrawHand(p) => {
                 let Some(f) = self.c.fighter(p) else { return };
@@ -155,7 +176,9 @@ impl Fight<'_> {
 
     // ------------------------------------------------------------ turns
 
-    fn turn_begin(&mut self, p: PlayerId) {
+    /// Reset what lasts a turn. Done for the whole party before anyone's hooks run, so that
+    /// what one player hands out at the start of the turn is not wiped by the next one's reset.
+    pub(super) fn refresh(&mut self, p: PlayerId) {
         let Some(unit) = self.c.fighter(p).map(|f| f.unit) else { return };
         if !self.c.alive(unit) { return; }
         if self.c.turn > 1 { self.expire_block(unit); }
@@ -168,6 +191,10 @@ impl Fight<'_> {
             f.echo.clear();
             for c in f.hand.iter_mut().chain(&mut f.draw).chain(&mut f.discard) { for h in &mut c.hooks { h.turn = false; } }
         }
+    }
+
+    fn turn_begin(&mut self, p: PlayerId) {
+        let Some(unit) = self.c.fighter(p).map(|f| f.unit).filter(|u| self.c.alive(*u)) else { return };
         self.fired.extend([Op::Fire(Trigger::TurnStart, unit), Op::Decay(unit, Decay::TurnStart), Op::DrawHand(p), Op::Fire(Trigger::AfterDraw, unit)]);
     }
 
@@ -190,8 +217,12 @@ impl Fight<'_> {
     fn decay(&mut self, id: UnitId, when: Decay) {
         let Some(u) = self.c.unit(id) else { return };
         let list: Vec<(Id, i32)> = u.statuses.iter().map(|s| (s.id.clone(), s.n)).collect();
+        // What an answer to its own attack did to this unit counts from its next turn.
+        let spared = if when == Decay::TurnEnd && self.acting == Some(id) { self.acting = None; std::mem::take(&mut self.spared) } else { vec![] };
         for (s, n) in list {
             let Some(d) = self.db.statuses.get(&s) else { continue };
+            let new: i32 = spared.iter().filter(|x| x.0 == s).map(|x| x.1).sum();
+            if new > 0 && n <= new { continue; }
             match (d.decay, when) {
                 (Decay::TurnEnd, Decay::TurnEnd) if !self.decays_late(id, &s) => self.shift_status(id, &s, -n.signum()),
                 (Decay::TurnStart, Decay::TurnStart) => self.shift_status(id, &s, -n.signum()),
@@ -235,7 +266,7 @@ impl Fight<'_> {
 
     pub fn play(&mut self, p: PlayerId, uid: CardUid, target: Option<UnitId>) -> Result<(), Refusal> {
         let look = self.look();
-        let Some(f) = self.c.fighter(p) else { return Err(("not_fighting", "You join the fight next turn.")) };
+        let Some(f) = self.c.fighter(p) else { return Err(("not_fighting", crate::run::not_fighting(self.c.held.contains(&p)))) };
         if !self.c.alive(f.unit) { return Err(("downed", "You are down. Your team can still win this.")); }
         if self.c.side != Side::Players { return Err(("not_your_turn", "Not your turn.")); }
         if f.ended { return Err(("turn_over", "Your turn has ended.")); }
@@ -439,15 +470,14 @@ impl Fight<'_> {
             Effect::Damage { amount, times, to } => {
                 f.ctx.last_damage = 0;
                 f.ctx.killed = false;
+                f.swing = None;
                 let pacified = self.c.unit(me).is_some_and(|u| u.player.is_none())
                     && self.look().mods(me).iter().any(|(m, _)| matches!(m, Modifier::CantPlay(CardFilter::Any | CardFilter::Kind(CardKind::Attack))));
                 if pacified { return None; }
                 let base = self.look().base_damage(amount, &f.ctx);
                 let times = num(self, times, f).clamp(0, 99);
-                for _ in 0..times {
-                    if !self.c.alive(me) && f.ctx.kind != CtxKind::Dying { break; }
-                    for to in self.who(to, &f.ctx) { self.hit(to, base, f); }
-                }
+                f.swing = Some(Swing { base, times, to: to.clone() });
+                self.swing(f);
             }
             Effect::RawDamage { amount, to } => {
                 f.ctx.last_damage = 0;
@@ -471,8 +501,7 @@ impl Fight<'_> {
                 }
             }
             Effect::Heal { amount, to } => {
-                let mut n = num(self, amount, f);
-                if self.c.unit(me).is_some_and(|u| u.player.is_none()) { n = (i64::from(n) * i64::from(self.c.hp_pct) / 100) as i32; }
+                let n = self.look().healing(me, amount, &f.ctx);
                 for to in self.who(to, &f.ctx) { self.heal(to, n); }
             }
             Effect::Block { amount, to } => {
@@ -502,7 +531,12 @@ impl Fight<'_> {
             }
             Effect::Energy { amount, to } => {
                 let n = num(self, amount, f);
-                for p in self.who_players(to, &f.ctx) { if let Some(x) = self.fighter(p) { x.energy = x.energy.saturating_add(n).clamp(0, 99); } }
+                let now = self.c.side == Side::Players;
+                for p in self.who_players(to, &f.ctx) {
+                    let Some(x) = self.fighter(p) else { continue };
+                    // Outside the player turn it would be gone before it could be spent: keep it for the next.
+                    if now { x.energy = x.energy.saturating_add(n).clamp(0, 99); } else { let u = x.unit; self.shift_status(u, "next_energy", n); }
+                }
             }
             Effect::AddCard { card, pile, count, upgraded, to } => {
                 let n = num(self, count, f).clamp(0, 20);
@@ -544,6 +578,13 @@ impl Fight<'_> {
                 let n = num(self, count, f);
                 if n > 0 && let Some(x) = own.and_then(|p| self.fighter(p)) { x.echo.push((n, filter.clone())); }
             }
+            Effect::CostSelf { by, combat } => {
+                let uid = f.ctx.card?;
+                if let Some(c) = self.fighter(own?).and_then(|x| x.card_mut(uid)) {
+                    let n = if *combat { &mut c.cost_combat } else { &mut c.cost_turn };
+                    *n = (*n + by).clamp(-99, 99);
+                }
+            }
             Effect::GrowSelf { amount } => {
                 let uid = f.ctx.card?;
                 if let Some(c) = self.fighter(own?).and_then(|x| x.card_mut(uid)) { c.grow = (c.grow + amount).clamp(-BIG, BIG); }
@@ -582,7 +623,8 @@ impl Fight<'_> {
             Effect::Summon { enemy, count } => {
                 for _ in 0..num(self, count, f).clamp(0, MAX_ENEMIES as i32) {
                     let Some(u) = self.spawn(enemy) else { break };
-                    if self.c.side != Side::Enemies { self.choose_move(u); }
+                    // Nobody could answer a move picked once the players are done: it waits for their next turn.
+                    if self.c.side == Side::Players { self.choose_move(u); }
                     self.ev.push(GameEvent::Summoned { unit: u, id: enemy.clone() });
                     self.fire(Trigger::CombatStart, u, Info::default());
                 }
@@ -604,6 +646,16 @@ impl Fight<'_> {
     }
 
     // ------------------------------------------------------------ hurting
+
+    /// Land the next hit of the attack in progress. False when there is none.
+    fn swing(&mut self, f: &mut Frame) -> bool {
+        let Some(s) = f.swing.as_mut().filter(|s| s.times > 0) else { f.swing = None; return false };
+        s.times -= 1;
+        let (base, to) = (s.base, s.to.clone());
+        if s.times == 0 { f.swing = None; }
+        for to in self.who(&to, &f.ctx) { self.hit(to, base, f); }
+        true
+    }
 
     /// One attack hit.
     fn hit(&mut self, to: UnitId, base: i32, f: &mut Frame) {
@@ -723,7 +775,9 @@ impl Fight<'_> {
         let db = self.db;
         let Some(d) = db.statuses.get(id) else { return };
         if n == 0 || !self.c.alive(to) { return; }
-        if n > 0 && let Some(from) = from {
+        // Bonuses are for hurting others, not for a card that makes its owner shiver.
+        let own_goal = d.kind == StatusKind::Debuff && from == Some(to);
+        if n > 0 && !own_goal && let Some(from) = from {
             n = n.saturating_add(self.look().sum(from, |m| match m { Modifier::StatusBonus(s, v) if s == id => Some(*v), _ => None }));
         }
         // Lowering your own statuses is a cost, not a debuff.
@@ -748,9 +802,10 @@ impl Fight<'_> {
         let now = self.c.unit(to).map_or(0, |u| u.status(id));
         if now == had || !(n > 0 || harmful) { return; }
         if had == 0 && self.c.side == Side::Enemies && let Some(s) = self.unit(to).and_then(|u| u.statuses.iter_mut().find(|s| s.id == id)) { s.fresh = true; }
+        if n > 0 && self.reacting && d.kind == StatusKind::Debuff { self.spare(to, id, now - had); }
         let info = |source| Info { source, amount: (now - had).abs(), status: Some(id.to_string()), ..Info::default() };
         self.fire(Trigger::StatusGained, to, info(from));
-        if let Some(from) = from { self.fire(Trigger::StatusApplied, from, info(Some(to))); }
+        if let Some(from) = from.filter(|f| *f != to) { self.fire(Trigger::StatusApplied, from, info(Some(to))); }
         if id == "chill" { self.check_chill(to); }
     }
 
@@ -761,9 +816,12 @@ impl Fight<'_> {
         let player = u.player.is_some();
         self.shift_status_to(to, "chill", 0);
         if let Some(u) = self.unit(to) { u.freezes += 1; }
-        if player { self.shift_status(to, "next_energy", -1); } else { self.shift_status(to, "stunned", 1); }
+        if player { self.shift_status(to, "next_energy", -1); } else { self.shift_status(to, "stunned", 1); self.spare(to, "stunned", 1); }
         self.ev.push(GameEvent::Popup { unit: to, text: if player { "Chilled" } else { "Frozen" }.into() });
     }
+
+    /// Remember a debuff gained in the middle of a unit's own turn, so the end of that turn does not count.
+    fn spare(&mut self, to: UnitId, id: &str, n: i32) { if self.acting == Some(to) { self.spared.push((id.into(), n)); } }
 
     /// Raw stack change: no Ward, no hooks.
     fn shift_status(&mut self, to: UnitId, id: &str, by: i32) {

@@ -8,6 +8,7 @@ const CARDS: &str = r#"[
   (id: "roar", name: "Roar", pool: Dino, kind: Skill, rarity: Starter, cost: E(1), effects: [Draw(amount: N(1))], upgrade: (cost: E(0)), art: (motif: "roar")),
   (id: "flurry", name: "Flurry", pool: Dino, kind: Attack, rarity: Common, cost: E(1), targeting: Enemy, effects: [Damage(amount: N(3), times: N(3))], upgrade: (cost: E(0)), art: (motif: "claw")),
   (id: "scatter", name: "Scatter", pool: Dino, kind: Attack, rarity: Common, cost: E(1), effects: [Repeat(times: N(30), effects: [Damage(amount: N(1), to: RandomFoe)])], upgrade: (cost: E(0)), art: (motif: "claw")),
+  (id: "scatter_all", name: "Scatter All", pool: Dino, kind: Attack, rarity: Common, cost: E(1), effects: [Damage(amount: N(3), times: N(3), to: AllFoes)], upgrade: (cost: E(0)), art: (motif: "claw")),
   (id: "sift", name: "Sift", pool: Dino, kind: Skill, rarity: Common, cost: E(0), effects: [Discard(pick: UpTo(2)), Draw(amount: LastCards), Block(amount: N(1))], upgrade: (cost: E(1)), art: (motif: "claw")),
   (id: "toss", name: "Toss", pool: Dino, kind: Skill, rarity: Common, cost: E(0), effects: [Discard(pick: Choose(1)), Block(amount: N(2))], upgrade: (cost: E(1)), art: (motif: "claw")),
   (id: "rind", name: "Rind", pool: Dino, kind: Skill, rarity: Uncommon, cost: E(1), effects: [Block(amount: N(1))], hooks: [(on: ThisDiscarded, effects: [GainGold(amount: N(7))])], upgrade: (cost: E(0)), art: (motif: "claw")),
@@ -665,4 +666,424 @@ fn texts() {
     assert_eq!(t("sift", 0), "Discard up to [b]2[/b] cards. Draw [b]1[/b] card per card discarded. Gain [b]1[/b] [kw=block]Block[/kw].");
     assert_eq!(t("tired", 0), "Lose [b]1[/b] [kw=energy]Energy[/kw] next turn. Lose [b]2[/b] [kw=might]Might[/kw].");
     assert_eq!(t("duo", 0), "An ally gains [b]4[/b] [kw=block]Block[/kw].");
+}
+
+// ------------------------------------------------------------ regressions, on the shipped content
+
+/// A fight of the real game.
+fn real(party: u32, encounter: &str) -> Run {
+    let db = crate::content::content();
+    assert!(db.encounters.contains_key(encounter));
+    let mut r = Run::with_content(RunConfig { code: "T".into(), seed: "seed".into(), extinction: 0, daily: false }, db);
+    for i in 1..=party { r.add_player(i, "P", Class::Dino); }
+    r.fight(Some(encounter.into()));
+    for i in 1..=party { fighter(&mut r, i).hand.clear(); }
+    r
+}
+fn relic(r: &mut Run, p: PlayerId, id: &str) { assert!(r.db.relics.contains_key(id)); r.p(p).unwrap().relics.push(Relic { id: id.into(), hooks: vec![] }); }
+fn next(r: &mut Run, i: usize, mv: &str) { foe(r, i).next = Some(mv.into()); }
+fn set(r: &mut Run, unit: UnitId, id: &str, n: i32) { combat(r).units.iter_mut().find(|u| u.id == unit).unwrap().statuses.retain(|s| s.id != id); if n != 0 { status(r, unit, id, n); } }
+fn intent(r: &Run) -> String { let RoomView::Combat { combat } = r.view(1).room else { panic!() }; combat.enemies[0].intent.as_ref().unwrap().text.clone() }
+
+#[test]
+fn footing_breaks_once_per_attack() {
+    let mut r = real(1, "a1_matriarch");
+    let (me, it) = (hero(&mut r, 1).id, foe(&mut r, 0).id);
+    set(&mut r, me, "might", 3);
+    set(&mut r, it, "footing", 5);
+    let c = give(&mut r, 1, "gnaw");
+    let hp = foe(&mut r, 0).hp;
+    play(&mut r, 1, c, None);
+    let u = foe(&mut r, 0);
+    assert_eq!((hp - u.hp, u.status("stunned"), u.status("footing")), (18, 1, 0));
+}
+
+#[test]
+fn amber_shell_cracks_between_hits() {
+    for (shell, dealt) in [(5, 1 + 2 + 3), (1, 5 + 6 + 6)] {
+        let mut r = real(1, "a1_amber");
+        let (me, it) = (hero(&mut r, 1).id, foe(&mut r, 0).id);
+        set(&mut r, me, "might", 3);
+        set(&mut r, it, "amber_shell", shell);
+        let c = give(&mut r, 1, "gnaw");
+        let hp = foe(&mut r, 0).hp;
+        play(&mut r, 1, c, None);
+        assert_eq!((hp - foe(&mut r, 0).hp, foe(&mut r, 0).status("amber_shell")), (dealt, (shell - 3).max(0)));
+    }
+}
+
+#[test]
+fn a_saved_fight_resumes_between_two_hits() {
+    let mut r = fight(1, "dummies");
+    r.players[0].relics.push(Relic { id: "chooser".into(), hooks: vec![] });
+    foe(&mut r, 0).hp = 2;
+    foe(&mut r, 1).hp = 100;
+    let u = hand(&mut r, 1, &["scatter_all", "tuck", "bite"]);
+    play(&mut r, 1, u[0], None);
+    assert_eq!(foe(&mut r, 1).hp, 97, "first hit landed, the second waits for the pick");
+    let mut r2: Run = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
+    r2.db = world();
+    for r in [&mut r, &mut r2] { r.apply(1, Command::Choose { picks: vec![0] }).unwrap(); assert_eq!(foe(r, 1).hp, 91); }
+}
+
+#[test]
+fn start_of_turn_gifts_reach_every_seat() {
+    for owner in 1..=2 {
+        let mut r = real(2, "a1_matriarch");
+        relic(&mut r, owner, "three_way_pact");
+        let me = hero(&mut r, owner).id;
+        for (s, n) in [("rising_tide", 3), ("pull_of_the_moon", 1), ("low_tide", 1)] { set(&mut r, me, s, n); }
+        for turn in 2..=5 {
+            next(&mut r, 0, "paw");
+            end(&mut r, 1);
+            end(&mut r, 2);
+            assert_eq!(combat(&mut r).turn, turn);
+            assert_eq!([hero(&mut r, 1).block, hero(&mut r, 2).block], [3, 3], "owner {owner}");
+            let e = if turn == 5 { 4 } else { 3 };
+            assert_eq!([fighter(&mut r, 1).energy, fighter(&mut r, 2).energy], [e, e], "owner {owner} turn {turn}");
+        }
+    }
+}
+
+#[test]
+fn drain_heals_what_it_took() {
+    for party in [1, 4] {
+        let mut r = real(party, "a3_newt_bat");
+        foe(&mut r, 1).next = None;
+        next(&mut r, 0, "drain");
+        assert!(intent(&r).ends_with("Heals for the damage dealt."), "{}", intent(&r));
+        let u = foe(&mut r, 0);
+        (u.max_hp, u.hp) = (900, 10);
+        let before: i32 = (1..=party).map(|p| hero(&mut r, p).hp).sum();
+        let bat = foe(&mut r, 0).id;
+        let mut ev = vec![];
+        for p in 1..=party { ev = r.apply(p, Command::EndTurn { ready: true }).unwrap(); }
+        let took: i32 = ev.iter().filter_map(|e| match e { GameEvent::Damage { from: Some(f), amount, .. } if *f == bat => Some(*amount), _ => None }).sum();
+        assert!(before > 0 && took >= 8 * party as i32);
+        assert_eq!(foe(&mut r, 0).hp, 10 + took);
+    }
+}
+
+#[test]
+fn heals_on_screen_are_the_real_numbers() {
+    let mut r = real(3, "a3_phoenix");
+    let pct = combat(&mut r).hp_pct;
+    assert!(pct > 200);
+    next(&mut r, 0, "smoulder");
+    let u = foe(&mut r, 0);
+    (u.max_hp, u.hp) = (9000, 5000);
+    let it = u.id;
+    set(&mut r, it, "regen", 6);
+    let (big, small) = (70 * pct / 100, 6 * pct / 100);
+    assert!(intent(&r).contains(&format!("[b]{big}[/b] HP")), "{}", intent(&r));
+    let tip = |r: &Run, s: &str| { let RoomView::Combat { combat } = r.view(1).room else { panic!() }; combat.enemies[0].statuses.iter().find(|x| x.id == s).unwrap().text.clone() };
+    assert!(tip(&r, "regen").starts_with(&format!("Heals {small} HP")), "{}", tip(&r, "regen"));
+    set(&mut r, it, "pack_bond", 2);
+    assert!(tip(&r, "pack_bond").contains(&format!("heals {} HP", 10 * pct / 100)));
+    set(&mut r, it, "pack_bond", 0);
+    for p in 1..=3 { end(&mut r, p); }
+    assert_eq!(foe(&mut r, 0).hp, 5000 + big + small);
+    // Heroes heal what it says.
+    let me = hero(&mut r, 1).id;
+    set(&mut r, me, "regen", 6);
+    let RoomView::Combat { combat } = r.view(1).room else { panic!() };
+    assert!(combat.allies[0].statuses.iter().any(|s| s.text.starts_with("Heals 6 HP")));
+}
+
+#[test]
+fn a_stun_in_answer_to_an_attack_costs_the_next_turn() {
+    let mut r = real(1, "a2_walrus");
+    let me = hero(&mut r, 1).id;
+    set(&mut r, me, "thorns", 3);
+    next(&mut r, 0, "tusk");
+    foe(&mut r, 0).block = 2;
+    end(&mut r, 1);
+    let u = foe(&mut r, 0);
+    assert_eq!((u.status("stunned"), u.status("exposed")), (1, 2));
+    let ev = r.apply(1, Command::EndTurn { ready: true }).unwrap();
+    assert!(!ev.iter().any(|e| matches!(e, GameEvent::EnemyMove { .. })), "skipped");
+    let u = foe(&mut r, 0);
+    assert_eq!((u.status("stunned"), u.status("exposed")), (0, 1));
+    let ev = r.apply(1, Command::EndTurn { ready: true }).unwrap();
+    assert!(ev.iter().any(|e| matches!(e, GameEvent::EnemyMove { .. })), "once");
+}
+
+#[test]
+fn energy_won_on_the_enemy_turn_is_kept() {
+    let mut r = real(2, "a1_matriarch");
+    relic(&mut r, 1, "lifeline");
+    hero(&mut r, 2).hp = 1;
+    next(&mut r, 0, "sweep");
+    end(&mut r, 1);
+    end(&mut r, 2);
+    assert!(!hero(&mut r, 2).alive);
+    assert_eq!(fighter(&mut r, 1).energy, 5);
+}
+
+#[test]
+fn what_hatches_after_the_turn_waits_for_the_next() {
+    let mut r = real(1, "a3_slime");
+    let me = hero(&mut r, 1).id;
+    set(&mut r, me, "colony", 4);
+    foe(&mut r, 0).hp = 2;
+    let hp = hero(&mut r, 1).hp;
+    let ev = r.apply(1, Command::EndTurn { ready: true }).unwrap();
+    assert_eq!(ev.iter().filter(|e| matches!(e, GameEvent::Summoned { .. })).count(), 2);
+    assert!(!ev.iter().any(|e| matches!(e, GameEvent::EnemyMove { .. })));
+    assert_eq!(hero(&mut r, 1).hp, hp);
+    let RoomView::Combat { combat } = r.view(1).room else { panic!() };
+    assert!(combat.enemies.iter().all(|u| u.intent.is_some()));
+}
+
+/// Both players won and look at a card reward.
+fn won(party: u32) -> Run {
+    let mut r = fight(party, "dummy");
+    foe(&mut r, 0).hp = 1;
+    let c = give(&mut r, 1, "bite");
+    play(&mut r, 1, c, None);
+    assert!(matches!(r.room, Room::Rewards { .. }));
+    r
+}
+
+#[test]
+fn skipping_rewards_skips_them() {
+    let mut r = won(2);
+    let (g, n) = (r.players[1].gold, r.players[1].deck.len());
+    r.apply(1, Command::Proceed).unwrap();
+    r.apply(2, Command::Proceed).unwrap();
+    let p = &r.players[1];
+    assert!(matches!(r.room, Room::Map));
+    assert_eq!((p.gold, p.deck.len(), p.choices.len(), p.catching_up), (g, n, 0, false));
+    let node = r.map.options()[0];
+    r.apply(1, Command::VoteNode { node }).unwrap();
+    assert!(matches!(r.room, Room::Map), "their vote counts");
+    r.apply(2, Command::VoteNode { node }).unwrap();
+    assert_eq!(combat(&mut r).party, 2);
+}
+
+#[test]
+fn the_second_boss_knows_the_party_size() {
+    let mut r = won(4);
+    r.room = Room::Rewards { boss: true };
+    r.encore = Some("boss".into());
+    for p in 1..=4 { r.apply(p, Command::Proceed).unwrap(); }
+    let c = combat(&mut r);
+    assert_eq!((c.fighters.len(), c.party, c.hp_pct), (4, 4, 100 + crate::tune::coop_hp_pct(Tier::Boss, 4)));
+    // Even when everybody is still busy choosing.
+    let mut r = start(3);
+    for p in &mut r.players { p.catching_up = true; p.choices.push_back(RunChoice::Duplicate); }
+    r.fight(Some("boss".into()));
+    assert_eq!(combat(&mut r).party, 3);
+}
+
+#[test]
+fn an_abandoned_fight_goes_on_with_the_clock() {
+    let mut r = fight(2, "brute");
+    hero(&mut r, 1).hp = 1;
+    end(&mut r, 1);
+    end(&mut r, 2);
+    assert!(r.tick().is_empty(), "someone is playing");
+    assert_eq!(r.holdups(), vec![2]);
+    r.set_connected(2, false);
+    assert_eq!((combat(&mut r).turn, r.holdups()), (2, vec![]));
+    assert!(!r.tick().is_empty());
+    assert_eq!(combat(&mut r).turn, 3, "one round at a time");
+    r.set_connected(1, false);
+    assert!(r.tick().is_empty(), "nobody is watching");
+    assert_eq!(combat(&mut r).turn, 3);
+    r.set_connected(1, true);
+    for _ in 0..200 { if r.is_over() { break; } r.tick(); }
+    assert!(r.is_over());
+    assert!(r.tick().is_empty());
+}
+
+#[test]
+fn a_newcomer_everyone_waits_for_is_a_holdup() {
+    let mut r = fight(1, "brute");
+    r.floor = 12;
+    r.add_player(2, "Late", Class::Dino);
+    hero(&mut r, 1).hp = 1;
+    assert_eq!(r.holdups(), vec![1]);
+    end(&mut r, 1);
+    assert!(!r.is_over());
+    assert_eq!(r.holdups(), vec![2]);
+    assert!(!r.view(1).players[1].ready);
+}
+
+#[test]
+fn an_open_question_is_not_ready() {
+    let mut r = won(2);
+    let at = r.players[0].here.rewards.iter().position(|x| matches!(x, Reward::Card(_))).unwrap() as u32;
+    r.apply(1, Command::Proceed).unwrap();
+    assert!(r.view(2).players[0].ready);
+    r.apply(1, Command::TakeReward { index: at }).unwrap();
+    assert!(!r.view(2).players[0].ready);
+    r.apply(2, Command::Proceed).unwrap();
+    assert_eq!(r.holdups(), vec![1]);
+    r.apply(1, Command::Choose { picks: vec![0] }).unwrap();
+    assert!(matches!(r.room, Room::Map));
+
+    let mut r = fight(2, "dummies");
+    let u = hand(&mut r, 1, &["toss", "tuck", "tuck"]);
+    play(&mut r, 1, u[0], None);
+    fighter(&mut r, 1).ready = true;
+    assert!(!r.view(2).players[0].ready);
+}
+
+#[test]
+fn leaving_is_not_a_revival() {
+    let mut r = fight(2, "brute");
+    hero(&mut r, 2).hp = 1;
+    end(&mut r, 1);
+    end(&mut r, 2);
+    r.remove_player(2);
+    r.add_player(9, "Same", Class::Dino);
+    end(&mut r, 1);
+    assert!(combat(&mut r).fighter(9).is_none());
+    assert!(r.apply(9, Command::EndTurn { ready: true }).unwrap_err().message.starts_with("You sit this fight out"));
+    r.add_player(10, "True", Class::Dino);
+    end(&mut r, 1);
+    assert!(combat(&mut r).fighter(10).is_some(), "only as many as left");
+    hero(&mut r, 1).hp = 1;
+    hero(&mut r, 10).hp = 1;
+    for _ in 0..3 { if !r.is_over() { for p in [1, 10] { let _ = r.apply(p, Command::EndTurn { ready: true }); } } }
+    assert!(r.is_over(), "no hope from the bench");
+}
+
+#[test]
+fn effects_wait_for_the_deck_choice_before_them() {
+    let db = crate::content::content();
+    let setup = || { let mut r = Run::with_content(RunConfig { code: "T".into(), seed: "s".into(), extinction: 0, daily: false }, db); r.add_player(1, "P", Class::Dino); r };
+    let mut r = setup();
+    r.give_relic(1, "strange_seed");
+    r.finish_call();
+    let p = &r.players[0];
+    assert!(p.deck.iter().all(|c| c.id != "parasite" && c.up == 0));
+    r.apply(1, Command::Choose { picks: vec![0, 1, 2] }).unwrap();
+    let p = &r.players[0];
+    assert!(p.choices.is_empty());
+    assert_eq!((p.deck.iter().filter(|c| c.id == "parasite").count(), p.deck.iter().filter(|c| c.up > 0).count()), (1, 3));
+    // The blessing: a card, then two transforms, then the price.
+    let mut r = setup();
+    r.effects(1, &[RunEffect::CardReward { pool: None, rarity: Some(Rarity::Rare), upgraded: false }, RunEffect::TransformCards(2), RunEffect::AddCard("doubt".into())]);
+    r.finish_call();
+    r.apply(1, Command::Choose { picks: vec![0] }).unwrap();
+    let ch = r.view(1).me.choice.unwrap();
+    assert!(!ch.options.iter().any(|o| matches!(o, ChoiceOption::Card { card } if card.id == "doubt")));
+    r.apply(1, Command::Choose { picks: vec![0, 1] }).unwrap();
+    assert!(r.players[0].deck.iter().any(|c| c.id == "doubt"));
+    assert!(r.view(1).me.choice.is_none());
+}
+
+#[test]
+fn a_dry_cork_stops_potions_already_held() {
+    let mut r = real(2, "a1_matriarch");
+    r.players[0].potions[0] = Some("ginger_fizz".into());
+    assert!(r.view(1).me.potions[0].as_ref().unwrap().usable);
+    relic(&mut r, 1, "dry_cork");
+    assert!(!r.view(1).me.potions[0].as_ref().unwrap().usable);
+    assert_eq!(r.apply(1, Command::UsePotion { slot: 0, target: None }).unwrap_err().code, "no_potions");
+    r.apply(1, Command::GivePotion { slot: 0, to: 2 }).unwrap();
+}
+
+#[test]
+fn each_incoming_only_pays_for_itself() {
+    let mut r = real(1, "a1_matriarch");
+    give(&mut r, 1, "incoming");
+    give(&mut r, 1, "incoming");
+    end(&mut r, 1);
+    let costs: Vec<i32> = fighter(&mut r, 1).hand.iter().filter(|c| c.id == "incoming").map(|c| c.cost_combat).collect();
+    assert_eq!(costs, [-1, -1]);
+    let text = crate::view::plain_card(r.db, &Card::new(0, "incoming", 0)).text;
+    assert!(text.contains("this costs [b]1[/b] less this fight"), "{text}");
+}
+
+#[test]
+fn chilling_yourself_is_nobodys_payoff() {
+    let mut r = real(1, "a1_matriarch");
+    relic(&mut r, 1, "rime_gauntlet");
+    relic(&mut r, 1, "glacier_heart");
+    give(&mut r, 1, "frostbite");
+    next(&mut r, 0, "paw");
+    let ev = r.apply(1, Command::EndTurn { ready: true }).unwrap();
+    assert_eq!(hero(&mut r, 1).status("chill"), 1);
+    assert!(!ev.iter().any(|e| matches!(e, GameEvent::RelicTriggered { id, .. } if id == "glacier_heart")));
+}
+
+#[test]
+fn potions_that_do_not_fit_are_a_choice() {
+    let mut r = start(1);
+    r.room = Room::Map;
+    r.players[0].potions = vec![Some("tea".into()); 3];
+    r.effects(1, &[RunEffect::Potion("bomb".into()), RunEffect::Potion("bomb".into())]);
+    r.finish_call();
+    let ch = r.view(1).me.choice.unwrap();
+    assert_eq!((ch.min, ch.max, ch.options.len()), (1, 1, 4));
+    let ev = r.apply(1, Command::Choose { picks: vec![2] }).unwrap();
+    assert!(ev.iter().any(|e| matches!(e, GameEvent::PotionLost { id, .. } if id == "tea")));
+    assert_eq!(r.players[0].potions, [Some("tea".into()), Some("bomb".into()), Some("tea".into())]);
+    r.apply(1, Command::Choose { picks: vec![0] }).unwrap();
+    assert_eq!(r.players[0].potions.iter().filter(|p| p.as_deref() == Some("bomb")).count(), 1);
+    // Paying for them needs room.
+    let c = crate::content::content().events["weather_vendor"].pages[0].options[1].requires.clone().unwrap();
+    r.players[0].gold = 500;
+    assert!(!r.holds(1, &c));
+    r.players[0].potions[0] = None;
+    assert!(r.holds(1, &c));
+}
+
+#[test]
+fn a_question_keeps_its_number_while_others_play() {
+    let mut r = fight(2, "dummies");
+    let u = hand(&mut r, 1, &["toss", "toss", "tuck", "tuck", "tuck"]);
+    let v = hand(&mut r, 2, &["bite", "tuck"]);
+    play(&mut r, 1, u[0], None);
+    let ask = |r: &Run| { let c = r.view(1).me.choice.unwrap(); let ids: Vec<CardUid> = c.options.iter().map(|o| match o { ChoiceOption::Card { card } => card.uid, _ => 0 }).collect(); (c.id, ids) };
+    let first = ask(&r);
+    let it = foe(&mut r, 0).id;
+    play(&mut r, 2, v[0], Some(it));
+    end(&mut r, 2);
+    assert_eq!(ask(&r), first);
+    assert!(first.0 > 0);
+    // Asking the same thing again is a new question.
+    r.apply(1, Command::Choose { picks: vec![1] }).unwrap();
+    play(&mut r, 1, u[1], None);
+    assert_ne!(ask(&r).0, first.0);
+    // Old saves and old servers have no numbers.
+    assert_eq!(serde_json::from_str::<ChoiceView>(r#"{"prompt":"","options":[],"min":0,"max":0}"#).unwrap().id, 0);
+}
+
+#[test]
+fn saves_from_before_still_load() {
+    let mut r = fight(2, "dummies");
+    let u = hand(&mut r, 1, &["toss", "tuck", "tuck"]);
+    play(&mut r, 1, u[0], None);
+    fn strip(v: &mut serde_json::Value) {
+        match v {
+            serde_json::Value::Object(m) => {
+                for k in ["departed", "held", "nudged", "questions", "swing"] { m.remove(k); }
+                if m.contains_key("ask") { m.remove("id"); }
+                m.values_mut().for_each(strip);
+            }
+            serde_json::Value::Array(l) => l.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    let mut old = serde_json::to_value(&r).unwrap();
+    strip(&mut old);
+    let mut r: Run = serde_json::from_value(old).unwrap();
+    r.db = world();
+    assert!(r.view(1).me.choice.unwrap().id > 0);
+    r.apply(1, Command::Choose { picks: vec![0] }).unwrap();
+}
+
+#[test]
+fn the_validator_knows_these_mistakes() {
+    let core = include_str!("../content/statuses/core.ron");
+    let cards = r#"[(id: "x", name: "X", pool: Dino, kind: Attack, rarity: Rare, cost: E(1), effects: [], hooks: [(on: InHandTurnEnd, effects: [ModifyCost(pick: All, by: -1, filter: Id("x"))])], art: (motif: "x"))]"#;
+    let statuses = r#"[(id: "y", name: "Y", kind: Buff, hooks: [(on: TurnEnd, effects: [Heal(amount: N(10))])], text: "Heals 10 HP.", icon: "x")]"#;
+    let (c, e) = Content::parse_files(&[("cards/x", cards), ("statuses/core", core), ("statuses/x", statuses)]);
+    assert!(e.is_empty(), "{e:?}");
+    let e = crate::validate::validate(&c).errors;
+    assert!(e.iter().any(|e| e.starts_with("card x") && e.contains("CostSelf")) && e.iter().any(|e| e.starts_with("status y") && e.contains("{heal:")));
 }

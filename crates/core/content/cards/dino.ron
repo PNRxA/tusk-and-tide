@@ -299,7 +299,7 @@
         flavor: "The fern has teeth."),
     (id: "incoming", name: "Incoming!", pool: Dino, kind: Attack, rarity: Rare, cost: E(5), keywords: [Retain],
         effects: [Damage(amount: N(38), to: AllFoes)],
-        hooks: [(on: InHandTurnEnd, effects: [ModifyCost(pick: All, by: -1, filter: Id("incoming"), combat: true)])],
+        hooks: [(on: InHandTurnEnd, effects: [CostSelf(by: -1, combat: true)])],
         upgrade: (effects: [Damage(amount: N(50), to: AllFoes)]),
         art: (motif: "meteor", bg: "night", fx: "embers"),
         flavor: "She knows what a falling star looks like from underneath."),

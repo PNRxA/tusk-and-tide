@@ -77,6 +77,8 @@ pub struct Run {
     pub(crate) depth: u8,
 }
 
+pub(crate) fn not_fighting(held: bool) -> &'static str { if held { "You sit this fight out: the seat's last owner left during it." } else { "You join the fight next turn." } }
+
 pub fn act_name(act: i32) -> &'static str { match act { 1 => "Fernwild", 2 => "Frostbite Shelf", 3 => "Emberpeak", _ => "The Long Night" } }
 
 impl Run {
@@ -151,7 +153,7 @@ impl Run {
                 Twist::HeadStart => extra.push(RunEffect::UpgradeRandom(2)),
                 Twist::Haunted => extra.extend([RunEffect::RandomRelic(Some(Rarity::Boss)), RunEffect::RandomCard { pool: Some(Pool::Curse), rarity: None }, RunEffect::RandomCard { pool: Some(Pool::Curse), rarity: None }]),
                 Twist::LeanTimes => extra.push(RunEffect::RemoveCards(2)),
-                Twist::Pantry => extra.extend([RunEffect::RandomPotion, RunEffect::RandomPotion, RunEffect::RandomPotion]),
+                Twist::Pantry => extra.extend(vec![RunEffect::RandomPotion; self.pr(id).map_or(0, |p| p.potions.len())]),
                 Twist::BigGame | Twist::LongTeeth | Twist::Brambles => {}
             }
         }
@@ -161,7 +163,25 @@ impl Run {
         self.effects(id, &extra);
         if self.floor > 0 && let Some(p) = self.p(id) { p.catching_up = !p.choices.is_empty(); }
         self.welcome(id);
+        self.with_fight(|f| f.newcomer(id));
         self.finish_call()
+    }
+
+    /// Call every few seconds while someone is connected. Time only matters in a fight where all who
+    /// still stand are away and a downed team-mate watches: each call plays one round of it.
+    pub fn tick(&mut self) -> Vec<GameEvent> {
+        self.with_fight(|f| f.tick());
+        self.finish_call()
+    }
+
+    /// Connected players somebody else is waiting for right now.
+    pub fn holdups(&self) -> Vec<PlayerId> {
+        let late: Vec<PlayerId> = match &self.room {
+            Room::Over { .. } => vec![],
+            Room::Combat(c) => Look { c, players: &self.players, db: self.db }.holdups(),
+            _ => self.awaited().into_iter().filter(|p| !self.is_ready(p)).map(|p| p.id).collect(),
+        };
+        if self.players.iter().any(|p| p.connected && !late.contains(&p.id)) { late } else { vec![] }
     }
 
     /// Give one player their private share of the current room.
@@ -201,7 +221,7 @@ impl Run {
         Ok(self.finish_call())
     }
 
-    fn finish_call(&mut self) -> Vec<GameEvent> {
+    pub(crate) fn finish_call(&mut self) -> Vec<GameEvent> {
         // An empty party freezes the run; the next player to join picks it up.
         if !self.players.is_empty() { self.settle(); }
         std::mem::take(&mut self.ev)
@@ -210,7 +230,7 @@ impl Run {
     /// Run something inside the current fight, if there is one.
     fn with_fight<T>(&mut self, f: impl FnOnce(&mut Fight) -> T) -> Option<T> {
         let Room::Combat(c) = &mut self.room else { return None };
-        let mut fight = Fight { c, players: &mut self.players, db: self.db, ev: &mut self.ev, uid: &mut self.uid, fired: vec![], steps: 0, depth: 0, via: None };
+        let mut fight = Fight { c, players: &mut self.players, db: self.db, ev: &mut self.ev, uid: &mut self.uid, fired: vec![], steps: 0, depth: 0, via: None, reacting: false, acting: None, spared: vec![] };
         let out = f(&mut fight);
         // Units own HP during a fight; mirror it for everyone else.
         for x in &c.fighters {
@@ -253,7 +273,7 @@ impl Run {
             Command::EndTurn { ready } => {
                 let Room::Combat(c) = &mut self.room else { return err("no_fight", "There is no fight.") };
                 if c.side != Side::Players { return err("not_your_turn", "Not your turn."); }
-                let Some(f) = c.fighters.iter_mut().find(|f| f.player == id) else { return err("not_fighting", "You join the fight next turn.") };
+                let Some(f) = c.fighters.iter_mut().find(|f| f.player == id) else { return err("not_fighting", not_fighting(c.held.contains(&id))) };
                 if f.ended && !ready { return err("turn_over", "Your turn has ended."); }
                 f.ready = ready;
                 Ok(())
@@ -325,8 +345,9 @@ impl Run {
     fn use_potion(&mut self, id: PlayerId, slot: usize, target: Option<UnitId>) -> Result<(), CmdError> {
         let Some(potion) = self.potion_at(id, slot) else { return err("no_potion", "There is no potion there.") };
         let Some(def) = self.db.potions.get(&potion) else { return err("no_potion", "Unknown potion.") };
+        if self.pr(id).is_some_and(|p| p.has_mod(self.db, &Modifier::NoPotions)) { return err("no_potions", "You can no longer use potions. A team-mate still can."); }
         if let Room::Combat(c) = &self.room {
-            let Some(f) = c.fighter(id) else { return err("not_fighting", "You join the fight next turn.") };
+            let Some(f) = c.fighter(id) else { return err("not_fighting", not_fighting(c.held.contains(&id))) };
             if !c.alive(f.unit) { return err("downed", "You are down. Your team can still win this."); }
             if c.side != Side::Players { return err("not_your_turn", "Not your turn."); }
             let (unit, targeting) = (f.unit, def.targeting);
@@ -442,11 +463,7 @@ impl Run {
     fn settle(&mut self) {
         for _ in 0..12 {
             for i in 0..self.players.len() {
-                // Choices without options answer themselves.
-                while let Some(c) = self.players[i].choices.front() {
-                    if self.bounds(&self.players[i], c).1 > 0 { break; }
-                    self.players[i].choices.pop_front();
-                }
+                self.skip_questions(self.players[i].id);
                 if self.players[i].choices.is_empty() { self.players[i].catching_up = false; }
             }
             match &self.room {
@@ -547,7 +564,9 @@ impl Run {
             return;
         };
         for p in &mut self.players { p.here = Here::default(); }
-        let party = self.players.iter().filter(|p| !p.catching_up).count().max(1) as i32;
+        let seated = self.players.iter().filter(|p| !p.catching_up).count();
+        // When everyone is busy choosing, whoever is here will be along.
+        let party = if seated > 0 { seated } else { self.players.iter().filter(|p| p.connected).count().max(1) } as i32;
         let ext = self.cfg.extinction;
         let (dmg_at, hp_at) = match def.tier { Tier::Elite => (3, 8), Tier::Boss => (4, 9), _ => (2, 7) };
         let mut hp = 100 + tune::coop_hp_pct(def.tier, party);
@@ -640,7 +659,7 @@ impl Run {
             boss: db.encounters.get(&self.boss).map(|e| e.name.clone()).unwrap_or_default(),
             me: PlayerView {
                 id, deck: me.map(|p| p.deck.iter().map(|c| plain_card(db, c)).collect()).unwrap_or_default(),
-                potions: me.map(|p| p.potions.iter().map(|x| x.as_ref().map(|x| potion_view(db, x, fight.is_some() || db.potions.get(x).is_some_and(Run::works_outside)))).collect()).unwrap_or_default(),
+                potions: me.map(|p| p.potions.iter().map(|x| x.as_ref().map(|x| potion_view(db, x, !p.has_mod(db, &Modifier::NoPotions) && (fight.is_some() || db.potions.get(x).is_some_and(Run::works_outside))))).collect()).unwrap_or_default(),
                 choice: me.and_then(|p| self.choice_view(p)).or(fight.and_then(|l| l.ask_view(id))),
                 removal_cost: me.map_or(tune::REMOVAL_COST, |p| self.removal_cost(p)),
             },
@@ -654,12 +673,17 @@ impl Run {
         }
     }
 
-    fn summary_of(&self, p: &Player) -> PlayerSummary {
-        let ready = match &self.room {
+    /// Done here, with nothing left to answer.
+    fn is_ready(&self, p: &Player) -> bool {
+        !p.connected || (p.choices.is_empty() && match &self.room {
             Room::Map => p.here.vote.is_some(),
-            Room::Combat(c) => c.fighter(p.id).is_some_and(|f| f.ready || !c.alive(f.unit)),
+            Room::Combat(c) => c.fighter(p.id).is_some_and(|f| (f.ready && f.pending.is_none()) || !c.alive(f.unit)),
             _ => p.here.done,
-        } || !p.connected;
+        })
+    }
+
+    fn summary_of(&self, p: &Player) -> PlayerSummary {
+        let ready = self.is_ready(p);
         PlayerSummary {
             id: p.id, name: p.name.clone(), class: p.class, hp: p.hp, max_hp: p.max_hp, gold: p.gold, connected: p.connected, ready,
             relics: p.relics.iter().map(|r| relic_view(self.db, r)).collect(), potions: p.potions.clone(), deck_size: p.deck.len() as i32,
@@ -678,12 +702,16 @@ impl Run {
             RunChoice::Upgrade { .. } => format!("Choose {} to upgrade", n(max)),
             RunChoice::Transform { .. } => format!("Choose {} to transform", n(max)),
             RunChoice::Duplicate => "Choose a card to copy".into(),
+            RunChoice::Potion { .. } => "No room for another potion: choose one to leave behind".into(),
+            RunChoice::Then(_) => return None,
         };
         let options = match c {
             RunChoice::Relics { relics } => relics.iter().map(|r| ChoiceOption::Relic { relic: relic_id_view(self.db, r) }).collect(),
+            RunChoice::Potion { .. } => self.spare_potions(p, c).iter().map(|(_, x)| ChoiceOption::Potion { potion: potion_view(self.db, x, false) }).collect(),
             c => self.candidates(p, c).iter().map(|c| ChoiceOption::Card { card: plain_card(self.db, c) }).collect(),
         };
-        Some(ChoiceView { prompt, options, min, max })
+        // Even outside a fight, odd in one, so the two can never be mistaken for each other.
+        Some(ChoiceView { id: p.questions.wrapping_add(1).wrapping_mul(2), prompt, options, min, max })
     }
 
     fn room_view(&self, id: PlayerId, fight: Option<Look>) -> RoomView {

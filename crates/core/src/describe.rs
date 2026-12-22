@@ -320,7 +320,6 @@ impl Writer<'_> {
             Effect::ModifyCost { pick, by, from, filter, combat } => {
                 let span = if *combat { "this fight" } else { "this turn" };
                 let delta = if *by < 0 { format!("{} less", b(-by)) } else { format!("{} more", b(*by)) };
-                if matches!(filter, CardFilter::Id(id) if id == self.own) { return Clause::whole(format!("This costs {delta} {span}")); }
                 let one = matches!(pick, Pick::Choose(1) | Pick::Random(1));
                 let place = if *from == Pile::Hand { String::new() } else { format!(" in your {}", pile(*from)) };
                 let who = match pick { Pick::Choose(_) | Pick::UpTo(_) => format!("{} you choose", self.picked(pick, filter)), Pick::All => format!("{}{}", self.picked(pick, filter), if place.is_empty() { " in your hand" } else { "" }), _ => self.picked(pick, filter) };
@@ -337,6 +336,7 @@ impl Writer<'_> {
                 let (n, tail) = self.plain(count);
                 Clause::whole(format!("Your next {n} {} this turn are played twice{tail}", self.noun(filter, 2)))
             }
+            Effect::CostSelf { by, combat } => Clause::whole(format!("This costs {} {} {}", b(by.abs()), if *by < 0 { "less" } else { "more" }, if *combat { "this fight" } else { "this turn" })),
             Effect::GrowSelf { amount } => Clause::whole(format!("This card grows by {} this fight", b(*amount))),
             Effect::TransformSelf { into } => {
                 let raw = self.db.cards.get(into).map_or("", |c| &c.name);
@@ -564,7 +564,11 @@ fn enemy_effects(db: &'static Content, v: &[Effect], live: Option<(Look, &Unit, 
             }
             Effect::RawDamage { amount, to } => format!("Deals {} damage to {}.", value(amount), whom(to)),
             Effect::LoseHp { amount, to } => if *to == Who::Me { format!("Loses {} HP.", value(amount)) } else { format!("{} {} HP.", gets(to, "lose"), value(amount)) },
-            Effect::Heal { amount, to } => format!("{} {} HP.", gets(to, "heal"), value(amount)),
+            Effect::Heal { amount: Amount::LastDamage, to } => format!("{} for the damage dealt.", gets(to, "heal")),
+            Effect::Heal { amount, to } => {
+                let n = match (&live, &ctx) { (Some((l, u, _)), Some(c)) => b(l.healing(u.id, amount, c)), _ => value(amount) };
+                format!("{} {n} HP.", gets(to, "heal"))
+            }
             Effect::Block { amount, to } => {
                 let n = match (&live, &ctx) { (Some((l, u, _)), Some(c)) => b(l.block(u.id, l.amount(amount, c), CtxKind::Move)), _ => value(amount) };
                 format!("{} {n} {}.", gets(to, "gain"), block())
@@ -599,12 +603,28 @@ fn enemy_effects(db: &'static Content, v: &[Effect], live: Option<(Look, &Unit, 
     }
 }
 
-/// Status tooltip with its numbers filled in.
-pub fn status_text(d: &StatusDef, n: i32, chill_limit: i32) -> String { fill(&d.text, &n.to_string(), chill_limit) }
+/// Status tooltip with its numbers filled in. `{heal:10}` and `{heal:n}` are HP healed, which grow
+/// by `heal_pct` on enemies.
+pub fn status_text(d: &StatusDef, n: i32, chill_limit: i32, heal_pct: i32) -> String {
+    let mut out = String::new();
+    let mut rest = d.text.as_str();
+    while let Some((before, (what, after))) = rest.split_once("{heal:").and_then(|(a, b)| Some((a, b.split_once('}')?))) {
+        out += before;
+        out += &scale(what.parse().unwrap_or(n), heal_pct).to_string();
+        rest = after;
+    }
+    fill(&(out + rest), &n.to_string(), chill_limit)
+}
+/// The same text without a unit to scale for.
+pub fn plain_heals(text: &str) -> String {
+    let mut out = text.replace("{heal:n}", "{n}");
+    while let Some((before, (what, after))) = out.split_once("{heal:").and_then(|(a, b)| Some((a, b.split_once('}')?))) { out = format!("{before}{what}{after}"); }
+    out
+}
 
 /// Put a number into a status text and drop the bits that only make sense for more than one.
 fn fill(text: &str, n: &str, chill_limit: i32) -> String {
-    let t = text.replace("{n}", n).replace("{limit}", &chill_limit.to_string());
+    let t = plain_heals(text).replace("{n}", n).replace("{limit}", &chill_limit.to_string());
     if n != "1" && n != "[b]1[/b]" { return t.replace("time(s)", "times"); }
     t.replace(&format!(", {n} times"), "").replace(&format!(" Happens {n} time(s)."), "").replace(&format!("{n} turns"), &format!("{n} turn")).replace(&format!("{n} more cards"), &format!("{n} more card"))
 }

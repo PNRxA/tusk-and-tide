@@ -26,10 +26,10 @@ pub const CORE_STATUSES: [&str; 20] = [
 #[derive(Clone, Copy, PartialEq)]
 enum Owner { Card { aimed: bool }, Enemy, Passive }
 
-struct V<'a> { c: &'a Content, at: String, r: Report }
+struct V<'a> { c: &'a Content, at: String, r: Report, /** card being checked */ own: Id }
 
 pub fn validate(c: &Content) -> Report {
-    let mut v = V { c, at: String::new(), r: Report::default() };
+    let mut v = V { c, at: String::new(), r: Report::default(), own: Id::new() };
     v.cards();
     v.statuses();
     v.relics();
@@ -100,8 +100,9 @@ impl V<'_> {
         let enemy_only = matches!(e, Summon { .. } | Flee | Die | StealGold { .. });
         if enemy_only && matches!(o, Owner::Card { .. }) { self.err(format!("{e:?} is for enemies only")); }
         let needs_hand = matches!(e, Discover { .. } | Discard { .. } | Exhaust { .. } | Move { .. } | UpgradeCards { .. } | Duplicate { .. }
-            | ModifyCost { .. } | PlayTop { .. } | Echo { .. } | GrowSelf { .. } | TransformSelf { .. } | ExhaustSelf | EndTurn);
+            | ModifyCost { .. } | PlayTop { .. } | Echo { .. } | GrowSelf { .. } | CostSelf { .. } | TransformSelf { .. } | ExhaustSelf | EndTurn);
         if needs_hand && o == Owner::Enemy { self.err(format!("{e:?} does nothing for an enemy")); }
+        if matches!(e, ModifyCost { filter: CardFilter::Id(id), .. } if *id == self.own) { self.err("ModifyCost on its own id hits every copy in hand: use CostSelf"); }
         match e {
             Damage { amount, times, to } => { self.amount(amount, o); self.amount(times, o); self.who(to, o); }
             RawDamage { amount, to } | LoseHp { amount, to } | Heal { amount, to } | Block { amount, to } | Draw { amount, to } | Energy { amount, to } => { self.amount(amount, o); self.who(to, o); }
@@ -121,7 +122,7 @@ impl V<'_> {
             Summon { enemy, count } => { self.enemy(enemy); self.amount(count, o); }
             If { cond, then, otherwise } => { self.cond(cond, o); self.effects(then, o); self.effects(otherwise, o); }
             Repeat { times, effects } => { self.amount(times, o); self.effects(effects, o); }
-            GrowSelf { .. } | ExhaustSelf | EndTurn | Flee | Die => {}
+            GrowSelf { .. } | CostSelf { .. } | ExhaustSelf | EndTurn | Flee | Die => {}
         }
     }
 
@@ -155,6 +156,7 @@ impl V<'_> {
     fn cards(&mut self) {
         for (id, c) in &self.c.cards {
             self.at = format!("card {id}");
+            self.own.clone_from(id);
             let junk = matches!(c.pool, Pool::Status | Pool::Curse);
             let aimed = |t: Targeting| Owner::Card { aimed: t != Targeting::None };
             self.effects(&c.effects, aimed(c.targeting));
@@ -184,6 +186,7 @@ impl V<'_> {
     }
 
     fn statuses(&mut self) {
+        self.own.clear();
         self.at = "statuses".into();
         for s in CORE_STATUSES { self.status(s); }
         for (id, s) in &self.c.statuses {
@@ -191,6 +194,7 @@ impl V<'_> {
             self.modifiers(&s.modifiers);
             self.hooks(&s.hooks, false, false);
             if s.text.is_empty() { self.err("text is empty"); }
+            if s.hooks.iter().any(|h| heals(&h.effects)) && !s.text.contains("{heal:") { self.err("heals: write the number as {heal:10} or {heal:n}, it is bigger on enemies in co-op"); }
         }
     }
 
@@ -274,7 +278,7 @@ impl V<'_> {
     }
 
     fn run_cond(&mut self, c: &RunCond) {
-        match c { RunCond::HasRelic(r) => self.relic(r), RunCond::HasCard(f) => self.filter(f), _ => {} }
+        match c { RunCond::HasRelic(r) => self.relic(r), RunCond::HasCard(f) => self.filter(f), RunCond::All(v) => v.iter().for_each(|c| self.run_cond(c)), _ => {} }
     }
 
     fn run_effects(&mut self, v: &[RunEffect], pages: Option<&BTreeSet<&str>>) {
@@ -355,6 +359,16 @@ impl V<'_> {
         self.at = "card pool Curse".into();
         if !self.c.cards.values().any(|x| x.pool == Pool::Curse) { self.err("needs at least 1 curse"); }
     }
+}
+
+/// Is there a heal in here whose size is written in the data?
+fn heals(v: &[Effect]) -> bool {
+    v.iter().any(|e| match e {
+        Effect::Heal { amount, .. } => !amount.derived(),
+        Effect::If { then, otherwise, .. } => heals(then) || heals(otherwise),
+        Effect::Repeat { effects, .. } => heals(effects),
+        _ => false,
+    })
 }
 
 /// Does this effect list mention `Who::Target` anywhere?

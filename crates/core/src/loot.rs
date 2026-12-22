@@ -147,8 +147,35 @@ impl Run {
         // Relics that gain relics, gold hooks that give gold...
         if self.depth > 8 { return; }
         self.depth += 1;
-        for e in v { self.run_effect(pid, e, out); }
+        for e in v {
+            // "Transform 3 cards, then add a curse": what touches the deck keeps its place in the queue.
+            let deck = matches!(e, RunEffect::AddCard(_) | RunEffect::RandomCard { .. } | RunEffect::UpgradeRandom(_));
+            if deck && let Some(p) = self.p(pid) && p.choices.iter().any(|c| c.of_deck() || matches!(c, RunChoice::Then(_))) {
+                match p.choices.back_mut() { Some(RunChoice::Then(l)) => l.push(e.clone()), _ => p.choices.push_back(RunChoice::Then(vec![e.clone()])) }
+                continue;
+            }
+            self.run_effect(pid, e, out);
+        }
         self.depth -= 1;
+    }
+
+    /// Drop choices that answer themselves, and run what was waiting behind the last one.
+    pub(crate) fn skip_questions(&mut self, pid: PlayerId) {
+        while let Some(p) = self.pr(pid) && let Some(c) = p.choices.front() {
+            if !matches!(c, RunChoice::Then(_)) && self.bounds(p, c).1 > 0 { return; }
+            if let Some(RunChoice::Then(l)) = self.p(pid).and_then(Player::next_question) {
+                for e in &l { self.run_effect(pid, e, &mut Outcome::default()); }
+            }
+        }
+    }
+
+    /// A potion that was won: with no free slot, its owner picks what stays behind.
+    fn find_potion(&mut self, pid: PlayerId, id: &str) {
+        if self.give_potion(pid, id) || !self.db.potions.contains_key(id) { return; }
+        let db = self.db;
+        let Some(p) = self.pr(pid) else { return };
+        if p.potions.is_empty() || p.has_mod(db, &Modifier::NoPotions) { self.ev.push(GameEvent::PotionLost { player: pid, id: id.into() }); }
+        else { self.ask(pid, RunChoice::Potion { id: id.into() }); }
     }
 
     fn run_effect(&mut self, pid: PlayerId, e: &RunEffect, out: &mut Outcome) {
@@ -190,8 +217,8 @@ impl Run {
                 if let Some(p) = self.p(pid) { p.relics.retain(|r| r.id != *id); }
                 self.resize_potions(pid);
             }
-            RunEffect::Potion(id) => { self.give_potion(pid, id); }
-            RunEffect::RandomPotion => if let Some(id) = self.roll_potion(pid) { self.give_potion(pid, &id); },
+            RunEffect::Potion(id) => self.find_potion(pid, id),
+            RunEffect::RandomPotion => if let Some(id) = self.roll_potion(pid) { self.find_potion(pid, &id); },
             RunEffect::LosePotions => if let Some(p) = self.p(pid) { p.potions.iter_mut().for_each(|s| *s = None); },
             RunEffect::Fight { encounter, rewards } => if db.encounters.contains_key(encounter) && self.brawl.is_none() { self.brawl = Some((encounter.clone(), rewards.clone())); },
             RunEffect::Page(id) => out.page = Some(id.clone()),
@@ -224,6 +251,8 @@ impl Run {
             RunCond::HasCard(f) => p.deck.iter().any(|c| c.matches(self.db, f)),
             RunCond::IsClass(c) => p.class == *c,
             RunCond::Party(n) => self.players.len() as i32 >= *n,
+            RunCond::PotionSlot => p.potions.iter().any(Option::is_none) && !p.has_mod(self.db, &Modifier::NoPotions),
+            RunCond::All(v) => v.iter().all(|c| self.holds(pid, c)),
         }
     }
 
@@ -301,24 +330,31 @@ impl Run {
             RunChoice::Cards { cards, .. } => cards.clone(),
             RunChoice::Upgrade { .. } => p.deck.iter().filter(|c| c.upgradable(self.db)).cloned().collect(),
             RunChoice::Remove { .. } | RunChoice::Transform { .. } | RunChoice::Duplicate => p.deck.clone(),
-            RunChoice::Relics { .. } => vec![],
+            RunChoice::Relics { .. } | RunChoice::Potion { .. } | RunChoice::Then(_) => vec![],
         }
     }
     /// (min, max, number of options)
     pub(crate) fn bounds(&self, p: &Player, c: &RunChoice) -> (i32, i32, i32) {
-        let len = match c { RunChoice::Relics { relics } => relics.len(), c => self.candidates(p, c).len() } as i32;
+        let len = match c { RunChoice::Relics { relics } => relics.len(), RunChoice::Potion { .. } => self.spare_potions(p, c).len(), RunChoice::Then(_) => 0, c => self.candidates(p, c).len() } as i32;
         match c {
             RunChoice::Cards { .. } | RunChoice::Relics { .. } => (0, 1.min(len), len),
             RunChoice::Remove { n, paid: Some(_) } | RunChoice::Upgrade { n, smith: true } => (0, (*n).min(len), len),
             RunChoice::Remove { n, .. } | RunChoice::Upgrade { n, .. } | RunChoice::Transform { n } => ((*n).min(len), (*n).min(len), len),
-            RunChoice::Duplicate => (1.min(len), 1.min(len), len),
+            RunChoice::Duplicate | RunChoice::Potion { .. } => (1.min(len), 1.min(len), len),
+            RunChoice::Then(_) => (0, 0, 0),
         }
+    }
+    /// The new potion first (so that is what an absent player leaves), then the ones already held.
+    /// The slot is None for the new one.
+    pub(crate) fn spare_potions(&self, p: &Player, c: &RunChoice) -> Vec<(Option<usize>, Id)> {
+        let RunChoice::Potion { id } = c else { return vec![] };
+        std::iter::once((None, id.clone())).chain(p.potions.iter().enumerate().filter_map(|(i, x)| Some((Some(i), x.clone()?)))).collect()
     }
 
     /// Carry out the front choice. Indices are already validated.
     pub(crate) fn decide(&mut self, pid: PlayerId, picks: &[u32]) {
         let Some(p) = self.p(pid) else { return };
-        let Some(c) = p.choices.pop_front() else { return };
+        let Some(c) = p.next_question() else { return };
         let Some(p) = self.pr(pid) else { return };
         let cards: Vec<Card> = { let all = self.candidates(p, &c); picks.iter().filter_map(|i| all.get(*i as usize).cloned()).collect() };
         match c {
@@ -348,6 +384,15 @@ impl Run {
                 if smith { self.fire(pid, Trigger::RestTaken, 1, None); }
             }
             RunChoice::Transform { .. } => for c in cards { self.transform(pid, c.uid); },
+            RunChoice::Then(_) => {}
+            RunChoice::Potion { id } => {
+                let Some(p) = self.p(pid) else { return };
+                // A slot may have come free in the meantime.
+                let swap = picks.first().and_then(|i| (*i as usize).checked_sub(1));
+                let old = if p.potions.iter().any(Option::is_none) { None } else { swap.and_then(|i| p.potions.get_mut(i)).and_then(Option::take) };
+                if let Some(id) = old { self.ev.push(GameEvent::PotionLost { player: pid, id }); }
+                if !self.give_potion(pid, &id) { self.ev.push(GameEvent::PotionLost { player: pid, id }); }
+            }
             RunChoice::Duplicate => for c in cards { let n = self.new_card(&c.id, c.up); self.add_to_deck(pid, n); },
         }
     }
@@ -378,10 +423,12 @@ impl Run {
         if let Some(p) = self.p(pid) { p.here.rewards = out; }
     }
 
-    /// Pocket what someone who is away (or still catching up) left lying around.
+    /// Pocket what someone who is away (or still catching up) left lying around. Whoever pressed
+    /// Proceed did not want it.
     pub(crate) fn collect_leftovers(&mut self, pid: PlayerId) {
         let Some(p) = self.p(pid) else { return };
-        for r in std::mem::take(&mut p.here.rewards) {
+        let left = std::mem::take(&mut p.here.rewards);
+        for r in if p.here.done { vec![] } else { left } {
             match r {
                 Reward::Gold(n) => self.gold(pid, n),
                 Reward::Relic(id) => self.give_relic(pid, &id),
@@ -394,7 +441,11 @@ impl Run {
             }
         }
         // Abandoned smithing or paid removals simply did not happen.
-        if let Some(p) = self.p(pid) { p.choices.retain(|c| !matches!(c, RunChoice::Remove { paid: Some(_), .. } | RunChoice::Upgrade { smith: true, .. })); }
+        let off = |c: &RunChoice| matches!(c, RunChoice::Remove { paid: Some(_), .. } | RunChoice::Upgrade { smith: true, .. });
+        if let Some(p) = self.p(pid) {
+            if p.choices.front().is_some_and(off) { p.questions += 1; }
+            p.choices.retain(|c| !off(c));
+        }
     }
 
     // ------------------------------------------------------------ shop

@@ -30,6 +30,8 @@ pub struct Ctx {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum CtxKind { #[default] Hook, Card, Potion, Move, /** last words: runs although the owner is dead */ Dying }
 
+pub fn scale(n: i32, pct: i32) -> i32 { (i64::from(n) * i64::from(pct) / 100).clamp(-i64::from(BIG), i64::from(BIG)) as i32 }
+
 /// Read-only access to a fight.
 #[derive(Clone, Copy)]
 pub struct Look<'a> { pub c: &'a Combat, pub players: &'a [Player], pub db: &'static Content }
@@ -204,6 +206,14 @@ impl<'a> Look<'a> {
         if self.unit(from).is_some_and(|u| u.player.is_none()) { n = n * i64::from(100 + tune::COOP_BLOCK_PCT * (self.c.party - 1)) / 100; }
         n.clamp(0, i64::from(BIG)) as i32
     }
+
+    /// HP one unit gets from a heal of `me`. Fixed numbers of enemies grow with the party like
+    /// their HP does; numbers taken from damage dealt already have.
+    pub fn healing(self, me: UnitId, a: &Amount, ctx: &Ctx) -> i32 {
+        let n = self.amount(a, ctx);
+        if a.derived() { n } else { scale(n, self.heal_pct(me)) }
+    }
+    pub fn heal_pct(self, unit: UnitId) -> i32 { if self.unit(unit).is_some_and(|u| u.player.is_none()) { self.c.hp_pct } else { 100 } }
 
     pub fn max_energy(self, unit: UnitId) -> i32 { (3 + self.sum(unit, |m| match m { Modifier::EnergyPerTurn(v) => Some(*v), _ => None })).clamp(0, 99) }
 

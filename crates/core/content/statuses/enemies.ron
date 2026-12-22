@@ -29,14 +29,13 @@
         hooks: [
             (on: Died, effects: [Apply(status: "might", amount: Stacks, to: OtherAllies), Heal(amount: N(10), to: OtherAllies)]),
         ],
-        text: "When it dies, every other enemy heals 10 HP and gains {n} Might.",
+        text: "When it dies, every other enemy heals {heal:10} HP and gains {n} Might.",
         icon: "paw amber",
     ),
     (
         id: "amber_shell",
         name: "Amber Shell",
         kind: Buff,
-        can_go_negative: true,
         modifiers: [DamageTaken(-1)],
         hooks: [
             (on: Attacked, when: StatusAtLeast(Me, "amber_shell", 1), effects: [Apply(status: "amber_shell", amount: N(-1), to: Me)]),
@@ -48,7 +47,6 @@
         id: "footing",
         name: "Footing",
         kind: Buff,
-        can_go_negative: true,
         hooks: [
             (on: HpLost, when: StatusAtLeast(Me, "footing", 1), effects: [Apply(status: "footing", amount: Mul(Trigger, -1), to: Me), If(cond: Not(StatusAtLeast(Me, "footing", 1)), then: [Remove(status: "footing", to: Me), Apply(status: "stunned", amount: N(1), to: Me)])]),
         ],
@@ -82,7 +80,7 @@
         hooks: [
             (on: TurnEnd, when: AtLeast(CountOf(OtherAllies), 1), effects: [Heal(amount: Stacks)]),
         ],
-        text: "At the end of its turn, heals {n} HP if any other enemy is alive.",
+        text: "At the end of its turn, heals {heal:n} HP if any other enemy is alive.",
         icon: "root brown",
     ),
     (
@@ -182,7 +180,7 @@
         hooks: [
             (on: TurnStart, effects: [Apply(status: "cold_egg", amount: N(-1), to: Me), If(cond: Not(StatusAtLeast(Me, "cold_egg", 1)), then: [Remove(status: "cold_egg", to: Me), Apply(status: "might", amount: N(5), to: AllAllies), Heal(amount: N(30))])]),
         ],
-        text: "Hatches in {n} turns. When it does, this heals 30 HP and all enemies gain 5 Might.",
+        text: "Hatches in {n} turns. When it does, this heals {heal:30} HP and all enemies gain 5 Might.",
         icon: "egg cyan",
     ),
     (

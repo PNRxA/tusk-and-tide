@@ -39,7 +39,7 @@
         pages: [
             (id: "start", text: "The stall is hung with jars. There is a different sky in each of them, and every one of them is annoyed about it. \"All fresh,\" says the stallholder, who is wearing a coat, a sunhat and one snowshoe.", options: [
                 (label: "An hour of nice sunshine", hint: "Lose 35 Gold. Heal 30% of your max HP.", requires: GoldAtLeast(35), effects: [Gold(-35), HpPct(30)], result: "You sit in it. It moves along with you, politely, until teatime."),
-                (label: "A bit of everything", hint: "Lose 55 Gold. Gain 3 random potions.", requires: GoldAtLeast(55), effects: [Gold(-55), RandomPotion, RandomPotion, RandomPotion], result: "\"Do not let them talk to each other,\" the stallholder says, holding on to the hat."),
+                (label: "A bit of everything", hint: "Lose 55 Gold. Gain 3 random potions. Needs a free potion slot.", requires: All([GoldAtLeast(55), PotionSlot]), effects: [Gold(-55), RandomPotion, RandomPotion, RandomPotion], result: "\"Do not let them talk to each other,\" the stallholder says, holding on to the hat."),
                 (label: "Shoplift a thunderhead", hint: "Gain a random common relic. Lose 9 HP.", requires: HpAtLeast(10), effects: [Hp(-9), RandomRelic(Common)], result: "You find out why it was at the back. You also find what was stuck to it."),
                 (label: "Just browsing", hint: "Nothing happens.", result: "\"Everyone is just browsing,\" sighs the stallholder, \"until it rains.\""),
             ]),

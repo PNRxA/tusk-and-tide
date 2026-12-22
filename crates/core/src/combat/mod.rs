@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, VecDeque};
 mod ai;
 mod calc;
 mod exec;
-pub use calc::{Ctx, CtxKind, Look};
-pub use exec::{Ask, Op, PickAct, Task};
+pub use calc::{Ctx, CtxKind, Look, scale};
+pub use exec::{Ask, Op, PickAct, Swing, Task};
 
 pub const MAX_ENEMIES: usize = 6;
 
@@ -65,7 +65,7 @@ impl Unit {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Pending { pub ask: Ask, pub task: Task }
+pub struct Pending { pub ask: Ask, pub task: Task, /** tells one question from the next */ #[serde(default)] pub id: u32 }
 
 /// A player's side of a fight.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -120,6 +120,12 @@ pub struct Combat {
     pub slain: i32,
     pub killed_by: Option<String>,
     pub rng: Rand,
+    /// Fighters who gave up their seat during this fight, and who took such a seat since:
+    /// they sit the fight out, or leaving and coming back would be a free revival.
+    #[serde(default)] pub departed: u32,
+    #[serde(default)] pub held: Vec<PlayerId>,
+    /// Time passes although nobody present can act: play one more round.
+    #[serde(default)] pub nudged: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,13 +149,18 @@ pub struct Fight<'a> {
     pub depth: u8,
     /// Status whose hook is being resolved, to name what killed someone.
     pub via: Option<Id>,
+    /// Is a hook being resolved?
+    pub reacting: bool,
+    /// The enemy whose turn it is, and the debuffs it was given in answer to its own move.
+    pub acting: Option<UnitId>,
+    pub spared: Vec<(Id, i32)>,
 }
 
 impl Combat {
     pub fn new(def: &EncounterDef, rng: Rand, party: i32) -> Combat {
         Combat {
             encounter: def.id.clone(), tier: def.tier, turn: 0, side: Side::Players, units: vec![], fighters: vec![], next_unit: 1, party: party.max(1),
-            hp_pct: 100, enemy_damage_pct: 0, slain: 0, killed_by: None, rng,
+            hp_pct: 100, enemy_damage_pct: 0, slain: 0, killed_by: None, rng, departed: 0, held: vec![], nudged: false,
         }
     }
     pub fn fighter(&self, p: PlayerId) -> Option<&Fighter> { self.fighters.iter().find(|f| f.player == p) }
@@ -157,6 +168,25 @@ impl Combat {
     pub fn alive(&self, id: UnitId) -> bool { self.unit(id).is_some_and(|u| u.alive) }
     /// Living enemies, in order.
     pub fn foes(&self) -> Vec<UnitId> { self.units.iter().filter(|u| u.alive && u.player.is_none()).map(|u| u.id).collect() }
+}
+
+/// Who takes part, and who the fight waits for.
+impl Look<'_> {
+    /// Took the seat of someone who left this fight. Once nobody of the old party is left, all is forgiven.
+    pub(crate) fn sits_out(self, p: PlayerId) -> bool { self.c.held.contains(&p) && !self.c.fighters.is_empty() }
+
+    /// Connected newcomers still choosing their catch-up cards.
+    fn choosing(self) -> Vec<PlayerId> {
+        self.players.iter().filter(|p| p.connected && p.catching_up && !self.sits_out(p.id) && self.c.fighter(p.id).is_none()).map(|p| p.id).collect()
+    }
+
+    /// Connected players the fight waits for.
+    pub fn holdups(self) -> Vec<PlayerId> {
+        if self.c.side == Side::Enemies { return vec![]; }
+        let here: Vec<&Fighter> = self.c.fighters.iter().filter(|f| self.c.alive(f.unit) && self.player(f.player).is_some_and(|p| p.connected)).collect();
+        if here.is_empty() { return self.choosing(); }
+        here.into_iter().filter(|f| f.busy() || (self.c.side == Side::Players && !f.ready)).map(|f| f.player).collect()
+    }
 }
 
 impl Fight<'_> {
@@ -186,13 +216,14 @@ impl Fight<'_> {
         for u in self.c.foes() { self.choose_move(u); }
         self.run(self.c.foes().into_iter().map(|u| Op::Fire(Trigger::CombatStart, u)).collect());
         self.ev.push(GameEvent::TurnStarted { side: "players".into(), turn: 1 });
+        for (p, _) in self.heroes() { self.refresh(p); }
         for (p, u) in self.heroes() { self.start(p, vec![Op::Fire(Trigger::CombatStart, u), Op::TurnBegin(p)]); }
     }
 
     /// Seated players who are not in the fight yet but can be.
     fn waiting(&self) -> Vec<PlayerId> {
         let first = self.c.fighters.is_empty() && self.c.turn == 0;
-        self.players.iter().filter(|p| (p.connected || first) && !p.catching_up && p.hp > 0 && self.c.fighter(p.id).is_none()).map(|p| p.id).collect()
+        self.players.iter().filter(|p| (p.connected || first) && !p.catching_up && p.hp > 0 && !self.look().sits_out(p.id) && self.c.fighter(p.id).is_none()).map(|p| p.id).collect()
     }
 
     fn seat(&mut self, pid: PlayerId) {
@@ -269,8 +300,7 @@ impl Fight<'_> {
             let newcomer = !self.waiting().is_empty();
             if self.heroes().is_empty() && !newcomer {
                 // Someone still picking their catch-up cards can yet save the day.
-                let hope = self.players.iter().any(|p| p.connected && p.catching_up && self.c.fighter(p.id).is_none());
-                return if hope { Outcome::Ongoing } else { Outcome::Lost };
+                return if self.look().choosing().is_empty() { Outcome::Lost } else { Outcome::Ongoing };
             }
             match self.c.side {
                 Side::Players => {
@@ -295,9 +325,17 @@ impl Fight<'_> {
     fn everyone_ready(&self, newcomer: bool) -> bool {
         let mut active = self.c.fighters.iter().filter(|f| self.c.alive(f.unit) && self.connected(f.player)).peekable();
         if active.peek().is_some() { return active.all(|f| f.ready && !f.busy()); }
-        // Nobody present can act. A newcomer, or a downed watcher pressing End Turn, moves things along.
-        newcomer || self.c.fighters.iter().any(|f| f.ready && self.connected(f.player))
+        // Nobody present can act. A newcomer, the clock, or a downed watcher pressing End Turn moves things along.
+        newcomer || self.c.nudged || self.c.fighters.iter().any(|f| f.ready && self.connected(f.player))
     }
+
+    /// Everyone still standing is away, and someone who cannot act is watching.
+    fn abandoned(&self) -> bool {
+        self.c.side == Side::Players && !self.heroes().is_empty() && !self.heroes().iter().any(|(p, _)| self.connected(*p))
+            && self.players.iter().any(|p| p.connected) && self.look().choosing().is_empty()
+    }
+    /// Time passes: an abandoned fight goes on for one round.
+    pub fn tick(&mut self) { if self.abandoned() { self.c.nudged = true; } }
 
     fn enemy_turn(&mut self) {
         self.c.side = Side::Enemies;
@@ -316,6 +354,7 @@ impl Fight<'_> {
         self.c.units.retain(|u| u.alive || u.player.is_some());
         for p in self.waiting() { self.seat(p); self.catch_up(p); }
         self.c.turn += 1;
+        self.c.nudged = false;
         for f in &mut self.c.fighters { f.ready = false; f.ended = false; }
         for u in &mut self.c.units {
             for h in u.hooks.iter_mut().chain(u.statuses.iter_mut().flat_map(|s| s.hooks.iter_mut())) { h.turn = false; }
@@ -328,6 +367,7 @@ impl Fight<'_> {
             }
         }
         self.ev.push(GameEvent::TurnStarted { side: "players".into(), turn: self.c.turn });
+        for (p, _) in self.heroes() { self.refresh(p); }
         for (p, u) in self.heroes() {
             let fresh = self.fighter(p).is_some_and(|f| std::mem::take(&mut f.fresh));
             let mut ops = vec![];
@@ -383,9 +423,14 @@ impl Fight<'_> {
         for f in &mut self.c.fighters { f.pending = None; f.queue.clear(); }
     }
 
+    /// Somebody takes a seat in the middle of the fight.
+    pub fn newcomer(&mut self, p: PlayerId) { if self.c.held.len() < self.c.departed as usize { self.c.held.push(p); } }
+
     /// A player leaves the run for good.
     pub fn drop_player(&mut self, p: PlayerId) {
         let unit = self.c.fighter(p).map(|f| f.unit);
+        self.c.held.retain(|x| *x != p);
+        if unit.is_some() { self.c.departed += 1; }
         self.c.units.retain(|x| Some(x.id) != unit);
         self.c.fighters.retain(|f| f.player != p);
     }

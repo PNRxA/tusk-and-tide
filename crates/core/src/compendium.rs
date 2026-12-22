@@ -43,11 +43,11 @@ pub fn compendium_of(db: &'static Content) -> Compendium {
             let home = db.encounters.values().filter(|x| x.enemies.contains(&e.id)).min_by_key(|x| (x.act, x.tier));
             EnemyEntry {
                 id: e.id.clone(), name: e.name.clone(), hp: e.hp, lore: e.lore.clone(), act: home.map(|x| x.act), tier: home.map(|x| x.tier),
-                statuses: e.start.iter().filter_map(|(s, n)| db.statuses.get(s).map(|d| StatusView { id: s.clone(), name: d.name.clone(), kind: d.kind, amount: *n, text: status_text(d, *n, 5), show_amount: d.stacks })).collect(),
+                statuses: e.start.iter().filter_map(|(s, n)| db.statuses.get(s).map(|d| StatusView { id: s.clone(), name: d.name.clone(), kind: d.kind, amount: *n, text: status_text(d, *n, 5, 100), show_amount: d.stacks })).collect(),
                 moves: e.moves.iter().map(|m| MoveEntry { name: m.name.clone(), intent: m.intent, text: move_text(db, m, None) }).collect(),
             }
         }).collect(),
-        statuses: db.statuses.values().map(|s| StatusEntry { id: s.id.clone(), name: s.name.clone(), kind: s.kind, text: s.text.replace("{n}", "X").replace("{limit}", "5") }).collect(),
+        statuses: db.statuses.values().map(|s| StatusEntry { id: s.id.clone(), name: s.name.clone(), kind: s.kind, text: plain_heals(&s.text).replace("{n}", "X").replace("{limit}", "5") }).collect(),
         keywords: KEYWORDS.iter().map(|(id, name, text)| KeywordEntry { id: (*id).into(), name: (*name).into(), text: (*text).into() }).collect(),
         events: db.events.values().map(|e| EventEntry { id: e.id.clone(), name: e.name.clone(), acts: e.acts.clone(), art: e.art.clone(), text: e.pages.first().map(|p| p.text.clone()).unwrap_or_default() }).collect(),
         twists: Twist::ALL.iter().map(|t| t.view()).collect(),

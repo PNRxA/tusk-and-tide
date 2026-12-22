@@ -177,6 +177,8 @@ wire! {
     pub struct PotionView { pub id: Id, pub name: String, pub text: String, pub targeting: Targeting, pub rarity: Rarity, /** false when only usable in combat and not in one */ pub usable: bool }
 
     pub struct ChoiceView {
+        /// Changes only when the question does: while it stays, picks made so far still mean the same.
+        #[serde(default)] pub id: u32,
         pub prompt: String,
         pub options: Vec<ChoiceOption>,
         pub min: i32, pub max: i32,
@@ -285,6 +287,8 @@ wire! {
         RelicTriggered { player: PlayerId, id: Id },
         RelicGained { player: PlayerId, id: Id },
         PotionGained { player: PlayerId, id: Id },
+        /// Left behind: no free slot, or not allowed to carry potions.
+        PotionLost { player: PlayerId, id: Id },
         GoldChanged { player: PlayerId, delta: i32 },
         DeckAdded { player: PlayerId, id: Id },
         DeckRemoved { player: PlayerId, id: Id },

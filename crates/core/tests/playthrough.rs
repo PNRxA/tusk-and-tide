@@ -63,12 +63,14 @@ fn fuzz() {
                 1 if ids.len() > 1 => { r.remove_player(ids[rng.random_range(0..ids.len())]); }
                 2..6 if ids.len() > 1 => { r.set_connected(ids[rng.random_range(0..ids.len())], false); }
                 6..12 => for id in ids { r.set_connected(id, true); },
+                15..20 => { r.tick(); }
                 12..15 => { let s = save(&r); let back: Run = serde_json::from_str(&s).unwrap(); assert_eq!(save(&back), s, "{why}"); r = back; }
                 _ => {
                     let id = ids[rng.random_range(0..ids.len())];
                     let cmd = bot::random(&r, id, &mut rng);
                     let before = (n % 5 == 0).then(|| save(&r));
                     let out = r.apply(id, cmd.clone());
+                    if let Err(e) = &out && e.code == "choice_pending" { assert!(r.view(id).me.choice.is_some(), "{why}: refused {cmd:?} for a choice nobody can see"); }
                     if let (Err(e), Some(b)) = (&out, before) { assert_eq!(save(&r), b, "{why}: refused {cmd:?} ({}) but something changed", e.code); }
                 }
             }

@@ -163,6 +163,8 @@ data! {
         PlayTop { count: Amount, #[serde(default)] exhaust: bool },
         /// The next n cards matching the filter this turn are played twice.
         Echo { count: Amount, #[serde(default = "any")] filter: CardFilter },
+        /// This card instance costs `by` more (or less) this turn, or this combat.
+        CostSelf { by: i32, #[serde(default)] combat: bool },
         /// This card instance: permanently (for the combat) raise its Damage/Block numbers.
         GrowSelf { amount: i32 },
         /// Transform this card instance into another card (egg hatching), staying in its pile.
@@ -401,6 +403,9 @@ data! {
 
     pub enum RunCond {
         GoldAtLeast(i32), HpAtLeast(i32), HasRelic(Id), HasPotion, HasCard(CardFilter), IsClass(Class), Party(i32),
+        /// Room for a potion, and allowed to carry one.
+        PotionSlot,
+        All(Vec<RunCond>),
     }
 
     pub enum RunEffect {
@@ -453,6 +458,18 @@ data! {
         pub pages: Vec<EventPage>,
         /// Scene art hint: "bg subject", see DESIGN.md.
         pub art: String,
+    }
+}
+
+impl Amount {
+    /// Taken from damage or another event rather than written in the data.
+    pub fn derived(&self) -> bool {
+        match self {
+            Amount::LastDamage | Amount::Trigger => true,
+            Amount::Add(v) => v.iter().any(Amount::derived),
+            Amount::Mul(x, _) | Amount::Div(x, _) => x.derived(),
+            _ => false,
+        }
     }
 }
 

@@ -245,7 +245,7 @@
         hooks: [
             (on: AllyDowned, effects: [Block(amount: N(25), to: AllAllies), Energy(amount: N(2), to: Me)]),
         ],
-        text: "Whenever another player is downed, all players still standing gain 25 Block and you gain 2 Energy.",
+        text: "Whenever another player is downed, all players still standing gain 25 Block and you gain 2 Energy (next turn, if the enemies did it).",
         flavor: "Tied round everybody's middle, just in case.",
         icon: "coiled orange rope with a loop",
     ),

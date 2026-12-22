@@ -18,7 +18,7 @@
    text: "Deals {n} damage back to attackers, once per hit.", icon: "bramble spike green"),
   (id: "regen", name: "Regen", kind: Buff, decay: TurnEnd,
    hooks: [(on: TurnEnd, effects: [Heal(amount: Stacks)])],
-   text: "Heals {n} HP at the end of its turn, then Regen drops by 1.", icon: "heart leaf green"),
+   text: "Heals {heal:n} HP at the end of its turn, then Regen drops by 1.", icon: "heart leaf green"),
   (id: "plating", name: "Plating", kind: Buff,
    hooks: [
      (on: TurnEnd, effects: [Block(amount: Stacks)]),

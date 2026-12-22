@@ -33,7 +33,7 @@ fn main() {
         *e = (e.0 + 1.0, e.1 + gain, e.2 + gain * gain);
     }
     let mut rows: Vec<_> = sums.into_iter().filter(|(_, v)| v.0 >= 12.0).map(|(k, (n, s, q))| (s / n, (q / n - (s / n).powi(2)).max(0.0).sqrt() / n.sqrt(), n, k)).collect();
-    rows.sort_by(|a, b| (&a.3.0).cmp(&b.3.0).then(b.0.total_cmp(&a.0)));
+    rows.sort_by(|a, b| a.3.0.cmp(&b.3.0).then(b.0.total_cmp(&a.0)));
     println!("floors gained, error, times taken");
     for (gain, err, n, (class, what)) in rows { println!("{class:<6}{gain:>6.1} ±{err:<5.1}{n:>5}  {what}"); }
 }
