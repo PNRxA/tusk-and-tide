@@ -3,12 +3,12 @@
     (
         id: "wish_eater",
         name: "The Wish Eater",
-        hp: (268, 282),
+        hp: (304, 320),
         moves: [
-            (id: "old_dust", name: "Dust of Old Wishes", intent: AttackDebuff, effects: [Damage(amount: N(13)), AddCard(card: "secondhand_wish", pile: Hand, to: AllFoes)]),
-            (id: "soft_wings", name: "Soft Wings, Many Times", intent: Attack, effects: [Damage(amount: N(4), times: N(4))]),
-            (id: "eat_a_birthday", name: "Eat a Birthday", intent: AttackBuff, effects: [Damage(amount: N(16)), Apply(status: "might", amount: N(1), to: Me)]),
-            (id: "granted_badly", name: "Granted, Badly", intent: AttackDebuff, effects: [Damage(amount: N(19)), Apply(status: "brittle", amount: N(1), to: AllFoes)]),
+            (id: "old_dust", name: "Dust of Old Wishes", intent: AttackDebuff, effects: [Damage(amount: N(15)), AddCard(card: "secondhand_wish", pile: Hand, to: AllFoes)]),
+            (id: "soft_wings", name: "Soft Wings, Many Times", intent: Attack, effects: [Damage(amount: N(4), times: N(5))]),
+            (id: "eat_a_birthday", name: "Eat a Birthday", intent: AttackBuff, effects: [Damage(amount: N(18)), Apply(status: "might", amount: N(2), to: Me)]),
+            (id: "granted_badly", name: "Granted, Badly", intent: AttackDebuff, effects: [Damage(amount: N(21)), Apply(status: "brittle", amount: N(1), to: AllFoes)]),
             (id: "to_the_light", name: "Drawn to the Light", intent: DefendBuff, effects: [Cleanse(to: Me), Apply(status: "might", amount: N(1), to: Me), Block(amount: N(22)), AddCard(card: "secondhand_wish", pile: Hand, count: N(2), to: AllFoes)]),
             (id: "all_the_candles", name: "All the Candles at Once", intent: AttackDebuff, effects: [Damage(amount: N(4), times: N(5)), AddCard(card: "secondhand_wish", pile: Hand, to: AllFoes)]),
         ],
@@ -18,7 +18,7 @@
     (
         id: "the_understudy",
         name: "The Understudy",
-        hp: (330, 344),
+        hp: (344, 358),
         moves: [
             (id: "as_rexa", name: "Roars, From a Script", intent: AttackBuff, effects: [Damage(amount: N(17)), Apply(status: "might", amount: N(1), to: Me), Apply(status: "costume_dino", amount: N(1), to: Me)]),
             (id: "as_marlow", name: "\"Honour! Duty! Fish of Some Kind!\"", intent: AttackDefend, effects: [Damage(amount: N(14)), Block(amount: N(18)), Apply(status: "costume_seal", amount: N(1), to: Me)]),
@@ -56,9 +56,9 @@
     (
         id: "star_shepherd",
         name: "The Star Shepherd",
-        hp: (238, 252),
+        hp: (252, 266),
         moves: [
-            (id: "crook", name: "The Long Crook", intent: Attack, effects: [Damage(amount: N(18))]),
+            (id: "crook", name: "The Long Crook", intent: Attack, effects: [Damage(amount: N(19))]),
             (id: "count_the_flock", name: "Count the Flock", intent: Attack, effects: [Damage(amount: N(6), times: CountOf(AllAllies))]),
             (id: "whistle", name: "Whistle One In", intent: Summon, effects: [Summon(enemy: "star_lamb"), Block(amount: N(16))]),
             (id: "lantern", name: "Hold Up the Lantern", intent: AttackDebuff, effects: [Damage(amount: N(14)), Apply(status: "exposed", amount: N(1), to: AllFoes)]),
