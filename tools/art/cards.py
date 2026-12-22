@@ -9,14 +9,14 @@ from scenes import backdrop
 import motifs
 from content import load, ASSETS
 
-CLASS = dict(Dino="ember", Seal="blue", Hyrax="gold", Ptero="plum", Neutral="steel", Status="ash", Curse="violet")
-GROUNDED = "stomp egg cracked_egg hatchling hyrax hyrax_group burrow rock iceberg lava ash bed meal mushroom wave spike sunbeam banner ice_shard whirlpool nest".split()
-SOLO = GROUNDED + "scale shield helmet eye sun moon crown roar hands net bite heart mirror drum lantern hourglass scroll cards bubble smoke footprints pearl ptero beak crest goggles compass cloud whirlwind map".split()
+CLASS = dict(Dino="ember", Seal="blue", Hyrax="gold", Ptero="plum", Mammoth="teal", Neutral="steel", Status="ash", Curse="violet")
+GROUNDED = "stomp egg cracked_egg hatchling hyrax hyrax_group burrow rock iceberg lava ash bed meal mushroom wave spike sunbeam banner ice_shard whirlpool nest avalanche boot".split()
+SOLO = GROUNDED + "scale shield helmet eye sun moon crown roar hands net bite heart mirror drum lantern hourglass scroll cards bubble smoke footprints pearl ptero beak crest goggles compass cloud whirlwind map mammoth tusk_big knitting scarf songbook photo teapot duo_paws bell".split()
 # recolours that still read as the same thing
 ALT = dict(eye=dict(Seal=["blue"], Hyrax=["gold"], Curse=["violet"], Neutral=["ember", "red"], Status=["red"], Ptero=["teal"]), bite=dict(Seal=["steel"], Hyrax=["clay"], Neutral=["stone"]), wave=["teal", "blue"],
            claw=dict(Dino=["clay", "ember"], Seal=["steel"], Hyrax=["fur"], Neutral=["stone", "green"], Curse=["violet"], Ptero=["plum"]), tail=dict(Dino=["clay"], Hyrax=["fur"], Ptero=["plum"]), stomp=dict(Dino=["clay", "ember"], Hyrax=["fur"]), roar=dict(Dino=["clay"], Hyrax=["fur"]),
            helmet=["gold"], scale=dict(Dino=["clay", "ember"], Seal=["blue", "teal"]), hatchling=dict(Dino=["green", "teal", "violet"]), feather=["red", "blue", "teal", "violet"], heart=["red", "pink"], fish=["ember", "teal", "violet", "pink"], shield=["steel", "red", "teal", "green"],
-           potion=["pink", "teal", "green", "violet"], mushroom=["red", "violet", "teal"], berry=["violet", "red", "blue"], shell=["pink", "clay", "teal"], banner=["red", "blue", "green"], bubble=["teal", "blue"], spiral=["violet", "teal", "ember"], leaf=["green", "moss", "ember"], bolt=["gold", "blue"], drum=["red", "teal"], whistle=["ember", "teal"], egg=["bone"], wing=dict(Ptero=["plum"]), arrow_up=dict(Ptero=["plum"]), arrow_down=dict(Ptero=["plum"]), hands=dict(Ptero=["plum"]), kite=["red", "teal", "violet"], button=["gold", "red", "teal"])
+           potion=["pink", "teal", "green", "violet"], mushroom=["red", "violet", "teal"], berry=["violet", "red", "blue"], shell=["pink", "clay", "teal"], banner=["red", "blue", "green"], bubble=["teal", "blue"], spiral=["violet", "teal", "ember"], leaf=["green", "moss", "ember"], bolt=["gold", "blue"], drum=["red", "teal"], whistle=["ember", "teal"], egg=["bone"], wing=dict(Ptero=["plum"]), arrow_up=dict(Ptero=["plum"]), arrow_down=dict(Ptero=["plum"]), hands=dict(Ptero=["plum"]), kite=["red", "teal", "violet"], button=["gold", "red", "teal"], knitting=["teal", "red", "gold"], wool=["teal", "red", "gold"], scarf=["teal", "red"], teapot=["teal", "clay"], songbook=["red", "blue"])
 
 
 def ramp_for(m, pool, k):
@@ -113,7 +113,7 @@ def window(c, kind):
 def rr(c, x0, y0, x1, y1, r): return c.P([(x0 + r, y0), (x1 - r, y0), (x1, y0 + r), (x1, y1 - r), (x1 - r, y1), (x0 + r, y1), (x0, y1 - r), (x0, y0 + r)])
 
 
-THEME = dict(ptero=("plum", "plum", "gold"), dino=("clay", "red", "ember"), seal=("blue", "blue", "teal"), hyrax=("gold", "moss", "green"), neutral=("steel", "stone", "bone"), curse=("violet", "night", "violet"), status=("stone", "ash", "stone"))
+THEME = dict(mammoth=("walnut", "teal", "teal"), ptero=("plum", "plum", "gold"), dino=("clay", "red", "ember"), seal=("blue", "blue", "teal"), hyrax=("gold", "moss", "green"), neutral=("steel", "stone", "bone"), curse=("violet", "night", "violet"), status=("stone", "ash", "stone"))
 TRIM = dict(Attack="red", Skill="steel", Power="gold", Status="ash", Curse="violet")
 
 
@@ -126,6 +126,8 @@ def frame(pool, kind):
     elif pool == "seal": c.put(n & ((yy + np.round(1.4 * np.sin(xx / 3.2)).astype(int)) % 7 == 0), T); c.put(n & ((yy + np.round(1.4 * np.sin(xx / 3.2)).astype(int)) % 7 == 1) & (xx % 10 < 5), Lc)
     elif pool == "hyrax": rs = np.random.RandomState(4); c.put(n & (rs.rand(FH, FW) < .07), T); c.put(n & ((xx + yy * 2) % 13 == 0) & (yy % 3 > 0), T)
     elif pool == "ptero": c.put(n & ((xx + yy) % 8 == 0), T); c.put(n & ((xx + yy) % 8 == 1), Lc); c.put(n & ((xx - yy) % 24 == 0), T)
+    elif pool == "mammoth":  # walnut: long grain that parts round the knots
+        g = (xx + np.round(1.5 * np.sin(yy / 9. + xx // 9) + .8 * np.sin(yy / 4.1)).astype(int)); c.put(n & (g % 4 == 0) & ((yy + xx * 5) % 19 > 3), T); c.put(n & (g % 8 == 1) & ((yy + xx * 7) % 13 < 7), Lc)
     elif pool in ("neutral", "status"): rs = np.random.RandomState(7); c.put(n & (nd.gaussian_filter(rs.rand(FH, FW), 1.1) < .43), T)
     else: c.put(n & ((xx * 3 + yy * 5 + (xx * yy // 7)) % 11 == 0), T)
     # inset panels: title, text
@@ -157,6 +159,13 @@ def frame(pool, kind):
             for p in (((1.4, 1.4), (5, 12)), ((1.4, 1.4), (12, 6.4))): c.flat(c.L(q(p), 1.3) & m, tone("plum", 1))
             c.paint(c.L(q([(2, 22), (2, 2), (21, 2)]), 2, curve=False), "gold", rr=1.4); c.paint(c.E(x + sx * 3.4, 58, 2.3), "gold", rr=1.6, light=.1)
         c.paint(c.E(FW - 4, 4, 3.6), "gold", rr=1.6); m = c.E(FW - 4, 4, 2.1); c.flat(m, tone("teal", 3)); c.flat(m & c.E(FW - 4.8, 3.2, 1.1), tone("teal", 5))
+    elif pool == "mammoth":  # knitted corners, a tusk on either side of the foot, a bell for a corner
+        for sx, x in ((1, 0), (-1, FW)):
+            m = c.P([(x + sx, FH - 1), (x + sx, FH - 22), (x + sx * 4, FH - 22), (x + sx * 5, FH - 12), (x + sx * 12, FH - 5), (x + sx * 22, FH - 4), (x + sx * 22, FH - 1)]); c.paint(m, "teal", rr=2, light=.02); k = c.down(m); u = xx if sx > 0 else FW - 1 - xx
+            c.put(k & ((yy + np.abs(u % 4 - 2)) % 4 == 0), tone("teal", 1)); c.put(k & ((yy + np.abs(u % 4 - 2)) % 4 == 2) & (u < 6), tone("teal", 5))
+            c.paint(c.P(smooth([(x + sx * 1.6, FH - 13), (x + sx * 3, FH - 6), (x + sx * 8, FH - 2), (x + sx * 16, FH - 2.6)]) + smooth([(x + sx * 16, FH - 2.6), (x + sx * 9, FH - 5), (x + sx * 5.4, FH - 8), (x + sx * 4.6, FH - 13)])), "ivory", rr=3, light=.06)
+            c.paint(c.E(x + sx * 3.4, 58, 2.4), "teal", rr=2, light=.15); c.flat(c.L([(x + sx * 1.8, 58.6), (x + sx * 3.4, 57), (x + sx * 5, 58)], .8), tone("teal", 1))
+        motifs.hilda_bell(c, FW - 5.4, 6.4, .42)
     elif pool == "curse":
         for sx, x in ((1, 0), (-1, FW)):
             c.paint(c.L([(x + sx * 1, FH - 22), (x + sx * 5, FH - 12), (x + sx * 2, FH - 5), (x + sx * 12, FH - 3)], 3.4, 3, 1), "night", light=.3); c.paint(c.L([(x + sx * 2, 48), (x + sx * 5, 57), (x + sx * 1, 64)], 3, 1), "night", light=.3)
@@ -208,13 +217,13 @@ def glow_frame():
 
 def frames():
     out = {}
-    for p in ("dino", "seal", "hyrax", "ptero", "neutral"):
+    for p in ("dino", "seal", "hyrax", "ptero", "mammoth", "neutral"):
         for k in ("Attack", "Skill", "Power"): out[f"{p}_{k.lower()}"] = frame(p, k)
     out["status_status"] = frame("status", "Status"); out["curse_curse"] = frame("curse", "Curse")
     for r in "starter common uncommon rare boss shop event special".split(): out["gem_" + r] = gem(r)
     for k in TRIM: out["plate_" + k.lower()] = plate(k)
     out["energy"] = energy("ember"); out["back"] = back(); out["glow"] = glow_frame()
-    for p, R in (("dino", "red"), ("seal", "blue"), ("hyrax", "green"), ("ptero", "plum"), ("neutral", "steel")): out["energy_" + p] = energy(R)
+    for p, R in (("dino", "red"), ("seal", "blue"), ("hyrax", "green"), ("ptero", "plum"), ("mammoth", "teal"), ("neutral", "steel")): out["energy_" + p] = energy(R)
     d = ASSETS / "cards/frames"; d.mkdir(parents=True, exist_ok=True)
     for k, im in out.items(): im.save(d / f"{k}.png")
     return out
@@ -240,9 +249,12 @@ def compose(d, artim, title=None, text=(), cost=None):
     return im
 
 
+def age(d): return (d["pool"] == "Ptero") + 2 * (d["file"] == "mammoth") + 4 * (d["file"] == "duo")  # each wave after the last
+
+
 def main():
     frames(); cnt = Counter(); out = ASSETS / "cards"; ims, lab = [], []
-    for d in sorted(load("cards"), key=lambda d: d["pool"] == "Ptero"):  # expansion last, so the older pictures keep their poses
+    for d in sorted(load("cards"), key=age):  # expansion last, so the older pictures keep their poses
         im = art(d, cnt[d["motif"]]); cnt[d["motif"]] += 1; im.convert("RGB").save(out / f"{d['id']}.png"); ims.append(im); lab.append(d["id"])
     im = art(dict(id="missing", motif="eye", bg="void", fx="glow", pool="Neutral")); im.convert("RGB").save(out / "missing.png"); print("cards", len(ims)); return ims, lab, cnt
 

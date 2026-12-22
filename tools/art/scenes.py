@@ -280,6 +280,38 @@ def dunes(s):
     dune(.82, .1, "a7sand", 3, 1.5); dune(.98, .1, "a7sand", 4, 1.1); s.streaks(.88, 1, ("a7sand", 3), 22 if s.big else 7, (5, 14)); s.streaks(.1, .5, ("a7sky", 4), 6 if s.big else 3, (8, 20)); s.specks(26 if s.big else 8, (("a7sand", 5), ("a7sand", 2)), .7, 1)
 
 
+@scene
+def hollow(s):
+    """Inside the star: a nave of cooled light, ribs of gold, stones that forgot to fall."""
+    s.grad([("night", 1), ("night", 2), ("violet", 1), ("violet", 2), ("a4glow", 1), ("a4glow", 2)], 0, .86); s.glow(.5, .5, .62, [("violet", 2), ("a4glow", 2), ("a4glow", 3), ("a4glow", 4), ("a4glow", 5)], .74)
+    for k, w in ((.98, 1.), (.72, .8), (.5, .62)):  # pointed vaults, one inside the other
+        W, T, B = s.w * .5 * k, s.h * (.5 - .56 * k), s.h * (.72 + .2 * k); X = s.w / 2
+        for sx in (-1, 1): p = smooth([(X + sx * W, B), (X + sx * W, s.h * (.5 - .1 * k)), (X + sx * W * .6, T + s.h * .16 * k), (X, T)]); s.flat(s.L(p, 2.6 * s.u * w, 1.4 * s.u * w, curve=False), tone("violet", 1)); s.flat(s.L([(x - sx * .8 * s.u, y) for x, y in p], 1. * s.u ** .8 * w, .8, curve=False), tone("gold", 4 if k < .9 else 3))
+    s.put(s.yy > s.h * .84, tone("violet", 1)); s.put((s.yy > s.h * .84) & (np.abs(s.xx - s.w / 2) < (s.yy - s.h * .8) * 1.6 + s.w * .1), tone("a4glow", 2)); s.streaks(.86, .98, ("a4glow", 3), 18 if s.big else 6)
+    for i in range(9 if s.big else 5):
+        x = s.rng.choice((s.rng.uniform(.03, .26), s.rng.uniform(.74, .97))) * s.w; y = s.rng.uniform(.2, .78) * s.h; q = s.rng.uniform(1.8, 4) * s.u ** .85
+        s.flat(s.P([(x - q, y - q * .3), (x + q, y - q * .4), (x + q * .5, y + q * .6), (x, y + q * 1.3), (x - q * .5, y + q * .5)]), tone("night", 2)); s.flat(s.P([(x - q, y - q * .3), (x + q, y - q * .4), (x + q * .3, y + q * .1), (x - q * .4, y + q * .1)]), tone("a4glow", 4))
+    s.specks(44 if s.big else 14, (("gold", 5), ("a4glow", 5), ("gold", 4)), .04, .9)
+
+
+@scene
+def kitchen(s):
+    """Somebody's grandmother's: panelled wall, a window full of snow, copper on hooks, one stove."""
+    s.grad([("gold", 1), ("fur", 2), ("fur", 2), ("fur", 2)], 0, .74); u = s.u
+    for x in range(0, s.w, int(6 * u)): s.put((s.xx == x) & (s.yy < s.h * .72), tone("fur", 1))
+    s.glow(.8, .62, .52, [("fur", 3), ("gold", 2)])
+    x0, x1, y0, y1 = s.w * .06, s.w * .3, s.h * .1, s.h * .5; s.flat(s.R(x0 - 1.4 * u, y0 - 1.4 * u, x1 + 1.4 * u, y1 + 1.8 * u), tone("fur", 4)); s.flat(s.R(x0, y0, x1, y1), tone("night", 3)); s.flat(s.R(x0, y0 + (y1 - y0) * .5, x1, y1), tone("blue", 3)); s.flat(s.E((x0 + x1) / 2, y1 + 3 * u, (x1 - x0) * .7, 6 * u) & s.R(x0, y0, x1, y1), tone("blue", 5))
+    for _ in range(22 if s.big else 8): s.dot(s.rng.uniform(x0 + 1, x1 - 1), s.rng.uniform(y0, y1), tone("bone", 5))
+    s.flat(s.R((x0 + x1) / 2 - .5 * u ** .6, y0, (x0 + x1) / 2 + .5 * u ** .6, y1) | s.R(x0, (y0 + y1) / 2 - .5 * u ** .6, x1, (y0 + y1) / 2 + .5 * u ** .6), tone("fur", 4)); s.flat(s.R(x0 - 2.4 * u, y1 + 1.4 * u, x1 + 2.4 * u, y1 + 3 * u), tone("fur", 5))
+    for sx, X in ((1, x0), (-1, x1)): s.flat(s.P(smooth([(X - sx * u, y0 - 1.4 * u), (X + sx * 4.4 * u, y0 - u), (X + sx * 2 * u, (y0 + y1) / 2)]) + [(X - sx * 1.4 * u, y1 - u)]), tone("red", 3))
+    y = s.h * .17; s.flat(s.R(s.w * .64, y - .8 * u, s.w * 1.02, y + .6 * u), tone("fur", 0)); s.flat(s.R(s.w * .64, y - .8 * u, s.w * 1.02, y - .1 * u), tone("fur", 4))
+    for i, (t, q, r) in enumerate(((.69, 2.3, "clay"), (.79, 3, "gold"), (.9, 2.6, "clay"))):  # copper on its hooks
+        X, Y = t * s.w, y + (3.4 + q) * u; s.flat(s.L([(X, y), (X, Y - q * u * .6)], max(1, .8 * u)), tone("fur", 0)); s.flat(s.E(X, Y, q * u + .8, q * u * .9 + .8), tone(r, 0)); s.flat(s.E(X, Y, q * u, q * u * .9), tone(r, 3)); s.flat(s.E(X - q * u * .3, Y - q * u * .3, q * u * .5, q * u * .36), tone(r, 5))
+    s.put(s.yy > s.h * .74, tone("fur", 1)); s.put((s.yy > s.h * .74) & (s.yy < s.h * .74 + 1.6 * u), tone("fur", 4)); s.put(s.yy == int(s.h * .74), tone("fur", 5))
+    for k in range(-3, 9): s.flat(s.L([(s.w * k / 5.5, s.h * .79), (s.w * (k / 5.5 - .5) * 1.3 + s.w * .5 * .9, s.h)], max(1, .7 * u)), tone("fur", 0))
+    s.streaks(.8, .98, ("fur", 2), 24 if s.big else 8, (4, 14)); s.specks(16 if s.big else 5, (("ember", 5), ("gold", 4)), .3, .7)
+
+
 def backdrop(name, seed=0, w=66, h=40):
     s = Sc(w, h, seed); BG.get(name, BG["jungle"])(s); return s
 

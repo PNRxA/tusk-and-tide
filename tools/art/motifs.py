@@ -904,6 +904,9 @@ def _(c, r):
     if not c.small: c.flat(c.P([(-4, -9), (0, -12), (4, -8)]), tone("fur", 2)); c.flat(c.P([(-18, 9), (-14, 9), (-16, 5)]), tone("bone", 5))
 
 
+exec(compile((__import__("pathlib").Path(__file__).with_name("motifs_hilda.py")).read_text(), "motifs_hilda.py", "exec"))
+
+
 if __name__ == "__main__":
     ims, ic = [], []
     for k in M:

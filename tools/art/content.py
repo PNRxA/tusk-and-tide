@@ -30,9 +30,10 @@ def _f(item, k):
 
 def load(kind, *fields):
     r = []
-    for p in sorted((ROOT / "crates/core/content" / kind).glob("**/*.ron")):
+    base = ROOT / "crates/core/content"
+    for p in sorted((base / kind).glob("**/*.ron")) + [p for p in (base / f"{kind}.ron",) if p.exists()]:
         for it in _split(p.read_text()):
-            d = {k: _f(it, k) for k in ("id", "name", "pool", "kind", "rarity", "cost", "icon") + fields}
+            d = {"file": p.stem, **{k: _f(it, k) for k in ("id", "name", "pool", "kind", "rarity", "cost", "icon") + fields}}
             a = re.search(r"\bart\s*:\s*\(([^)]*)\)", it)
             if a: d.update({k: _f("(" + a.group(1), k) for k in ("motif", "bg", "fx")})
             m = re.search(r'\bart\s*:\s*"([^"]*)"', it)
