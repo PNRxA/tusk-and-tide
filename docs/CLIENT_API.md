@@ -9,7 +9,7 @@ intentions; the server decides everything.
 | `TtProfile` (static) | Name, settings, statistics, discoveries, achievements. In `user://profile.json` |
 | `TtContent` (static) | Compendium data |
 
-Classes are `"Dino"`, `"Seal"`, `"Hyrax"` and `"Ptero"` everywhere.
+Classes are `"Dino"`, `"Seal"`, `"Hyrax"`, `"Ptero"` and `"Mammoth"` everywhere. Modes are `"Standard"`, `"Daily"`, `"Weekly"`, `"Custom"` and `"Endless"`.
 
 Wire data arrives as plain Dictionaries and Arrays with the field names of
 [`crates/core/src/protocol.rs`](../crates/core/src/protocol.rs), which is the reference for every shape below.
@@ -45,16 +45,18 @@ start from `Client.view()` / `Client.lobby()`.
 | Continue button | `TtClient.local_save()`: `{}` or `{code, act, floor, extinction, daily, saved_at, seats:[{id,name,class}]}`. Only runs the local player has a seat in | `Client.start_local()`, then `connected(_, true)`. If it says `false`, the save did not load: `disconnect_from_server()`, `TtClient.forget_local_save()` |
 | Delete the local save | `TtClient.forget_local_save()`; false (and nothing happens) while a local game is running | |
 | New solo run | `Client.play_solo(class, extinction := 0, seed := "", daily := false)` replaces the local save: confirm first | `game_updated` |
+| New solo run in any mode | `Client.play_solo_with(class, options)`, see [Modes](#modes) | `game_updated` |
 | Play with friends at home | `Client.start_local(true)`, then `create_room(...)`; show `Client.lan_info()` | `lobby_updated` |
 | Open a running solo game to LAN | `Client.set_lan(true)` | brief reconnect, then `game_updated` |
 | Games on this network | `Client.start_lan_search()` when the join screen opens, `stop_lan_search()` when it closes. Join with `connect_to(g.address)` and `join_room(g.code, class)` | `lan_games(games)` whenever the list changes |
+| Weekly leaderboard | `Client.request_weekly(week := "")` while on an online server; `""` is this week (UTC) | `weekly_board(board)`, or `error("not_offered" / "bad_week", ...)` |
 | Daily leaderboard | `Client.request_daily(date := "")` while on an online server; `""` is today (UTC) | `daily_board(board)`, or `error("not_offered" / "bad_date", ...)` |
 | Online | `Client.connect_to("play.example.com", name := "")`; an empty name uses the profile's | `connected(player_id, resumed)` |
 | Rejoin button | `Net.seat()`: `{}` or `{url, code, class, act, floor}` of the last seat on somebody else's server | `await Net.rejoin()` |
 | Join, quick play or browse while `Net.seat()` is on that server | Ask first. Rejoin, or give it up: `Client.connect_to(url, "", true)`, then `join_room(...)`, `quick_play(...)` or `list_rooms()` right behind it | `connected(_, false)`, `left("requested")`, then the new room. Nothing of the old room is shown |
 | Browse / quick play | `list_rooms()` -> `rooms`; `quick_play(class)` | `lobby_updated` or `game_updated` |
 | Join by code | `join_room(code, class)`, any time, even in the middle of a fight | `lobby_updated` or `game_updated` |
-| Go again | `return_to_lobby()` once `view.room.t == "over"` | everybody gets `lobby_updated` (never a daily: that has been played); keep showing the results until the player moves on |
+| Go again | `return_to_lobby()` once `view.room.t == "over"` | everybody gets `lobby_updated`: a daily becomes a Standard lobby, as that has been played; a weekly stays one, and Custom keeps its rules but not its seed; keep showing the results until the player moves on |
 | Quit to title | `disconnect_from_server()` keeps the seat; `await Net.leave()` gives it up (solo: abandons the run) and waits until the server has heard it | |
 
 Requests made while still connecting are sent as soon as the connection stands, so
@@ -80,32 +82,41 @@ Joining a friend on the LAN by hand is `connect_to("192.168.1.5:7777")`. Bare na
 | `connected(player_id: int, resumed: bool)` | Signed in |
 | `reconnecting(attempt: int, delay: float, reason: String)` | Trying again by itself; show a small notice, keep the scene |
 | `disconnected(code: String, reason: String)` | Gave up. `unreachable`, `version_mismatch`, `replaced` (signed in elsewhere), `kicked`, `bad_hello`, `internal`. Not sent for your own `disconnect_from_server()` |
-| `lobby_updated(lobby: Dictionary)` | `LobbyView`: `code, host, players:[{id,name,class,ready,connected}], extinction, public, daily, seed` |
+| `lobby_updated(lobby: Dictionary)` | `LobbyView`: `code, host, players:[{id,name,class,ready,connected,loadout,title,alt}], extinction, public, mode, daily, seed, modifiers, endless, score_pct` |
 | `game_updated(events: Array, view: Dictionary)` | `GameEvent`s to animate, then the resulting `GameView` |
 | `left(reason: String)` | No longer in a room, so leave its screen. `requested` (`leave_room()` or `connect_to(..., true)`), `closed` (the server closed the room), `seat_lost` (reconnected, but the seat is gone; comes right after `connected(_, false)`). Handlers must take the argument |
-| `rooms(rooms: Array)` | `RoomInfo`: `code, host, players, max_players, act, floor, extinction, started` |
+| `rooms(rooms: Array)` | `RoomInfo`: `code, host, players, max_players, act, floor, extinction, started, mode` |
 | `chat(player_id, player_name, text)` | Includes your own. Use `TtClient.escape_bbcode(text)` in RichTextLabels; names are already safe |
 | `emote(player_id, emote)` | wave, thanks, help, wow, sad, laugh, attack, defend |
 | `ping(player_id, unit, node)` | One of the two is -1 |
 | `presence(player_id, player_name, what)` | joined, left, disconnected, reconnected |
 | `turn_timer(waiting_for: Array, seconds: int)` | Everybody waits for these idle players; in `seconds` the server acts for them. An empty list cancels |
 | `achievement_unlocked(achievement: Dictionary)` | Right after the `game_updated` that earned it |
-| `lan_games(games: Array)` | The whole list each time, joinable ones first: `id, address, code, host, players, max_players, act, floor, extinction, started, daily, compatible`. `compatible == false`: another version of the game, joining will fail. `players == max_players`: full. A game that goes quiet disappears within 7 s. Names are already safe |
+| `lan_games(games: Array)` | The whole list each time, joinable ones first: `id, address, code, host, players, max_players, act, floor, extinction, started, mode, daily, compatible`. `compatible == false`: another version of the game, joining will fail. `players == max_players`: full. A game that goes quiet disappears within 7 s. Names are already safe |
 | `daily_board(board: Dictionary)` | `date, solo, party, mine`. Entries, best first, at most 100 each: `rank, score, floors, victory, players: [{name, class}]`. `mine` is your own entry or `null`, also when you are too far down for the list; `mine.players.size() > 1` = party board. `rank` starts at 1 |
+| `weekly_board(board: Dictionary)` | `week` instead of `date`, otherwise like `daily_board`. Attempts are unlimited and the best one counts, alone and in a party separately; `mine` is the better of the two |
+| `story_advanced(news: Dictionary)` | A chapter of your own story is finished (and saved): `{class, chapter, name, ending, title, keepsake}`. `ending` is true for chapter 5; `keepsake` is a relic id with chapter 4, else `""`; `title` is set with chapter 5, else `""` |
+| `morning_opened()` | All five stories are told: show `TtProfile.morning()` once you like. Right after the `story_advanced` that did it |
+| `endless_opened(by: Dictionary)` | The first victory: Endless may be chosen from now on. `TtProfile.endless().opened_by` |
+| `record_set(record: Dictionary)` | The run that just ended beat an earlier one: `{kind, class, value, before}`. `kind`: `"loop"` (Endless, per class), `"weekly_solo"`, `"weekly_party"`, `"custom"` (scores) |
 | `bond_gained(gain: Dictionary)` | Right after the `game_updated` that ended a run: `TtProfile.last_bond()` |
 | `error(code: String, message: String)` | A refused request; `message` is fit to show. After a refused in-game command `game_updated([], view)` follows with the unchanged state, so that an open choice can be asked again. A command given while offline fails with `offline`; the state then comes after `connected` |
 
 Useful error codes: `offline`, `local_server`, `bad_address`, `no_such_room`, `room_full`, `run_over`, `not_host`, `rate_limited`,
-`server_full`, `server_restarting`, `not_offered`, `bad_date`, `lan_search`, plus the rules engine's own (not enough energy and so on).
+`server_full`, `server_restarting`, `not_offered`, `bad_date`, `bad_week`, `not_custom` (rules only exist in Custom), `fixed_rules` (Daily and Weekly choose their own Extinction), `lan_search`, plus the rules engine's own (not enough energy and so on).
 
 ## `TtClient` methods
 
 State: `state()` ("offline", "connecting", "online", "reconnecting"), `is_online()`, `is_local()`, `is_lan()`, `lan_address()`, `lan_info()`, `latency_ms()`, `player_id()`, `room_code()`, `view()`, `lobby()`.
 
 Lobby: `create_room(class, extinction := 0, seed := "", public := false, daily := false)`, `join_room`, `quick_play`, `list_rooms`, `leave_room`, `return_to_lobby`,
-`set_class(class)` (the client sends your Bond with that class along, and again by itself when it has grown and the party is back in the lobby), `set_ready(bool)`, and for the host `set_extinction(level)`, `set_public(bool)` (also during a run). The run starts when every connected player is ready.
+`create_room_with(class, options)`, `set_class(class)`, `set_ready(bool)`, and for the host `set_extinction(level)`, `set_rules(modifiers, endless := false, seed := "")` (Custom only), `set_public(bool)` (also during a run). The run starts when every connected player is ready.
+Whenever the host changes Extinction or the rules, everybody has to ready up again.
 
-LAN and daily: `start_lan_search()` (false if the system does not allow it, with `error("lan_search", ...)`), `stop_lan_search()`, `is_lan_searching()`, `request_daily(date := "")`.
+What you bring (Bond, loadout, story, keepsake, colours) is sent along with every class by itself. In a lobby the client also tells the server when
+any of it changes, be it by a finished run or by `TtProfile.set_loadout()` and friends: change the profile, the next `lobby_updated` shows it.
+
+LAN and daily: `start_lan_search()` (false if the system does not allow it, with `error("lan_search", ...)`), `stop_lan_search()`, `is_lan_searching()`, `request_daily(date := "")`, `request_weekly(week := "")`.
 
 Social: `send_chat(text)`, `send_emote(id)`, `ping_unit(unit)`, `ping_node(node)`.
 
@@ -118,21 +129,75 @@ In a run:
 | `choose(picks)` | Answers `view.me.choice` (`prompt, options, min, max`) with option indices. While a choice is open it comes before everything else |
 | `use_potion(slot, target := -1)`, `discard_potion(slot)`, `give_potion(slot, player_id)` | |
 | `vote_node(node_id)` | From `view.map.options`; may be changed until all have voted |
+| `vote_toll(i)`, `vote_rest()` | Between loops (`view.room.t == "toll"`): climb on with this toll, or stay and win. Either may be changed until all have voted; resting needs everybody |
 | `take_reward(i)`, `buy_item(i)`, `buy_removal()`, `open_chest()`, `pick_event_option(i)` | Index into the room's list |
+| `pick_event_option(i)` in a council | `view.room.council != null`: this is a vote, changeable until the last one is in. `council.voted` says who has chosen, `council.mine` what you chose, `council.reveal` everybody's choice once decided |
 | `rest(action)` | Pass `view.room.actions[i].action` back unchanged |
 | `proceed()` | Done with this room |
 
 `view.me` is your private state, `view.players` everybody's public state. In combat, `view.room.combat.me` is your *unit* id;
 units are what cards target, player ids are what `give_potion` and chat use. `UnitView.player` links them.
 
+## Modes
+
+`options` of `play_solo_with` and `create_room_with` are all optional; what a mode does not allow is ignored:
+
+```gdscript
+Client.create_room_with("Mammoth", {"mode": "Custom", "modifiers": ["big_game", "brambles"], "extinction": 3, "seed": "", "endless": true, "public": false})
+Client.play_solo_with("Seal", {"mode": "Weekly"})
+```
+
+| Mode | Extinction | Seed | Modifiers | Notes |
+|---|---|---|---|---|
+| `Standard` | host | host | none | |
+| `Daily` | 0 | by date | by date | |
+| `Weekly` | by week | by week | by week | `TtProfile.weekly()` tells them. Playable offline, where there is no board |
+| `Custom` | host | host | host | `set_rules`. No feats, no Extinction progress |
+| `Endless` | host | host | tolls | Offer it once `TtProfile.endless().open` |
+
+`lobby.modifiers` and `view.twists` list the active rules as `{id, name, text, score_pct, toll, count}`; `lobby.score_pct` and `view.score_pct` are what the score is
+multiplied by, in percent. The server drops unknown, doubled and excluded modifiers (of one `group` the first stays) and tolls; what `lobby_updated` says is what will be played.
+`view.loop` counts finished climbs in an Endless run.
+
 ## `TtProfile`
 
 `player_name()`, `set_player_name(name)` (returns the cleaned name), `setting(key, default)`, `set_setting(key, value)` (any JSON-like value),
-`class_stats(class)` (`runs, wins, best_score, best_floor, max_extinction, best_win`), `max_extinction(class)`, `lifetime()`, `runs()` (newest first, with deck, relics and party),
+`class_stats(class)` (`runs, wins, best_score, best_floor, max_extinction, best_win, best_loop`), `max_extinction(class)`, `lifetime()`, `runs()` (newest first, with deck, relics and party),
 `is_seen(kind, id)` and `seen(kind)` for `cards`, `relics`, `potions`, `enemies`, `events`, `achievements()` (`id, name, description, unlocked, unlocked_at, progress, target`),
-`daily_seed()`, `daily_done()`, `save()`, `reset_progress()`, `data_path()`.
+`daily_seed()`, `daily_done()`, `mode_allowed(mode)`, `save()`, `reset_progress()`, `data_path()`.
 
 `TtClient` feeds the profile and saves it. A damaged file is set aside as `profile.json.damaged` and the backup is used.
+
+A run in `runs()` also has `mode, loop, score_pct, modifiers, loadout, region`. Custom runs are in the history and count for Bond, but not in `class_stats()` or `lifetime()`.
+
+### Records of the modes
+
+| Method | |
+|---|---|
+| `weekly(week := "")` | `{week, seed, extinction, modifiers, ends_at, attempts, best_solo, best_party}`; `""` is this week. `modifiers` like `lobby.modifiers`, `ends_at` in unix time, the bests `null` or `{score, floors, victory, class, time}`. `{}` for something that is no week. Bests are kept for 26 weeks |
+| `custom()` | `{runs, wins, best, best_loop}`, `best` being `null` or `{score, floors, victory, class, time, score_pct, modifiers}` |
+| `custom_rules()`, `set_custom_rules(rules)` | The rules last picked, `{modifiers, extinction, endless}`, to start the picker with |
+| `score_pct(modifiers)` | What the score would be multiplied by, for the picker |
+| `endless()` | `{open, opened_by, runs, best_loop, best_score}`. `opened_by` is `null` or `{class, time, score}`: the first victory. `best_loop` per class is in `class_stats(class)` |
+
+### Loadouts
+
+| Method | |
+|---|---|
+| `loadouts(class)` | The classic first: `[{id, class, name, text, deck, relic, hp, bond, unlocked, chosen}]`. `deck` is `[{id, count}]`, `relic` an id for `TtContent`, `hp` a difference |
+| `loadout(class)` | Id of the chosen one |
+| `set_loadout(class, id)` | Remember a choice; false if there is no such loadout or it is still locked |
+
+### Stories and Journal
+
+| Method | |
+|---|---|
+| `story(class)` | `{id, class, name, chapter, chapters, title, keepsake, keepsake_on, alt, alt_open}`. `chapter` = finished ones, 0 to 5; `title` and `keepsake` are `""` until earned |
+| `set_keepsake(class, on)` | Carry the keepsake (default) or leave it at home |
+| `set_alt(class, on)` | The other colours; false until the story is told. Draw `{sprite}_alt` for whoever has `alt` in `lobby.players` or `view.players`; `unit.sprite` already says it |
+| `journal(class)` | `[{chapter, name, summary, done, time, pages}]`, five entries. `pages` are the texts as they were read, `[]` until done; the last entry is the ending |
+| `morning()` | `{open, seen, told, name, pages}`: the ending shared by all. `told` counts finished stories, `pages` is `[]` until `open` |
+| `set_morning_seen()` | |
 
 ### Bond
 
@@ -161,7 +226,9 @@ to players whose Bond with *their* class is at least that (daily runs offer ever
 | `enemies` | `{id, name, hp: [min, max], lore, act, tier, statuses, moves: [{name, intent, text}]}` |
 | `statuses`, `keywords` | `{id, name, text}` (+ `kind` for statuses), also for `[kw=id]` tooltips |
 | `events` | `{id, name, acts, art, text}` |
-| `twists` | `{name, text}`: rule changes that daily runs draw from |
+| `modifiers` | `{id, name, text, score_pct, feel, group, toll, max, party_only}`: `feel` is `"Harder"`, `"Easier"` or `"Strange"`; two of one `group` exclude each other; `toll` ones are only met between loops |
+| `loadouts` | see `TtProfile.loadouts()` |
+| `stories` | `{id, class, name, title, keepsake, chapters: [{name, summary}]}`; `morning` is the shared one |
 
 `all` builds a new Array every time: call it once and keep it. Combine with `TtProfile.is_seen("cards", id)` to hide what has not been met.
 
@@ -172,5 +239,6 @@ to players whose Bond with *their* class is at least that (daily runs offer ever
 - `make server` runs a dedicated server; connect to `localhost`.
 - `godot/tests/lan_api.gd` (part of `make smoke`) lets two copies find each other; with `--server=ws://127.0.0.1:7777` it also plays a daily run and reads the leaderboard.
 - macOS and Windows may ask the player before a game listens on the network or calls out to it. If they decline, joining by address or code still works.
+- What the server keeps of weekly runs: `<data>/weekly/<week>.json`, 26 weeks. Everybody's best counts, alone and in a party separately.
 - What the server keeps of a daily run: `<data>/daily/<date>.json`, 60 days. The first finished attempt of a player counts, alone or in a party; a player who gives up
   before the end has not finished. A run in which somebody helped and left is a party's. With a newcomer, a veteran of the day plays for the newcomer's entry.
