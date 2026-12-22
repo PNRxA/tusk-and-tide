@@ -1,5 +1,7 @@
 [
-    // Placeholders: the Hollow Star's designer replaces this file.
-    (id: "hs_wish_eater", name: "The Wish Eater", act: 4, tier: Elite, region: "hollow_star", enemies: ["wish_eater"]),
-    (id: "hs_first_morning", name: "The First Morning", act: 4, tier: Boss, region: "hollow_star", enemies: ["the_first_morning"]),
+    // Act 4, second way: the Hollow Star.
+    (id: "hs_wish_eater", name: "The Wish Eater", act: 4, tier: Elite, enemies: ["wish_eater"], region: "hollow_star"),
+    (id: "hs_the_understudy", name: "The Understudy", act: 4, tier: Elite, enemies: ["the_understudy"], region: "hollow_star"),
+    (id: "hs_star_shepherd", name: "The Star Shepherd", act: 4, tier: Elite, enemies: ["star_shepherd", "star_lamb", "star_lamb"], region: "hollow_star"),
+    (id: "hs_first_morning", name: "The First Morning", act: 4, tier: Boss, enemies: ["the_first_morning"], region: "hollow_star"),
 ]

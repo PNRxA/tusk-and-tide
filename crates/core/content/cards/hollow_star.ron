@@ -1,0 +1,6 @@
+[
+  // Handed out by the Wish Eater: a real gift, with dust on it.
+  (id: "secondhand_wish", name: "Secondhand Wish", pool: Status, kind: Status, rarity: Special, cost: E(0), keywords: [Ethereal, Exhaust],
+   effects: [Energy(amount: N(1)), Draw(amount: N(1)), Apply(status: "moth_dust", amount: N(2), to: Me)],
+   art: (motif: "star", bg: "void", fx: "sparkle"), flavor: "It was for a pony. It will do."),
+]
