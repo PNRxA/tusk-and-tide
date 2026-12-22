@@ -1727,6 +1727,7 @@ def boneyard_boss():
 
 
 import endings  # noqa: E402,F401 - registers the pictures of the last chapters in BGS
+import hollow_bg  # noqa: E402,F401 - and the inside of the star
 
 
 def paint(n):

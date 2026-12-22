@@ -423,7 +423,6 @@ def ending_hyrax():
     spots.sort()
     while len(spots) > 999:         # nine hundred and ninety-nine cousins, and Pip, and one more
         spots.pop(r.randrange(len(spots) // 2))
-    print("ending_hyrax:", len(spots) + 2, "hyraxes")
     lamps = [(40, 196), (126, 184), (222, 178), (418, 178), (514, 184), (604, 196)]
     done = False
     for k, (yy, xx, s) in enumerate(spots):

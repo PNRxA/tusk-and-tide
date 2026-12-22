@@ -2,7 +2,7 @@
 import importlib
 import os
 
-MODULES = ["heroes", "act1", "act2", "act3", "act4", "saltmarsh", "trench", "boneyard"]
+MODULES = ["heroes", "act1", "act2", "act3", "act4", "saltmarsh", "trench", "boneyard", "hollow"]
 
 
 def load():
