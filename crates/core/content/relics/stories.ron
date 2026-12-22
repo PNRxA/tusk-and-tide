@@ -1,0 +1,122 @@
+[
+    // Given by the second chapter of a hero's story, for that climb.
+    (
+        id: "story_dino",
+        name: "Pocketful of Down",
+        pool: Dino,
+        rarity: Event,
+        hooks: [
+            (on: HpLost, when: HpBelowPct(Me, 50), once_per_combat: true, effects: [Block(amount: N(12)), Apply(status: "regen", amount: N(2), to: Me)]),
+        ],
+        text: "The first time each combat that you lose HP while below 50% HP, gain 12 Block and 2 Regen.",
+        flavor: "It has never once gone cold. Ask anybody.",
+        icon: "tuft of soft brown nest down tied with a fern stalk",
+    ),
+    (
+        id: "story_seal",
+        name: "Rubbing of the Wall",
+        pool: Seal,
+        rarity: Event,
+        hooks: [
+            (on: AfterDraw, when: All([AtLeast(Turn, 3), Not(AtLeast(Turn, 4))]), effects: [Block(amount: N(15)), Apply(status: "ward", amount: N(1), to: Me)]),
+        ],
+        text: "On turn 3 of each combat, gain 15 Block and 1 Ward.",
+        flavor: "LATE. NOT LOST.",
+        icon: "charcoal rubbing on paper with scratched letters",
+    ),
+    (
+        id: "story_hyrax",
+        name: "Very Small Bowl",
+        pool: Hyrax,
+        rarity: Event,
+        hooks: [
+            (on: CombatEnd, effects: [Heal(amount: N(4))]),
+        ],
+        text: "Heal 4 HP after each combat.",
+        flavor: "For washing days. Whatever you put in it comes out salty.",
+        icon: "tiny mended wooden bowl with a nick in the rim",
+    ),
+    (
+        id: "story_ptero",
+        name: "The Small One's Button",
+        pool: Ptero,
+        rarity: Event,
+        hooks: [
+            (on: CardExhausted, once_per_turn: true, effects: [Block(amount: N(3)), Apply(status: "altitude", amount: N(1), to: Me)]),
+        ],
+        text: "The first time each turn that you Exhaust a card, gain 3 Block and 1 Altitude.",
+        flavor: "It is the first thing in the satchel that anybody handed over on purpose.",
+        icon: "round green coat button with a loose thread",
+    ),
+    (
+        id: "story_mammoth",
+        name: "The Clerk's Copy",
+        pool: Mammoth,
+        rarity: Event,
+        hooks: [
+            (on: Shuffled, once_per_combat: true, effects: [Draw(amount: N(2)), Energy(amount: N(1))]),
+        ],
+        text: "The first time each combat that you shuffle your draw pile, draw 2 cards and gain 1 Energy.",
+        flavor: "Sixty-two names, and what each of them liked. Under Goods: \"hat\".",
+        icon: "folded ledger page with a long list and an ink blot",
+    ),
+    // Keepsakes: from the fourth chapter on, the hero carries this from the start of every climb. Small on purpose.
+    (
+        id: "keepsake_dino",
+        name: "Twist of Fern",
+        pool: Dino,
+        rarity: Starter,
+        hooks: [
+            (on: CombatStart, effects: [Apply(status: "regen", amount: N(2), to: Me)]),
+        ],
+        text: "At the start of each combat, gain 2 Regen.",
+        flavor: "Stalks outward.",
+        icon: "ring of green fern fronds with the stalks pointing out",
+    ),
+    (
+        id: "keepsake_seal",
+        name: "Proper Doorstop",
+        pool: Seal,
+        rarity: Starter,
+        hooks: [
+            (on: TurnEnd, when: Not(HasBlock(Me)), once_per_combat: true, effects: [Block(amount: N(6))]),
+        ],
+        text: "The first time each combat that you end your turn without Block, gain 6 Block.",
+        flavor: "It holds the door, so that nobody has to.",
+        icon: "worn wooden wedge with a dormouse carved on it",
+    ),
+    (
+        id: "keepsake_hyrax",
+        name: "Loose End",
+        pool: Hyrax,
+        rarity: Starter,
+        hooks: [
+            (on: CombatStart, effects: [Apply(status: "bask", amount: N(2), to: Me)]),
+        ],
+        text: "At the start of each combat, gain 2 Bask.",
+        flavor: "There are forty feet of scarf on the other end of it.",
+        icon: "short bit of striped wool tied round a small paw",
+    ),
+    (
+        id: "keepsake_ptero",
+        name: "Given Spoon",
+        pool: Ptero,
+        rarity: Starter,
+        hooks: [
+            (on: AfterDraw, once_per_combat: true, effects: [AddCard(card: "shiny_spoon", pile: Hand)]),
+        ],
+        text: "At the start of each combat, add a Shiny Spoon to your hand.",
+        flavor: "There is a fish on the handle. The fish has come round to you.",
+        icon: "silver spoon with a cross fish on the handle",
+    ),
+    (
+        id: "keepsake_mammoth",
+        name: "Knot in the Ribbon",
+        pool: Mammoth,
+        rarity: Starter,
+        modifiers: [OpeningDraw(1)],
+        text: "Draw 1 more card on the first turn of each combat.",
+        flavor: "It is to remind you of something. Do not try to think what.",
+        icon: "teal ribbon tied in one careful knot",
+    ),
+]

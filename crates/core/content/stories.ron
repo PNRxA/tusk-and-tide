@@ -1,3 +1,108 @@
 [
-    // Filled by the story writers: one StoryDef per hero, plus `morning`. See `StoryDef` in schema.rs.
+    // The heroes' stories: titles, the Journal's line for every chapter, and the endings. Chapters 1 to 4 are in `events/stories.ron`.
+    (
+        id: "dino",
+        class: Dino,
+        name: "The Last Rex",
+        title: "The First Rex",
+        keepsake: "keepsake_dino",
+        chapters: [
+            (name: "Three Toes and a Notch", summary: "A footprint at the bottom of a stream, and nobody on the mountain it could belong to."),
+            (name: "Still Warm", summary: "Somebody has kept a nest warm, and somebody before that, and somebody before that."),
+            (name: "In Stone", summary: "Rexa catches up with the footprints."),
+            (name: "Two Rules", summary: "What the arms are for."),
+            (name: "Somebody Trying the Door", summary: "Two rules, and neither of them is any use now."),
+        ],
+        ending: [
+            (text: "The star has gone, and nobody has told your legs. You walk down through the first real morning since you were small, a little way behind everybody, with your arms folded. Somewhere below they are singing. The bird is asleep on your head.\n\nSo you are the only one who hears it. It is not much of a noise. It is the noise of somebody in a small dark room, trying the door.",),
+            (text: "It takes until noon. You do not help. The bird has told you what will happen to you if you help. First there is a foot: three toes, upside down. Then there is a lot of shell all at once, and somebody is sitting in the middle of it, wet, and furious, and about the size of a boot, looking for whoever is responsible.\n\nShe looks at you. She goes on looking, up, and up. Then she bites you.\n\n\"There are two rules,\" you begin, and find that you do not need either of them any more.", if_flag: [("dino_called", "\"That was me, roaring,\" you tell her. \"You will have heard it from in there.\""), ("dino_hello", "\"Hello,\" you say. You have kept the voice for it.")],),
+            (text: "At the bottom of the hill there is a hyrax with a scroll, who wants to know everybody's name and how many of you there are. You take the breath. You get your face ready for the middle distance. \"I am the last of the...\" you say. Something has hold of your tail.\n\n\"Two,\" you say.\n\nBehind you, across the mud beside the stream, there are footprints. The big ones are yours. Next to them, close in, nearly underneath, is a row of holes about as large as a plum. You go back, and you stand over those until the sun has dried them, and you do not let anybody walk there. This includes the frogs.",),
+        ],
+    ),
+    (
+        id: "seal",
+        class: Seal,
+        name: "The Knight at the Gate",
+        title: "Somebody's Grandson",
+        keepsake: "keepsake_seal",
+        chapters: [
+            (name: "Lost Post", summary: "A letter to the King, sixty years late."),
+            (name: "The Roll of Honour", summary: "One name on the wall, and somebody comes every spring with a fork."),
+            (name: "Log of the Gate", summary: "The King's own account. There is no battle in it."),
+            (name: "At Ease", summary: "Marlow holds a door."),
+            (name: "Wipe Your Flippers", summary: "Marlow is expected home."),
+        ],
+        ending: [
+            (text: "The cottage is smaller than it was, or else the armour is bigger. You get one shoulder through the door, and then no more of you. There is a clock, and a smell of herring. \"You are letting the cold in,\" says somebody in the kitchen.\n\nYou explain, from the doorway, that you are Sir Marlow, of the Floe, that the Long Night is ended, and that you appear to be stuck.\n\n\"Then take it off,\" says your grandmother. \"I have just done that floor.\"",),
+            (text: "So you stand on the mat in your vest. She is a hundred and nineteen, and comes up to your elbow, and she is holding a fork. She looks at you for as long as it takes the kettle to boil. \"You are *thin*,\" she says. Nobody has ever said this to you before.\n\nYou salute, because you do not know what else to do with your arms. The fork goes down on the table. \"From the shoulder,\" says your grandmother. \"He used to come in from work like that. I thought that it was his rheumatism.\"\n\nYou tell her what it was for.", if_flag: [("seal_signed_knight", "\"The Post Office sent me the slip,\" she says, after a bit. \"*Knight of the Floe.* I thought, well, who is that, when he is at home?\""), ("seal_signed_grandson", "\"The Post Office sent me the slip,\" she says, after a bit. \"*Grandson.* So you can fill in a form.\""), ("seal_carved", "\"And somebody has been at that wall,\" she says. \"*Beautifully.* I could have wept. It took me a week.\""), ("seal_left", "\"And somebody has been at that wall,\" she says. \"Polishing.\" She puts another herring on your plate.")],),
+            (text: "There are three cups on the table. There were always three. When you were small you thought that one was for best. You tell her that somebody has been down, and that he knows now that they were clear.\n\nShe nods. She goes on nodding for some time. Then she fills the third cup. \"He is late,\" she says. \"That is all. You have it, while it is hot.\"\n\nYou drink it. It has a chip, on the side where you would hold it if you were leaning on something. Your grandmother gets up on a chair, and takes down the biscuit tin, and puts it in front of you with the lid off.",),
+        ],
+    ),
+    (
+        id: "hyrax",
+        class: Hyrax,
+        name: "A Thousand and One",
+        title: "Of the Thousand and One",
+        keepsake: "keepsake_hyrax",
+        chapters: [
+            (name: "Count Off", summary: "The whole family sits for a portrait. The numbers are out by one."),
+            (name: "The Bowl at the End", summary: "It was always for the elephants, in case they came."),
+            (name: "The Straws", summary: "Once, somebody had to go up and see to the star. It came out all right."),
+            (name: "One Row Each", summary: "The family sends something up. It is forty feet long and one row short."),
+            (name: "Before One", summary: "The family is painted again, from the top."),
+        ],
+        ending: [
+            (text: "There is a ledge, a little below the summit, and somebody is sitting on it. They are the shape of a hyrax, and about the colour of the gap between two stars. Both of their arms are straight up over their head. There has been nothing there to hold since this morning.\n\nYou have prepared some remarks. You have been working on them since the jar. They open with the elephants.\n\n\"Hello,\" you say.", if_flag: [("hyrax_shouted", "\"I heard you shouting,\" says somebody, very small and dusty. \"I nearly dropped it.\""), ("hyrax_short", "You hold out the straw, the one with the end bitten off. They look at it for a long moment. \"Oh,\" they say, very small and dusty. \"You *counted*.\"")],),
+            (text: "\"Is it over?\" they say. \"I did not like to look.\" You tell them that it is over, and that they can put their arms down. They try. So you do it for them, first one and then the other, like folding up a chair.\n\nThen you make a start on the scarf. It goes round forty-one times. By the twentieth you can see where they are. By the thirtieth there is a nose sticking out, and it has the family whiskers. \"This row is a *hole*,\" says the nose.\n\n\"That is Kevin,\" you say.", if_flag: [("hyrax_tied", "They find the end, and count the knots with one finger, and get to the last. The nose goes quite pink."), ("hyrax_open", "They find the needles. \"Budge up,\" they say, and knit one row, very fast, in the dark, without a single mistake. It is unbearable.")],),
+            (text: "The painter has had to start again. The family is on the rock, in rows, by height, with ill feeling. Afterwards there is going to be soup with far too much salt in it, and everyone has been told that they like it.\n\n\"Count off,\" says Maud. You are in front, where anybody would have put you. You open your mouth. Then you shut it, and look to your left.\n\n\"Nought,\" says somebody in a very long scarf.\n\n\"One,\" you say, and it goes away from you along the row, and up over the back, and it takes all afternoon. \"A thousand,\" says the left-hand twin.\n\n\"And one,\" says the painter, and dips his brush.",),
+        ],
+    ),
+    (
+        id: "ptero",
+        class: Ptero,
+        name: "Property of Somebody Else",
+        title: "On the Good Branch",
+        keepsake: "keepsake_ptero",
+        chapters: [
+            (name: "A Common Design", summary: "Somebody recognises the spoon."),
+            (name: "You Are Here", summary: "There is a chart. There is a hole in the chart."),
+            (name: "House Clearance", summary: "Eleven for the lot."),
+            (name: "Returns", summary: "Kite gives it all back. This goes badly."),
+            (name: "Not to Scale", summary: "The chart is redrawn, by hand, with everybody on it."),
+        ],
+        ending: [
+            (text: "There is a morning, and a long table, and on the table is the biggest sheet of paper that anybody could find. It used to be a sail. (Not hers. You did ask.) You put the old chart down in the middle of it. \"I am redoing it,\" you say. \"*Properly.* It wants everyone on it.\"\n\nYou have a pen. It was given to you. You look at the paper. It is extremely white. It occurs to you that you have never drawn one of these. You have only ever pointed.\n\n\"Shove up,\" says the cook.",),
+            (text: "They all do a bit. It is hopeless. The cook puts herself next to the fish. There is a hyrax, there is always a hyrax, and it has drawn one line, from itself to the elephants, and gone over it four times. The wolf has done a paw, and left. Nine small lizards have a branch to themselves, and they have given it leaves.\n\nHalf of it goes the wrong way. Nothing is to scale. Somebody has put a jam jar down on the Triassic. By evening there is no white left, and you have lost track of who did which.", if_flag: [("ptero_drew", "The small one has done you a portrait. She has left off the crest. \"Attitude,\" she explains."), ("ptero_rotten", "The small one has unpicked the button from the old one, and sewn it on. \"In case you wear this one out as well,\" she says.")],),
+            (text: "You wait until they have all gone to see about supper. Then you lean over, in no particular hurry, and look for the pterosaur.\n\nIt takes you some time, because you look in the right place. Then you find it. It is next to the cook, and has a perfectly ridiculous crest. There is another one beside the wolf. There is one in with the lizards, with too many wings, and one by the walrus, holding a spoon.\n\nYou go over the whole thing with your claw, not pressing. You are on it eleven times. Everybody had put you next to them.",),
+        ],
+    ),
+    (
+        id: "mammoth",
+        class: Mammoth,
+        name: "Everybody's Memory",
+        title: "Who Forgot Something",
+        keepsake: "keepsake_mammoth",
+        chapters: [
+            (name: "The Third Line", summary: "A song that nobody taught her, and nine hundred geese who know it."),
+            (name: "How Many in Your Party", summary: "A penguin asks a simple question, and gets sixty-two answers."),
+            (name: "The Thursday", summary: "Hilda remembers all the days except one."),
+            (name: "Something Small", summary: "The Tortoise Who Remembers would like to ask a favour."),
+            (name: "How Does It End", summary: "Hilda loses something, on purpose."),
+        ],
+        ending: [
+            (text: "It is morning, and it is breakfast. People keep going outside to look at the one, and coming back in for the other. You have been given the end of the bench, and the bench has been given a rock to hold it up. Somebody small has got hold of your trunk. There is always somebody small.\n\n\"Tell us a joke,\" they say. \"Tell us the *goose* one.\" It seems that you have been telling it in your sleep.\n\nYou have told it every winter, just as Torvald did, so that it should not get lost. You put your cup down. You do the ears.", if_flag: [("mammoth_osgood", "Osgood has come up specially, for the quiet. He has brought his own pencil."), ("mammoth_read", "There is a penguin by the door, with a ledger, in case you should want to check anything.")],),
+            (text: "\"So this goose walks up to a mammoth,\" you say, \"and asks him how much it is to ride to the sea.\" You have them. Even the porridge has stopped. You do the goose's walk, sitting down. You do the long look that the mammoth gives it. \"And the mammoth says...\"\n\nThere is a knot in the ribbon of your bell. You take hold of one end of it, and pull, and it comes undone.\n\n\"Do you know,\" you say, \"I cannot remember.\"",),
+            (text: "You look for it, quite carefully, in the place where it was. There is only a clean square there, as if somebody had taken down a picture.\n\n\"But how does it *end*?\" says somebody small. \"I do not know,\" you say. \"How do you think?\" There is a huddle. A hyrax is sent for. At last one of them is pushed out in front, very red.\n\n\"The mammoth says, *that depends*,\" she says. \"*Are you going to talk?*\"\n\nYou have never heard that before in your life. It begins somewhere down by your feet. The bell goes first, and then the bench, and then you put back your head and out it comes. You can hear it at the bottom of the mountain. People take their washing in. Down on the grass, nine hundred geese put up their heads.",),
+        ],
+    ),
+    (
+        id: "morning",
+        name: "Morning",
+        ending: [
+            (text: "Nobody planned it. It is only what happens when five people go to the same place in order to be alone. There is a flat rock at the top of the Spine, under where the star used to be. When the first of you gets there, to look at the view, the second is there already, pretending to have been passing.\n\nBy sunrise somebody has lit a fire. By the time that it is really light, there is a tablecloth."),
+            (text: "Rexa has brought a small brown bird, and somebody the size of a boot, who has bitten everyone once, to be fair. Marlow has brought herring, and his grandmother has come up behind the herring to see that it gets eaten. There are a thousand and one hyraxes. Kite has hung up the chart, for shade, and is standing where anybody who looks at it will have to look at Kite.\n\n\"Where did you put the butter?\" somebody asks Hilda.\n\n\"I have no idea,\" says Hilda, delighted."),
+            (text: "Around noon the path creaks, and it is the tortoise. It has come up by itself, about a step to the hour, with its garden on, and there are sixty-two of something in flower along the edge. Everybody moves over.\n\nIt looks at the fire. It looks at the five of you, and at the great many people who seem to have come with you. Then it looks up, to where the star was. There is a bit of cloud there, and two swifts.\n\n\"Ah,\" says the tortoise. It says nothing else for so long that Pip begins to explain it.\n\n\"I do not remember this,\" it says."),
+            (text: "It says it again, to hear how it sounds. Then it puts its chin down on the rock, in among the cups, just where the sun is going to be next, and it asks, if it is no trouble, for something small.\n\nYou give it the end of the bread. None of you has ever seen it eat before as if it did not know what a thing would taste of."),
+        ],
+    ),
 ]

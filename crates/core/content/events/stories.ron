@@ -1,0 +1,400 @@
+[
+    // The five heroes' own stories, chapters 1 to 4. Told as meetings to one player at a time, over several climbs.
+    // Names, titles and the last chapters are in `stories.ron`.
+    (
+        id: "story_dino_1",
+        name: "Three Toes and a Notch",
+        acts: [1],
+        story: (Dino, 1),
+        art: "beach clear shallow stream over grey rock with a big three-toed footprint under the water and a green rex foot beside it",
+        pages: [
+            (id: "start", text: "You are washing your face in a stream when you notice the foot. It is on the bottom, under a hand of clear water: three toes, a heel, and a notch in the left toe, where a claw once grew back crooked. You know every large animal on this side of the mountain, most of them by taste. None of them stands like that. You do. You look up the bank. You look down the bank. Then you put your own foot in the water, beside it.", options: [
+                (label: "Put it in the footprint", hint: "See whether it fits.", effects: [Page("fits")], result: "There is nobody about. You check that twice."),
+                (label: "Snort, and finish washing", hint: "It is only a hole in a stream.", effects: [Page("fits")], result: "You wash your face. You wash it very thoroughly. When you have finished, your foot is in the footprint."),
+            ]),
+            (id: "fits", text: "It fits. It fits at the heel, and it fits round the outside of the third toe, where nothing you ever owned has fitted. The water goes over the two of you.\n\nYou have told a great many people that you are the last one. You do it well. There is a pause, and a look into the middle distance. You have never had to do it with your foot in somebody else's.\n\nOne stride further up the stream there is another. It is one of your strides.", options: [
+                (label: "Roar, in case they are near", hint: "Be heard.", effects: [Flag("dino_called"), Page("stream")], result: "Every bird on the mountain goes up. You stand with your head on one side until the last of them has come down again."),
+                (label: "Say hello", hint: "Not loudly.", effects: [Flag("dino_hello"), Page("stream")], result: "\"Hello,\" you say, to the stream. You have a voice for this. You had forgotten where you kept it."),
+            ]),
+            (id: "stream", text: "You follow them up through the shallows, eleven strides, and you do not hurry. You have eaten bigger things than this feeling. The water has been running over them for who knows how long, and the edges are as sharp as if it had been this morning.\n\nAt the twelfth stride the stream comes straight out of the hill, through a crack that would take one arm. You try one arm. It is not a long arm. The footprints go in underneath.", options: [
+                (label: "Wait until dark", hint: "Heal 15 HP.", effects: [Hp(15)], result: "Nobody comes out. The frogs come out. You tell them that you were just leaving."),
+                (label: "Go round the hill, the hard way", hint: "Upgrade a card.", effects: [UpgradeCards(1)], result: "There is nothing on the other side but more hill. You walk all of it. It is years since you watched where you put your feet."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_dino_2",
+        name: "Still Warm",
+        acts: [1, 2],
+        story: (Dino, 2),
+        art: "cave enormous nest of ferns under a rock overhang at night with a tiny brown bird sitting in the middle",
+        pages: [
+            (id: "start", text: "The wind drives you in under an overhang, and there is a nest there as wide as a cart. Whoever made it knew what they were doing. The ferns are laid with the stalks turned outward. You lay them like that. Nobody else does. You have told them, and they nod, and get it wrong.\n\nYou look into the dark at the back, where somebody would be standing, if they were your size. Then you lean a very long way in, and put a hand on the lining. It is still warm.", if_flag: [("dino_called", "\"It was me who roared,\" you tell the dark. \"At the stream. If anybody heard that.\""), ("dino_hello", "\"Hello,\" you say, in the voice from the stream. It comes out easier the second time.")], options: [
+                (label: "Wait outside for them", hint: "Sit down, and look casual.", effects: [Page("bird")], result: "You sit with your back to the rock and practise looking as though you had not been waiting."),
+                (label: "Get in", hint: "Somebody should keep it warm.", effects: [Page("bird")], result: "You turn round three times and lower yourself. It takes you exactly. It even takes the tail."),
+            ]),
+            (id: "bird", text: "Near midnight something arrives, puffing. It is a small brown bird with a fern in its beak, and all of it together is about as big as your eye. \"Oh, good,\" it says. \"Are you the four o'clock?\"\n\nIt is not the bird's nest. The bird had it from a toad, and the toad had it from somebody else. \"It was warm when I got it,\" the bird says, \"so I thought that they must be coming back. You do a few nights, and then there is usually someone.\" It climbs in, and disappears. \"It has never once gone cold,\" says the lining. \"Ask anybody.\"", options: [
+                (label: "\"Who had it first?\"", hint: "Ask what the toad said.", effects: [Page("hollows")], result: "\"The toad had it from a lizard,\" says the bird, \"and the lizard only ever said *big*.\""),
+                (label: "\"Move over.\"", hint: "Do a night.", effects: [Page("hollows")], result: "There is nowhere for it to move to. In the end it goes up on your head, and says that this is much better, and why has nobody thought of it."),
+            ]),
+            (id: "hollows", text: "When it gets light you can see the shape of the lining. There are three hollows in it. One is all kicked out along the side, by somebody who slept badly and grew fast. You put your chin down in the second one, and it knows your chin.\n\nThe third is round, and no bigger than a melon. Nobody ever slept in it. \"That one is funny,\" says the bird. \"That was only for putting something in. I have often wondered where it went.\"\n\nYou say that you could not possibly say.", options: [
+                (label: "Turn the ferns where they have slipped", hint: "Gain a Pocketful of Down. Upgrade a random card.", effects: [Flag("dino_tidied"), Relic("story_dino"), UpgradeRandom(1)], result: "The bird watches how you do it, and then it does one by itself. It gets it right. You have to go and look at the view for a while. When you leave there is something soft in your pocket."),
+                (label: "Pull out some of your own down for it", hint: "Gain a Pocketful of Down. Heal 15 HP.", effects: [Flag("dino_lined"), Relic("story_dino"), Hp(15)], result: "\"I did not know that you *had* any,\" says the bird. You say that if it tells a single soul you will eat it. It gives you some of the old lining, in exchange."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_dino_3",
+        name: "In Stone",
+        acts: [2, 3],
+        story: (Dino, 3),
+        art: "sunset long trackway of huge three-toed footprints in bare rock with two rows of tiny ones beside them",
+        pages: [
+            (id: "start", text: "You find them again where the path crosses bare rock. Three toes, a heel, a notch in the left one. They are wet, and sharp, and they go uphill at the pace of somebody with a long way to go.\n\nSo you run. You do not run often; it upsets the landscape. You run beside them for a mile and a half with your heart going, and round the bend, and you shout \"Wait!\", and your claw comes down in the heel of one of them, and it clicks.", options: [
+                (label: "Run faster", hint: "They cannot be far ahead.", effects: [Page("stone")], result: "You get another forty yards. They click all the way."),
+                (label: "Knock on it", hint: "Listen.", effects: [Page("stone")], result: "You knock. It is the sound of knocking on a mountain."),
+            ]),
+            (id: "stone", text: "They are stone. They were stone before there was a stream. You get down beside one, and that is not low enough, so you lie down. There. You know that notch. You have only ever seen it from here, from underneath, with the rest of her going up above it like a tree. It was the last thing you looked at every night.\n\nYou put your foot in it. You have done that before, and you were so pleased that it fitted that you never thought about it. You take the same size as your mother.", options: [
+                (label: "Follow her", hint: "Slowly, this time.", effects: [Page("turn")], result: "You put your feet down where she put hers, all the way up. It is exactly your stride. Of course it is."),
+            ]),
+            (id: "turn", text: "There are small ones beside hers. His wander off after things and come back. Yours are close in, nearly underneath.\n\nThen there is a place where hers stop. She has turned right round. They are deep there, and side by side, and there are no more after that. His go away to the left. Yours go on up the hill, running, all by themselves, and they are much too deep for somebody that size. Anybody who knew tracks could tell you what it means. That child was carrying something heavy.\n\nYou do know tracks. You look at the sky for a bit.", options: [
+                (label: "Stand where she stood", hint: "Gain 6 max HP.", effects: [Flag("dino_stood"), MaxHp(6)], result: "You put your feet in hers and face the way that she was facing. There is only weather there now. You give it the look anyway, and it goes round."),
+                (label: "Walk up beside the small ones", hint: "Upgrade 2 random cards.", effects: [Flag("dino_walked"), UpgradeRandom(2)], result: "You go along next to them for as far as they last. You walk on the outside, where the drop is."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_dino_4",
+        name: "Two Rules",
+        acts: [2, 3],
+        story: (Dino, 4),
+        art: "night small campfire with a green rex lying down and a tiny brown bird sitting on a grey egg wrapped in fern",
+        pages: [
+            (id: "start", text: "It is too cold to sleep, and you have made your fire small, so that nobody will come and be kind to you. Something lands on your nose.\n\n\"There you are,\" says a small brown bird. \"I have walked most of that. A badger is doing my nights.\" It has brought you a fern, all this way, and it has carried it by the right end. It settles down between your eyes and looks you over. \"Is there something the matter with your arms?\" it says.", if_flag: [("dino_tidied", "\"I do them all like that now,\" it adds, about the fern. \"I am teaching the badger.\""), ("dino_lined", "\"It is ever so soft now, by the way,\" it adds. \"I have told nobody. I have told the badger.\"")], options: [
+                (label: "\"They are just small.\"", hint: "It is what you always say.", effects: [Page("arms")], result: "\"They are not *that* small,\" says the bird."),
+                (label: "Say nothing", hint: "It might go away.", effects: [Page("arms")], result: "The bird waits. It is extremely good at sitting and waiting."),
+            ]),
+            (id: "arms", text: "People laugh at the arms. You have let them. There are songs. In all this time nobody has asked why you never put them down.\n\nYou put them down. It hurts. They have been folded since the hill. What was in them is grey, and about the size of a melon, and worn quite smooth in the two places where your claws go.\n\n\"Don't drop it,\" she had said, \"and don't eat it.\" There were only the two rules. She was always very clear.\n\n\"Ah,\" says the bird. \"So *that* is where it went.\"", if_flag: [("dino_stood", "\"I stood where she stood,\" you tell it. \"It is a good place. You can see everything coming.\""), ("dino_walked", "\"I went back for the little one,\" you tell it. \"I walked her up.\"")], options: [
+                (label: "\"I do not know if it is any good.\"", hint: "Say the rest of it.", effects: [Page("listen")], result: "You have never checked. If you had checked, you would know."),
+                (label: "\"It is an egg.\"", hint: "Explain.", effects: [Page("listen")], result: "\"I can see that it is an egg,\" says the bird. \"I am a *bird*.\""),
+            ]),
+            (id: "listen", text: "The bird gets on top of it. It looks like a hat on a boulder. It listens at one end, and it listens at the other. \"I cannot hear a thing,\" it says, \"because you are breathing.\" You stop breathing. The fire spits, and you look at the fire until it stops as well.\n\nThe bird has its head on one side. \"Well, it is cold,\" it says, \"and it has been bounced about, and I should think that it has heard some language. Put the fern round it. Not like that. Stalks *outward*.\" Then it looks up at you. \"Lie down,\" it says. \"I will do until four.\"", options: [
+                (label: "Lie down", hint: "Gain a Twist of Fern. Heal 20 HP.", effects: [Relic("keepsake_dino"), Hp(20)], result: "You lie on your side with both arms straight out in front of you, like something that has fallen off a shelf. You have not slept like that since there was a foot to look at. At four o'clock the bird wakes you up, by standing on your eye."),
+                (label: "Stay up and watch", hint: "Gain a Twist of Fern. Upgrade a card.", effects: [Relic("keepsake_dino"), UpgradeCards(1)], result: "\"You are hovering,\" says the bird, at one. It says it again at two. At three it shows you the place to put your ear, and after that you both hover."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_seal_1",
+        name: "Lost Post",
+        acts: [1],
+        story: (Seal, 1),
+        art: "jungle pelican postmistress behind a counter in a hollow tree with hundreds of damp letters in pigeonholes",
+        pages: [
+            (id: "start", text: "The sign on the hollow tree says LOST POST. Inside, a pelican is sorting it by dampness. \"Name?\" she says. You give it, with the title. She goes along the pigeonholes, DAMP, WET, MOIST, and stops at the end.\n\n\"Not for you,\" she says. \"Near, though.\" She lays an envelope on the counter. The ink has run, but somebody pressed hard. HIS MAJESTY, it says. THE GATE. UNDER THE SEA. And below that, smaller, because they were running out of envelope: HE WILL BE THE ONE HOLDING IT.", options: [
+                (label: "\"That gentleman is my King.\"", hint: "Say it standing straight.", effects: [Page("hand")], result: "The pelican leans over the counter to see what you are standing on."),
+                (label: "\"That is my grandfather.\"", hint: "Say it anyway.", effects: [Page("hand")], result: "\"Then you will know that he has moved,\" says the pelican, not unkindly."),
+            ]),
+            (id: "hand", text: "There is a stamp across the back: NOT DELIVERED. ADDRESSEE UNDERWATER. \"We did try,\" says the pelican. \"It was the week after. Nobody would go down. The water was still settling.\" It has been in MOIST for sixty years.\n\nYou are looking at the capitals. You know them. You saw them every day when you were small, on the lid of a biscuit tin: NOT YOURS, MARLOW. Your grandmother never said that she had written to him. You never asked. It was not a house where one brought up the sea.\n\n\"Somebody has to sign for it,\" says the pelican.", options: [
+                (label: "Sign as Sir Marlow, Knight of the Floe", hint: "Take the letter. Upgrade a card.", effects: [Flag("seal_signed_knight"), UpgradeCards(1)], result: "It takes up the whole of the line and some of the next. A knight does not read other people's letters. You go on not reading it all the way up the hill."),
+                (label: "Sign as Marlow, grandson", hint: "Take the letter. Heal 15 HP.", effects: [Flag("seal_signed_grandson"), Hp(15)], result: "\"That is shorter,\" says the pelican, and stamps it. You put the letter inside your breastplate, on the left. It is not addressed to you, so you do not open it. You do keep checking that it is there."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_seal_2",
+        name: "The Roll of Honour",
+        acts: [1, 2],
+        story: (Seal, 2),
+        art: "ice tall polished memorial wall with a stone wreath and one single name scratched out, small limpet with a chisel",
+        pages: [
+            (id: "start", text: "The Floe put up a wall for the night that the sea came in, so that none of the lost should be forgotten. You have seen pictures of it. The pictures do not do it justice: forty feet of polished stone, with a wreath. You take off your helmet, and read the roll of honour from the top.\n\nThat is also the bottom. They got everybody out that night. There is one name on it.\n\nSomebody has scratched it out.", options: [
+                (label: "Demand to see whoever is in charge", hint: "Use the voice.", effects: [Page("fork")], result: "You use the voice. It rings off forty feet of stone. A limpet unsticks himself from behind the wreath."),
+                (label: "Look at it closely", hint: "You know what a sword does to stone.", effects: [Page("fork")], result: "This was not a sword. It was something smaller, and somebody with more time. A limpet coughs, up by the wreath."),
+            ]),
+            (id: "fork", text: "\"Eleven times,\" says the limpet, who is the mason. \"I carve him in, and every spring she comes up here and has him out again. With a fork. A *kitchen* fork. She brings me a pie.\" He shows you where to put your face, so that the light falls across it.\n\nThere is something under the scratches. It is small, and it has been dug in hard, and you know the capitals before you have read them.\n\nLATE, it says. NOT LOST.", options: [
+                (label: "\"Every spring,\" you say. \"With her knees.\"", hint: "So he has met her.", effects: [Page("chisel")], result: "\"She sits down on the way,\" says the limpet. \"She has a rock that she likes.\""),
+            ]),
+            (id: "chisel", text: "\"You will be family, then,\" says the limpet. You say that you have been meaning to write. You explain about the oath. A knight of the Floe holds until the King comes back and tells him that he may stop. He has not been back yet, so in the meantime one cannot simply go home.\n\nThe limpet has been on the same stone for fifty years. He thinks it over.\n\n\"No,\" he says. \"I can see that.\" And he holds out the chisel. \"I was going to do him again on Monday. You may as well.\"", options: [
+                (label: "Carve the name back in, properly", hint: "Gain a Rubbing of the Wall. Upgrade a random card.", effects: [Flag("seal_carved"), Relic("story_seal"), UpgradeRandom(1)], result: "You take all day over it. You do the serifs. She will be furious in the spring, and when you step back you find that you have left her plenty of room. The limpet makes you a rubbing."),
+                (label: "Leave it the way that she has it", hint: "Gain a Rubbing of the Wall. Heal 15 HP.", effects: [Flag("seal_left"), Relic("story_seal"), Hp(15)], result: "You give back the chisel, and polish round the scratches instead, so that they show up better. The limpet says that this is most irregular, and fetches another cloth. He makes you a rubbing."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_seal_3",
+        name: "Log of the Gate",
+        acts: [2, 3],
+        story: (Seal, 3),
+        art: "deep old striped buoy in a dark sea cave with a long chain hung with scratched slates",
+        pages: [
+            (id: "start", text: "All night something knocks under the rock. In the morning you find a crack, with the sea at the bottom of it, a long way in, and a buoy nodding there that is older than you are. Its chain hangs straight down into the black.\n\nThere are slates tied to the chain, one to a fathom, with the knot that you were taught before you were taught to walk. The top one is covered in good plain writing. LOG OF THE GATE, it says. THE KING, COMMANDING. And under that: ALSO THE KING, HOLDING.", options: [
+                (label: "Haul it up", hint: "Forty fathoms, hand over hand.", effects: [Page("log")], result: "It takes you all morning. You lay them out on the rock in rows, and stand to attention in front of the first."),
+                (label: "Read it where it hangs", hint: "One breath to a slate.", effects: [Page("log")], result: "You read it going down, upside down, one breath to a slate. It seems the right way to do it. It is how they were written."),
+            ]),
+            (id: "log", text: "FIRST NIGHT. SEA CAME IN. LAST OF THEM WENT UP THE STAIR AT TWO. GATE WANTS SOMEBODY ON IT UNTIL THEY ARE CLEAR. AM HEAVIEST.\n\nSECOND DAY. HEAVIER THAN IT LOOKS. HAVE SENT THE PAGE TO LIE DOWN.\n\nNINTH DAY. FIND THAT IF ONE SALUTES FROM THE SHOULDER, THE OTHER SIDE CAN GO ON LEANING. MUST TELL THE BOY.\n\nSir Osric taught you that salute, with a stick. He said that it was tradition. You asked him once what it was for, and he said that it was for saluting.", options: [
+                (label: "Go on to the next", hint: "There are a good many more.", effects: [Page("scratches")], result: ""),
+            ]),
+            (id: "scratches", text: "FORTIETH DAY. NO WORD. EXPECT THAT THEY ARE BUSY.\n\nFIRST YEAR. SOMEBODY OUGHT TO HAVE COME DOWN TO SAY THAT THEY ARE CLEAR. WILL NOT LET GO ON A GUESS.\n\nTHIRD YEAR. THOUGHT I HEARD THE BOY. IT WAS A WHALE.\n\nAfter that they are only dates, and then they are only scratches, one to a day, very straight. There is a painting of him at home, falling in battle. It is a large painting. You go down all the slates again, looking for the battle. There is a door, and he is holding it, and he would like to know whether he can stop.", options: [
+                (label: "Write underneath: ALL CLEAR", hint: "Upgrade a card.", effects: [Flag("seal_wrote"), UpgradeCards(1)], result: "You tie it on at the end, with the knot, and let the chain run out again. It takes a long time to stop. You do not know whether anybody down there still reads. You pressed hard."),
+                (label: "Salute, from the shoulder", hint: "Gain 6 max HP.", effects: [Flag("seal_saluted"), MaxHp(6)], result: "You put your left side against the rock, and lean, and bring the right one up. It is really quite comfortable. You could hold it for years."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_seal_4",
+        name: "At Ease",
+        acts: [2, 3],
+        story: (Seal, 4),
+        art: "night seal knight leaning against a wooden hut door in a storm with a row of dormice under one blanket",
+        pages: [
+            (id: "start", text: "The storm takes the top off the pass, and you find the hut by walking into it. There are forty dormice inside, and the door will not stay shut. \"Please, sir,\" says the smallest one, \"are you a knight?\"\n\nSo you put your shoulder to it. It is a heavy sort of wind. Behind you they are all being very brave, in a row, under one blanket. \"I have it,\" you tell them. \"Go to sleep. I shall say when.\"", options: [
+                (label: "Lean", hint: "Hold the door until morning.", effects: [Page("night")], result: "They go to sleep one at a time, from the left. You can hear it."),
+                (label: "Lean, and sing them the one about the herring", hint: "It has eleven verses.", effects: [Page("night")], result: "It has eleven verses, and the herring comes out of it very well. By the ninth you are the only one singing."),
+            ]),
+            (id: "night", text: "It blows all night. Your side goes, and then your knees, such as they are. Around four you catch yourself saluting, so as to change over. It works.\n\nNobody has asked you for anything in a while. You do not look round, because that would let the draught in. Towards dawn it seems to you that it is quieter out there, but weather has told you that before. You do not let go on a guess.\n\nSomebody taps you on the tail. It is the smallest dormouse. She has a hat on, and there is snow on the hat. She has come from outside.", options: [
+                (label: "\"Get behind me,\" you say.", hint: "It is not safe yet.", effects: [Page("clear")], result: "She looks at the door. She looks at you."),
+            ]),
+            (id: "clear", text: "\"We are all out, sir,\" she says. \"There is a back way. It stopped hours ago. We got right down to the valley and we had our breakfast, and then Mother counted, and she said, has anybody told that knight?\"\n\nShe has run the whole way back up to say so. She has brought you half a bun.\n\nYou find that you cannot let go of the door. It is not that you do not want to. She takes hold of your flipper with both hands, and pulls, and it comes away. The door stays where it is. There is no wind behind it at all.", options: [
+                (label: "Sit down", hint: "There is a letter in your breastplate.", effects: [Page("letter")], result: "You sit on the floor, and eat half a bun, and find that your other flipper has taken out the letter."),
+            ]),
+            (id: "letter", text: "It has come all this way on your left side, and it has dried out a little. HE WILL BE THE ONE HOLDING IT, it says. You look at the door. You open it.\n\n*You old fool,* it says. *They are all up. I have counted them twice and given them soup. You can let go now. That is an order, and I outrank you, I always did. Come home. If the boy has got down there with you, playing at knights, then tell him the same.*", if_flag: [("seal_wrote", "Yours was shorter. You are glad, now, that you pressed hard."), ("seal_saluted", "You read it again, leaning on the wall. The other arm comes up by itself, about halfway, and then goes down again.")], options: [
+                (label: "Put the oath down, here", hint: "Gain a Proper Doorstop. Heal 20 HP.", effects: [Relic("keepsake_seal"), Hp(20)], result: "You say it aloud, in the proper form, to a dormouse. \"All right,\" she says. Then she gives you the thing that they generally use for the door. It is a wedge. It was under the blanket the whole time."),
+                (label: "Carry it to the top, and put it down there", hint: "Gain a Proper Doorstop. Upgrade a card.", effects: [Relic("keepsake_seal"), UpgradeCards(1)], result: "\"Is it heavy?\" says the dormouse. You think about it. \"It was a good deal heavier when I thought that it was his,\" you say. She gives you the thing that they generally use for the door. It is a wedge. It was under the blanket the whole time."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_hyrax_1",
+        name: "Count Off",
+        acts: [1],
+        story: (Hyrax, 1),
+        art: "plain hundreds of small brown hyraxes in rows on a big rock posing for a painter with an easel",
+        pages: [
+            (id: "start", text: "Somebody is painting the family. The whole family is on the rock for it, in rows, by height, which has caused ill feeling. It was nine hundred and ninety-eight for years, but then there were twins, so now it is a thousand, and a thousand will look very well on the frame.\n\nCousin Maud has the Book, and a pencil behind each ear. \"Count off,\" she says. You are in front. Anybody would have put you there.\n\n\"One,\" you say.", options: [
+                (label: "Say it with dignity", hint: "Somebody has to set the tone.", effects: [Page("count")], result: "It goes away from you along the row, two, three, four, and up over the back."),
+                (label: "Do it as an elephant", hint: "You have the arm for it.", effects: [Page("count")], result: "It goes down very well in the front row. Two, three, four, and up over the back."),
+            ]),
+            (id: "count", text: "It takes most of the afternoon. Kevin, who is at the bottom, has to be asked to speak up. At last it comes round behind you. \"A thousand,\" says the left-hand twin.\n\n\"And one,\" says Maud, and frowns, and shows you. The lines in the Book are ruled right up to the top of the page. You are on the second. There is no name on the first one, but if you hold it to the light there is a number, very old and faint, and the number is a nought.\n\n\"We start at *one*,\" says Aunt Prudence, rather quickly. \"We have always started at one.\"", options: [
+                (label: "\"Of course we do,\" you say.", hint: "It must be a blot.", effects: [Page("before")], result: "You say it over your shoulder, with a wave. It is what you would say to visitors."),
+            ]),
+            (id: "before", text: "\"What comes before one?\" says the smallest twin.\n\nYou have never in your life heard a thousand hyraxes say nothing. It has a sort of shape. Uncle Gerald looks at his feet. At the back somebody starts to hum. You have explained this family to kings, at length, from memory, with the elephants on a separate sheet, and you open your mouth now to explain this as well. There is nothing in there.\n\n\"Hold still, please,\" says the painter.", options: [
+                (label: "\"Count again,\" you say.", hint: "Upgrade a card.", effects: [Flag("hyrax_counted"), UpgradeCards(1)], result: "You all count again. It comes to a thousand. This time everybody is looking at Maud, who has got her thumb over the top line."),
+                (label: "Ask Aunt Prudence, afterwards, quietly", hint: "Heal 15 HP.", effects: [Flag("hyrax_asked"), Hp(15)], result: "\"You have a lovely speaking voice,\" says Aunt Prudence. She has never said so before. \"Go and use it on somebody else.\" She gives you some cake to go away with."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_hyrax_2",
+        name: "The Bowl at the End",
+        acts: [1, 2],
+        story: (Hyrax, 2),
+        art: "night very long picnic cloth crowded with hyraxes and one small full bowl at the empty head of it",
+        pages: [
+            (id: "start", text: "There are cousins camped in the lee of the rock, some two hundred of them, and they have got as far as the pudding. They make room for you, by all breathing in.\n\nIt is a proper supper: one long cloth, one long argument, and at the head of it, as at every supper you have ever been to, a bowl with nobody behind it. It has been filled. It is always filled. When you were small they told you that it was for the elephants, in case they came.", options: [
+                (label: "\"Pass the salt,\" you say.", hint: "It is up at that end.", effects: [Page("bowl")], result: "Nobody passes the salt. It is next to the bowl. It is always next to the bowl. You go and get it."),
+                (label: "Go and have a look", hint: "Take your own bowl, as cover.", effects: [Page("bowl")], result: "You go up the cloth with your own bowl held out, like somebody who is only after some more."),
+            ]),
+            (id: "bowl", text: "You have told people about that bowl. \"We keep a place for them,\" you say, \"the elephants,\" and they are always very touched. You have not stood over it before.\n\nIt is a small bowl. An elephant could not get a nostril into it. There is a nick in the rim, from just the kind of teeth that you have, and it has been mended, twice. There is a cushion.\n\nYou dip a finger in. Whoever made this has put in enough salt to float an egg. Nobody in the family takes it like that.", options: [
+                (label: "Stay there, and say nothing", hint: "Try it. People do.", effects: [Page("prudence")], result: "You have never waited for anybody to finish before, let alone to begin. It turns out that it works."),
+            ]),
+            (id: "prudence", text: "\"They like it salty,\" says Aunt Prudence, beside you. She is looking at the soup. \"Liked it. I do it like that from habit.\" She moves the spoon so that it is straight. \"And then it goes cold, and I eat it, so that it is not wasted. I cannot *bear* it. It is like drinking the beach.\"\n\nDown the cloth they have started on the song about the leopard. She waits until they are loud.\n\n\"It was never for the elephants,\" she says.", options: [
+                (label: "Sit on the cushion and help her to eat it", hint: "Gain a Very Small Bowl. Heal 15 HP.", effects: [Flag("hyrax_sat"), Relic("story_hyrax"), Hp(15)], result: "It is horrible. You get through it between you, a spoon each, in turns. When it is gone she fills it up again. There is another bowl, for washing days, and she puts that one in your bag."),
+                (label: "Take it back and get it properly hot", hint: "Gain a Very Small Bowl. Upgrade a random card.", effects: [Flag("hyrax_filled"), Relic("story_hyrax"), UpgradeRandom(1)], result: "You carry it the length of the cloth and back again without spilling, and two hundred cousins, for once, move their feet. There is another bowl, for washing days. She puts that one in your bag."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_hyrax_3",
+        name: "The Straws",
+        acts: [2, 3],
+        story: (Hyrax, 3),
+        art: "cave jar tied with string and a thousand straws laid out in neat rows on a rock with a hyrax measuring them",
+        pages: [
+            (id: "start", text: "You get in out of the wind behind a boulder, and your paw goes down a hole, and there is a jar in it. It is one of yours. Nobody else ties a lid on like that, with nine knots and a rude one. It is full of straws.\n\nYou know what those are. You have heard about the Straws all your life, in the way that one hears about the drains. Once, a long time ago, somebody had to go up and see to the star. The family drew for it, and it came out all right.", options: [
+                (label: "Count them", hint: "It is a gift.", effects: [Page("same")], result: "There are a thousand. You do it in your head, by nines."),
+            ]),
+            (id: "same", text: "*It came out all right.* You have said it yourself, to visitors. You have never noticed before what a peculiar way that is to put it.\n\nWell, one of them has to be the short one. You would like to see it. You lay them all out along the rock, and that takes an hour, and you line up the ends with your nose. You go along the other ends. You do it again from the far side, in case it is the light.\n\nThey are all the same length.", options: [
+                (label: "Work it out", hint: "Aloud, as usual. The boulder does not mind.", effects: [Page("truth")], result: "You begin with the elephants, from habit, and then you leave them out."),
+            ]),
+            (id: "truth", text: "So everybody drew a long one. Everybody went home so glad, and so ashamed of it, that nobody asked who had got the other. Somebody must know, they thought. And then it had been a week, and then it had been a winter, and these things get harder to bring up.\n\nAnd there never was a short one. Somebody had cut a thousand straws the same, and held them out, and told everyone to take their time, and had gone before the last of you had finished choosing. You would have to be very quick, and very kind, and quite unbearably pleased with yourself. You know the type.", if_flag: [("hyrax_counted", "You think of Maud, with her thumb over the top line. She would have been about six."), ("hyrax_asked", "You think of Aunt Prudence and the cake. She would have been about six.")], options: [
+                (label: "Bite the end off one, and keep it", hint: "Upgrade a card.", effects: [Flag("hyrax_short"), UpgradeCards(1)], result: "There. Now somebody has drawn it. You put it in your pocket, and tie the lid back on, with nine knots and the rude one."),
+                (label: "Shout up the mountain that you know", hint: "Gain 6 max HP.", effects: [Flag("hyrax_shouted"), MaxHp(6)], result: "\"I KNOW WHAT YOU DID,\" you shout. \"IT WAS VERY GOOD.\" It comes back off the star a bit late, and rather small."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_hyrax_4",
+        name: "One Row Each",
+        acts: [2, 3],
+        story: (Hyrax, 4),
+        art: "ice five hyraxes on a snowy mountain path carrying an enormously long striped knitted scarf",
+        pages: [
+            (id: "start", text: "\"*There* you are,\" says somebody. It is Kevin. He has come up eleven thousand feet in his slippers, and behind him there are four more cousins, with something over their shoulders like a snake that has been trodden on.\n\nYou had written home about the straws. It was nine pages, and you thought that it was restrained. \"Aunt Prudence read it out,\" says Kevin. \"She stood on the table.\" They put the thing down. It goes on being put down for some time.", if_flag: [("hyrax_sat", "\"She does not have to eat it by herself any more,\" Kevin adds. \"We do turns. Mine was Tuesday.\" He looks at his slippers. \"It is *horrible*.\""), ("hyrax_filled", "\"And she eats it hot now,\" Kevin adds. \"She says that it is still horrible. But she says it with her mouth full.\"")], options: [
+                (label: "\"What *is* it?\" you say.", hint: "It has fringes.", effects: [Page("scarf")], result: "\"Well, it is cold up there,\" says Kevin."),
+            ]),
+            (id: "scarf", text: "It is a scarf. Everybody has done a row. You can tell them apart. Uncle Gerald is grey, and very tight. The twins have each done the other one's. Aunt Prudence has gone round three times to get it right. About a third of the way along is Kevin, who is a hole. \"I did try,\" says Kevin.\n\nThere was going to be a card, he says, but they could not agree on how to begin it.\n\nAt the far end the needles are still in, and there is a ball of wool. \"That is you,\" says Kevin. \"You were out.\"", options: [
+                (label: "Tell them that you are an excellent knitter", hint: "You have said so before.", effects: [Page("row")], result: "\"Yes,\" says Kevin. \"You have said so before.\""),
+                (label: "\"I cannot knit,\" you say.", hint: "There is a first time for everything.", effects: [Page("row")], result: "Nobody falls down. Kevin puts the needles in your paws, and then puts them in the right way round."),
+            ]),
+            (id: "row", text: "It takes you half the night. In, round, through, off. Four cousins hold the rest of it up out of the snow. You tell the wool about the elephants for the first hundred stitches, and then you find that you have stopped, and are only doing the stitches.\n\nIt comes out wider than all of the others, and there is a lump in it.\n\n\"What is that for?\" says Kevin. \"The lump?\"\n\n\"So that they will know which one is mine,\" you say.", options: [
+                (label: "Tie it off, with nine knots and the rude one", hint: "Gain a Loose End. Heal 20 HP.", effects: [Flag("hyrax_tied"), Relic("keepsake_hyrax"), Hp(20)], result: "Now nobody can say that it came from strangers. Kevin bites through the wool, and ties what is left of it round your wrist."),
+                (label: "Leave the needles in", hint: "Gain a Loose End. Upgrade a card.", effects: [Flag("hyrax_open"), Relic("keepsake_hyrax"), UpgradeCards(1)], result: "\"It is not finished,\" says Kevin. \"No,\" you say. \"They will want to do theirs.\" Kevin thinks about that for a while. Then he bites a bit off the ball, and ties it round your wrist."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_ptero_1",
+        name: "A Common Design",
+        acts: [1],
+        story: (Ptero, 1),
+        art: "swamp soup stall in the rain with a sail-backed dimetrodon cook holding a ladle under a striped awning",
+        pages: [
+            (id: "start", text: "It is raining, and you have come in under the awning of a soup stall to look windswept, which is different from wet. The cook has forearms like a harbour and a great tall sail on her back. \"Dimetrodon,\" she says. \"And before you ask, no, I am *not* one. Everybody thinks so.\"\n\nYou tell her that you know exactly how that feels. There is a chart. She puts a bowl in front of you. You have your own spoon, naturally. You take it out of the satchel.\n\nShe stops ladling. \"That is mine,\" she says.", options: [
+                (label: "\"It is a common design,\" you say.", hint: "Remain calm.", effects: [Page("duke")], result: "It is not a common design. There is a fish on the handle, and the fish is cross."),
+                (label: "\"This was a gift,\" you say.", hint: "Remain charming.", effects: [Page("duke")], result: "\"Was it,\" says the cook."),
+            ]),
+            (id: "duke", text: "\"It has my tooth in it,\" says the cook. So it has, now that you look: a dent, just there. You always put your thumb in that.\n\nYou explain that you found it. You explain that it was left to you, by a duke. You explain that there may be two of them. You are very good at this, and you are about halfway through the duke when you notice that she is not angry. She is not looking at the spoon at all. She is looking at the crest.\n\n\"You have grown into that,\" she says.", options: [
+                (label: "Stop talking", hint: "It does happen.", effects: [Page("storm")], result: "The duke, who was about to be poisoned, is left where he is."),
+            ]),
+            (id: "storm", text: "\"You came down in a storm,\" says the cook. \"Straight through the awning. You were *so* big.\" It is not very big. \"You could not manage the bowl. So I held the bowl, and you held the spoon, and you told me about a chart. And in the morning you had gone, and so had the spoon. And I thought, good. There is somebody who is planning to eat again.\"\n\nYou remember the soup. You have always remembered that soup. You had forgotten that there was anybody on the other end of it.", options: [
+                (label: "Put the spoon down on the counter", hint: "Heal 15 HP.", effects: [Flag("ptero_offered"), Hp(15)], result: "She looks at it. She picks it up, and puts it in your bowl. \"Eat,\" she says. \"It is getting cold.\""),
+                (label: "\"What spoon?\" you say.", hint: "Upgrade a card.", effects: [Flag("ptero_denied"), UpgradeCards(1)], result: "\"Quite right,\" says the cook, very gravely, and fills your bowl. You eat it with the spoon that you have not got."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_ptero_2",
+        name: "You Are Here",
+        acts: [1, 2],
+        story: (Ptero, 2),
+        art: "dawn old family tree chart spread on a rock with a worn hole in the middle and a small lizard peeping through it",
+        pages: [
+            (id: "start", text: "\"And what kind of dinosaur are *you*?\" says the small one.\n\nThere are nine of them, gliding lizards, out on the rock for a lesson, and their teacher has already closed her eyes. You have been waiting for somebody to say that since breakfast. You shake out the crest. You take out the chart, and open it with a snap, and put your claw down where you always put it, without looking.\n\n\"I,\" you say, \"am *there*.\"\n\n\"Where?\" says the small one.", options: [
+                (label: "Look", hint: "It is right there.", effects: [Page("hole")], result: "You look."),
+            ]),
+            (id: "hole", text: "Your claw has gone through. There is a hole in the chart, quite soft round the edges, and there is rock showing where your branch was.\n\nYou have shown people that branch in nine valleys. You have shown it by candlelight, and once to somebody who was running away. You have pointed at it so hard, and for so long, that you have worn yourself off.\n\nNobody says anything. The teacher has opened one eye.\n\n\"I can see you,\" says the small one. She has picked up the chart, and put her face to the hole. \"You look worried.\"", options: [
+                (label: "\"I am never worried,\" you say.", hint: "Regain control of the lesson.", effects: [Page("small")], result: "\"Your thing has gone down,\" she says. She means the crest."),
+            ]),
+            (id: "small", text: "\"Where am I?\" she says, then.\n\nYou start to show her. You go over it with your claw, all of it, the big branches and the good ones and the ones that you generally put your thumb over. There are no gliding lizards. It is a very old chart. You had never noticed anybody who was not on it.\n\n\"Oh,\" says the small one. \"That is all right.\" She is extremely polite about it. You know that voice. It is the one that you use just before you get out the chart.", options: [
+                (label: "Draw her in, beside the hole", hint: "Gain the Small One's Button. Upgrade a random card.", effects: [Flag("ptero_drew"), Relic("story_ptero"), UpgradeRandom(1)], result: "You are not good at it. You give her a crest. She says that she has not got one, and you tell her, not with that attitude. She pulls a button off her coat. \"For your bag,\" she says."),
+                (label: "Tell her that it is a rotten chart", hint: "Gain the Small One's Button. Heal 15 HP.", effects: [Flag("ptero_rotten"), Relic("story_ptero"), Hp(15)], result: "It is the worst thing that you have ever said aloud. The nine of them are delighted. The small one pulls a button off her coat, to go over the hole. \"Now you are a button,\" she says."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_ptero_3",
+        name: "House Clearance",
+        acts: [2, 3],
+        story: (Ptero, 3),
+        art: "night oviraptor dealer with a lantern and folding table laying out small trinkets in rows on a white cloth",
+        pages: [
+            (id: "start", text: "The strap goes on the steepest part. You hear it go. There is time to say one word, and then the satchel turns over, and everything that you own sets off down the mountain, each in its own direction, jingling.\n\nIt is dark before you have got it all back. You are on your knees, feeling about for a thimble, when somebody holds up a lamp. It is an oviraptor, with a folding table and a small, clean cloth. \"House clearance?\" she says.", options: [
+                (label: "\"Go on, then,\" you say.", hint: "You would like to see her face.", effects: [Page("price")], result: "She unfolds the table. It has a drawer. She unfolds the drawer."),
+            ]),
+            (id: "price", text: "She puts it all out in rows: spoon, button, tooth, compass, thimble, half of a whistle, the lid off something. She has a glass that she screws into her eye. She does not hurry. \"Eleven,\" she says.\n\n\"For which?\"\n\n\"For the lot.\"\n\nYou tell her that she is blind. You take back the tooth. *That*, you say, is from a wolf, and it was forty below, and she moved over. You put it down where it was. You pick up the compass.", options: [
+                (label: "Do the compass", hint: "And then the rest.", effects: [Page("cloth")], result: "You clear your throat. This may take a moment."),
+            ]),
+            (id: "cloth", text: "The compass is from a walrus who showed you the way to the road, and then came along, in case. The thimble mended your wing. The whistle was so that you could call, and they kept the other half, so that they would hear. The lid is off some jam.\n\nYou do the whole cloth. It takes an hour. You have not told it before, and you can hear yourself telling it.\n\nThe oviraptor takes the glass out of her eye. \"I have cleared a lot of houses,\" she says. \"Thieves' houses, too. They take from people who have nice things.\" She looks along the rows. \"You have only ever done it to people who were nice.\"", options: [
+                (label: "\"It is not for sale,\" you say.", hint: "Upgrade 2 random cards.", effects: [Flag("ptero_kept"), UpgradeRandom(2)], result: "\"No,\" she says. She helps you to pack. She wraps the tooth in a corner of the cloth, so that it will not rattle. Two valleys later you find that you have got her glass."),
+                (label: "Look for one that proves her wrong", hint: "Gain 6 max HP.", effects: [Flag("ptero_checked"), MaxHp(6)], result: "You go through it all again. You hold the lid up to the lamp for some time. \"He was quite short with me,\" you say. \"Was he?\" says the oviraptor. \"No,\" you say. Two valleys later you find that you have got her glass."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_ptero_4",
+        name: "Returns",
+        acts: [2, 3],
+        story: (Ptero, 4),
+        art: "sky young pterosaur flying over snowy valleys with an overfull satchel trailing jam jars and hats",
+        pages: [
+            (id: "start", text: "You are giving it back. You have announced it from a rock. All of it, by hand, one thing at a time, and then you will be free, and probably taller.\n\nThe wolf is first. You put her tooth down in the snow, and take a step back, and lower your eyes. She sniffs it. She looks at you. She grins, and there is another tooth there; there has been for years. Then she moves over.\n\nIt is four hours before you can get away. She snores.", options: [
+                (label: "Who is next?", hint: "There is a list.", effects: [Page("round")], result: "The walrus is next. The walrus has cake."),
+            ]),
+            (id: "round", text: "The thimble has another thimble now, and wants to have a look at that wing. The compass is not lost, and has never been lost, and walks you to the road. The lid does not fit anything any more, so they give you a jar to go with it. You do nine valleys in a week, and every night the satchel is heavier. There is a hat. There is something in a cloth that you are not to open until you are hungry.\n\nAt the last house but one nobody answers. There is dust on the step. You go in, and put your half of the whistle on the table, beside the other half. You stay for a bit.", if_flag: [("ptero_kept", "The oviraptor takes back her glass, looks at you through it, and says eleven. Then she says twelve."), ("ptero_checked", "The jam was not short with you this time, either. You checked.")], options: [
+                (label: "One more", hint: "It is raining.", effects: [Page("spoon")], result: "You know the way. You go in underneath the awning, this time, and not through it."),
+            ]),
+            (id: "spoon", text: "You put the spoon on the counter with the fish side up. \"I took this,\" you say. It is three words. You have been practising since the wolf.\n\n\"I know,\" says the cook. She wipes her hands. She picks it up, and turns it over, and puts her thumb in the dent, and you discover that you are holding on to the counter.\n\nThen she takes it by the other end, and holds it out to you, handle first.\n\n\"Here,\" she says. \"I am giving you this.\"", if_flag: [("ptero_denied", "\"What spoon?\" you say. It does not come out very well. She is kind enough not to notice."), ("ptero_offered", "\"I put it in your bowl, last time,\" she says. \"I thought that you had understood.\"")], options: [
+                (label: "Take it", hint: "Gain a Given Spoon. Heal 20 HP.", effects: [Relic("keepsake_ptero"), Hp(20)], result: "It weighs just the same. You check. You check again on the way down the hill, several times."),
+                (label: "\"What do I *do* with it?\" you say.", hint: "Gain a Given Spoon. Upgrade a card.", effects: [Relic("keepsake_ptero"), UpgradeCards(1)], result: "\"It is a spoon,\" says the cook."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_mammoth_1",
+        name: "The Third Line",
+        acts: [1],
+        story: (Mammoth, 1),
+        art: "marsh woolly mammoth with a knitted hat surrounded by hundreds of white geese all looking up at her",
+        pages: [
+            (id: "start", text: "You hum when you walk. You try not to, because the ground joins in. It is only a small tune, and it goes at just the pace of somebody with a long way to go who is not the tallest: *da, dum, da,* and then a step where there is no note at all.\n\nYou come over the rise, humming, and there are geese on the grass, some nine hundred of them. Every goose puts up its head.\n\n\"*Dum*,\" say the geese.", options: [
+                (label: "\"I am so sorry,\" you say.", hint: "You did not see them there.", effects: [Page("goose")], result: "You offer to go round. It would take about a fortnight. They say that it is quite all right."),
+            ]),
+            (id: "goose", text: "\"You are flat in the third line,\" says the oldest goose. \"Otherwise, very nice. Where did you get it?\"\n\nYou open your mouth to tell her, because you always know. You remember everybody who ever passed you a cup, and what the weather was, and whether they had one themselves. It is only polite. You go back along the song, to see who is at the other end. You go right back, to where there is nothing but wool and a smell of snow. The song has got there before you.\n\n\"I do not think that anybody taught me,\" you say.", options: [
+                (label: "\"Do *you* know?\" you say.", hint: "Geese keep things.", effects: [Page("step")], result: "\"Of course,\" says the goose. \"We had it off a mammoth.\""),
+            ]),
+            (id: "step", text: "\"They hummed it going south,\" says the goose, \"and we sat on them. It is for the little ones, so that they know when to step.\" She walks it for you, up and down, very upright. \"*Da, dum, da,* and *over*. There is always a ditch or something. That is the gap. You would not have hummed that bit. You would have been in the air. Somebody would have had you by the scruff.\"\n\nYou stand there on your four large feet. You had always thought that you had forgotten a note.", options: [
+                (label: "Hum it again, and step over", hint: "Upgrade a card.", effects: [Flag("mammoth_stepped"), UpgradeCards(1)], result: "You put your foot down on the other side as softly as you know how. Nine hundred geese go up in the air a little way, and come down again."),
+                (label: "Ask them to sing it to you", hint: "Heal 15 HP.", effects: [Flag("mammoth_listened"), Hp(15)], result: "It is mostly honking. You sit down for it, which takes a while, and hold your hat in your lap."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_mammoth_2",
+        name: "How Many in Your Party",
+        acts: [1, 2],
+        story: (Mammoth, 2),
+        art: "ice small toll hut with a penguin clerk writing in a huge ledger by lamplight before an enormous polite mammoth",
+        pages: [
+            (id: "start", text: "There is a hut across the path, and in it a penguin with a ledger. \"How many in your party?\" he says.\n\nYou look behind you, in case. \"Only me, thank you,\" you say.\n\n\"I have to put the whole party,\" says the penguin. \"Everybody that you set out with. It is for the numbers.\" He licks his pencil. You do so hate to be a trouble to people.\n\n\"Would you like them in order?\" you say.", options: [
+                (label: "\"If you would, miss,\" says the penguin.", hint: "Begin at the front.", effects: [Page("names")], result: "You take your hat off. It seems right."),
+            ]),
+            (id: "names", text: "\"Big Gunn,\" you say. \"Old Gunn. Ulla, and Small Ulla, who was bigger. Bergthora, who walked on the outside because of her eye. Torvald, who was afraid of geese, and always told the joke about the goose. The twins, Ask and Don't. Aunt Sigrid who hummed. Aunt Sigrid who minded.\"\n\nHe turns the page. He finds a second pencil. You tell him what each of them liked, because it seems rude just to say the names, and he puts that down too, under Goods. It gets dark. He lights the lamp without asking you to stop.", options: [
+                (label: "\"And my grandmother,\" you say.", hint: "That is everybody.", effects: [Page("day")], result: "\"She made the hat,\" you tell him. He writes: *hat*."),
+            ]),
+            (id: "day", text: "\"Sixty-two,\" says the penguin. \"And yourself?\"\n\n\"I was the small one,\" you say. He looks up at you, and then he looks further up, and writes it down.\n\n\"And what day did they come through?\" You can do that. You have all the days. You give him the Monday, with the sleet, when Torvald fell in the ditch. You give him the Tuesday, and the Wednesday. You give him the Friday. His pencil has stopped.\n\n\"There is a day missing, miss,\" he says.\n\n\"Is there?\" you say. You ask whether you could possibly have some water.", options: [
+                (label: "Read the names back, to be sure of them", hint: "Gain the Clerk's Copy. Upgrade a random card.", effects: [Flag("mammoth_read"), Relic("story_mammoth"), UpgradeRandom(1)], result: "You do all the voices. He holds up the lamp. Afterwards he makes you a fair copy, and blots it, and will not hear of a toll."),
+                (label: "Ask him for his own name, and add it", hint: "Gain the Clerk's Copy. Heal 15 HP.", effects: [Flag("mammoth_osgood"), Relic("story_mammoth"), Hp(15)], result: "It is Osgood. He likes a quiet morning. He has to go and see to the stove for a minute. Then he makes you a fair copy, with himself at the bottom, and will not hear of a toll."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_mammoth_3",
+        name: "The Thursday",
+        acts: [2, 3],
+        story: (Mammoth, 3),
+        art: "night wide frozen lake under the moon with one small mammoth shape on the shore holding a knitted hat",
+        pages: [
+            (id: "start", text: "There is a lake in the way, frozen over, with the moon on it. It is not that lake. That one was ten thousand years ago, and is not anywhere now. All the same, you have stopped at the edge with your toes together.\n\nA hare goes across. Somebody goes across with a cart. You stand there until it has begun to snow on you.\n\n\"It was a Thursday,\" you say, aloud, though there is nobody there. Your bell is ringing. You wish that it would not. It only does that when you shake.", options: [
+                (label: "Go on", hint: "It is only a day.", effects: [Page("hat")], result: "You have never got any further than the bell."),
+            ]),
+            (id: "hat", text: "You were crossing in a line, everybody with hold of the tail in front. And your hat blew off. It was a new hat. Your grandmother had only finished it that morning. She looked round, and she saw your face. \"Go on, then,\" she said. \"Be quick. We will wait for you.\"\n\nSo you ran back for it, as fast as you could, which was not fast. And they waited. That is the part that you leave out. They were past the middle. You must keep moving on ice; everybody knows that. And they stood still on it, sixty-two of them, holding on, because you had dropped your hat.", options: [
+                (label: "Put the lid back on it", hint: "As usual.", effects: [Page("laugh")], result: "You put the lid back on. There seems to be something in the way."),
+                (label: "Go on", hint: "There is a bit more.", effects: [Page("laugh")], result: "There is a bit more. There always was. You have never stayed for it."),
+            ]),
+            (id: "laugh", text: "It is snowing, and nobody wants you for anything, and for once you stay where you are, and have the rest of it.\n\nYou had got the hat. You had turned round. It was very bright, and a long way out you could see them all, in a row, holding on. Torvald was telling the joke. You could tell from his ears. It was too far to hear, but you knew it by heart, and you knew just when he had got to the end, because all the way along the line, one after another, they were laughing.\n\nYou had been leaving that out as well.", if_flag: [("mammoth_stepped", "After a while you find that you are humming. You come to the gap, and you let it be a gap."), ("mammoth_listened", "After a while you hum a little of it, and somewhere up in the snow, going south, something says *dum*.")], options: [
+                (label: "Walk across", hint: "Upgrade a card.", effects: [Flag("mammoth_crossed"), UpgradeCards(1)], result: "You do not stop in the middle. On the other side you turn round and have a good look at it. Then you put your hat straight."),
+                (label: "Tell the lake the joke", hint: "Gain 6 max HP.", effects: [Flag("mammoth_told"), MaxHp(6)], result: "You do the goose, and Torvald's ears. At the end you wait a moment, for the laugh. Then you go round by the shore, which takes until Saturday."),
+            ]),
+        ],
+    ),
+    (
+        id: "story_mammoth_4",
+        name: "Something Small",
+        acts: [2, 3],
+        story: (Mammoth, 4),
+        art: "plain ancient tortoise with a garden on its shell nose to nose with a mammoth who is planting seedlings along the edge",
+        pages: [
+            (id: "start", text: "\"Ah,\" says the tortoise. \"You again.\"\n\n\"Good evening,\" you say. \"The last time was the ninth of March. You had a dandelion.\"\n\nThe tortoise opens its other eye. Nobody has ever done this to it before. It looks at you, and then it sighs, so that all the bees get up off its garden and have to settle down again.\n\n\"People ask me for something small,\" it says. \"As a rule. I wonder whether I might ask *you*.\"", if_flag: [("mammoth_crossed", "\"You came over the ice,\" it adds. \"I felt it from here. I was holding my breath.\""), ("mammoth_told", "\"You told a lake a joke,\" it adds. \"It has asked me to explain the end.\"")], options: [
+                (label: "\"Of course,\" you say.", hint: "You have not asked what it is.", effects: [Page("full")], result: "\"You have not asked what it is,\" says the tortoise. \"No,\" you say. \"Of course.\""),
+            ]),
+            (id: "full", text: "\"I am *full*,\" says the tortoise. \"I remember everybody who has come up this hill, and everybody who is going to. I put one in now, and another falls out. Last week I lost a Tuesday. I think that it was a good one. It has left a mark.\" It looks at you for a time. \"You carry yours very nicely,\" it says. \"But it is all in the neck. I can see it from here.\"\n\nYou say that it is no trouble. You have been saying so for ten thousand years.\n\n\"Yes,\" says the tortoise. \"That is what I say, too.\"", options: [
+                (label: "\"What if we took turns?\" you say.", hint: "Share the load.", effects: [Page("garden")], result: "It turns this over for so long that you wonder if it has gone to sleep. \"Do you know,\" it says, \"I do not remember you saying that.\""),
+            ]),
+            (id: "garden", text: "So you go halves. It gives you a hard winter and eleven people called Tom. You give it sixty-two names, and it has nowhere left to put them, so it has you plant them, one at a time, along the edge of its shell where the sun gets in. You press each of them down with one toe. It says that it can feel them. It says that one of them is humming.\n\n\"And one to *lose*,\" says the tortoise. \"I am told that that is the trick of it. Not to give away. Just to lose. A small one, that you are fond of. I have never dared.\"", if_flag: [("mammoth_osgood", "There is a sixty-third, at the end of the row. \"He likes a quiet morning,\" you explain."), ("mammoth_read", "You do the voices as they go in. By the end of the row the tortoise is asking for Bergthora again.")], options: [
+                (label: "\"The end of the goose joke,\" you say", hint: "Gain a Knot in the Ribbon. Heal 20 HP.", effects: [Relic("keepsake_mammoth"), Hp(20)], result: "\"Oh, not that one,\" says the tortoise. \"I *like* that one.\" But it ties a knot in the ribbon of your bell with its beak, for when you are ready. It is to remind you to forget something."),
+                (label: "\"May I think about it?\" you say", hint: "Gain a Knot in the Ribbon. Upgrade a card.", effects: [Relic("keepsake_mammoth"), UpgradeCards(1)], result: "\"Take your time,\" says the tortoise. It is the only person who has ever said that to you and meant it. It ties a knot in the ribbon of your bell, with its beak. It is to remind you to forget something."),
+            ]),
+        ],
+    ),
+]
