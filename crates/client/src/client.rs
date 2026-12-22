@@ -55,6 +55,10 @@ pub struct TtClient {
     latency: i64,
     /// Requests made while connecting, sent once the server has said hello.
     queued: Vec<ClientMsg>,
+    /// `connect_to` was told to give up the seat kept on that server; true until the server has confirmed it.
+    giving_up: bool,
+    /// `leave_room` was called and not answered yet.
+    leaving: bool,
     since_save: f64,
 }
 
@@ -97,11 +101,30 @@ impl TtClient {
                 remember_token(&self.token_key, &token);
                 self.state = State::Online;
                 self.player = i64::from(player);
+                let giving_up = self.giving_up;
+                let left = match (resumed, giving_up) {
+                    (true, true) => {
+                        // Nothing from the old room is shown; `left` follows when the server confirms.
+                        self.send(ClientMsg::LeaveRoom);
+                        None
+                    }
+                    (true, false) => None,
+                    (false, true) => Some("requested"),
+                    (false, false) => (!self.code.is_empty()).then_some("seat_lost"),
+                };
                 if !resumed {
+                    (self.giving_up, self.leaving) = (false, false);
                     self.forget_room();
                 }
                 let queued = std::mem::take(&mut self.queued);
-                self.signals().connected().emit(i64::from(player), resumed);
+                let generation = self.generation;
+                self.signals().connected().emit(i64::from(player), resumed && !giving_up);
+                if let Some(why) = left.filter(|_| self.generation == generation) {
+                    self.signals().left().emit(&GString::from(why));
+                }
+                if self.generation != generation {
+                    return;
+                }
                 for m in queued {
                     self.send(m);
                 }
@@ -122,7 +145,11 @@ impl TtClient {
     }
 
     fn message(&mut self, json: &Value, typed: Option<ServerMsg>) {
-        match json["t"].as_str().unwrap_or("") {
+        let tag = json["t"].as_str().unwrap_or("");
+        if self.giving_up && !matches!(tag, "left" | "error" | "rooms") {
+            return; // the last words of a room nobody wants to see
+        }
+        match tag {
             "lobby" => {
                 self.view = VarDictionary::new();
                 self.lobby = dict(&json["lobby"]);
@@ -155,8 +182,9 @@ impl TtClient {
             "presence" => self.signals().presence().emit(int(&json["player"]), &string(&json["name"]), &string(&json["what"])),
             "turn_timer" => self.signals().turn_timer().emit(&array(&json["waiting_for"]), int(&json["seconds"])),
             "left" => {
+                let asked = std::mem::take(&mut self.leaving) | std::mem::take(&mut self.giving_up);
                 self.forget_room();
-                self.signals().left().emit();
+                self.signals().left().emit(&GString::from(if asked { "requested" } else { "closed" }));
             }
             "error" => self.signals().error().emit(&string(&json["code"]), &string(&json["message"])),
             other => godot_warn!("TtClient: ignoring unknown message {other:?}"),
@@ -199,6 +227,7 @@ impl TtClient {
         self.embedded = None; // waits for the save to be written
         self.state = State::Offline;
         self.queued.clear();
+        (self.giving_up, self.leaving) = (false, false);
         self.latency = 0;
         self.player = 0;
         self.forget_room();
@@ -295,13 +324,15 @@ impl TtClient {
     /// Answer to `list_rooms`: `Array[RoomInfo]`.
     #[signal]
     fn rooms(rooms: VarArray);
-    /// You are no longer in a room.
+    /// You are no longer in a room. `reason`: "requested" (you left), "closed" (the server closed the room) or
+    /// "seat_lost" (the connection came back, but the seat did not wait for it).
     #[signal]
-    fn left();
+    fn left(reason: GString);
     /// The server will act for `waiting_for` (player ids) in `seconds`. An empty list cancels the countdown.
     #[signal]
     fn turn_timer(waiting_for: VarArray, seconds: i64);
-    /// A request was refused, or something else went wrong. The connection stays up.
+    /// A request was refused, or something else went wrong. The connection stays up. After a refused in-game
+    /// command the server sends the current state again: `game_updated([], view)`.
     #[signal]
     fn error(code: GString, message: GString);
     /// `{id, name, description, ...}` as in `TtProfile.achievements()`.
@@ -312,13 +343,18 @@ impl TtClient {
 
     /// Join an online server: "play.example.com", "192.168.1.5", "ws://host:port", "wss://host".
     /// Replaces any current connection. False if the address makes no sense.
+    ///
+    /// A seat kept there is taken again, and its game shown at once. With `give_up_seat` it is given back
+    /// instead: nothing of the old room is shown, `connected` says `resumed = false`, and `left("requested")`
+    /// follows, also when there was no seat. Requests such as `join_room` may be made right away.
     #[func]
-    fn connect_to(&mut self, url: GString, #[opt(default = "")] name: GString) -> bool {
+    fn connect_to(&mut self, url: GString, #[opt(default = "")] name: GString, #[opt(default = false)] give_up_seat: bool) -> bool {
         let Some(url) = normalise_url(&url.to_string()) else {
             self.fail("bad_address", "That address does not look right.");
             return false;
         };
         self.close();
+        self.giving_up = give_up_seat;
         self.open(url.clone(), player_name(&name), url)
     }
 
@@ -328,6 +364,12 @@ impl TtClient {
     fn start_local(&mut self, #[opt(default = false)] lan: bool) -> bool {
         self.close();
         let dir = local_dir();
+        // Runs in which only friends still have a seat cannot be continued from here.
+        if let Some(token) = read_tokens().get(LOCAL)
+            && let Err(e) = tt_server::delete_saved_rooms(&dir, |r| !r.seats_token(token))
+        {
+            godot_warn!("could not tidy up the local saves: {e}");
+        }
         let result = if lan {
             let any = |port| SocketAddr::from((Ipv4Addr::UNSPECIFIED, port));
             // Another program on our port is a nuisance, not a reason to give up.
@@ -361,6 +403,8 @@ impl TtClient {
             self.fail("bad_class", "Choose Dino, Seal or Hyrax.");
             return false;
         }
+        self.close();
+        Self::forget_local_save();
         let ok = self.start_local(false);
         if ok {
             self.create_room(class, extinction, seed, false, daily);
@@ -370,20 +414,26 @@ impl TtClient {
     }
 
     /// The unfinished local run, for a "Continue" button: `{code, act, floor, extinction, daily, saved_at,
-    /// seats: [{id, name, class}]}`, or `{}`. Resume it with `start_local()`.
+    /// seats: [{id, name, class}]}`, or `{}`. Resume it with `start_local()`. Only runs you have a seat in.
     #[func]
     fn local_save() -> VarDictionary {
-        let Some(mut run) = tt_server::saved_runs(&local_dir()).into_iter().next() else { return VarDictionary::new() };
+        let tokens = read_tokens();
+        let mine = |r: &tt_server::RoomHeader| tokens.get(LOCAL).is_some_and(|t| r.seats_token(t));
+        let Some(mut run) = tt_server::saved_runs(&local_dir()).into_iter().find(mine) else { return VarDictionary::new() };
         run.seats.iter_mut().for_each(|s| s.token_hash.clear());
         dict_of(&run)
     }
 
-    /// Abandon the saved local run. Only while no local game is running; otherwise use `leave_room()`.
+    /// Delete everything saved by local games. Only while none is running (then it does nothing and returns
+    /// false): call `disconnect_from_server()` first, or abandon the current run with `leave_room()`.
+    #[func]
+    fn forget_local_save() -> bool {
+        tt_server::delete_saved_rooms(&local_dir(), |_| true).is_ok()
+    }
+    /// The old name of `forget_local_save()`.
     #[func]
     fn delete_local_save() {
-        for r in tt_server::saved_runs(&local_dir()) {
-            tt_server::delete_saved_run(&local_dir(), &r.code);
-        }
+        Self::forget_local_save();
     }
 
     /// Open a local game to the network, or close it again, without losing the run.
@@ -394,7 +444,15 @@ impl TtClient {
             self.fail("not_local", "Only a local game can be opened to the network.");
             return false;
         }
-        self.is_lan() == open || self.start_local(open)
+        if self.is_lan() == open {
+            return true;
+        }
+        let code = std::mem::take(&mut self.code);
+        let ok = self.start_local(open);
+        if ok {
+            self.code = code; // the same room comes back in a moment
+        }
+        ok
     }
 
     /// Close the connection (and the local server). Your seat is kept: connect again to continue.
@@ -433,6 +491,14 @@ impl TtClient {
             Some(e) if self.is_lan() => GString::from(format!("{}:{}", lan_ip(), e.port()).as_str()),
             _ => GString::new(),
         }
+    }
+    /// Everything a friend at home needs, at any time while open to LAN: `{addresses, port, code}`, else `{}`.
+    /// `addresses` are ready to type, "192.168.1.5:7777", the likeliest first: a computer can be on several networks.
+    #[func]
+    fn lan_info(&self) -> VarDictionary {
+        let Some(e) = self.embedded.as_ref().filter(|_| self.is_lan()) else { return VarDictionary::new() };
+        let addresses: PackedStringArray = lan_ips().into_iter().map(|ip| GString::from(format!("{ip}:{}", e.port()).as_str())).collect();
+        vdict! { "addresses" => &addresses, "port" => i64::from(e.port()), "code" => self.code.as_str() }
     }
     /// Round trip in milliseconds.
     #[func]
@@ -497,6 +563,7 @@ impl TtClient {
     /// Give up your seat for good.
     #[func]
     fn leave_room(&mut self) {
+        self.leaving = self.state == State::Online;
         self.send(ClientMsg::LeaveRoom);
     }
     /// After a run is over: everyone back to the lobby.
@@ -631,4 +698,19 @@ fn lan_ip() -> IpAddr {
         Some(s.local_addr().ok()?.ip())
     };
     find().unwrap_or(Ipv4Addr::LOCALHOST.into())
+}
+
+/// `lan_ip()` first, then the other addresses of this computer that somebody could reach.
+fn lan_ips() -> Vec<IpAddr> {
+    let mut v = vec![lan_ip()];
+    for i in if_addrs::get_if_addrs().unwrap_or_default() {
+        if let IpAddr::V4(ip) = i.ip()
+            && !ip.is_loopback()
+            && !ip.is_link_local()
+            && !v.contains(&ip.into())
+        {
+            v.push(ip.into());
+        }
+    }
+    v
 }

@@ -40,21 +40,27 @@ start from `Client.view()` / `Client.lobby()`.
 
 | Situation | Call | Then |
 |---|---|---|
-| Continue button | `TtClient.local_save()`: `{}` or `{code, act, floor, extinction, daily, saved_at, seats:[{id,name,class}]}` | `Client.start_local()` |
+| Continue button | `TtClient.local_save()`: `{}` or `{code, act, floor, extinction, daily, saved_at, seats:[{id,name,class}]}`. Only runs the local player has a seat in | `Client.start_local()`, then `connected(_, true)`. If it says `false`, the save did not load: `disconnect_from_server()`, `TtClient.forget_local_save()` |
+| Delete the local save | `TtClient.forget_local_save()`; false (and nothing happens) while a local game is running | |
 | New solo run | `Client.play_solo(class, extinction := 0, seed := "", daily := false)` replaces the local save: confirm first | `game_updated` |
-| Play with friends at home | `Client.start_local(true)`, then `create_room(...)`; show `Client.lan_address()` and `Client.room_code()` | `lobby_updated` |
+| Play with friends at home | `Client.start_local(true)`, then `create_room(...)`; show `Client.lan_info()` | `lobby_updated` |
 | Open a running solo game to LAN | `Client.set_lan(true)` | brief reconnect, then `game_updated` |
 | Online | `Client.connect_to("play.example.com", name := "")`; an empty name uses the profile's | `connected(player_id, resumed)` |
 | Rejoin button | `Net.seat()`: `{}` or `{url, code, class, act, floor}` of the last seat on somebody else's server | `await Net.rejoin()` |
+| Join, quick play or browse while `Net.seat()` is on that server | Ask first. Rejoin, or give it up: `Client.connect_to(url, "", true)`, then `join_room(...)`, `quick_play(...)` or `list_rooms()` right behind it | `connected(_, false)`, `left("requested")`, then the new room. Nothing of the old room is shown |
 | Browse / quick play | `list_rooms()` -> `rooms`; `quick_play(class)` | `lobby_updated` or `game_updated` |
 | Join by code | `join_room(code, class)`, any time, even in the middle of a fight | `lobby_updated` or `game_updated` |
-| Go again | `return_to_lobby()` once `view.room.t == "over"` | everybody gets `lobby_updated`; keep showing the results until the player moves on |
+| Go again | `return_to_lobby()` once `view.room.t == "over"` | everybody gets `lobby_updated` (never a daily: that has been played); keep showing the results until the player moves on |
 | Quit to title | `disconnect_from_server()` keeps the seat; `await Net.leave()` gives it up (solo: abandons the run) and waits until the server has heard it | |
 
 Requests made while still connecting are sent as soon as the connection stands, so
 `Client.connect_to(url); Client.join_room(code, "Seal")` just works. In-game commands are never queued.
 If `connected` says `resumed`, the player is back in their old room and its state follows at once; joining or
-creating another room gives up the old seat.
+creating another room gives up the old seat, but the old room is shown first. `connect_to(url, name, true)` avoids that: it
+gives the kept seat back and hides whatever the old room still says.
+
+While a game is open to LAN, `Client.lan_info()` is `{addresses, port, code}`, at any time (also right after `set_lan(true)`), else `{}`.
+`addresses` are ready to type (`"192.168.1.5:7777"`), the likeliest first.
 
 `Client.server_url()` is the online server in use, `""` offline or in a local game.
 
@@ -69,7 +75,7 @@ Joining a friend on the LAN is `connect_to("192.168.1.5:7777")`. Bare names use 
 | `disconnected(code: String, reason: String)` | Gave up. `unreachable`, `version_mismatch`, `replaced` (signed in elsewhere), `kicked`, `bad_hello`, `internal`. Not sent for your own `disconnect_from_server()` |
 | `lobby_updated(lobby: Dictionary)` | `LobbyView`: `code, host, players:[{id,name,class,ready,connected}], extinction, public, daily, seed` |
 | `game_updated(events: Array, view: Dictionary)` | `GameEvent`s to animate, then the resulting `GameView` |
-| `left()` | No longer in a room |
+| `left(reason: String)` | No longer in a room, so leave its screen. `requested` (`leave_room()` or `connect_to(..., true)`), `closed` (the server closed the room), `seat_lost` (reconnected, but the seat is gone; comes right after `connected(_, false)`). Handlers must take the argument |
 | `rooms(rooms: Array)` | `RoomInfo`: `code, host, players, max_players, act, floor, extinction, started` |
 | `chat(player_id, player_name, text)` | Includes your own. Use `TtClient.escape_bbcode(text)` in RichTextLabels; names are already safe |
 | `emote(player_id, emote)` | wave, thanks, help, wow, sad, laugh, attack, defend |
@@ -77,14 +83,14 @@ Joining a friend on the LAN is `connect_to("192.168.1.5:7777")`. Bare names use 
 | `presence(player_id, player_name, what)` | joined, left, disconnected, reconnected |
 | `turn_timer(waiting_for: Array, seconds: int)` | Everybody waits for these idle players; in `seconds` the server acts for them. An empty list cancels |
 | `achievement_unlocked(achievement: Dictionary)` | Right after the `game_updated` that earned it |
-| `error(code: String, message: String)` | A refused request; `message` is fit to show |
+| `error(code: String, message: String)` | A refused request; `message` is fit to show. After a refused in-game command `game_updated([], view)` follows with the unchanged state, so that an open choice can be asked again. A command given while offline fails with `offline`; the state then comes after `connected` |
 
 Useful error codes: `offline`, `local_server`, `bad_address`, `no_such_room`, `room_full`, `run_over`, `not_host`, `rate_limited`,
 `server_full`, `server_restarting`, plus the rules engine's own (not enough energy and so on).
 
 ## `TtClient` methods
 
-State: `state()` ("offline", "connecting", "online", "reconnecting"), `is_online()`, `is_local()`, `is_lan()`, `lan_address()`, `latency_ms()`, `player_id()`, `room_code()`, `view()`, `lobby()`.
+State: `state()` ("offline", "connecting", "online", "reconnecting"), `is_online()`, `is_local()`, `is_lan()`, `lan_address()`, `lan_info()`, `latency_ms()`, `player_id()`, `room_code()`, `view()`, `lobby()`.
 
 Lobby: `create_room(class, extinction := 0, seed := "", public := false, daily := false)`, `join_room`, `quick_play`, `list_rooms`, `leave_room`, `return_to_lobby`,
 `set_class(class)`, `set_ready(bool)`, and for the host `set_extinction(level)`, `set_public(bool)` (also during a run). The run starts when every connected player is ready.

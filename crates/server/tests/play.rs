@@ -9,7 +9,7 @@ use tokio::{
 };
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
 use tt_core::{protocol::*, schema::*};
-use tt_server::{Config, Embedded, saved_runs};
+use tt_server::{Config, Embedded, delete_saved_rooms, saved_runs};
 
 fn server(cfg: Config) -> Embedded {
     Embedded::start_with("127.0.0.1:0".parse().unwrap(), cfg).unwrap()
@@ -182,12 +182,15 @@ impl Bot {
                 // where the server is done with our command, and everything before it has been seen.
                 self.send(ClientMsg::SetClass { class: Class::Dino }).await;
                 refused += 1;
+                let mut scolded = false;
                 loop {
                     match self.recv().await.expect("still connected") {
-                        ServerMsg::Update { .. } => refused = 0,
+                        // After a refusal comes the unchanged state.
+                        ServerMsg::Update { .. } if !scolded => refused = 0,
                         ServerMsg::Error { code, .. } if code == "already_started" => break,
                         ServerMsg::Error { code, message } => {
                             assert_ne!(code, "internal");
+                            scolded = true;
                             assert!(refused < 8, "stuck: {code} {message} after {c:?}");
                         }
                         _ => {}
@@ -479,6 +482,9 @@ async fn bad_input_is_survived() {
             matches!(m, ServerMsg::Error { code, .. } if code != "internal")
         })
         .await;
+        // The unchanged state follows, so that a screen that hid something too early can show it again.
+        let before = a.v().clone();
+        assert!(matches!(a.recv().await, Some(ServerMsg::Update { events, view, .. }) if events.is_empty() && *view == before), "{c:?}");
     }
     // Garbage earns a scolding, then the door.
     a.ws.send(Message::text("{{{")).await.unwrap();
@@ -570,4 +576,42 @@ async fn the_dev_boost_stays_out_of_public_rooms() {
     p.ready().await;
     p.in_run().await;
     assert!(hp(&p) < 200);
+}
+
+/// Signing in, giving the old seat back and joining somebody else, all in one breath.
+#[tokio::test(flavor = "multi_thread")]
+async fn left_is_the_last_word_of_the_old_room() {
+    let s = server(fast(Config::default()));
+    let (mut a, old) = Bot::run_with(&s, "Pip", Class::Hyrax, "old").await;
+    let _friend = Bot::join(&s, "Rexa", Class::Dino, &old).await;
+    let mut host = Bot::new(&s, "Marlow").await;
+    let code = host.create(Class::Seal, "new", false).await;
+    for _ in 0..20 {
+        a = Bot::with_token(&s, "Pip", Some(a.token.clone())).await;
+        a.send(ClientMsg::LeaveRoom).await;
+        a.send(ClientMsg::JoinRoom { code: code.clone(), class: Class::Hyrax }).await;
+        a.until("left", |_, m| matches!(m, ServerMsg::Left)).await;
+        a.until("the new room", |_, m| {
+            assert!(!matches!(m, ServerMsg::Update { .. }), "the old room spoke after Left");
+            matches!(m, ServerMsg::Lobby { .. })
+        })
+        .await;
+        a.send(ClientMsg::JoinRoom { code: old.clone(), class: Class::Hyrax }).await;
+        a.in_run().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn saved_rooms_know_whose_they_are_and_can_be_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(on_disk(dir.path()));
+    let (a, code) = Bot::run_with(&s, "Pip", Class::Hyrax, "mine").await;
+    assert!(delete_saved_rooms(dir.path(), |_| true).is_err(), "the server is still using them");
+    tokio::task::spawn_blocking(move || s.stop()).await.unwrap();
+    let saves = saved_runs(dir.path());
+    assert!(saves[0].seats_token(&a.token) && !saves[0].seats_token("somebody else"));
+    delete_saved_rooms(dir.path(), |r| r.code != code).unwrap();
+    assert_eq!(saved_runs(dir.path()).len(), 1);
+    delete_saved_rooms(dir.path(), |_| true).unwrap();
+    assert!(saved_runs(dir.path()).is_empty());
 }

@@ -57,7 +57,13 @@ pub enum RoomMsg {
         id: PlayerId,
         out: Out,
     },
+    /// Give up a seat; `done` is dropped once the room will send this player nothing more.
     Leave {
+        id: PlayerId,
+        done: oneshot::Sender<()>,
+    },
+    /// Send the current state once more, to a client whose request was dropped.
+    Show {
         id: PlayerId,
     },
     /// A connection ended.
@@ -365,7 +371,11 @@ impl Room {
         let boom = chaos && matches!(cmd, Command::UsePotion { slot: 666, .. });
         match self.engine(|g| if boom { g.crash() } else { g.apply(id, cmd) }) {
             Ok(ev) => self.changed(ev),
-            Err(Fault::Refused { code, message }) => self.refuse(id, &code, message),
+            Err(Fault::Refused { code, message }) => {
+                self.refuse(id, &code, message);
+                // The sender may have put a choice or a card away already: show it again.
+                self.send_view(id);
+            }
             Err(Fault::Crashed) => {
                 self.refuse(id, "internal", "That broke something, so it was undone. Try something else.");
                 self.changed(vec![]);
@@ -628,8 +638,9 @@ impl Room {
                 self.boosted = false;
                 self.holdups.clear();
                 (self.act, self.floor) = (0, 0);
-                // A fixed seed has been played; the next run rolls a new one.
+                // A fixed seed or the daily has been played; the next run rolls a new one.
                 self.opts.seed = None;
+                self.opts.daily = false;
                 for s in &mut self.seats {
                     s.ready = false;
                 }
@@ -710,7 +721,8 @@ pub async fn run(mut room: Room, hub: Arc<Hub>, mut rx: mpsc::Receiver<RoomMsg>)
                     None => break,
                     Some(RoomMsg::Join { seat, reply }) => { let r = room.join(seat, &hub.cfg); let _ = reply.send(r); }
                     Some(RoomMsg::Resume { id, out }) => room.resume(id, out),
-                    Some(RoomMsg::Leave { id }) => room.leave(id, &hub),
+                    Some(RoomMsg::Leave { id, done }) => { room.leave(id, &hub); drop(done); }
+                    Some(RoomMsg::Show { id }) => room.send_view(id),
                     Some(RoomMsg::Gone { id, conn }) => room.gone(id, conn, &hub.cfg),
                     Some(RoomMsg::Client { id, msg }) => room.client(id, msg, &hub.cfg),
                 }
@@ -732,5 +744,27 @@ pub async fn run(mut room: Room, hub: Arc<Hub>, mut rx: mpsc::Receiver<RoomMsg>)
                 return;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn seat(id: PlayerId) -> (Seat, mpsc::Receiver<Utf8Bytes>) {
+        let (tx, rx) = mpsc::channel(64);
+        (Seat::new(id, format!("P{id}"), Class::Dino, format!("hash{id}"), Some(Out { conn: id.into(), tx, kill: Default::default() })), rx)
+    }
+
+    #[test]
+    fn the_run_after_a_daily_is_an_ordinary_one() {
+        let (first, _rx) = seat(1);
+        let mut r = Room::new("ABCDE".into(), RoomOptions { extinction: 0, seed: None, public: false, daily: true }, first);
+        let cfg = Config::default();
+        r.client(1, ClientMsg::SetReady { ready: true }, &cfg);
+        assert!(r.game.is_some());
+        r.over = true;
+        r.client(1, ClientMsg::ReturnToLobby, &cfg);
+        assert!(!r.lobby_view().daily);
     }
 }

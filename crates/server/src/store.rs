@@ -44,6 +44,13 @@ pub struct RoomHeader {
     pub boosted: bool,
     pub seats: Vec<SavedSeat>,
 }
+impl RoomHeader {
+    /// Does the owner of this token have a seat here?
+    pub fn seats_token(&self, token: &str) -> bool {
+        let hash = crate::util::hash_token(token);
+        self.seats.iter().any(|s| s.token_hash == hash)
+    }
+}
 
 #[derive(Serialize)]
 struct RoomFileOut<'a> {
@@ -138,18 +145,27 @@ fn room_files(dir: Option<&Path>) -> Vec<(PathBuf, String)> {
 pub fn saved_runs(data_dir: &Path) -> Vec<RoomHeader> {
     let mut v: Vec<RoomHeader> = room_files(Some(&data_dir.join("rooms")))
         .into_iter()
-        .filter_map(|(p, _)| Some(serde_json::from_slice::<HeaderOnly>(&fs::read(p).ok()?).ok()?.header))
+        .filter_map(|(p, _)| read_header(&p))
         .filter(|h| h.format == SAVE_FORMAT && h.started && !h.over)
         .collect();
     v.sort_by_key(|h| std::cmp::Reverse(h.saved_at));
     v
 }
 
-/// Remove a saved room from a data dir (no server may be running on it).
-pub fn delete_saved_run(data_dir: &Path, code: &str) {
-    if let Ok(s) = Store::open(Some(data_dir)) {
-        s.delete(&crate::util::clean_code(code));
+/// Remove saved rooms, finished or not, from a data dir: all of them, or those `doomed` picks.
+/// Fails while a server is running on it.
+pub fn delete_saved_rooms(data_dir: &Path, doomed: impl Fn(&RoomHeader) -> bool) -> io::Result<()> {
+    let s = Store::open(Some(data_dir))?;
+    for (path, _) in room_files(s.rooms.as_deref()) {
+        if read_header(&path).is_some_and(|h| doomed(&h)) {
+            fs::remove_file(path)?;
+        }
     }
+    Ok(())
+}
+
+fn read_header(path: &Path) -> Option<RoomHeader> {
+    Some(serde_json::from_slice::<HeaderOnly>(&fs::read(path).ok()?).ok()?.header)
 }
 
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {

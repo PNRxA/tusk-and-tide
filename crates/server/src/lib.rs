@@ -13,7 +13,7 @@ pub mod util;
 
 pub use config::{Config, DevBoost};
 pub use embedded::Embedded;
-pub use store::{RoomHeader, SavedSeat, delete_saved_run, saved_runs, write_atomic};
+pub use store::{RoomHeader, SavedSeat, delete_saved_rooms, saved_runs, write_atomic};
 
 use std::{future::Future, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::net::TcpListener;

@@ -296,6 +296,10 @@ impl Session {
                 if last_scold.is_none_or(|t| t.elapsed() > Duration::from_millis(500)) {
                     last_scold = Some(Instant::now());
                     self.out.error(code, message);
+                    // Whatever was dropped, the client's screen should match the game again.
+                    if let Some(room) = self.hub.room_of(self.id) {
+                        let _ = room.tx.send(RoomMsg::Show { id: self.id }).await;
+                    }
                 }
             }
         }
@@ -327,12 +331,8 @@ impl Session {
                 self.create(class, RoomOptions { extinction: 0, seed: None, public: true, daily: false }).await;
             }
             ClientMsg::LeaveRoom => {
-                if let Some(room) = self.hub.room_of(self.id) {
-                    let _ = room.tx.send(RoomMsg::Leave { id: self.id }).await;
-                    // Reflect it at once, so that a message right behind this one sees no room.
-                    let code = crate::hub::lock(&room.meta).info.code.clone();
-                    self.hub.unseat(self.id, &code);
-                }
+                // `Left` is the last word on the old room, so wait until it has fallen silent.
+                self.leave_behind(self.hub.room_of(self.id)).await;
                 self.out.send_msg(&ServerMsg::Left);
             }
             m => match self.hub.room_of(self.id) {
@@ -364,7 +364,9 @@ impl Session {
 
     async fn leave_behind(&self, old: Option<RoomHandle>) {
         if let Some(old) = old {
-            let _ = old.tx.send(RoomMsg::Leave { id: self.id }).await;
+            let (done, left) = oneshot::channel();
+            let _ = old.tx.send(RoomMsg::Leave { id: self.id, done }).await;
+            let _ = left.await;
         }
     }
 }
