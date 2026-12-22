@@ -79,6 +79,25 @@ Each class has a Bond level 0-5 from its total run score, at 150 / 400 / 800 / 1
 starters, basics and at least 80% of every pool are at 0 (validated), so a class unlocks 2-3 cards a level and neutral things fill up the rest. Personal rewards, shops, events, Discover and transforms look at that player's Bond.
 `CreateRoom/JoinRoom/QuickPlay/SetClass` carry it (`bond`, default 5 = everything) and trust it like Extinction. Daily runs: everything for everyone.
 
+## Ways to climb (`crates/core/src/modes.rs`)
+`RunConfig.mode`: `Standard`, `Daily`, `Weekly`, `Custom`, `Endless`. The engine settles what a mode decides by itself (`RunConfig::settle`), so a lobby shows the rules the run will have.
+- **Modifiers** (`content/modifiers.ron`): each is a list of `Rule`s, a `feel` (Harder, Easier, Strange) and a `score_pct`. Two of one `group` exclude each other. The score is multiplied by 100% + the sum, never less than 10%; `bond_score` caps that at 100%.
+- **Daily**: seed `DAILY-{date}`, three modifiers, Extinction 0. **Weekly**: seed `WEEKLY-{2026-W52}` (ISO week, UTC), three modifiers of which one is Harder and one Strange, Extinction 0-5. Both: classic loadouts, everything unlocked, no stories.
+- **Custom**: the host's modifiers, Extinction, seed, and Endless if wanted.
+- **Endless**: after the boss of Act 4 everybody votes on three **tolls** (modifiers with `toll: true`; they stack up to `max`, 0 = for ever) or for "Rest here". Only if everybody rests is the run over, as a victory; otherwise the tolls' votes decide.
+  Then `loop` goes up by one and the mountain begins again: three different regions of acts 1-3 in any order, then an Act 4. `act` is the place in the climb, the region says whose fights and events are met. Enemy numbers per loop: `tune::loop_growth`, a straight line, and one more hit for multi-hit attacks every 4 loops.
+- **Score**: 5 a floor, 2 an enemy, 20 an elite, 60 a boss, 25 an act, 250 for every mountain climbed; +6% per Extinction level; then the modifiers.
+- **Loadouts** (`content/loadouts.ron`, `content/loadouts/`): deck, Starter relic and HP of a start. `{hero}_classic` at Bond 0, one more at Bond 2 and at Bond 4. Unknown or locked = classic.
+
+## Together
+- **Councils** (`EventDef.council`, one page): drawn only while two or more are here. A choice is a vote until everybody awaited has one; nobody waits for those who are away. `Vote`: the majority's option happens to all in the run, ties by lot, whoever was outvoted gets the consolation as well.
+  `Secret`: everybody's own option happens to them, then the first `outcome` whose counts fit. Without a vote a player gets nothing. Fights, further pages and `requires` are not allowed there.
+- **Duo cards**: `duo_{owner}_{partner}`, offered while somebody else in the party plays that hero (away or downed counts).
+
+## Stories
+`EventDef.story: (hero, chapter)`. At an event room that is not a council, a player whose next chapter fits the place gets it; the others get the common event. One an act, two a run, off in Daily and Weekly. A chapter counts once its last page is done, whatever happens to the run.
+Flags (`RunEffect::Flag`, `if_flag`, `RunCond::Flag`) are kept in the player's profile and come with the class messages. The keepsake of chapter 4 is carried in every later run unless it is switched off. Winning with four chapters done tells the fifth (`RoomView::Over.ending`); it brings the title and the other colours.
+
 ## Daily leaderboard and LAN
 Online servers keep the best scores of each UTC day's Daily Climb: solo and party boards, top 100, names sanitised, 60 days on disk. `GetDaily { date }` -> `Daily { date, solo, party, mine }`. The server records results itself;
 one entry per identity per day, only the first finished attempt counts. The embedded local server has none.

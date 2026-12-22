@@ -206,7 +206,7 @@ impl Run {
     }
 
     /// Give one player their private share of the current room.
-    fn welcome(&mut self, id: PlayerId) {
+    pub(crate) fn welcome(&mut self, id: PlayerId) {
         match &self.room {
             // A council that has decided has nothing left to ask.
             Room::Event(_) if self.decided.is_some() => {}

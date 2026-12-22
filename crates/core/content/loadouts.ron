@@ -4,4 +4,12 @@
     (id: "hyrax_classic", class: Hyrax, name: "Family Outing", text: "A few cousins, a warm rock.", deck: [("nip", 4), ("scurry", 4), ("sentinel_call", 1), ("sunpatch", 1)], relic: "warm_stone"),
     (id: "ptero_classic", class: Ptero, name: "First Flight", text: "Climb, then come down on somebody.", deck: [("peck", 4), ("tuck_wings", 4), ("updraft", 1), ("swoop", 1)], relic: "brass_goggles"),
     (id: "mammoth_classic", class: Mammoth, name: "Sunday Best", text: "Heavy feet, warm wool and a good memory.", deck: [("trunk_swat", 4), ("woolly_hug", 4), ("heavy_step", 1), ("recollect", 1)], relic: "grandmothers_bell"),
+    (id: "dino_nest", class: Dino, name: "Somebody Else's Eggs", text: "Eggs first, teeth later: hatch them and stay close.", deck: [("bite", 4), ("tuck", 4), ("nesting", 1), ("crack_on", 1)], relic: "straw_nest", bond: 2),
+    (id: "dino_teeth", class: Dino, name: "All Teeth", text: "Many small bites, and Might behind every one.", deck: [("bite", 4), ("tuck", 4), ("chomp_chomp", 1), ("bite_your_tongue", 1)], relic: "first_tooth", bond: 4),
+    (id: "seal_fish", class: Seal, name: "Packed Lunch", text: "Keep fish in hand until they are worth throwing.", deck: [("flipper_slap", 4), ("blubber", 4), ("swallow_whole", 1), ("nose_balance", 1)], relic: "lunch_pail", bond: 2),
+    (id: "seal_ice", class: Seal, name: "Cold Front", text: "Chill them until they stop, then crack the ice.", deck: [("flipper_slap", 4), ("blubber", 4), ("frosty_reception", 1), ("icy_glare", 1)], relic: "bottled_winter", bond: 4),
+    (id: "hyrax_sun", class: Hyrax, name: "A Day in the Sun", text: "Save up sunlight and spend it all at once.", deck: [("nip", 4), ("scurry", 4), ("warm_up_lunge", 1), ("sunpatch", 1)], relic: "sun_hat", bond: 2),
+    (id: "hyrax_berries", class: Hyrax, name: "Bad Berries", text: "Venom, and more Venom from whatever you throw away.", deck: [("nip", 4), ("scurry", 4), ("scent_gland", 1), ("bad_berry", 1)], relic: "berry_pouch", bond: 4),
+    (id: "ptero_shiny", class: Ptero, name: "The Collection", text: "Pockets full of Shinies. None of it is stolen.", deck: [("peck", 4), ("tuck_wings", 4), ("pickpocket", 1), ("glint", 1)], relic: "patched_satchel", bond: 2),
+    (id: "ptero_wind", class: Ptero, name: "Loose Feathers", text: "Draw, discard, and let the wind pay for it.", deck: [("peck", 4), ("tuck_wings", 4), ("tailwind", 1), ("loose_feather", 1)], relic: "paper_kite", bond: 4),
 ]

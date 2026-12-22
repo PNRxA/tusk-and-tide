@@ -1,0 +1,19 @@
+// Starter relics of the second and third loadouts. See loadouts.ron.
+[
+    (id: "straw_nest", name: "Straw Nest", pool: Dino, rarity: Starter, hooks: [(on: AfterDraw, once_per_combat: true, effects: [AddCard(card: "speckled_egg", pile: Hand), Block(amount: N(3))])],
+        text: "At the start of each combat, add a Speckled Egg to your hand and gain 3 Block.", flavor: "Rexa says it is a hat.", icon: "small straw nest with a dip in the middle"),
+    (id: "first_tooth", name: "First Tooth", pool: Dino, rarity: Starter, hooks: [(on: CombatStart, effects: [Apply(status: "might", amount: N(1), to: Me)]), (on: CombatEnd, effects: [Heal(amount: N(2))])],
+        text: "At the start of each combat, gain 1 Might. At the end of combat, heal 2 HP.", flavor: "She kept the tooth. She also kept the biting.", icon: "tiny tooth on a string"),
+    (id: "lunch_pail", name: "Lunch Pail", pool: Seal, rarity: Starter, hooks: [(on: AfterDraw, once_per_combat: true, effects: [AddCard(card: "herring", pile: Hand, count: N(2)), Block(amount: N(4))])],
+        text: "At the start of each combat, add 2 Herring to your hand and gain 4 Block.", flavor: "Regulation size. Regulation herring.", icon: "blue tin lunch pail with a fish tail sticking out"),
+    (id: "bottled_winter", name: "Bottled Winter", pool: Seal, rarity: Starter, hooks: [(on: AfterDraw, once_per_combat: true, effects: [Apply(status: "chill", amount: N(1), to: AllFoes), Block(amount: N(5))])],
+        text: "At the start of each combat, all enemies gain 1 Chill and you gain 5 Block.", flavor: "Home, on a good day, from very far away.", icon: "corked bottle with a tiny snowstorm inside"),
+    (id: "sun_hat", name: "Sun Hat", pool: Hyrax, rarity: Starter, hooks: [(on: CombatStart, effects: [Apply(status: "bask", amount: N(5), to: Me)])],
+        text: "At the start of each combat, gain 5 Bask.", flavor: "Twelve cousins fit under it. Thirteen, if nobody breathes.", icon: "wide straw sun hat with a red ribbon"),
+    (id: "berry_pouch", name: "Berry Pouch", pool: Hyrax, rarity: Starter, hooks: [(on: AfterDraw, once_per_combat: true, effects: [Apply(status: "venom", amount: N(3), to: AllFoes), Block(amount: N(3))])],
+        text: "At the start of each combat, apply 3 Venom to all enemies and gain 3 Block.", flavor: "The red ones are for guests.", icon: "leather pouch spilling purple berries"),
+    (id: "patched_satchel", name: "Patched Satchel", pool: Ptero, rarity: Starter, hooks: [(on: AfterDraw, once_per_combat: true, effects: [AddRandom(from: Tag("shiny"), pile: Hand)])],
+        text: "At the start of each combat, add a random Shiny to your hand.", flavor: "Most of the patches used to be somebody's something.", icon: "leather satchel with bright patches"),
+    (id: "paper_kite", name: "Paper Kite", pool: Ptero, rarity: Starter, modifiers: [OpeningDraw(1)], hooks: [(on: CombatStart, effects: [Apply(status: "gust", amount: N(1), to: Me)])],
+        text: "On turn 1, draw 1 more card, and the first card you draw costs 1 less.", flavor: "Named after somebody. Kite will tell you who.", icon: "small paper kite with a ribbon tail"),
+]
