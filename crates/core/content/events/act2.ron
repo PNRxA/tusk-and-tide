@@ -155,7 +155,7 @@
         id: "bottle_shore",
         name: "Post for the Wrong Address",
         acts: [2],
-        art: "beach frozen shore littered with dozens of glass bottles holding messages",
+        art: "ice frozen shore littered with dozens of glass bottles holding messages",
         pages: [
             (id: "start", text: "Every bottle that was ever thrown into the sea has washed up here, by the thousand. Most of the messages say HELP. One says \"never mind, got a boat\". The one by your foot is addressed to you, in handwriting you know.", options: [
                 (label: "Open yours", hint: "Choose a card. It arrives upgraded.", effects: [CardReward(upgraded: true)], result: "It is from you, and it is dated next year. It is mostly practical."),
