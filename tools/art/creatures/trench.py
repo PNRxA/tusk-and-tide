@@ -616,9 +616,9 @@ def king_of_the_deep(c, p):
     # far flipper on the arm of an absent throne
     c.part(limb([(50, 82, 9), (30, 98, 7.4), (18, 112, 5)]), R, amb=-.28)
     # broken trident
-    hx, hy = 14 - q * 5 + u * 2, 92 - u * 16 + q * 4
-    with c.at(dx=hx - 14, dy=hy - 92, rot=-6 - u * 3 - q * 72 + w, cx=14, cy=92), c.at(dy=q * 44):
-        c.part(limb([(14, 146 - q * 30, 2.4), (14, 30, 2.4)], smooth=False), "gold", con=1.2, amb=-.06)
+    hx, hy = 16 - q * 4 + u * 2, 92 - u * 16 + q * 4
+    with c.at(dx=hx - 14, dy=hy - 92, rot=-6 - u * 3 - q * 72 + w, cx=14, cy=92), c.at(dy=q * 52):
+        c.part(limb([(14, 146 - q * 44, 2.4), (14, 30, 2.4)], smooth=False), "gold", con=1.2, amb=-.06)
         c.part(limb([(-4, 32, 2.6), (14, 35, 3), (32, 32, 2.6)]), "gold", con=1.2)
         for x, y1, br in ((-3, 6, 0), (14, -6, 0), (31, 18, 1)):
             c.part(poly([(x - 3, 32), (x + 3, 32), (x + 2.4, y1 + 9), (x + (3 if br else 0), y1 + (3 if br else 0)), (x - 2.4, y1 + (6 if br else 9))]), "gold", con=1.2)
