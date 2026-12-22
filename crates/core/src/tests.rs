@@ -1487,3 +1487,81 @@ fn a_hook_can_ask_which_hero_did_it() {
     play(&mut r, 1, c, Some(it));
     assert_eq!((foe(&mut r, 0).status("swell"), foe(&mut r, 0).status("high")), (1, 0));
 }
+
+/// Walk every story from chapter 1 to the end, taking whatever option `dice` says.
+#[test]
+fn every_choice_of_every_story_works() {
+    let db = crate::content::content();
+    let mut chosen = std::collections::BTreeSet::new();
+    let options: usize = db.events.values().filter(|e| e.story.is_some()).flat_map(|e| &e.pages).map(|p| p.options.len()).sum();
+    for story in db.stories.values().filter(|s| s.class.is_some()) {
+        for walk in 0..60 {
+            let mut dice = stream(&format!("{}{walk}", story.id), "story");
+            let mut climber = Climber::new(story.class.unwrap());
+            for chapter in 1..=4 {
+                let e = db.events.values().find(|e| e.story == Some((story.class.unwrap(), chapter))).unwrap();
+                let mut r = Run::with_content(RunConfig::new("T", &format!("{walk}"), 0, Mode::Standard), db);
+                (r.act, r.floor) = (e.acts[walk % e.acts.len()], 5);
+                r.region.clear();
+                r.room = Room::Event("weather_vendor".into());
+                r.add_climber(1, "P", &climber);
+                r.players[0].hp = 1;
+                r.players[0].choices.clear();
+                let mut told = false;
+                for _ in 0..12 {
+                    let Some(page) = r.page(&r.players[0]) else { break };
+                    let i = rand::Rng::random_range(&mut dice, 0..page.options.len());
+                    chosen.insert((e.id.clone(), page.id.clone(), i));
+                    let ev = r.apply(1, Command::PickEventOption { index: i as u32 }).unwrap();
+                    told |= ev.iter().any(|x| matches!(x, GameEvent::StoryAdvanced { chapter: c, .. } if *c == chapter));
+                }
+                assert!(told, "{} never ends", e.id);
+                assert!(r.players[0].hp > 0);
+                climber.story = r.players[0].story.clone();
+                if chapter == 4 {
+                    assert!(r.players[0].has_relic(story.keepsake.as_ref().unwrap()));
+                    r.endings();
+                    let end = r.ending_view(&r.players[0]).unwrap();
+                    assert_eq!((end.title.clone(), end.pages.len()), (story.title.clone(), story.ending.len()));
+                    let extra = end.pages.iter().zip(&story.ending).any(|(a, b)| a.len() > b.text.len());
+                    assert!(extra || story.ending.iter().all(|p| p.if_flag.is_empty()), "{} forgets what was chosen", story.id);
+                }
+            }
+        }
+    }
+    assert_eq!(chosen.len(), options, "some options were never offered");
+}
+
+/// Every council with 2 to 4 players, every way to vote: nobody dies of it and every outcome can happen.
+#[test]
+fn every_council_can_end_every_way() {
+    let db = crate::content::content();
+    for e in db.events.values().filter(|e| e.council.is_some()) {
+        let n = e.pages[0].options.len() as u32;
+        let mut seen = std::collections::BTreeSet::new();
+        for party in 2..=4u32 {
+            for code in 0..n.pow(party) {
+                let mut r = Run::with_content(RunConfig::new("T", &format!("{code}"), 0, Mode::Standard), db);
+                (r.act, r.floor) = (1 + code as i32 % 3, 5);
+                r.region.clear();
+                r.room = Room::Event(e.id.clone());
+                for i in 1..=party { r.add_player(i, "P", CLASSES[i as usize - 1]); }
+                for p in &mut r.players { p.hp = 1; p.choices.clear(); }
+                for i in 0..party { r.apply(i + 1, Command::PickEventOption { index: code / n.pow(i) % n }).unwrap(); }
+                if r.decided.is_none() { for i in 1..=party { let _ = r.apply(i, Command::Proceed); } }
+                assert!(r.decided.is_some(), "{} does not decide", e.id);
+                for p in &r.players {
+                    assert!(p.hp > 0 && p.gold >= 0, "{}", e.id);
+                    let said = p.here.result.clone().unwrap_or_default();
+                    assert!(!said.is_empty(), "{} says nothing", e.id);
+                    match e.council.as_ref().unwrap() {
+                        Council::Secret { outcomes } => seen.extend(outcomes.iter().filter(|o| said.contains(&o.text)).map(|o| o.text.clone())),
+                        Council::Vote { outvoted, .. } => if said.contains(outvoted) { seen.insert(outvoted.clone()); },
+                    }
+                }
+            }
+        }
+        let all = match e.council.as_ref().unwrap() { Council::Secret { outcomes } => outcomes.len(), Council::Vote { .. } => 1 };
+        assert_eq!(seen.len(), all, "{} has an ending nobody can reach", e.id);
+    }
+}
