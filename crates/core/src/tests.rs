@@ -1315,3 +1315,161 @@ fn the_validator_refuses_cards_that_never_run_out() {
     card.upgrade.as_mut().unwrap().cost = Some(Cost::E(0));
     assert!(!clean(&c), "draws for nothing once upgraded");
 }
+
+// ---------------------------------------------------------------- findings of the expansion's review
+
+/// A fight of the shipped content.
+fn real_as(party: u32, class: Class, encounter: &str) -> Run {
+    let mut r = Run::with_content(RunConfig { code: "T".into(), seed: "real".into(), extinction: 0, daily: false }, crate::content::content());
+    for i in 1..=party { r.add_player(i, "P", class); }
+    r.fight(Some(encounter.into()));
+    for i in 1..=party { hero(&mut r, i).statuses.clear(); }
+    r
+}
+fn energy(r: &mut Run, p: PlayerId, n: i32) { fighter(r, p).energy = n; }
+
+#[test]
+fn only_the_first_skill_of_a_turn_climbs_higher() {
+    let mut r = real_as(1, Class::Ptero, "a1_mossback");
+    let it = foe(&mut r, 0).id;
+    foe(&mut r, 0).hp = 500;
+    let me = hero(&mut r, 1).id;
+    status(&mut r, me, "altitude", 2);
+    let c = hand(&mut r, 1, &["updraft", "swoop", "updraft"]);
+    play(&mut r, 1, c[0], None);
+    assert_eq!(hero(&mut r, 1).status("altitude"), 5);
+    play(&mut r, 1, c[1], Some(it));
+    assert_eq!(hero(&mut r, 1).status("altitude"), 0);
+    play(&mut r, 1, c[2], None);
+    assert_eq!(hero(&mut r, 1).status("altitude"), 2, "a Dive does not make the next Skill the first one");
+    end(&mut r, 1);
+    // On the ground, the first Skill is still the first Skill.
+    hero(&mut r, 1).statuses.clear();
+    let c = hand(&mut r, 1, &["tuck_wings", "updraft"]);
+    play(&mut r, 1, c[0], None);
+    play(&mut r, 1, c[1], None);
+    assert_eq!(hero(&mut r, 1).status("altitude"), 2);
+}
+
+#[test]
+fn a_status_that_comes_back_remembers_what_it_did_this_turn() {
+    // Fury: "the first time you deal damage each turn". Spending it all does not start the turn again.
+    let mut r = real_as(1, Class::Dino, "a1_mossback");
+    let (me, it) = (hero(&mut r, 1).id, foe(&mut r, 0).id);
+    foe(&mut r, 0).hp = 500;
+    foe(&mut r, 0).statuses.clear();
+    let has = |r: &mut Run| hero(r, 1).status("fury");
+    r.command_fight_apply(1, "fury", 3);
+    let c = hand(&mut r, 1, &["bite", "bite"]);
+    play(&mut r, 1, c[0], Some(it));
+    let after = has(&mut r);
+    assert_eq!(after, 4);
+    r.command_fight_apply(1, "fury", -after);
+    assert_eq!(has(&mut r), 0);
+    r.command_fight_apply(1, "fury", 3);
+    play(&mut r, 1, c[1], Some(it));
+    assert_eq!(has(&mut r), 3, "already did that this turn");
+    r.command_fight_apply(1, "fury", -3);
+    end(&mut r, 1);
+    assert!(combat(&mut r).units.iter().find(|u| u.id == me).unwrap().spent.is_empty(), "a new turn forgets");
+}
+
+#[test]
+fn x_cards_cost_what_was_spent() {
+    for (have, hp) in [(0, 0), (1, 0), (2, 4), (3, 4)] {
+        let mut r = real_as(1, Class::Dino, "a1_mossback");
+        let me = hero(&mut r, 1).id;
+        foe(&mut r, 0).statuses.clear();
+        status(&mut r, me, "sunstruck", 2);
+        let c = hand(&mut r, 1, &["warpath"])[0];
+        energy(&mut r, 1, have);
+        let before = hero(&mut r, 1).hp;
+        play(&mut r, 1, c, None);
+        assert_eq!(before - hero(&mut r, 1).hp, hp, "Sunstruck, {have} Energy");
+    }
+    for (have, horns) in [(1, 3), (2, 2)] {
+        let mut r = real_as(1, Class::Dino, "a1_mossback");
+        foe(&mut r, 0).hp = 500;
+        foe(&mut r, 0).statuses.clear();
+        let it = foe(&mut r, 0).id;
+        status(&mut r, it, "three_horns", 3);
+        let c = hand(&mut r, 1, &["warpath"])[0];
+        energy(&mut r, 1, have);
+        play(&mut r, 1, c, None);
+        assert_eq!(foe(&mut r, 0).status("three_horns"), horns, "Three Horns, {have} Energy");
+        assert!(fighter(&mut r, 1).discard.iter().all(|c| c.paid.is_none()), "forgotten once it is played");
+    }
+}
+
+#[test]
+fn texts_say_who_climbs_and_when_a_dive_repeats() {
+    let db = crate::content::content();
+    assert!(db.relics["cloud_on_a_string"].text.contains("you give Altitude"));
+    let mut r = real_as(2, Class::Ptero, "a1_mossback");
+    r.players[0].relics.push(Relic { id: "cloud_on_a_string".into(), hooks: vec![] });
+    let c = hand(&mut r, 1, &["and_again", "swoop"]);
+    assert!(db.statuses["and_again"].text.contains("next turn"));
+    let it = foe(&mut r, 0).id;
+    foe(&mut r, 0).hp = 900;
+    play(&mut r, 1, c[0], None);
+    let casts = |ev: &[GameEvent]| ev.iter().filter(|e| matches!(e, GameEvent::Damage { attack: true, .. })).count();
+    assert_eq!(casts(&play(&mut r, 1, c[1], Some(it))), 1);
+    end(&mut r, 1);
+    end(&mut r, 2);
+    let c = hand(&mut r, 1, &["swoop"])[0];
+    assert_eq!(casts(&play(&mut r, 1, c, Some(it))), 2);
+}
+
+#[test]
+fn archelon_without_walls_still_means_what_he_shows() {
+    let mut r = real_as(1, Class::Dino, "sm_archelon");
+    for walls in [3, 1, 0] {
+        let u = foe(&mut r, 0);
+        u.next = Some("broadside".into());
+        u.statuses.retain(|s| s.id != "ramparts");
+        let it = u.id;
+        if walls > 0 { status(&mut r, it, "ramparts", walls); }
+        let RoomView::Combat { combat: c } = r.view(1).room else { panic!() };
+        let i = c.enemies[0].intent.clone().unwrap();
+        assert_eq!((i.damage, i.times), if walls > 0 { (Some(6), walls) } else { (Some(19), 1) }, "{walls} walls");
+    }
+    hero(&mut r, 1).block = 0;
+    let hp = hero(&mut r, 1).hp;
+    end(&mut r, 1);
+    assert_eq!(hp - hero(&mut r, 1).hp, 19);
+}
+
+#[test]
+fn the_hoarders_chest_pays_when_the_last_hit_breaks_it() {
+    for (block, venom, pays) in [(1, 0, 15), (12, 99, 0)] {
+        let mut r = real_as(2, Class::Dino, "sm_hermit");
+        let u = foe(&mut r, 0);
+        (u.hp, u.block) = (1, block);
+        let it = u.id;
+        let gold: Vec<i32> = r.players.iter().map(|p| p.gold).collect();
+        if venom > 0 {
+            status(&mut r, it, "venom", venom);
+            end(&mut r, 1);
+            end(&mut r, 2);
+        } else {
+            let c = hand(&mut r, 1, &["bite"])[0];
+            play(&mut r, 1, c, Some(it));
+        }
+        assert!(matches!(r.room, Room::Rewards { .. }), "it is dead");
+        assert_eq!(r.players.iter().zip(gold).map(|(p, g)| p.gold - g).collect::<Vec<_>>(), [pays, pays], "block {block}");
+    }
+}
+
+#[test]
+fn a_hit_barnacle_grows_a_turn_later() {
+    let mut r = real_as(1, Class::Dino, "sm_barnacles");
+    let ids: Vec<UnitId> = combat(&mut r).foes();
+    assert!(ids.len() > 1);
+    for u in combat(&mut r).units.iter_mut() { u.hp = 200; }
+    let start = foe(&mut r, 0).status("encrusting");
+    foe(&mut r, 0).block = 0;
+    let c = hand(&mut r, 1, &["bite"])[0];
+    play(&mut r, 1, c, Some(ids[0]));
+    end(&mut r, 1);
+    assert_eq!((foe(&mut r, 0).status("encrusting"), foe(&mut r, 1).status("encrusting")), (start, start - 1));
+}

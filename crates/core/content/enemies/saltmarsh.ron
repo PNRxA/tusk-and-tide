@@ -206,7 +206,7 @@
             (on: CombatStart, effects: [Block(amount: N(14))]),
         ],
         moves: [
-            (id: "broadside", name: "Broadside", intent: AttackDefend, effects: [Damage(amount: N(6), times: StatusOf(Me, "ramparts")), Block(amount: N(15))]),
+            (id: "broadside", name: "Broadside", intent: AttackDefend, effects: [If(cond: Has(Me, "ramparts"), then: [Damage(amount: N(6), times: StatusOf(Me, "ramparts"))], otherwise: [Damage(amount: N(19))]), Block(amount: N(15))]),
             (id: "man_the_walls", name: "Man the Walls", intent: DefendBuff, effects: [Block(amount: N(20)), Apply(status: "might", amount: N(1), to: Me)]),
             (id: "ramming_speed", name: "Ramming Speed, Eventually", intent: AttackDefend, effects: [Damage(amount: N(17)), Block(amount: N(13))]),
             (id: "belly_slide", name: "Unburdened", intent: Attack, effects: [Damage(amount: N(19))]),

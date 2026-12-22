@@ -3,7 +3,7 @@
     (id: "altitude", name: "Altitude", kind: Buff, max: 10,
         modifiers: [BlockGained(1)],
         hooks: [
-            (on: CardPlayed, when: CardIs(Kind(Skill)), once_per_turn: true, effects: [Apply(status: "altitude", amount: N(1), to: Me)]),
+            (on: CardPlayed, when: All([CardIs(Kind(Skill)), Not(AtLeast(SkillsPlayedThisTurn, 2))]), effects: [Apply(status: "altitude", amount: N(1), to: Me)]),
             (on: Attacked, when: All([AtLeast(Trigger, 1), Not(Has(Me, "above_reproach"))]), effects: [Apply(status: "altitude", amount: N(-2), to: Me)]),
         ],
         text: "Cards that give Block give {n} more. The first Skill you play each turn climbs 1 higher. Lose 2 when an attack gets through. At most {max}. Dives spend it all.",
@@ -37,7 +37,7 @@
         text: "Whenever you play a Shiny, gain {n} Altitude.", icon: "sparkle above a wing yellow"),
     (id: "and_again", name: "And Again", kind: Buff, stacks: false,
         hooks: [(on: AfterDraw, effects: [Echo(count: N(1), filter: Tag("dive"))])],
-        text: "The first Dive you play each turn is played twice.", icon: "two arrows down plum"),
+        text: "From your next turn on, the first Dive you play each turn is played twice.", icon: "two arrows down plum"),
     (id: "above_reproach", name: "Above Reproach", kind: Buff, stacks: false,
         text: "Being hit no longer costs you Altitude.", icon: "tiny crown on a cloud gold"),
     (id: "perpetual_breeze", name: "Perpetual Breeze", kind: Buff,

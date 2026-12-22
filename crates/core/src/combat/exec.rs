@@ -161,10 +161,11 @@ impl Fight<'_> {
             }
             Op::DiscardHand(p) => self.discard_hand(p),
             Op::Played { player, card, target, spent } => {
-                let attack = self.db.cards.get(&card.id).is_some_and(|d| d.kind == CardKind::Attack);
+                let kind = self.db.cards.get(&card.id).map(|d| d.kind);
                 let Some(f) = self.fighter(player) else { return };
                 f.played += 1;
-                f.attacks += i32::from(attack);
+                f.attacks += i32::from(kind == Some(CardKind::Attack));
+                f.skills += i32::from(kind == Some(CardKind::Skill));
                 if let Some(c) = f.card_mut(card.uid) { c.played += 1; }
                 let unit = f.unit;
                 if let Some(p) = self.player(player) { p.tally.cards_played += 1; }
@@ -189,6 +190,7 @@ impl Fight<'_> {
             f.energy = energy;
             f.played = 0;
             f.attacks = 0;
+            f.skills = 0;
             f.drawn = 0;
             f.dropped = 0;
             f.echo.clear();
@@ -294,9 +296,10 @@ impl Fight<'_> {
     }
 
     /// Queue everything a play does. The card must already have left its pile.
-    fn play_card(&mut self, p: PlayerId, card: Card, target: Option<UnitId>, x: i32, spent: i32) {
+    fn play_card(&mut self, p: PlayerId, mut card: Card, target: Option<UnitId>, x: i32, spent: i32) {
         let db = self.db;
         let Some(face) = card.face(db) else { return };
+        if face.cost == Cost::X { card.paid = Some(spent); }
         let look = self.look();
         let Some(f) = self.c.fighter(p) else { return };
         let mut ctx = look.card_ctx(f, &card);
@@ -330,6 +333,7 @@ impl Fight<'_> {
         let gone = c.doomed || face.keywords.contains(&Keyword::Exhaust);
         c.doomed = false;
         c.free = false;
+        c.paid = None;
         c.cost_turn = 0;
         if gone {
             f.hand.push(c);
@@ -437,7 +441,7 @@ impl Fight<'_> {
             st.count += 1;
             if st.count >= every { st.count = 0; } else { go = false; }
         }
-        if go { st.turn = true; st.combat = true; }
+        if go { st.turn |= h.once_per_turn; st.combat |= h.once_per_combat; }
         if (h.every.is_some() || h.once_per_turn || h.once_per_combat) && let Some(v) = self.hook_state(&src, unit) {
             if v.len() <= i { v.resize(i + 1, HookState::default()); }
             v[i] = st;
@@ -626,7 +630,7 @@ impl Fight<'_> {
                 if !db.cards.contains_key(into) { return None; }
                 let c = self.fighter(p)?.card_mut(uid)?;
                 c.id = into.clone();
-                (c.cost_turn, c.cost_combat, c.free, c.grow, c.played) = (0, 0, false, 0, 0);
+                (c.cost_turn, c.cost_combat, c.free, c.paid, c.grow, c.played) = (0, 0, false, None, 0, 0);
                 c.hooks.clear();
                 if db.cards.get(into).is_some_and(|d| d.upgrade.is_none()) { c.up = 0; }
                 self.ev.push(GameEvent::CardTransformed { player: p, card: uid, into: into.clone() });
@@ -871,9 +875,19 @@ impl Fight<'_> {
         if !d.stacks { n = n.min(1); }
         if let Some(m) = d.max { n = n.min(m); }
         if n == had { return; }
-        if n == 0 { u.statuses.retain(|s| s.id != id); }
+        if n == 0 {
+            // A status that comes back this turn has already done its "once per turn".
+            if let Some(i) = u.statuses.iter().position(|s| s.id == id) {
+                let mut hooks = u.statuses.remove(i).hooks;
+                hooks.iter_mut().for_each(|h| h.count = 0);
+                if hooks.iter().any(|h| h.turn || h.combat) { u.spent.push((id.into(), hooks)); }
+            }
+        }
         else if let Some(s) = u.statuses.iter_mut().find(|s| s.id == id) { s.n = n; }
-        else { u.statuses.push(StatusInst { id: id.into(), n, fresh: false, hooks: vec![] }); }
+        else {
+            let hooks = u.spent.iter().position(|s| s.0 == id).map(|i| u.spent.remove(i).1).unwrap_or_default();
+            u.statuses.push(StatusInst { id: id.into(), n, fresh: false, hooks });
+        }
         self.ev.push(GameEvent::StatusChanged { unit: to, status: id.into(), delta: n - had, now: n });
     }
 

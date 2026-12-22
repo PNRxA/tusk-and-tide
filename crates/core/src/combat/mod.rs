@@ -43,6 +43,8 @@ pub struct Unit {
     pub block: i32,
     pub alive: bool,
     pub statuses: Vec<StatusInst>,
+    /// "Once per turn" and "once per fight" marks of statuses that are gone, in case they come back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub spent: Vec<(Id, Vec<HookState>)>,
     /// HP lost so far this fight.
     pub hp_lost: i32,
     /// Times Chill stunned this unit (elites and bosses harden each time).
@@ -88,6 +90,7 @@ pub struct Fighter {
     pub ended: bool,
     pub played: i32,
     pub attacks: i32,
+    #[serde(default)] pub skills: i32,
     /// Cards drawn (beyond the opening hand) and discarded by effects this turn.
     #[serde(default)] pub drawn: i32,
     #[serde(default)] pub dropped: i32,
@@ -237,7 +240,7 @@ impl Fight<'_> {
         let Some(p) = self.player(pid) else { return };
         let unit = Unit {
             id, name: p.name.clone(), sprite: class_sprite(p.class).into(), player: Some(pid), hp: p.hp, max_hp: p.max_hp, block: 0, alive: true,
-            statuses: vec![], hp_lost: 0, freezes: 0, hooks: vec![], next: None, forced: false, phase: 0, form: None, cursors: BTreeMap::new(), last: vec![], stolen: vec![], loot: vec![],
+            statuses: vec![], spent: vec![], hp_lost: 0, freezes: 0, hooks: vec![], next: None, forced: false, phase: 0, form: None, cursors: BTreeMap::new(), last: vec![], stolen: vec![], loot: vec![],
         };
         for h in p.relics.iter_mut().flat_map(|r| r.hooks.iter_mut()) { h.turn = false; h.combat = false; }
         let mut draw: Vec<Card> = p.deck.iter().map(|c| Card::new(c.uid, &c.id, c.up)).collect();
@@ -249,7 +252,7 @@ impl Fight<'_> {
         self.c.units.push(unit);
         self.c.fighters.push(Fighter {
             player: pid, unit: id, fresh: true, energy: 0, hand: vec![], draw, discard: vec![], exhaust: vec![], limbo: vec![], ready: false, ended: false,
-            played: 0, attacks: 0, drawn: 0, dropped: 0, echo: vec![], pending: None, queue: VecDeque::new(),
+            played: 0, attacks: 0, skills: 0, drawn: 0, dropped: 0, echo: vec![], pending: None, queue: VecDeque::new(),
         });
         if lifts > 0 { self.set_status(id, "might", lifts); }
     }
@@ -277,7 +280,7 @@ impl Fight<'_> {
         let uid = self.c.next_unit;
         self.c.next_unit += 1;
         self.c.units.push(Unit {
-            id: uid, name: def.name.clone(), sprite: id.into(), player: None, hp, max_hp: hp, block: 0, alive: true, statuses: vec![], hp_lost: 0, freezes: 0,
+            id: uid, name: def.name.clone(), sprite: id.into(), player: None, hp, max_hp: hp, block: 0, alive: true, statuses: vec![], spent: vec![], hp_lost: 0, freezes: 0,
             hooks: vec![], next: None, forced: false, phase: 0, form: None, cursors: BTreeMap::new(), last: vec![], stolen: vec![], loot: vec![],
         });
         for (s, n) in &def.start { self.set_status(uid, s, *n); }
@@ -363,7 +366,8 @@ impl Fight<'_> {
         self.c.nudged = false;
         for f in &mut self.c.fighters { f.ready = false; f.ended = false; }
         for u in &mut self.c.units {
-            for h in u.hooks.iter_mut().chain(u.statuses.iter_mut().flat_map(|s| s.hooks.iter_mut())) { h.turn = false; }
+            for h in u.hooks.iter_mut().chain(u.statuses.iter_mut().flat_map(|s| s.hooks.iter_mut())).chain(u.spent.iter_mut().flat_map(|s| s.1.iter_mut())) { h.turn = false; }
+            u.spent.retain(|(_, v)| v.iter().any(|h| h.combat));
         }
         for u in self.c.foes() {
             self.choose_move(u);

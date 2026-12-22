@@ -99,6 +99,7 @@ impl Writer<'_> {
             Amount::CardsMatching(p, f) => term(format!("{} in your {}", self.noun(f, 1), pile(*p))),
             Amount::CardsPlayedThisTurn => term(if self.hook { "card played this turn" } else { "other card played this turn" }.into()),
             Amount::AttacksPlayedThisTurn => term(if self.hook { "Attack played this turn" } else { "other Attack played this turn" }.into()),
+            Amount::SkillsPlayedThisTurn => term(if self.hook { "Skill played this turn" } else { "other Skill played this turn" }.into()),
             Amount::CardsDrawnThisTurn => term("extra card drawn this turn".into()),
             Amount::CardsDiscardedThisTurn => term("card discarded this turn".into()),
             Amount::TimesPlayed => term("time already played this fight".into()),
@@ -441,6 +442,7 @@ impl Writer<'_> {
             Cond::AtLeast(a, n) => match a {
                 Amount::CardsPlayedThisTurn => format!("you played {}+ {}cards this turn", b(*n), if self.hook { "" } else { "other " }),
                 Amount::AttacksPlayedThisTurn => format!("you played {}+ {}Attacks this turn", b(*n), if self.hook { "" } else { "other " }),
+                Amount::SkillsPlayedThisTurn => format!("you played {}+ {}Skills this turn", b(*n), if self.hook { "" } else { "other " }),
                 Amount::CardsDrawnThisTurn => format!("you drew {}+ extra cards this turn", b(*n)),
                 Amount::CardsDiscardedThisTurn => if *n == 1 { "you discarded a card this turn".into() } else { format!("you discarded {}+ cards this turn", b(*n)) },
                 Amount::CardsMatching(p, f) => if *n == 1 { let s = self.noun(f, 1); format!("you have {} {s} in your {}", article(&s), pile(*p)) } else { format!("you have {}+ {} in your {}", b(*n), self.noun(f, 2), pile(*p)) },
@@ -469,6 +471,7 @@ impl Writer<'_> {
                 Cond::StatusAtLeast(w, s, n) => format!("{} less than {} {}", has(w), b(*n), self.status(s)),
                 Cond::AtLeast(Amount::CardsPlayedThisTurn, 1) => "this is your first card this turn".into(),
                 Cond::AtLeast(Amount::AttacksPlayedThisTurn, 1) => "this is your first Attack this turn".into(),
+                Cond::AtLeast(Amount::SkillsPlayedThisTurn, 1) => "this is your first Skill this turn".into(),
                 c => format!("not ({})", self.cond(c)),
             },
             Cond::All(v) => self.join(v, " and "),

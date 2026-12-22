@@ -22,6 +22,7 @@
         hooks: [
             (on: CombatStart, effects: [Block(amount: N(12))]),
             (on: BlockBroken, effects: [Remove(status: "treasure_chest", to: Me), Apply(status: "exposed", amount: N(2), to: Me), Apply(status: "loose_change", amount: N(15), to: AllFoes)]),
+            (on: Died, when: Not(HasBlock(Me)), effects: [Apply(status: "loose_change", amount: N(15), to: AllFoes)]),
         ],
         text: "Block is not lost between turns. Break its Block to burst the chest: every player gains 15 Gold, and the crab is Exposed and mortified.",
         icon: "chest gold",
@@ -61,7 +62,7 @@
         id: "encrusting",
         name: "Encrusting",
         kind: Buff,
-        max: 3,
+        max: 4,
         hooks: [
             (on: TurnStart, effects: [Apply(status: "encrusting", amount: N(-1), to: Me), If(cond: Not(StatusAtLeast(Me, "encrusting", 1)), then: [Summon(enemy: "barnacle_cluster"), Apply(status: "encrusting", amount: N(3), to: Me)])]),
             (on: Attacked, when: AtLeast(Trigger, 1), once_per_turn: true, effects: [Apply(status: "encrusting", amount: N(1), to: Me)]),
@@ -553,9 +554,9 @@
         kind: Debuff,
         decay: TurnEnd,
         hooks: [
-            (on: CardPlayed, when: CardIs(Not(CostAtMost(1))), effects: [LoseHp(amount: N(4))]),
+            (on: CardPlayed, when: AtLeast(Trigger, 2), effects: [LoseHp(amount: N(4))]),
         ],
-        text: "Heavy work in this heat: each card you play that costs 2 or more costs you 4 HP. Lasts {n} turns.",
+        text: "Heavy work in this heat: each card you spend 2 or more Energy on costs you 4 HP. Lasts {n} turns.",
         icon: "sun red",
     ),
     (

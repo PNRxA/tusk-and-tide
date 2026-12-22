@@ -80,6 +80,8 @@ pub struct Card {
     #[serde(default, skip_serializing_if = "no")] pub free: bool,
     #[serde(default, skip_serializing_if = "zero")] pub grow: i32,
     #[serde(default, skip_serializing_if = "zero")] pub played: i32,
+    /// Energy an X card was played with, while it resolves: what it costs as far as rules about costs go.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub paid: Option<i32>,
     /// Exhausts once it has finished resolving.
     #[serde(default, skip_serializing_if = "no")] pub doomed: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub hooks: Vec<HookState>,
@@ -113,7 +115,7 @@ pub fn face(def: &'static CardDef, up: i32) -> Face {
 
 impl Card {
     pub fn new(uid: CardUid, id: &str, up: i32) -> Card {
-        Card { uid, id: id.into(), up, cost_turn: 0, cost_combat: 0, free: false, grow: 0, played: 0, doomed: false, hooks: vec![] }
+        Card { uid, id: id.into(), up, cost_turn: 0, cost_combat: 0, free: false, paid: None, grow: 0, played: 0, doomed: false, hooks: vec![] }
     }
     pub fn face(&self, db: &'static Content) -> Option<Face> { db.cards.get(&self.id).map(|d| face(d, self.up)) }
     pub fn upgradable(&self, db: &'static Content) -> bool {
@@ -124,7 +126,8 @@ impl Card {
         match self.face(db)?.cost {
             Cost::E(_) if self.free => Some(0),
             Cost::E(n) => Some((n + self.cost_turn + self.cost_combat).max(0)),
-            _ => None,
+            Cost::X => self.paid,
+            Cost::None => None,
         }
     }
     pub fn matches(&self, db: &'static Content, f: &CardFilter) -> bool {

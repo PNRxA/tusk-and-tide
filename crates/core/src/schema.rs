@@ -71,6 +71,7 @@ data! {
         CardsMatching(Pile, CardFilter),
         CardsPlayedThisTurn,
         AttacksPlayedThisTurn,
+        SkillsPlayedThisTurn,
         /// Cards drawn this turn on top of the opening hand.
         CardsDrawnThisTurn,
         /// Cards discarded by effects this turn (the end-of-turn discard does not count).

@@ -99,6 +99,7 @@ impl<'a> Look<'a> {
             Amount::CardsMatching(p, flt) => f.map_or(0, |f| f.pile(*p).iter().filter(|c| c.matches(self.db, flt)).count() as i32),
             Amount::CardsPlayedThisTurn => f.map_or(0, |f| f.played),
             Amount::AttacksPlayedThisTurn => f.map_or(0, |f| f.attacks),
+            Amount::SkillsPlayedThisTurn => f.map_or(0, |f| f.skills),
             Amount::CardsDrawnThisTurn => f.map_or(0, |f| f.drawn),
             Amount::CardsDiscardedThisTurn => f.map_or(0, |f| f.dropped),
             Amount::TimesPlayed => ctx.times_played,
@@ -268,7 +269,7 @@ impl<'a> Look<'a> {
         let ctx = Ctx { me: u.id, kind: CtxKind::Move, stacks: 1, ..Ctx::default() };
         let mut out = None;
         self.scan(&m.effects, &ctx, 1, viewer, &mut out);
-        out
+        out.filter(|(_, hits)| *hits > 0)
     }
     fn scan(self, v: &[Effect], ctx: &Ctx, mult: i32, viewer: Option<UnitId>, out: &mut Option<(i32, i32)>) {
         for e in v {

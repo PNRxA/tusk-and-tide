@@ -79,7 +79,7 @@
         pool: Ptero,
         rarity: Rare,
         modifiers: [StatusBonus("altitude", 1)],
-        text: "Whenever you gain Altitude, gain 1 more.",
+        text: "Whenever you give Altitude, to yourself or an ally, give 1 more.",
         flavor: "It answers to Gregory.",
         icon: "small white cloud tied to a string like a balloon",
     ),
