@@ -525,3 +525,35 @@ fn what_clients_say_about_stories_is_clamped() {
     let s = honest(StoryProgress { chapter: -3, alt: true, ..StoryProgress::default() });
     assert_eq!((s.chapter, s.alt), (0, false));
 }
+
+/// The Star Shepherd counts its flock, so what it announces hangs on how many are left. Every hit lands as announced.
+#[test]
+fn the_star_shepherd_never_lies() {
+    let mut flocks = std::collections::BTreeSet::new();
+    for party in [1u32, 3] {
+        for lost in 0..=2 {
+            let mut r = Run::new(RunConfig::new("T", "lies", 0, Mode::Standard));
+            for i in 1..=party { r.add_player(i, "P", CLASSES[i as usize + 1]); }
+            r.fight(Some("hs_star_shepherd".into()));
+            let mut hits = 0;
+            for turn in 0..15 {
+                let Room::Combat(c) = &mut r.room else { panic!("over after {turn} turns") };
+                for u in &mut c.units { if u.player.is_some() { (u.max_hp, u.hp) = (9999, 9999); u.statuses.clear(); } else { u.hp = u.max_hp; } }
+                // Some of the first lambs are gone, later ones stay.
+                if turn == 1 { for u in c.units.iter_mut().filter(|u| u.sprite == "star_lamb").take(lost) { (u.alive, u.hp) = (false, 0); } }
+                let it = c.units.iter().find(|u| u.sprite == "star_shepherd").unwrap().id;
+                let me = c.units.iter().find(|u| u.player == Some(1)).unwrap().id;
+                flocks.insert(c.units.iter().filter(|u| u.alive && u.sprite == "star_lamb").count());
+                for i in 2..=party { r.apply(i, Command::EndTurn { ready: true }).unwrap(); }
+                let RoomView::Combat { combat: v } = r.view(1).room else { panic!() };
+                let i = v.enemies.iter().find(|e| e.id == it).unwrap().intent.clone().unwrap();
+                let ev = r.apply(1, Command::EndTurn { ready: true }).unwrap();
+                let got: Vec<i32> = ev.iter().filter_map(|e| match e { GameEvent::Damage { from: Some(f), to, amount, blocked, attack: true } if *f == it && *to == me => Some(amount + blocked), _ => None }).collect();
+                assert_eq!(got, i.damage.map_or(vec![], |d| vec![d; i.times as usize]), "party of {party}, {lost} lost, turn {turn}, {}", i.name);
+                hits += got.len();
+            }
+            assert!(hits > 9);
+        }
+    }
+    assert!(flocks.len() >= 3, "{flocks:?}");
+}

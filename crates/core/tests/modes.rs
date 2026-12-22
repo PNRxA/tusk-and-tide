@@ -133,3 +133,86 @@ fn every_loadout_starts() {
     }
     for c in CLASSES { assert_eq!(content().loadouts_of(c).iter().map(|l| l.bond).collect::<Vec<_>>(), [0, 2, 4], "{c:?}"); }
 }
+
+/// A random step for everybody who is awaited, away from "Rest here" unless `rest`.
+fn step(r: &mut Run, rng: &mut Rand, rest: bool) -> Vec<GameEvent> {
+    let mut all = vec![];
+    for id in r.players() {
+        let mut c = bot::random(r, id, rng);
+        if let RoomView::Toll { .. } = r.view(id).room { c = if rest { Command::VoteRest } else { Command::VoteToll { index: 0 } }; }
+        // A choice may still be open there.
+        if r.view(id).me.choice.is_some() { c = bot::random(r, id, rng); }
+        all.extend(r.apply(id, c).unwrap_or_default());
+    }
+    all
+}
+
+/// From the first chapter to the ending, run after run, the way a client's profile carries it.
+#[test]
+fn a_whole_story_over_several_runs() {
+    spread(CLASSES.len() as u32, |i| {
+        let class = CLASSES[i as usize];
+        let story = content().story_of(class).unwrap();
+        let mut told: Vec<i32> = vec![];
+        let mut mine = StoryProgress::default();
+        let mut runs = 0;
+        while mine.chapter < 5 {
+            runs += 1;
+            assert!(runs <= 30, "{class:?} is stuck at chapter {}", mine.chapter);
+            let seed = format!("story{i}-{runs}");
+            let mut rng: Rand = stream(&seed, "bot");
+            let mut r = Run::new(RunConfig::new("T", &seed, 0, Mode::Standard));
+            r.add_climber(1, "Bot", &Climber { story: mine.clone(), ..Climber::new(class) });
+            r.toughen(1, 9000);
+            let start = mine.chapter;
+            let has = |r: &Run, id: &Id| r.view(1).players[0].relics.iter().any(|x| x.id == *id);
+            assert_eq!(has(&r, story.keepsake.as_ref().unwrap()), start >= 4, "{class:?} run {runs}");
+            for n in 0.. {
+                if r.is_over() { break; }
+                assert!(n < 60_000, "{seed} never ends");
+                for e in step(&mut r, &mut rng, false) {
+                    let GameEvent::StoryAdvanced { player: 1, class: c, chapter, flags } = e else { continue };
+                    assert_eq!((c, chapter), (class, mine.chapter + 1), "one after the other");
+                    told.push(chapter);
+                    (mine.chapter, mine.flags) = (chapter, flags);
+                    if chapter == 4 { assert!(has(&r, story.keepsake.as_ref().unwrap())); }
+                }
+            }
+            assert!(told.iter().filter(|c| **c > start && **c < 5).count() <= modes::CHAPTERS_A_RUN);
+            let RoomView::Over { ending, victory, .. } = r.view(1).room else { panic!() };
+            assert_eq!(ending.is_some(), mine.chapter == 5, "{class:?} run {runs}");
+            if let Some(e) = ending { assert!(victory && e.id == story.id && !e.title.is_empty() && !e.pages.is_empty() && e.pages.iter().all(|p| !p.is_empty())); }
+        }
+        println!("{class:?}: {runs} runs, flags {:?}", mine.flags);
+        assert_eq!(told, [1, 2, 3, 4, 5], "{class:?}");
+        assert!(runs >= 2, "two chapters a run at most");
+        // Told once.
+        let mut r = Run::new(RunConfig::new("T", "after", 0, Mode::Standard));
+        r.add_climber(1, "Bot", &Climber { story: mine, ..Climber::new(class) });
+        assert_eq!(r.view(1).players[0].title.as_ref(), Some(&story.title));
+    });
+}
+
+/// From the foot of the mountain past the second loop, and a victory by resting there.
+#[test]
+fn an_endless_run_from_the_start_past_loop_two() {
+    let mut rng: Rand = stream("far", "bot");
+    let mut r = Run::new(RunConfig::new("T", "far", 0, Mode::Endless));
+    for i in 1..=2 { r.add_player(i, "Bot", CLASSES[i as usize]); r.toughen(i, 20_000); }
+    let (mut loops, mut tolls, mut acts) = (vec![], 0, vec![]);
+    for n in 0.. {
+        if r.is_over() { break; }
+        assert!(n < 60_000, "never ends");
+        if n % 200 == 0 { r = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap(); check(&r, "far"); }
+        let enough = r.summary().loop_ >= 3;
+        for e in step(&mut r, &mut rng, enough) {
+            match e { GameEvent::LoopStarted { loop_ } => loops.push(loop_), GameEvent::TollTaken { .. } => tolls += 1, GameEvent::ActStarted { act, .. } => acts.push(act), _ => {} }
+        }
+    }
+    assert!(r.victory());
+    assert_eq!((loops, tolls), (vec![1, 2, 3], 3));
+    assert!(acts.ends_with(&[1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4]), "{acts:?}");
+    let s = r.summary();
+    assert_eq!((s.loop_, s.act, r.twists().iter().map(|t| t.count).sum::<i32>()), (3, 4, 3));
+    assert!(s.floors > 180, "{}", s.floors);
+}
