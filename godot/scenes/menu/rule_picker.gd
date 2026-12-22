@@ -106,7 +106,7 @@ func _low(seed_: String) -> Control:
 		_endless = on
 		_refresh()
 		changed.emit(rules()))
-	Ui.tip(_loop, func() -> Array: return [{"title": "Endless", "text": "After the summit the mountain begins again, a little worse every time." if not _loop.disabled else "Opens with your first victory.",
+	Ui.tip(_loop, func() -> Array: return [{"title": "Endless", "text": "After the summit the mountain begins again, a little worse every time." if not _loop.disabled else "Win any climb but Custom to open it.",
 		"icon": Assets.tex("ui/endless.png")}])
 	h.add_child(_loop)
 	h.add_child(MenuKit.gap())

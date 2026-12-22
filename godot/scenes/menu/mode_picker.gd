@@ -100,7 +100,7 @@ func _status(id: String, together: bool) -> Array:
 			return ["Best %d" % best.score, Pal.TEAL] if best != null else ["No feats here, just fun", MenuKit.SOFT]
 		"Endless":
 			if not open(id):
-				return ["Opens with your first victory", MenuKit.SOFT]
+				return ["Win any climb but Custom to open it", MenuKit.SOFT]
 			var n := int(TtProfile.endless().best_loop)
 			return ["Best: loop %d" % n, Pal.TEAL] if n > 0 else ["Unclimbed", MenuKit.SOFT]
 	return ["", MenuKit.SOFT]
@@ -108,6 +108,6 @@ func _status(id: String, together: bool) -> Array:
 func _pick(id: String) -> void:
 	if not open(id):
 		Audio.sfx("ui_error")
-		Ui.toast("Reach the summit once, with anybody. Then the mountain goes on.")
+		Ui.toast("Reach the summit once, in any climb but Custom. Then the mountain goes on.")
 		return
 	close(id)
