@@ -67,6 +67,8 @@ the setting `hints_seen` holds the ids. They never block play, and acting makes 
 `peek` gives the hand the newest state at once, while the cards still fly. Clicks therefore go by the slot a card belongs to, never by where it
 is drawn, and nothing that only animates may take a card out of the player's grip. `tests/deal.tscn` checks this.
 
+While the pointer rests, a press takes the card that is shown large, whatever slides under it (a team-mate's gifts push the hand aside).
+
 ## Looking at screens
 
 All of these need a display (`xvfb-run -a` provides one) and take `--profile=NAME`, which keeps them away from your own save.
