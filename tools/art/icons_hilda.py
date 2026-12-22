@@ -69,12 +69,13 @@ def toll(c):  # a coin with a mountain on it, and a bite taken out
     c.p(c.E(8, 8, 6.8) & ~c.E(14, 3, 3), "gold", rr=1.8); c.f(c.P([(3.6, 11), (7, 5.4), (8.6, 8), (9.6, 6.8), (12, 11)]), "gold1"); c.d("7,6 6,7 7,7", "gold5")
 
 
-def first_morning(c):  # a closed eye of gold with the light already coming round the edges
-    for i in range(11):
-        a = math.radians(-180 + i * 18); q, x, y = (14.4 if i % 2 else 12), math.cos(a), math.sin(a); c.p(c.P([(16 + 8 * x - 1.6 * y, 16 + 7 * y + 1.6 * x), (16 + 8 * x + 1.6 * y, 16 + 7 * y - 1.6 * x), (16 + q * x, 16 + q * y)]), "ember", light=.22)
-    m = c.P(smooth([(3.6, 16.4), (8.6, 9.6), (16, 7.6), (23.4, 9.6), (28.4, 16.4)]) + smooth([(28.4, 16.4), (23, 20.6), (16, 22.4), (9, 20.6), (3.6, 16.4)])); c.p(m, "gold", rr=9, light=.14)
-    c.f(c.L([(7, 13.6), (11, 10.6), (16, 9.6), (21, 10.6), (25, 13.6)], 1) & m, "gold2")
-    [c.f(c.L([(16 + a, 21.4 - a * a * .034), (16 + a * 1.22, 26.2 - a * a * .055)], 1.7, 1), "gold0") for a in (-9.4, -5, 0, 5, 9.4)]; c.f(c.L([(3.6, 16.6), (9, 20.6), (16, 22), (23, 20.6), (28.4, 16.6)], 2), "gold0"); c.d("14,12 15,12 15,13 11,13", "bone5")
+def first_morning(c):  # a bird of dawn, asleep, with the sun already behind its head
+    c.f(c.E(16, 16, 11.4), "ember2"); c.f(c.E(17, 14.6, 9.6), "ember3"); c.f(c.E(17.6, 13.6, 7), "ember4")
+    for a, L in ((-158, 13), (-136, 14.6), (-114, 14.6), (-92, 13)):  # crest of rays
+        with c.sub(13.6, 13.6, rot=a + 90): c.p(c.P(smooth([(-2.4, -4), (-1.8, -L * .7), (0, -L)]) + smooth([(0, -L), (1.8, -L * .7), (2.4, -4)])), "gold", light=.2)
+    c.p(c.P(smooth([(4.4, 20), (4, 27), (10, 29.6)]) + smooth([(22, 29), (22.6, 23), (20, 18)])), "pink", light=.04); [c.f(c.arc(x, y, 2.6, 20, 160, 1), "pink2") for x, y in ((9, 23), (14.6, 24.4), (11.4, 26.4), (18, 26.6))]
+    c.p(c.B([(5, 16), (7.4, 8.8), (14.6, 6.4), (21, 9.6), (22.4, 15.4), (19, 21), (11.6, 22.8), (6.4, 20.6)]), "pink", light=.1); c.p(c.P(smooth([(20.4, 11.4), (26, 13.4), (28.6, 19.4)]) + smooth([(28.6, 19.4), (24, 18), (19.8, 18.4)])), "gold", light=.1); c.l([(21, 16), (25, 16.4)], 1, "gold1")
+    c.f(c.E(12.4, 18.4, 2.4, 1.5), "red4"); c.f(c.L([(12, 13), (14.4, 15.4), (18, 13.4)], 1.3), "plum0"); c.d("12,15 15,16 17,16", "plum0"); c.d("10,9 11,9 9,10", "bone5")
 
 
 def hilda_ui(ic, medal, save):

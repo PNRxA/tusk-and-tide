@@ -225,7 +225,7 @@ def potion(c, d):
 
 
 def main():
-    a = run("relics", REL, 16); b = run("potions", POT, 16, potion); s = run("statuses", STA, 12); o = others()
+    a = run("relics", REL, 16); b = run("potions", POT, 16, potion); s = run("statuses", STA, 12) + run("modifiers", MOD, 16) + run("loadouts", LOAD, 16); o = others()
     return a, b, s, o
 
 

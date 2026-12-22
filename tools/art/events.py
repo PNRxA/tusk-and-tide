@@ -485,7 +485,7 @@ def _(c):
 
 
 from icons import col
-exec(compile((__import__("pathlib").Path(__file__).with_name("events_regions.py")).read_text(), "events_regions.py", "exec"))
+for part in ("events_regions.py", "events_stories.py"): exec(compile((__import__("pathlib").Path(__file__).with_name(part)).read_text(), part, "exec"))
 
 
 def generic(c, d): c.m("star", 120, 70, 2)

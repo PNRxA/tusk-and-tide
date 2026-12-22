@@ -24,12 +24,25 @@ def enum(file, name):
 
 def main():
     n = {}
-    for kind, size in (("cards", (66, 40)), ("relics", (16, 16)), ("potions", (16, 16)), ("statuses", (12, 12)), ("events", (240, 135))):
+    for kind, size in (("cards", (66, 40)), ("relics", (16, 16)), ("potions", (16, 16)), ("statuses", (12, 12)), ("events", (240, 135)), ("modifiers", (16, 16)), ("loadouts", (16, 16))):
         ids = load(kind); n[kind] = len(ids)
         if not ids: bad.append(f"no {kind} content found")
         for d in ids: need(f"{kind}/{d['id']}.png", size)
         if kind == "cards":
             for d in ids: need(f"cards/frames/{d['pool'].lower()}_{d['kind'].lower()}.png", (78, 108)); need(f"cards/frames/gem_{d['rarity'].lower()}.png"); need(f"cards/frames/plate_{d['kind'].lower()}.png")
+    classes = enum("schema.rs", "Class")
+    for c in classes:
+        need(f"ui/head_{c}.png", (16, 16)); need(f"ui/emblem_{c}.png", (24, 24)); need(f"ui/orb_{c}.png", (40, 40)); need(f"cards/frames/energy_{c}.png", (19, 19)); need(f"sprites/{c}.png"); need(f"sprites/{c}_alt.png")
+        for k in ("attack", "skill", "power"): need(f"cards/frames/{c}_{k}.png", (78, 108))
+        for k in range(1, 5): need(f"events/story_{c}_{k}.png", (240, 135))
+    councils = [d["id"] for d in load("events") if d["id"].startswith("council_")]; n["councils"] = len(councils)
+    if not councils: bad.append("no council found among the events")
+    for i in ("climb", "daily", "weekly", "custom", "endless", "loadout", "journal", "keepsake", "council", "vote", "secret", "toll", "rest_here", "duo"): need(f"ui/{i}.png", (16, 16))
+    need("cards/frames/duo.png", (78, 108)); need("keywords/duo.png", (12, 12))
+    for p in sorted((ROOT / "crates/core/content/encounters").glob("*.ron")):
+        for bs in re.findall(r'tier:\s*Boss,\s*enemies:\s*\[([^\]]*)\]', p.read_text()):
+            bs = re.findall(r"\w+", bs)
+            if not any((ASSETS / f"map/boss_{b}.png").exists() for b in bs): bad.append(f"no medallion map/boss_*.png for {' + '.join(bs)}")
     for i in enum("schema.rs", "Intent"): need(f"intents/{i}.png", (16, 16))
     for i in enum("protocol.rs", "NodeKind"): need(f"map/{i}.png", (16, 16))
     for i in ("wave", "thanks", "help", "attack", "defend", "laugh", "sad", "wow"): need(f"emotes/{i}.png")
