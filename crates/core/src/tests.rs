@@ -1674,3 +1674,15 @@ fn duo_cards_reach_the_partner() {
     let shiny = fighter(&mut r, 1).hand.iter().filter(|x| crate::content::content().cards[&x.id].tags.iter().any(|t| t == "shiny")).count();
     assert_eq!(shiny, 1, "Lost Property turns something up");
 }
+
+/// Two of them used to copy each other for nothing until the rules stopped the turn.
+#[test]
+fn telling_it_again_does_not_tell_itself() {
+    let mut r = real_as(1, Class::Mammoth, "a1_boar");
+    let c = hand(&mut r, 1, &["tell_it_again", "tell_it_again"]);
+    let f = fighter(&mut r, 1);
+    let other = f.hand.pop().unwrap();
+    f.discard = vec![other];
+    play(&mut r, 1, c[0], None);
+    assert!(r.view(1).me.choice.is_none() && fighter(&mut r, 1).hand.is_empty(), "there is nothing else to tell");
+}

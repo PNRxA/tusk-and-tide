@@ -1,6 +1,6 @@
 // Hilda, the Little Cousin. Archetypes: Avalanche (heavy cards build Rumble until it breaks), Wool (Block that stays), Memory (cards that come back).
 // Tags: "stomp" (heavy Attacks that make Rumble), "memory" (brings cards back), "keepsake" (better for having been away).
-// Loop rule: nothing that returns cards costs 0 without Exhaust, and nothing returns a Memory card from the Exhaust pile.
+// Loop rule: nothing that returns cards costs 0 without Exhaust, and nothing returns a Memory card from the Exhaust pile or copies one.
 [
     // ---- Starters
     (id: "trunk_swat", name: "Trunk Swat", pool: Mammoth, kind: Attack, rarity: Starter, cost: E(1), targeting: Enemy,
@@ -232,7 +232,7 @@
         upgrade: (effects: [Apply(status: "fond_memories", amount: N(6), to: Me)]),
         art: (motif: "photo", bg: "sunset", fx: "glow")),
     (id: "tell_it_again", name: "Tell It Again", pool: Mammoth, kind: Skill, rarity: Uncommon, cost: E(1), keywords: [Exhaust], tags: ["memory"], unlock: 3,
-        effects: [Duplicate(pick: Choose(1), from: Discard)],
+        effects: [Duplicate(pick: Choose(1), from: Discard, filter: Not(Tag("memory")))],
         upgrade: (cost: E(0)),
         art: (motif: "songbook", bg: "night", fx: "sparkle"),
         flavor: "It is longer every time, and nobody minds."),
