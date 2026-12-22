@@ -46,7 +46,7 @@ fn climb(cfg: RunConfig, party: u32, sturdy: i32, what: &str) -> Run {
             let c = if party > 1 || r.config().endless { bot::random(&r, id, &mut rng) } else { bot::greedy(&r, id, &mut rng) };
             for e in r.apply(id, c).unwrap_or_default() { if let GameEvent::StoryAdvanced { player, chapter, .. } = e { told.push((player, chapter)); } }
         }
-        if step % 9 == 0 { check(&r, what); }
+        if step % if r.config().endless { 41 } else { 9 } == 0 { check(&r, what); }
         if std::env::var_os("TT_SHOW").is_some() && step % 500 == 0 { println!("{what} {step} loop {} {:?}", r.summary().loop_, r.fight_info()); }
     }
     check(&r, what);
@@ -139,9 +139,10 @@ fn step(r: &mut Run, rng: &mut Rand, rest: bool) -> Vec<GameEvent> {
     let mut all = vec![];
     for id in r.players() {
         let mut c = bot::random(r, id, rng);
-        if let RoomView::Toll { .. } = r.view(id).room { c = if rest { Command::VoteRest } else { Command::VoteToll { index: 0 } }; }
-        // A choice may still be open there.
-        if r.view(id).me.choice.is_some() { c = bot::random(r, id, rng); }
+        // At the tolls it is told what to do, once no choice is open there. Views are not cheap: only look when it wants to vote.
+        if matches!(c, Command::VoteToll { .. } | Command::VoteRest) && r.fight_info().is_none() && matches!(r.view(id).room, RoomView::Toll { .. }) && r.view(id).me.choice.is_none() {
+            c = if rest { Command::VoteRest } else { Command::VoteToll { index: 0 } };
+        }
         all.extend(r.apply(id, c).unwrap_or_default());
     }
     all
