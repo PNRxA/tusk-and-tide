@@ -126,6 +126,9 @@ func _low(seed_: String) -> Control:
 	_done_b = Ui.button("Done", func() -> void: close(rules()), 70)
 	_done_b.theme_type_variation = "Primary"
 	h.add_child(_done_b)
+	# Left and right stay in this row; the list above is close enough to steal them.
+	var row: Array[Control] = [_less, _more, _loop, _seed, h.get_child(h.get_child_count() - 2), _done_b]
+	MenuKit.chain.call_deferred(row)
 	return h
 
 func _step(id: String, by: int) -> Button:

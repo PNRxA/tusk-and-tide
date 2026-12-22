@@ -249,6 +249,14 @@ static func hot() -> StyleBox:
 
 ## Arrow keys and gamepads walk `items` as the grid they are laid out in, and from its last row to `down`, one of the buttons below.
 ## Godot's own guess would rather take a wide button nearby than the next big card.
+## Left and right lead along these, from the first to the last.
+static func chain(row: Array[Control]) -> void:
+	for i in row.size():
+		if not is_instance_valid(row[i]) or not row[i].is_inside_tree():
+			return
+		row[i].focus_neighbor_left = row[i].get_path_to(row[maxi(i - 1, 0)])
+		row[i].focus_neighbor_right = row[i].get_path_to(row[mini(i + 1, row.size() - 1)])
+
 static func wire(items: Array[Control], cols: int, foot: Array[Control], down: Control) -> void:
 	var n := items.size()
 	for i in n:

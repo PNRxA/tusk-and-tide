@@ -369,3 +369,100 @@ func test_climb_cards() -> void:
 			await get_tree().process_frame
 	check(n >= 60, "%d cards" % n)
 	_done = true
+
+# ------------------------------------------------------------------ without a mouse
+
+## Go to a control with the directional pad alone.
+func walk(c: Control, what: String) -> bool:
+	var been := {}
+	for i in 40:
+		var f := get_viewport().gui_get_focus_owner()
+		if f == c:
+			return true
+		been[f] = int(been.get(f, 0)) + 1
+		var way := c.get_global_rect().get_center() - f.get_global_rect().get_center() if f else Vector2.DOWN
+		var tall := absf(way.y) > 8 and not (f and f.get_global_rect().position.y < c.get_global_rect().end.y and f.get_global_rect().end.y > c.get_global_rect().position.y)
+		if been[f] % 2 == 0:
+			tall = not tall
+		await pad((JOY_BUTTON_DPAD_DOWN if way.y > 0 else JOY_BUTTON_DPAD_UP) if tall else (JOY_BUTTON_DPAD_RIGHT if way.x > 0 else JOY_BUTTON_DPAD_LEFT))
+		if opt.has("v"):
+			print("  walk ", what, " ", way, " now ", get_viewport().gui_get_focus_owner(), " ", get_viewport().gui_get_focus_owner().get_global_rect() if get_viewport().gui_get_focus_owner() else "")
+		if get_viewport().gui_get_focus_owner() == f and f != null:
+			await pad([JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP][i % 4])
+	check(false, "%s cannot be reached, at %s" % [what, get_viewport().gui_get_focus_owner()])
+	return false
+
+func button(root: Node, text: String) -> Button:
+	for b: Button in root.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and not b.disabled and b.text.begins_with(text):
+			return b
+	check(false, "no button " + text)
+	return null
+
+func push(root: Node, text: String) -> void:
+	var b := button(root, text)
+	if b and await walk(b, text):
+		await pad(JOY_BUTTON_A)
+	await wait(0.4)
+
+## From the title into a Custom climb with rules and a look at the loadouts, with a gamepad only.
+func test_climb_by_pad() -> void:
+	TtProfile.set_setting("server", "")
+	await title()
+	TtClient.forget_local_save()
+	await push(scene(), "Other Climbs")
+	var d := Ui.modals.back() as ModePicker
+	check(d != null, "the picker")
+	if d and await walk(d._cards.Custom, "Custom"):
+		await pad(JOY_BUTTON_A)
+	await until(at("lobby"), "the lobby")
+	await wait(0.4)
+	var s := scene()
+	await push(s, "Choose the rules")
+	var r := Ui.modals.back() as RulePicker
+	check(r != null, "the rules")
+	if r:
+		var ids := r._items.keys()
+		if await walk(r._items[ids[-1]], "the last rule"):
+			await pad(JOY_BUTTON_A)
+		check(r._picked == [ids[-1]], "picked: %s" % [r._picked])
+		var box := r._scroll.get_global_rect()
+		check(box.grow(2).encloses(r._items[ids[-1]].get_global_rect()), "and it has been scrolled to")
+		await walk(r._seed, "the seed")
+		await walk(r._more, "Extinction")
+		await push(r, "Done")
+	check(not Ui.has_popup(), "the rules are made")
+	if await walk(s._tabs.Mammoth, "Hilda"):
+		await pad(JOY_BUTTON_A)
+	await push(s, "Loadout")
+	var l := Ui.modals.back() as LoadoutPicker
+	check(l != null and l._class == "Mammoth", "her loadouts")
+	if l:
+		await walk(l._tabs[2], "the third one")
+		await pad(JOY_BUTTON_B)
+		await wait(0.3)
+	await push(s, "Set out")
+	await until(at("run"), "the climb")
+	check(Game.view.get("mode") == "Custom" and Game.view.twists.size() == 1, "by these rules")
+	check(Game.player(Game.view.me.id)["class"] == "Mammoth", "as Hilda")
+	await title()
+	TtClient.forget_local_save()
+	_done = true
+
+## The gate and the council, with a gamepad only.
+func test_climb_votes_by_pad() -> void:
+	var opts := [TWISTS[3], TWISTS[3].merged({"id": "toll_thick_hides"}, true), TWISTS[3].merged({"id": "toll_old_bones"}, true)]
+	var v := room(["Me", "Other"], {})
+	v.merge({"mode": "Endless", "loop": 1, "twists": []}, true)
+	v.room = {"t": "toll", "next": 2, "options": opts, "votes": [], "rest": []}
+	var r := await show(v)
+	for i in 3:
+		await walk(r._row.get_child(i), "toll %d" % i)
+	await walk(r._rest, "resting")
+	v = room(["Me", "Other"], {"id": "council_supper", "name": "One Pot", "text": "Short.", "options": [{"label": "A", "hint": "a", "enabled": true}, {"label": "B", "hint": "b", "enabled": true}, {"label": "C", "hint": "c", "enabled": true}], "done": false, "chapter": null,
+		"council": {"kind": "vote", "voted": [], "mine": null, "reveal": [], "winner": null}})
+	r = await show(v)
+	r._finish()
+	for i in [2, 0]:
+		await walk(r._options.get_child(i), "option %d" % i)
+	_done = true

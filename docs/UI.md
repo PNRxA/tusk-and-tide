@@ -20,16 +20,17 @@ nobody answers sets `Net.quiet` meanwhile; otherwise a lost connection ends at t
 
 Components (`scenes/components`, made in code): `CardView.make(card, scale, compact)`, `RelicIcon.make(relic)`, `PotionIcon.make(potion_or_null)`,
 `StatusIcon.make(status)`, `UnitSprite.make(id)` (origin at the feet), `Modal`, `CardGrid`, `ConfirmDialog`, `Glint.over(control, rect)`,
-`BondBar.make(class, width)`. Tooltips stay on the screen; one that is taller than the screen goes on in a second column.
+`BondBar.make(class, width)`, `Teller.make(width)` (text that writes itself), `StoryBook.make(at)`, `RuleStrip.make(twists)`. Tooltips stay on the screen; one that is taller than the screen goes on in a second column.
 
 ## Rooms
 
 `scenes/run/run.tscn` owns the top bar, party panel, chat, choices, and the room for `view.room.t`: `scenes/run/rooms/<t>.tscn`
-(`map, rewards, shop, rest, event, treasure, over`) or `scenes/run/combat/combat.tscn`. A room is a full-rect Control:
+(`map, rewards, shop, rest, event, treasure, toll, over`) or `scenes/run/combat/combat.tscn`. A room is a full-rect Control:
 
 - `func update_view(view: Dictionary)`: draw everything from the view. Also called right after the room is created.
 - `func on_events(events: Array)` (optional): what just happened, before `update_view`.
 - `func leave()` (optional, may `await`): last animation before the room goes away.
+- `func busy(player) -> bool` (optional): whom the party still waits for. Councils and tolls wait for votes, not for "Onward".
 
 The top bar and relic row cover y 0-44. The party panel sits at the left edge below them, only in co-op (x 0-92, y 46-120); keep important controls out of there.
 `Game.view.me.choice` is handled by the shell for all rooms: one dialog per `choice.id`, asked again when the answer was refused or lost.
@@ -47,7 +48,24 @@ there and, for a new kind of air, one in `Ambient.LOOK`.
 ## Heroes
 
 Colours are in `Pal.CLASS`, everything else about a hero in `MenuKit.HEROES`; lists go through `MenuKit.CLASSES`. In a fight `altitude` lifts
-the sprite by `UnitNode.lift` (use `head()`, `chest()` and `rect()`, which know about it), cards tagged `dive` swoop on their target, cards tagged `shiny` glint.
+the sprite by `UnitNode.lift` (use `head()`, `chest()` and `rect()`, which know about it), cards tagged `dive` swoop on their target, cards tagged `shiny` glint, cards tagged `stomp` land heavily.
+
+A hero in other clothes has the sprite `<id>_alt`: compare with `Pal.base(sprite)`, never with the sprite itself. Hilda's `rumble` fills `RumbleBar`;
+at 12 `Avalanche` runs over the enemies, and the damage that follows waits for it. `HpBar` knits the part of the Block that `wool` keeps.
+A card with `duo` carries the two paws, and `DuoMark` claps when it is played.
+
+## Ways to climb
+
+`MenuKit.MODES` names the five. `ModePicker` offers them (title: "Other Climbs"; hosting: "Climb"), and the lobby takes the pick as `climb`.
+Custom rules come from `RulePicker`, which sends every change to the room at once; everybody reads them in `RulesDialog`. During a run the top
+bar and the map show them as `RuleStrip`. Extinction goes to 15 in Custom, elsewhere as far as it is unlocked. `LoadoutPicker` shows deck and relic of
+each of a hero's three starts; Daily and Weekly start everybody alike. Between two loops of an endless climb stands `rooms/toll`.
+
+## Councils, stories, endings
+
+All are `rooms/event`. `room.council` adds `CouncilTable`, which says who has chosen and, after the event `council_decided`, who chose what.
+`room.chapter` tells a chapter in a `StoryBook`, quieter and slower; the first press shows the rest of the page, only the second one chooses.
+`room.ending` of the last room opens `EndingScreen` before the results, then "Morning" if it is due. Everything told stays in the `Journal` (profile).
 
 ## Bond, leaderboard, games nearby
 
@@ -55,7 +73,7 @@ the sprite by `UnitNode.lift` (use `head()`, `chest()` and `rect()`, which know 
   Locked things in the compendium say "Bond 3 with Kite".
 - A fresh copy has no online server. `Net.has_server()` says whether one was entered; without one nothing online is tried: hosting and joining start
   with the same network, the daily is climbed on this computer, and the rest shows `Net.NO_SERVER` and a way to Settings (`Net.ask_for_server()`).
-- `scenes/menu/leaderboard.gd` shows the daily boards of the online server. "Climb online" on the Daily Climb screen opens a daily room there;
+- `scenes/menu/leaderboard.gd` shows the daily and weekly boards of the online server. "Climb online" on the Daily Climb screen opens a daily room there;
   without an answer the daily is climbed on this computer and does not count for the board.
 - `JoinDialog` listens for games on the network while it is open.
 
@@ -85,13 +103,15 @@ All of these need a display (`xvfb-run -a` provides one) and take `--profile=NAM
 - Whole runs: `godot --path godot res://tests/tour.tscn -- --profile=BOT --out=/tmp/dir --class=Seal --seed=QA9 --speed=3` plays
   with real mouse and keyboard input and saves a picture of everything it meets. `--film` adds strips of phases, summons and
   deaths. `--host --party=3` and `--join=@` play together, `--via=Continue`, `--via=Rejoin`, `--via="Quick Play"`, `--via="Browse Rooms"` start
-  from those buttons. It prints cards that did not play and the time from release to answer.
+  from those buttons. `--mode=Custom --rules=big_game,haunted`,
+  `--mode=Endless --loops=2`, `--loadout=1` and `--story` (every meeting it can reach) choose the climb. It prints cards that did not play and the time from release to answer.
 - The robot is a poor climber. `TT_DEV_BOOST=hp=900,might=6` in the environment gives everybody that much more, in debug builds of the
   game and on `tt-server --dev-boost hp=900,might=6`. Boosted rooms cannot be made public, and the server logs a warning.
 - `res://tests/pad.tscn` climbs with a gamepad only, or with `--keys` the keyboard only. `--asks` looks for cards that ask something in a fight.
-- `res://tests/regress.tscn` repeats everything that broke once: choices, lost connections, kept seats, dead saves. `--only=choice_lost` runs one.
-- `res://tests/looks.tscn` takes pictures of what is hard to reach, with made-up data: Bond, leaderboard, games nearby, regions, parties of four.
-  `--only=board,map` picks some.
+- `res://tests/regress.tscn` repeats everything that broke once: choices, lost connections, kept seats, dead saves. `--only=choice_lost,hints` runs some,
+  `--like=climb` those of `regress_modes.gd`. `inside(node, what)` there checks that nothing hangs over the edge; use it for every new screen.
+- `res://tests/looks.tscn` takes pictures of what is hard to reach, with made-up data: Bond, leaderboard, games nearby, regions, parties of four,
+  stories, councils, rules, Hilda. `--only=board,map` picks some.
 - `res://tests/deal.tscn` clicks cards at every moment while the hand is dealt (`--turns=60 --class=Seal --seed=X --speed=2`, best with
   `TT_DEV_BOOST=hp=9000`) and fails if one was not played.
 - `--join --nearby=NAME` makes a guest tour pick that host from the games nearby.

@@ -1,27 +1,33 @@
 # Tusk & Tide
 
-A pixel-art deckbuilding roguelike for one to four players. A dinosaur, a seal, a hyrax and a pterosaur climb a
-mountain that grows out of the sea, to have a word with the star that has been falling on it for sixty-six million years.
+A pixel-art deckbuilding roguelike for one to four players. A dinosaur, a seal, a hyrax, a pterosaur and
+a mammoth climb a mountain that grows out of the sea, to have a word with the star that has been falling on it for sixty-six million years.
 
 ![Title screen](docs/screenshots/title.png)
 
 - **Solo and co-op are the same game.** Friends join with a five-letter code at any moment, even in the middle of a fight. Leave, lose
   the connection or restart the server: the seat and the run are still there. Everyone plays at the same time.
-- **Four climbers, twelve ways to play them.** Rexa bites and hatches eggs, Marlow turns the tides, Pip brings a thousand cousins, and
-  Kite, who is not technically a dinosaur, gains height, dives, and hoards other people's spoons.
+- **Five climbers, three ways to set out with each.** Rexa bites and hatches eggs, Marlow turns the tides, Pip brings a thousand cousins,
+  Kite, who is not technically a dinosaur, gains height and hoards other people's spoons, and Hilda knits, remembers, and starts avalanches.
+- **Five ways to climb.** The mountain as it is; one of the **day** and one of the **week**, the same for everybody, with leaderboards; your
+  own rules out of 36 in a **Custom** climb; and **Endless**, which begins again at the top and asks a toll every time.
+- **Stories.** Every climber has five chapters of their own, told a page at a time over many climbs. Friends vote in councils, keep secrets
+  from each other, and find cards that only exist for the two of them.
 - **Never quite the same mountain.** Every act takes one of two ways up: the Fernwild or the Saltmarsh, the Frostbite Shelf or the Sunless
-  Trench, Emberpeak or the Boneyard. Each has its own enemies, meetings, bosses and music.
-- **A lot of it.** 315 cards that all upgrade, 121 relics, 38 potions, 57 meetings, 112 enemies, 15 act bosses and the Long Night,
-  15 Extinction levels, 48 achievements and a compendium.
-- **Reasons to come back.** Every run deepens your Bond with its climber, which unlocks new cards, relics and potions. The Daily Climb gives
-  everyone the same mountain, and a server keeps the leaderboard, for climbers alone and together.
+  Trench, Emberpeak or the Boneyard, the Long Night or the Hollow Star. Each has its own enemies, meetings, bosses and music.
+- **A lot of it.** 400 cards that all upgrade, 148 relics, 42 potions, 87 meetings, 118 enemies, 17 bosses, 15 Extinction levels,
+  65 achievements, a compendium and a Journal.
+- **Reasons to come back.** Every run deepens your Bond with its climber, which unlocks new cards, relics and potions. Stories bring
+  keepsakes, titles and other clothes.
 - Mouse, keyboard or gamepad.
 
 | | |
 |---|---|
 | ![Four players against Grandfather Mud](docs/screenshots/boss-party.png) | ![Kite in the Saltmarsh](docs/screenshots/saltmarsh.png) |
 | ![The King of the Deep, in the Sunless Trench](docs/screenshots/king-of-the-deep.png) | ![The Skeleton Crew, in the Boneyard](docs/screenshots/boneyard.png) |
-| ![The Long Night](docs/screenshots/long-night.png) | ![A meeting on the way](docs/screenshots/meeting.png) |
+| ![The Long Night](docs/screenshots/long-night.png) | ![The First Morning, in the Hollow Star](docs/screenshots/first-morning.png) |
+| ![An avalanche](docs/screenshots/avalanche.png) | ![A chapter of Hilda's story](docs/screenshots/story.png) |
+| ![A council](docs/screenshots/council.png) | ![Rules for a Custom climb](docs/screenshots/rules.png) |
 | ![The Last Dodo's shop](docs/screenshots/shop.png) | ![Choosing climbers](docs/screenshots/lobby.png) |
 
 Some of these were taken with extra HP or damage for testing, hence the healthy climbers and the large numbers.
