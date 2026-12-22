@@ -114,6 +114,26 @@ func _daily(url: String) -> void:
 	TtProfile.clear_last_bond()
 	_check(TtProfile.last_bond().is_empty(), "shown")
 
+	# The week: as often as one likes, in the same room.
+	var weeks := []
+	c.weekly_board.connect(func(w: Dictionary) -> void: weeks.append(w))
+	gains.clear()
+	c.leave_room()
+	c.create_room_with("Seal", {"mode": "Weekly"})
+	for i in 2:
+		await _until(func() -> bool: return c.lobby().get("mode", "") == "Weekly", "a weekly lobby")
+		c.set_ready(true)
+		await _until(func() -> bool: return c.lobby().is_empty() and not c.view().is_empty(), "a weekly run")
+		while c.view().room.t != "over":
+			await _step()
+		c.return_to_lobby()
+	c.request_weekly()
+	await _until(func() -> bool: return weeks.size() == 1, "the weekly board")
+	var w := TtProfile.weekly()
+	_check(weeks[0].week == w.week and weeks[0].mine.score == w.best_solo.score and w.attempts == 2 and w.best_party == null and gains.size() == 2, "my best %s" % w)
+	c.request_weekly("2020-W01")
+	await _until(func() -> bool: return "bad_week" in errors, "no such week")
+
 ## Any legal move, the lazier the better.
 func _step() -> void:
 	var v := c.view()
