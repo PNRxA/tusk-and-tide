@@ -19,7 +19,7 @@
         hooks: [
             (on: HpLost, when: HpBelowPct(Me, 30), once_per_combat: true, effects: [Heal(amount: N(15)), Apply(status: "next_energy", amount: N(2), to: Me)]),
         ],
-        text: "The first time each combat you fall below 30% HP, heal 15 HP and gain 2 Energy next turn.",
+        text: "The first time each combat you lose HP and are left below 30% HP, heal 15 HP and gain 2 Energy next turn.",
         flavor: "For anyone who slept through the first.",
         icon: "golden half sun rising on a small disc",
     ),

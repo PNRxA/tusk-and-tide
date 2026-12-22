@@ -80,9 +80,9 @@
         rarity: Boss,
         modifiers: [DrawPerTurn(2)],
         hooks: [
-            (on: TurnEnd, effects: [Discard(pick: Random(1)), LoseHp(amount: N(1))]),
+            (on: TurnEnd, effects: [LoseHp(amount: CardsInPile(Hand))]),
         ],
-        text: "Draw 2 more cards each turn. At the end of your turn, discard a random card and lose 1 HP.",
+        text: "Draw 2 more cards each turn. At the end of your turn, lose 1 HP for each card left in your hand.",
         flavor: "Loud enough to be right.",
         icon: "huge curled ram horn dusted with snow",
     ),
