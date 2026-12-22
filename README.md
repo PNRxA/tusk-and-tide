@@ -1,1 +1,93 @@
-# tusk-and-tide
+# Tusk & Tide
+
+A pixel-art deckbuilding roguelike for one to four players. A dinosaur, a seal and a hyrax climb a mountain that grows
+out of the sea, to have a word with the star that has been falling on it for sixty-six million years.
+
+![Title screen](docs/screenshots/title.png)
+
+- **Solo and co-op are the same game.** Friends join with a five-letter code at any moment, even in the middle of a fight. Leave, lose
+  the connection or restart the server: the seat and the run are still there. Everyone plays at the same time.
+- **Three climbers, nine ways to play them.** Rexa bites and hatches eggs, Marlow turns the tides, Pip brings a thousand cousins.
+- **A lot of mountain.** 265 cards that all upgrade, 108 relics, 34 potions, 42 meetings, nine act bosses and the Long Night,
+  15 Extinction levels, a daily climb, achievements and a compendium.
+- Mouse, keyboard or gamepad.
+
+| | |
+|---|---|
+| ![Three players against a crab and a mossback](docs/screenshots/coop.png) | ![Four players against Grandfather Mud](docs/screenshots/boss-party.png) |
+| ![The Kraken](docs/screenshots/kraken.png) | ![The Long Night](docs/screenshots/long-night.png) |
+| ![The map of an act](docs/screenshots/map.png) | ![A meeting on the way](docs/screenshots/meeting.png) |
+| ![The Last Dodo's shop](docs/screenshots/shop.png) | ![Choosing climbers](docs/screenshots/lobby.png) |
+
+Some of these were taken with extra HP for testing, hence the healthy climbers.
+
+## Quick start
+
+You need [Rust](https://rustup.rs) 1.94 or newer and [Godot](https://godotengine.org/download) 4.6 (standard edition) as `godot` on your `PATH`.
+
+```sh
+make run        # build the extension and play
+make play2      # two copies side by side, to try co-op on one computer
+make            # everything else
+```
+
+If Godot has another name: `make run GODOT=/path/to/godot`. Solo play needs no server and no network.
+
+## Playing together
+
+| | Host | Friends |
+|---|---|---|
+| **Same network** | Play Together, Host Game, **Same network**. Or open a running solo game from its menu | Join with Code, **Same network**, the address and code from the host's screen |
+| **Online** | Everyone enters the same server under Settings. Then Host Game, **Online** | Join with Code, Quick Play or Browse Rooms |
+
+If you leave or the game closes, the title screen offers to rejoin.
+
+### Running a server
+
+```sh
+make server                        # port 7777, saves in ./data
+docker build -t tusk-and-tide-server .
+docker run -p 7777:7777 -v tt-data:/data tusk-and-tide-server
+```
+
+For the internet, put TLS in front. `deploy/compose.yaml` does it with Caddy on any machine with Docker and a domain, and
+`deploy/fly.toml` on Fly.io; both files begin with the commands to run. Players then type the bare name, such as `play.example.com`.
+Without TLS they type the address and port, such as `203.0.113.5:7777`. `tt-server --help` lists the limits you can set. Run one
+process per address: rooms live in memory and are saved to disk as they are played.
+
+## How it is built
+
+| Path | |
+|---|---|
+| `crates/core` | The rules: deterministic, no I/O. Cards, enemies and events are data in `content/*.ron` |
+| `crates/server` | Rooms over WebSocket. Runs alone, or inside the game for solo and LAN |
+| `crates/client` | The Godot extension ([godot-rust](https://godot-rust.github.io)): networking, profile, compendium |
+| `godot` | Scenes and GDScript. They show the state and send intentions, nothing more |
+| `tools` | Generators for the art and the audio |
+| `docs` | [Design](docs/DESIGN.md), [interface](docs/UI.md), [client API](docs/CLIENT_API.md) |
+
+```sh
+make test       # rules, server and client; whole simulated runs, so a few minutes
+make lint       # format, clippy, and whether every id has its art
+make smoke      # the extension in headless Godot
+make tour       # a robot plays the real interface and takes pictures
+make export     # a Linux build in dist/ (needs Godot's export templates)
+```
+
+CI builds the server and the game for Linux, Windows and macOS on every push to `main`; the builds are attached to the run. They are not signed,
+so Windows and macOS will ask before opening them.
+
+### Art and audio
+
+The pictures are drawn by Python code: `pip install pillow numpy scipy`, then `make art`. Run it after adding a card, relic or enemy.
+Sounds come from ElevenLabs through `tools/audio/generate.py`. That costs credits and never gives the same take twice, so the committed
+files are the originals; see [tools/audio](tools/audio/README.md).
+
+## Credits and licences
+
+- **Code, writing and art:** no licence has been chosen yet, so for now all rights are reserved.
+- **Music and sound effects:** made with [ElevenLabs](https://elevenlabs.io), under its terms. They may be used in this game but not passed on as a
+  sound library. Details are in [tools/audio](tools/audio/README.md#licence).
+- **Fonts:** Tiny5, Jersey 10 and Pixelify Sans, under the SIL Open Font License 1.1; the texts are next to the files in
+  `godot/assets/fonts`. The latter two are modified and renamed.
+- Made with [Godot](https://godotengine.org) (MIT) and [godot-rust](https://github.com/godot-rust/gdext) (MPL 2.0).

@@ -60,12 +60,15 @@ func _ready() -> void:
 		if _lobby.is_empty():
 			_asked = false
 		_refresh())
-	Client.presence.connect(func(_id: int, who: String, what: String) -> void:
-		if what in ["joined", "left"]:
-			Audio.sfx("player_join" if what == "joined" else "player_leave")
-			Ui.toast("%s %s." % [who, "is here" if what == "joined" else "left"], "good" if what == "joined" else "info"))
+	Client.presence.connect(_on_presence)
 	_pick(_class, false)
 	_refresh()
+
+## A method, not a lambda: one that does not use `self` would outlive this screen.
+func _on_presence(_id: int, who: String, what: String) -> void:
+	if what in ["joined", "left"]:
+		Audio.sfx("player_join" if what == "joined" else "player_leave")
+		Ui.toast("%s %s." % [who, "is here" if what == "joined" else "left"], "good" if what == "joined" else "info")
 
 func setup(args: Dictionary) -> void:
 	_with = args

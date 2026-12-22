@@ -73,10 +73,13 @@ func _climb_again() -> void:
 	_going = true
 	if Game.lobby.is_empty():
 		_again.disabled = true
-		Game.lobby_changed.connect(func(_l: Dictionary) -> void: Router.go("lobby", {"mode": "host"}), CONNECT_ONE_SHOT)
+		Game.lobby_changed.connect(_to_lobby, CONNECT_ONE_SHOT)
 		Client.return_to_lobby()
 	else:
 		Router.go("lobby", {"mode": "host"})
+
+func _to_lobby(_l: Dictionary) -> void:
+	Router.go("lobby", {"mode": "host"})
 
 func _title() -> void:
 	Net.leave()

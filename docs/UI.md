@@ -41,4 +41,5 @@ All of these need a display (`xvfb-run -a` provides one) and take `--profile=NAM
   from those buttons. It prints cards that did not play and the time from release to answer.
 - The robot is a poor climber. `TT_DEV_BOOST=hp=900,might=6` in the environment gives everybody that much more, in debug builds of the
   game and on `tt-server --dev-boost hp=900,might=6`. Boosted rooms cannot be made public, and the server logs a warning.
+- `res://tests/pad.tscn` climbs with a gamepad only, or with `--keys` the keyboard only.
 - Seeds that meet every boss between them: `QA0`, `QA9`, `QA15` (until content changes).

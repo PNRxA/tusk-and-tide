@@ -339,7 +339,8 @@ func _on_ping(player: int, unit: int, node: int) -> void:
 		room.show_ping(player, node)
 
 func _on_presence(player: int, player_name: String, what: String) -> void:
-	if Game.is_me(player):
+	# Joining is also an event of the run, see `_react`.
+	if Game.is_me(player) or what == "joined":
 		return
 	Audio.sfx("player_join" if what in ["joined", "reconnected"] else "player_leave")
 	Ui.toast("%s %s." % [player_name, {"joined": "joined", "left": "left", "disconnected": "lost the connection", "reconnected": "is back"}.get(what, what)],

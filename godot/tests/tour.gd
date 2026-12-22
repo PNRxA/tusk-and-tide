@@ -58,6 +58,9 @@ func _on_drama(events: Array, view: Dictionary) -> void:
 			"card_moved":
 				if e.to != "Exhaust": continue
 				id = "exhaust"
+			"player_joined":
+				if view.room.t != "combat":
+					continue
 			"died", "summoned", "phase_changed":
 				id += "_%s" % (view.room.combat.encounter if view.room.t == "combat" else "last")
 		if int(shots.get("film_" + id, 0)) >= 1:
@@ -284,8 +287,24 @@ func _menus() -> void:
 	print("TOUR OK")
 	Audio.quit_game(0)
 
+## Frame time, and whether anything piles up. Under a software renderer the drawing dominates; run --headless to see the scripts alone.
+var _perf_floor := -1
+var _perf := []
+func _measure(v: Dictionary) -> void:
+	_perf.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+	if int(v.floor) == _perf_floor:
+		return
+	_perf_floor = int(v.floor)
+	_perf.sort()
+	print("PERF floor %d: frame %.1f ms median, %.1f ms worst of %d; %d objects, %d nodes, %d orphans, %d resources, %.1f MB" % [v.floor, _perf[_perf.size() / 2], _perf[-1], _perf.size(),
+		Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT),
+		Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0])
+	_perf.clear()
+
 func _step() -> bool:
 	var v: Dictionary = Game.view
+	if opt.has("perf"):
+		_measure(v)
 	var key := JSON.stringify([v.room.t, v.map.at, v.map.votes, v.me, v.room, v.players]).md5_text()
 	stuck = stuck + 1 if key == last_key else 0
 	last_key = key
