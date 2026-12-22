@@ -2,6 +2,7 @@ extends Node
 ## Plays whole runs through the real interface: clicks buttons, cards and map nodes like a person would.
 ##   xvfb-run -a godot --path godot res://tests/tour.tscn -- --profile=BOT --out=/tmp/dir [--class=Seal] [--runs=1] [--speed=4]
 ##       [--god=0] [--host [--party=2]] [--join=CODE] [--server=localhost:7811] [--codefile=path] [--max=600] [--menus] [--floors=12] [--again]
+##       [--nearby=NAME]   with --join: pick that host's game from the games nearby instead of typing a code
 ##       [--seed=X] [--quick] [--film] [--social] [--each=2] [--until=act2] [--extinction]
 ##       [--cut=FILE --cuts=3]   break the line (see flaky.py) while a choice is open, answer into the void, and expect to be asked again
 ## Cards are played with mouse and keyboard; --quick sends the commands directly instead. --film also saves a
@@ -168,14 +169,18 @@ func _run() -> void:
 			await press("Open the room")
 		else:
 			var code: String = opt.join
+			if opt.has("nearby"):
+				await _nearby()
+				code = ""
 			while code == "@":
 				await wait(0.5)
 				var f := FileAccess.open(str(opt.get("codefile", "/tmp/tt_room_code")), FileAccess.READ)
 				if f:
 					code = f.get_as_text().strip_edges()
 					code = code if code != "" else "@"
-			await press("Join with Code")
-			await wait(0.5)
+			if code != "":
+				await press("Join a Game")
+				await wait(0.5)
 			if opt.has("address"):
 				var d: JoinDialog = Ui.modals.back()
 				d._where.select(1)
@@ -193,9 +198,10 @@ func _run() -> void:
 				e.pressed = false
 				Input.parse_input_event(e)
 				await get_tree().process_frame
-			await wait(0.3)
-			await shoot("join_dialog")
-			await press("Next")
+			if code != "":
+				await wait(0.3)
+				await shoot("join_dialog")
+				await press("Next")
 	else:
 		await press("Daily Climb" if opt.has("daily") else "Play Solo")
 	await wait(0.5)
@@ -229,6 +235,19 @@ func _run() -> void:
 			await press("Ready!")
 	await wait(1.0)
 	await _climb()
+
+## Wait until somebody's game (--nearby=NAME) turns up in the list, and click it.
+func _nearby() -> void:
+	await press("Join a Game")
+	for i in 240:
+		await wait(0.5)
+		var d := Ui.modals.back() as JoinDialog
+		for b in d._near.get_children() if d else []:
+			if b is Button and not b.disabled and b.find_children("*", "Label", true, false)[0].text.begins_with(str(opt.nearby)):
+				await shoot("nearby")
+				await press_c(b)
+				return
+	await fail("nobody nearby")
 
 func _climb() -> void:
 	while steps < int(opt.get("max", "3000")):
@@ -268,8 +287,8 @@ func _menus() -> void:
 		await shoot("settings_" + t.to_lower())
 	await press("Done")
 	await wait(0.6)
-	for e in [["Compendium", ["Relics", "Potions", "Bestiary", "Glossary", "Cards", "Marlow", "Pip", "Neutral", "All", "Upgraded"]],
-			["Profile", ["Runs", "Achievements", "Climbers"]], ["Credits", []]]:
+	for e in [["Compendium", ["Relics", "Potions", "Bestiary", "Glossary", "Cards", "Marlow", "Pip", "Kite", "Neutral", "All", "Upgraded"]],
+			["Profile", ["Runs", "Achievements", "Climbers"]], ["Credits", []], ["Daily Climb", ["Leaderboard"]]]:
 		if not await press(e[0]):
 			await fail("no way to " + e[0])
 			return
@@ -279,6 +298,9 @@ func _menus() -> void:
 			await press(t)
 			await wait(1.0)
 			await shoot("%s_%s" % [e[0].to_lower(), t.to_lower()])
+			if t == "Leaderboard":
+				await press("Back")
+				await wait(1.5)
 		await press("Back")
 		await wait(1.5)
 		if Router.current != "title":
@@ -445,6 +467,15 @@ func _step() -> bool:
 		"over":
 			await wait(5.0)
 			await shoot("over")
+			for i in 40:
+				if not Ui.has_popup():
+					break
+				await wait(0.5)
+				if find_button(Ui.modals.back(), "Wonderful"):
+					await shoot("bond_up")
+					await press("Wonderful")
+					await wait(0.5)
+					await shoot("over_bond")
 			if opt.has("again") and started == 0:
 				started = 1
 				await press("Climb Again")

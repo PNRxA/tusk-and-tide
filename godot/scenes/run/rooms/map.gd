@@ -41,7 +41,14 @@ func _overlay() -> bool:
 	return has_meta("overlay") or room.get("t") != "map"
 
 func _build() -> void:
-	add_child(MenuKit.bg("map" if Assets.has("bg/map.png") else "act%d" % view.act, 0.0 if Assets.has("bg/map.png") else 0.5))
+	var back := MenuKit.bg("map" if Assets.has("bg/map.png") else "act%d" % view.act, 0.0 if Assets.has("bg/map.png") else 0.5)
+	# Every region has its own paper, and its air.
+	back.modulate = Regions.info(Regions.of(view)).paper
+	add_child(back)
+	if not _overlay():
+		var air := Ambient.new()
+		air.setup(Regions.of(view), 0.4)
+		add_child(air)
 	if not Assets.has("bg/map.png"):
 		var paper := Panel.new()
 		paper.add_theme_stylebox_override("panel", Ui.box("panel_parchment"))
@@ -133,6 +140,10 @@ func _scroll_for(at: int) -> float:
 func _boss_art() -> Texture2D:
 	var b := str(view.boss)
 	var id: String = BOSS_ART.get(b.to_lower(), b)
+	if not Assets.has("map/boss_%s.png" % id):
+		for e: Dictionary in TtContent.all("enemies"):
+			if e.tier == "Boss" and str(e.name).to_lower() == b.to_lower():
+				id = e.id
 	return Assets.tex("map/boss_%s.png" % id) if Assets.has("map/boss_%s.png" % id) else Assets.map_icon("boss")
 
 func _spot(n: Dictionary) -> Button:

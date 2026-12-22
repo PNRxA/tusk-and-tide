@@ -2,7 +2,7 @@ extends Control
 ## Everything met so far. What has not been met shows as a dark shape.
 
 const TABS := ["Cards", "Relics", "Potions", "Bestiary", "Glossary"]
-const POOLS := ["Dino", "Seal", "Hyrax", "Neutral", "All"]
+const POOLS := ["Dino", "Seal", "Hyrax", "Ptero", "Neutral", "All"]
 const RARITY := ["Starter", "Common", "Uncommon", "Rare", "Boss", "Shop", "Event", "Special"]
 const DARK := Color(0.09, 0.07, 0.17)
 
@@ -48,7 +48,7 @@ func open_tab(t: String) -> void:
 		for p in POOLS:
 			var b := MenuKit.tab(MenuKit.hero(p).name if MenuKit.HEROES.has(p) else p, func() -> void:
 				_pool = p
-				_fill(), 56)
+				_fill(), 47)
 			b.button_group = group
 			b.set_pressed_no_signal(p == _pool)
 			_bar.add_child(b)
@@ -133,24 +133,56 @@ func _cards() -> void:
 			var v := CardView.make(c)
 			v.hover_preview = true
 			f.add_child(v)
+			if _locked("cards", e[0], e[0].base) != "":
+				_padlock(v, Vector2(66, 1))
 		else:
-			f.add_child(_unknown())
+			f.add_child(_unknown(_locked("cards", e[0], e[0].base)))
 		n += 1
 		if n % 14 == 0:
 			await get_tree().process_frame
 			if job != _job or not is_inside_tree():
 				return
 
+## What it takes to find this at all: "Bond 3 with Kite", or "" when it can already turn up.
+func _locked(section: String, e: Dictionary, x: Dictionary) -> String:
+	if int(e.get("unlock", 0)) == 0 or TtProfile.is_unlocked(section, x.id):
+		return ""
+	var pool := str(e.get("pool", x.get("pool", "")))
+	return "Bond %d with %s" % [e.unlock, MenuKit.hero(pool).name if MenuKit.HEROES.has(pool) else "anybody"]
+
+func _hint(lock: String) -> Array:
+	if lock == "":
+		return [{"title": "Not found yet", "text": "Come across it on a climb to read it here."}]
+	return [{"title": lock, "icon": Assets.tex("ui/lock_small.png"), "color": Pal.PINK, "text": "Turns up once you are that close. Every climb adds to the Bond."}]
+
+func _padlock(on: Control, at: Vector2) -> void:
+	var l := Ui.icon(Assets.tex("ui/lock_small.png"))
+	l.position = at
+	on.add_child(l)
+
 ## Where a card would be, without giving it away.
-func _unknown() -> Control:
+func _unknown(lock := "") -> Control:
 	var p := Ui.panel("panel_dark")
 	p.custom_minimum_size = Vector2(78, 108)
 	p.modulate = Color(0.8, 0.8, 0.9)
+	Ui.tip(p, _hint.bind(lock))
+	if lock != "":
+		var v := MenuKit.vbox(4)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.mouse_filter = MOUSE_FILTER_IGNORE
+		var ic := Ui.icon(Assets.tex("ui/lock.png"), Vector2(32, 32))
+		ic.size_flags_horizontal = SIZE_SHRINK_CENTER
+		v.add_child(ic)
+		var w := MenuKit.para(lock.replace(" with ", "\nwith "), 60, "text", MenuKit.SOFT)
+		w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		w.mouse_filter = MOUSE_FILTER_IGNORE
+		v.add_child(w)
+		p.add_child(v)
+		return p
 	var l := Ui.label("?", "huge", Color("4a3f63"))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	p.add_child(l)
-	Ui.tip(p, func() -> Array: return [{"title": "Not found yet", "text": "Come across it on a climb to read it here."}])
 	return p
 
 # ------------------------------------------------------------------ relics and potions
@@ -172,7 +204,7 @@ func _things(section: String, key: String) -> void:
 		seen += int(known)
 		if not by.has(x.rarity):
 			by[x.rarity] = []
-		by[x.rarity].append([x, known])
+		by[x.rarity].append([x, known, _locked(section, e, x)])
 	_tally(seen, total)
 	var order: Array = by.keys()
 	order.sort_custom(func(a: String, b: String) -> bool: return RARITY.find(a) < RARITY.find(b))
@@ -191,8 +223,13 @@ func _things(section: String, key: String) -> void:
 			if not e[1]:
 				ic.modulate = DARK
 				ic.mouse_filter = MOUSE_FILTER_IGNORE
-				Ui.tip(plate, func() -> Array: return [{"title": "Not found yet", "text": "Come across it on a climb to read it here."}])
+				Ui.tip(plate, _hint.bind(e[2]))
 			plate.add_child(ic)
+			if e[2] != "":
+				var over := Control.new()
+				over.mouse_filter = MOUSE_FILTER_IGNORE
+				_padlock(over, Vector2(26, 26))
+				plate.add_child(over)
 			f.add_child(plate)
 
 # ------------------------------------------------------------------ bestiary
@@ -200,12 +237,12 @@ func _things(section: String, key: String) -> void:
 func _beasts() -> void:
 	var all: Array = TtContent.all("enemies")
 	for e: Dictionary in all:
-		if e.act == null:	# called up by others, belongs to no act
-			e.act = 9
+		if e.get("region") == null:	# called up by others, belongs nowhere
+			e.region = Regions.home(int(e.act)) if e.act != null else ""
 	var tiers := ["Normal", "Elite", "Boss", "Minion"]
 	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if a.act != b.act:
-			return a.act < b.act
+		if a.region != b.region:
+			return Regions.order(a.region) < Regions.order(b.region)
 		return tiers.find(a.tier) < tiers.find(b.tier) if a.tier != b.tier else str(a.name) < str(b.name))
 	var under := Ui.panel("panel_dark")
 	under.position = Vector2(8, 62)
@@ -216,7 +253,7 @@ func _beasts() -> void:
 	v.size_flags_horizontal = SIZE_EXPAND_FILL
 	s.add_child(v)
 	var group := ButtonGroup.new()
-	var act := -1
+	var region := "?"
 	var seen := 0
 	var total := 0
 	var first := {}
@@ -227,9 +264,9 @@ func _beasts() -> void:
 			continue
 		total += 1
 		seen += int(known)
-		if e.act != act:
-			act = e.act
-			v.add_child(Ui.label({1: "The Fernwild", 2: "Frostbite Shelf", 3: "Emberpeak", 4: "The Crater"}.get(int(act), "Elsewhere"), "text", Pal.GOLD, 2))
+		if e.region != region:
+			region = e.region
+			v.add_child(Ui.label(Regions.info(region).name if Regions.ALL.has(region) else "Elsewhere", "text", Pal.GOLD, 2))
 		var b := Ui.button(e.name if known else "Unknown", _beast.bind(e, known))
 		b.toggle_mode = true
 		b.button_group = group
@@ -263,7 +300,7 @@ func _beast(e: Dictionary, known: bool) -> void:
 	stage.size = Vector2(450, 162)
 	stage.clip_contents = true
 	box.add_child(stage)
-	var back := Ui.icon(Assets.tex("bg/act%d.png" % (int(e.act) if int(e.act) in [1, 2, 3, 4] else 1)))
+	var back := Ui.icon(Assets.bg(Regions.bg(str(e.get("region", "")))))
 	var holder := Control.new()
 	holder.clip_contents = true
 	holder.position = Vector2(3, 3)
@@ -298,7 +335,7 @@ func _beast(e: Dictionary, known: bool) -> void:
 	s.add_child(v)
 	if not known:
 		v.add_child(Ui.label("Unknown", "title", Pal.DIM))
-		v.add_child(MenuKit.para("Nobody has come back with a description yet.", 410, "text", MenuKit.SOFT))
+		v.add_child(MenuKit.para(_whereabouts(e), 410, "text", MenuKit.SOFT))
 		return
 	var top := MenuKit.hbox(8)
 	top.add_child(Ui.label(e.name, "title", {"Elite": Pal.EMBER, "Boss": Pal.RED_LIGHT}.get(e.tier, Pal.WHITE)))
@@ -313,6 +350,15 @@ func _beast(e: Dictionary, known: bool) -> void:
 		var t := Ui.rich("[color=#fcbb41]%s.[/color] %s" % [m.name, m.text])
 		t.custom_minimum_size.x = 410
 		v.add_child(t)
+
+## A hint for whoever has not met it.
+func _whereabouts(e: Dictionary) -> String:
+	var region := str(e.get("region", ""))
+	if not Regions.ALL.has(region):
+		return "It comes when something else calls. Nobody has come back with a better description."
+	var r := Regions.info(region)
+	var how: String = {"Elite": "One of the horned skulls on the map of %s.", "Boss": "Waits at the very end of %s.", "Minion": "Never seen alone. Somebody in %s keeps it company."}.get(e.tier, "Lives in %s.")
+	return how % r.name + (" That is act %d." % r.act if region in Regions.HOME else " That is act %d, but not every climb goes that way." % r.act)
 
 # ------------------------------------------------------------------ glossary
 

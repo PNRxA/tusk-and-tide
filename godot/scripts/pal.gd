@@ -27,7 +27,7 @@ const EMBER := Color("f27e2a")
 ## By seat: map votes, pings, cursors.
 const PLAYER := [Color("f27e2a"), Color("4a9fe0"), Color("55a045"), Color("e4627f")]
 
-const CLASS := {"dino": Color("f4844d"), "seal": Color("8bd4f1"), "hyrax": Color("f4d069")}
+const CLASS := {"dino": Color("f4844d"), "seal": Color("8bd4f1"), "hyrax": Color("f4d069"), "ptero": Color("ea88b4")}
 const RARITY := {"starter": Color("988d95"), "common": Color("dcc6a0"), "uncommon": Color("85deb1"), "rare": Color("f4d069"),
 	"boss": Color("f4844d"), "shop": Color("f79f97"), "event": Color("cd99e6"), "special": Color("fcbb41")}
 

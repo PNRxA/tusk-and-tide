@@ -160,6 +160,8 @@ func _build() -> void:
 		var color := Pal.WHITE if cost == base else (Pal.GREEN if cost < base else Pal.RED_LIGHT)
 		_text("X" if cost == -1 else str(cost), "title" if k == 1 else "huge", color, Rect2(k, 0, 20 * k, 18 * k), 2 * k).clip_text = false
 	_add(Assets.tex("cards/frames/gem_%s.png" % str(card.get("rarity", "common")).to_lower()), Vector2(34, 12), Vector2(11, 11))
+	if "shiny" in card.get("tags", []):
+		Glint.over(_root, Rect2(Vector2(8, 19) * k, Vector2(62, 34) * k), k)
 	if compact:
 		return
 	var tags := [str(card.get("kind", ""))]

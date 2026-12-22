@@ -8,7 +8,7 @@ const GAIN := {
 	"ui_hover": -17.0, "card_hover": -15.0, "footsteps": -13.0, "ui_click": -7.0, "ui_back": -7.0,
 	"card_draw": -8.0, "card_discard": -10.0, "card_play": -5.0, "shuffle": -7.0, "energy": -8.0, "turn_start": -5.0,
 	"turn_end": -7.0, "campfire": -9.0, "vote": -5.0, "emote": -5.0, "ping": -5.0, "hit_heavy": 1.0,
-	"buff": -5.0, "debuff": -5.0, "block_gain": -4.0, "coin": -5.0,
+	"buff": -5.0, "debuff": -5.0, "block_gain": -4.0, "coin": -5.0, "gust": -7.0, "shiny": -5.0,
 }
 ## The same sound is not restarted within this many ms.
 const GAP := 45

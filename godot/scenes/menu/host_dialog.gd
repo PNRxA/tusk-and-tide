@@ -49,7 +49,7 @@ func _pick(lan: bool) -> void:
 	_tabs[1].set_pressed_no_signal(lan)
 	_public.disabled = lan
 	_public.modulate.a = 0.45 if lan else 1.0
-	_note.text = "Runs on this computer. Friends in the same house join with your address and the code." if lan \
+	_note.text = "Runs on this computer. Everybody on this network finds the game under Join a Game, now or halfway up." if lan \
 		else "Runs on the server in Settings. Friends anywhere join with the code, now or halfway up."
 
 func _go() -> void:

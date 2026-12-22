@@ -1,7 +1,7 @@
 class_name MenuKit
 ## Parts shared by the menu screens and rooms: backdrops, headers, hero facts, small layout helpers.
 
-const CLASSES := ["Dino", "Seal", "Hyrax"]
+const CLASSES := ["Dino", "Seal", "Hyrax", "Ptero"]
 const HEROES := {
 	"Dino": {"id": "dino", "name": "Rexa", "title": "the Last Rex", "quote": "Small arms. Big plans.", "bark": "roar_dino",
 		"lore": "Everyone she knew looked up at the falling star. Rexa has been looking for the way up to it ever since, and has a word or two ready.",
@@ -15,6 +15,10 @@ const HEROES := {
 		"lore": "Small, round and related to elephants, which Pip will mention. A thousand cousins are right behind. Do not ask where they sleep.",
 		"ways": [["Colony", "Gather cousins. They bite when you are done."], ["Bask", "Save up sunshine, then spend it all at once."], ["Venom", "Many small nips that keep on hurting."]],
 		"relic": "warm_stone", "easy": 3, "tough": 3},
+	"Ptero": {"id": "ptero", "name": "Kite", "title": "Not Technically a Dinosaur", "quote": "There's a chart.", "bark": "ptero_cry",
+		"lore": "A pterosaur is a whole different branch, as Kite will explain, uninvited. The scarf is real silk. The satchel is full of other people's spoons.",
+		"ways": [["Altitude", "Climb out of reach, then dive and spend it all."], ["Gale", "Draw, drop and draw again until the wind does the work."], ["Magpie", "Shiny things. Hoard them, throw them, give them away."]],
+		"relic": "brass_goggles", "easy": 3, "tough": 2},
 }
 ## Quiet text on top of pictures.
 const SOFT := Color("dcc6a0")
@@ -40,6 +44,13 @@ const EXTINCTION := [
 
 static func hero(class_: String) -> Dictionary:
 	return HEROES.get(class_, HEROES.Dino)
+
+## The cry of a hero, by class or sprite id.
+static func bark(id: String) -> String:
+	for c: String in HEROES:
+		if HEROES[c].id == id.to_lower():
+			return HEROES[c].bark
+	return "buff"
 
 static func head(class_: String, size := Vector2.ZERO) -> TextureRect:
 	return Ui.icon(Assets.tex("ui/head_%s.png" % class_.to_lower()), size)

@@ -1,0 +1,1906 @@
+{
+ "code": "FERN",
+ "seed": "ABC123",
+ "act": 2,
+ "act_name": "The Sunless Trench",
+ "floor": 4,
+ "extinction": 0,
+ "boss": "old_crocodile",
+ "me": {
+  "id": 1,
+  "deck": [
+   {
+    "uid": 108,
+    "id": "peck",
+    "name": "Peck",
+    "pool": "Ptero",
+    "kind": "Attack",
+    "rarity": "Starter",
+    "upgrades": 0,
+    "cost": 1,
+    "base_cost": 1,
+    "text": "Deal [b]6[/b] damage.",
+    "keywords": [],
+    "targeting": "Enemy",
+    "playable": true,
+    "why": null,
+    "flavor": null,
+    "glow": false,
+    "tags": []
+   },
+   {
+    "uid": 109,
+    "id": "swoop",
+    "name": "Swoop",
+    "pool": "Ptero",
+    "kind": "Attack",
+    "rarity": "Starter",
+    "upgrades": 0,
+    "cost": 1,
+    "base_cost": 1,
+    "text": "Deal [up]12[/up] damage. Lose all [kw=altitude]Altitude[/kw].",
+    "keywords": [],
+    "targeting": "Enemy",
+    "playable": true,
+    "why": null,
+    "flavor": null,
+    "glow": false,
+    "tags": [
+     "dive"
+    ]
+   },
+   {
+    "uid": 110,
+    "id": "updraft",
+    "name": "Updraft",
+    "pool": "Ptero",
+    "kind": "Skill",
+    "rarity": "Starter",
+    "upgrades": 0,
+    "cost": 1,
+    "base_cost": 1,
+    "text": "Gain [b]2[/b] [kw=altitude]Altitude[/kw] and [b]3[/b] [kw=block]Block[/kw].",
+    "keywords": [],
+    "targeting": "None",
+    "playable": true,
+    "why": null,
+    "flavor": null,
+    "glow": false,
+    "tags": []
+   },
+   {
+    "uid": 111,
+    "id": "shiny_button",
+    "name": "Shiny Button",
+    "pool": "Ptero",
+    "kind": "Skill",
+    "rarity": "Special",
+    "upgrades": 0,
+    "cost": 0,
+    "base_cost": 0,
+    "text": "Gain [b]3[/b] [kw=block]Block[/kw]. [kw=exhaust]Exhaust[/kw].",
+    "keywords": [
+     "Exhaust"
+    ],
+    "targeting": "None",
+    "playable": true,
+    "why": null,
+    "flavor": null,
+    "glow": false,
+    "tags": [
+     "shiny"
+    ]
+   },
+   {
+    "uid": 112,
+    "id": "shiny_spoon",
+    "name": "Shiny Spoon",
+    "pool": "Ptero",
+    "kind": "Skill",
+    "rarity": "Special",
+    "upgrades": 0,
+    "cost": 0,
+    "base_cost": 0,
+    "text": "Apply [b]1[/b] [kw=exposed]Exposed[/kw]. [kw=exhaust]Exhaust[/kw].",
+    "keywords": [
+     "Exhaust"
+    ],
+    "targeting": "Enemy",
+    "playable": true,
+    "why": null,
+    "flavor": null,
+    "glow": false,
+    "tags": [
+     "shiny"
+    ]
+   },
+   {
+    "uid": 113,
+    "id": "tailwind",
+    "name": "Tailwind",
+    "pool": "Ptero",
+    "kind": "Skill",
+    "rarity": "Common",
+    "upgrades": 0,
+    "cost": 1,
+    "base_cost": 1,
+    "text": "Draw [b]2[/b] cards.",
+    "keywords": [],
+    "targeting": "None",
+    "playable": true,
+    "why": null,
+    "flavor": null,
+    "glow": false,
+    "tags": []
+   },
+   {
+    "uid": 108,
+    "id": "peck",
+    "name": "Peck",
+    "pool": "Ptero",
+    "kind": "Attack",
+    "rarity": "Starter",
+    "upgrades": 0,
+    "cost": 1,
+    "base_cost": 1,
+    "text": "Deal [b]6[/b] damage.",
+    "keywords": [],
+    "targeting": "Enemy",
+    "playable": true,
+    "why": null,
+    "flavor": null,
+    "glow": false,
+    "tags": []
+   },
+   {
+    "uid": 109,
+    "id": "swoop",
+    "name": "Swoop",
+    "pool": "Ptero",
+    "kind": "Attack",
+    "rarity": "Starter",
+    "upgrades": 0,
+    "cost": 1,
+    "base_cost": 1,
+    "text": "Deal [up]12[/up] damage. Lose all [kw=altitude]Altitude[/kw].",
+    "keywords": [],
+    "targeting": "Enemy",
+    "playable": true,
+    "why": null,
+    "flavor": null,
+    "glow": false,
+    "tags": [
+     "dive"
+    ]
+   },
+   {
+    "uid": 110,
+    "id": "updraft",
+    "name": "Updraft",
+    "pool": "Ptero",
+    "kind": "Skill",
+    "rarity": "Starter",
+    "upgrades": 0,
+    "cost": 1,
+    "base_cost": 1,
+    "text": "Gain [b]2[/b] [kw=altitude]Altitude[/kw] and [b]3[/b] [kw=block]Block[/kw].",
+    "keywords": [],
+    "targeting": "None",
+    "playable": true,
+    "why": null,
+    "flavor": null,
+    "glow": false,
+    "tags": []
+   },
+   {
+    "uid": 111,
+    "id": "shiny_button",
+    "name": "Shiny Button",
+    "pool": "Ptero",
+    "kind": "Skill",
+    "rarity": "Special",
+    "upgrades": 0,
+    "cost": 0,
+    "base_cost": 0,
+    "text": "Gain [b]3[/b] [kw=block]Block[/kw]. [kw=exhaust]Exhaust[/kw].",
+    "keywords": [
+     "Exhaust"
+    ],
+    "targeting": "None",
+    "playable": true,
+    "why": null,
+    "flavor": null,
+    "glow": false,
+    "tags": [
+     "shiny"
+    ]
+   },
+   {
+    "uid": 112,
+    "id": "shiny_spoon",
+    "name": "Shiny Spoon",
+    "pool": "Ptero",
+    "kind": "Skill",
+    "rarity": "Special",
+    "upgrades": 0,
+    "cost": 0,
+    "base_cost": 0,
+    "text": "Apply [b]1[/b] [kw=exposed]Exposed[/kw]. [kw=exhaust]Exhaust[/kw].",
+    "keywords": [
+     "Exhaust"
+    ],
+    "targeting": "Enemy",
+    "playable": true,
+    "why": null,
+    "flavor": null,
+    "glow": false,
+    "tags": [
+     "shiny"
+    ]
+   },
+   {
+    "uid": 113,
+    "id": "tailwind",
+    "name": "Tailwind",
+    "pool": "Ptero",
+    "kind": "Skill",
+    "rarity": "Common",
+    "upgrades": 0,
+    "cost": 1,
+    "base_cost": 1,
+    "text": "Draw [b]2[/b] cards.",
+    "keywords": [],
+    "targeting": "None",
+    "playable": true,
+    "why": null,
+    "flavor": null,
+    "glow": false,
+    "tags": []
+   }
+  ],
+  "potions": [
+   {
+    "id": "p",
+    "name": "Pepper Broth",
+    "text": "Gain [b]2[/b] [kw=might]Might[/kw].",
+    "targeting": "None",
+    "rarity": "Common",
+    "usable": true
+   },
+   null,
+   null
+  ],
+  "choice": null,
+  "removal_cost": 75
+ },
+ "players": [
+  {
+   "id": 1,
+   "name": "Kite",
+   "class": "Ptero",
+   "hp": 52,
+   "max_hp": 62,
+   "gold": 120,
+   "connected": true,
+   "ready": false,
+   "relics": [
+    {
+     "id": "amber_heart",
+     "name": "Amber Heart",
+     "text": "Heal [b]6[/b] HP after each fight.",
+     "flavor": "Still warm.",
+     "rarity": "Starter",
+     "counter": null,
+     "used_up": false
+    },
+    {
+     "id": "old_buoy",
+     "name": "Old Buoy",
+     "text": "Every [b]10[/b] cards, gain [b]4[/b] [kw=block]Block[/kw].",
+     "flavor": "Still warm.",
+     "rarity": "Common",
+     "counter": 7,
+     "used_up": false
+    },
+    {
+     "id": "warm_stone",
+     "name": "Warm Stone",
+     "text": "The first time you fall below half HP, heal [b]12[/b].",
+     "flavor": "Still warm.",
+     "rarity": "Rare",
+     "counter": null,
+     "used_up": true
+    }
+   ],
+   "potions": [
+    "healing_potion",
+    null,
+    null
+   ],
+   "deck_size": 12,
+   "deck": [
+    {
+     "uid": 101,
+     "id": "bite",
+     "name": "Bite+",
+     "pool": "Dino",
+     "kind": "Attack",
+     "rarity": "Starter",
+     "upgrades": 1,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Deal [up]12[/up] damage.",
+     "keywords": [],
+     "targeting": "Enemy",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": [
+      "bite"
+     ]
+    },
+    {
+     "uid": 102,
+     "id": "tuck",
+     "name": "Tuck",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Starter",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Gain [b]5[/b] [kw=block]Block[/kw].",
+     "keywords": [],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 103,
+     "id": "roar",
+     "name": "Roar",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Uncommon",
+     "upgrades": 0,
+     "cost": 0,
+     "base_cost": 1,
+     "text": "Apply [b]2[/b] [kw=exposed]Exposed[/kw] to all enemies. Draw [b]1[/b] card.",
+     "keywords": [],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": "It is mostly for morale.",
+     "glow": true,
+     "tags": []
+    },
+    {
+     "uid": 104,
+     "id": "tyrant_egg",
+     "name": "Cracking Tyrant Egg",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Rare",
+     "upgrades": 0,
+     "cost": 2,
+     "base_cost": 2,
+     "text": "[kw=retain]Retain[/kw]. After [b]3[/b] turns, becomes a [kw=card:tiny_tyrant]Tiny Tyrant[/kw]. Gain [b]2[/b] [kw=might]Might[/kw] and [down]3[/down] [kw=block]Block[/kw] each time you play another egg.",
+     "keywords": [
+      "Retain"
+     ],
+     "targeting": "None",
+     "playable": false,
+     "why": "Not enough energy",
+     "flavor": null,
+     "glow": false,
+     "tags": [
+      "egg"
+     ]
+    },
+    {
+     "uid": 105,
+     "id": "dynasty",
+     "name": "Dynasty",
+     "pool": "Dino",
+     "kind": "Power",
+     "rarity": "Rare",
+     "upgrades": 0,
+     "cost": 3,
+     "base_cost": 3,
+     "text": "At the start of your turn, gain [b]1[/b] [kw=might]Might[/kw].",
+     "keywords": [],
+     "targeting": "None",
+     "playable": false,
+     "why": "Not enough energy",
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 106,
+     "id": "wound",
+     "name": "Wound",
+     "pool": "Status",
+     "kind": "Status",
+     "rarity": "Common",
+     "upgrades": 0,
+     "cost": -2,
+     "base_cost": -2,
+     "text": "[kw=unplayable]Unplayable[/kw].",
+     "keywords": [
+      "Unplayable"
+     ],
+     "targeting": "None",
+     "playable": false,
+     "why": "This card cannot be played",
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 107,
+     "id": "flipper_slap",
+     "name": "Flipper Slap",
+     "pool": "Seal",
+     "kind": "Attack",
+     "rarity": "Starter",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Deal [b]6[/b] damage.",
+     "keywords": [],
+     "targeting": "Enemy",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Marlow",
+   "class": "Seal",
+   "hp": 60,
+   "max_hp": 72,
+   "gold": 120,
+   "connected": true,
+   "ready": true,
+   "relics": [
+    {
+     "id": "amber_heart",
+     "name": "Amber Heart",
+     "text": "Heal [b]6[/b] HP after each fight.",
+     "flavor": "Still warm.",
+     "rarity": "Starter",
+     "counter": null,
+     "used_up": false
+    },
+    {
+     "id": "old_buoy",
+     "name": "Old Buoy",
+     "text": "Every [b]10[/b] cards, gain [b]4[/b] [kw=block]Block[/kw].",
+     "flavor": "Still warm.",
+     "rarity": "Common",
+     "counter": 7,
+     "used_up": false
+    },
+    {
+     "id": "warm_stone",
+     "name": "Warm Stone",
+     "text": "The first time you fall below half HP, heal [b]12[/b].",
+     "flavor": "Still warm.",
+     "rarity": "Rare",
+     "counter": null,
+     "used_up": true
+    }
+   ],
+   "potions": [
+    "healing_potion",
+    null,
+    null
+   ],
+   "deck_size": 12,
+   "deck": [
+    {
+     "uid": 101,
+     "id": "bite",
+     "name": "Bite+",
+     "pool": "Dino",
+     "kind": "Attack",
+     "rarity": "Starter",
+     "upgrades": 1,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Deal [up]12[/up] damage.",
+     "keywords": [],
+     "targeting": "Enemy",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": [
+      "bite"
+     ]
+    },
+    {
+     "uid": 102,
+     "id": "tuck",
+     "name": "Tuck",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Starter",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Gain [b]5[/b] [kw=block]Block[/kw].",
+     "keywords": [],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 103,
+     "id": "roar",
+     "name": "Roar",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Uncommon",
+     "upgrades": 0,
+     "cost": 0,
+     "base_cost": 1,
+     "text": "Apply [b]2[/b] [kw=exposed]Exposed[/kw] to all enemies. Draw [b]1[/b] card.",
+     "keywords": [],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": "It is mostly for morale.",
+     "glow": true,
+     "tags": []
+    },
+    {
+     "uid": 104,
+     "id": "tyrant_egg",
+     "name": "Cracking Tyrant Egg",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Rare",
+     "upgrades": 0,
+     "cost": 2,
+     "base_cost": 2,
+     "text": "[kw=retain]Retain[/kw]. After [b]3[/b] turns, becomes a [kw=card:tiny_tyrant]Tiny Tyrant[/kw]. Gain [b]2[/b] [kw=might]Might[/kw] and [down]3[/down] [kw=block]Block[/kw] each time you play another egg.",
+     "keywords": [
+      "Retain"
+     ],
+     "targeting": "None",
+     "playable": false,
+     "why": "Not enough energy",
+     "flavor": null,
+     "glow": false,
+     "tags": [
+      "egg"
+     ]
+    },
+    {
+     "uid": 105,
+     "id": "dynasty",
+     "name": "Dynasty",
+     "pool": "Dino",
+     "kind": "Power",
+     "rarity": "Rare",
+     "upgrades": 0,
+     "cost": 3,
+     "base_cost": 3,
+     "text": "At the start of your turn, gain [b]1[/b] [kw=might]Might[/kw].",
+     "keywords": [],
+     "targeting": "None",
+     "playable": false,
+     "why": "Not enough energy",
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 106,
+     "id": "wound",
+     "name": "Wound",
+     "pool": "Status",
+     "kind": "Status",
+     "rarity": "Common",
+     "upgrades": 0,
+     "cost": -2,
+     "base_cost": -2,
+     "text": "[kw=unplayable]Unplayable[/kw].",
+     "keywords": [
+      "Unplayable"
+     ],
+     "targeting": "None",
+     "playable": false,
+     "why": "This card cannot be played",
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 107,
+     "id": "flipper_slap",
+     "name": "Flipper Slap",
+     "pool": "Seal",
+     "kind": "Attack",
+     "rarity": "Starter",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Deal [b]6[/b] damage.",
+     "keywords": [],
+     "targeting": "Enemy",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Kestrel",
+   "class": "Ptero",
+   "hp": 20,
+   "max_hp": 62,
+   "gold": 120,
+   "connected": true,
+   "ready": false,
+   "relics": [
+    {
+     "id": "amber_heart",
+     "name": "Amber Heart",
+     "text": "Heal [b]6[/b] HP after each fight.",
+     "flavor": "Still warm.",
+     "rarity": "Starter",
+     "counter": null,
+     "used_up": false
+    },
+    {
+     "id": "old_buoy",
+     "name": "Old Buoy",
+     "text": "Every [b]10[/b] cards, gain [b]4[/b] [kw=block]Block[/kw].",
+     "flavor": "Still warm.",
+     "rarity": "Common",
+     "counter": 7,
+     "used_up": false
+    },
+    {
+     "id": "warm_stone",
+     "name": "Warm Stone",
+     "text": "The first time you fall below half HP, heal [b]12[/b].",
+     "flavor": "Still warm.",
+     "rarity": "Rare",
+     "counter": null,
+     "used_up": true
+    }
+   ],
+   "potions": [
+    "healing_potion",
+    null,
+    null
+   ],
+   "deck_size": 12,
+   "deck": [
+    {
+     "uid": 101,
+     "id": "bite",
+     "name": "Bite+",
+     "pool": "Dino",
+     "kind": "Attack",
+     "rarity": "Starter",
+     "upgrades": 1,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Deal [up]12[/up] damage.",
+     "keywords": [],
+     "targeting": "Enemy",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": [
+      "bite"
+     ]
+    },
+    {
+     "uid": 102,
+     "id": "tuck",
+     "name": "Tuck",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Starter",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Gain [b]5[/b] [kw=block]Block[/kw].",
+     "keywords": [],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 103,
+     "id": "roar",
+     "name": "Roar",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Uncommon",
+     "upgrades": 0,
+     "cost": 0,
+     "base_cost": 1,
+     "text": "Apply [b]2[/b] [kw=exposed]Exposed[/kw] to all enemies. Draw [b]1[/b] card.",
+     "keywords": [],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": "It is mostly for morale.",
+     "glow": true,
+     "tags": []
+    },
+    {
+     "uid": 104,
+     "id": "tyrant_egg",
+     "name": "Cracking Tyrant Egg",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Rare",
+     "upgrades": 0,
+     "cost": 2,
+     "base_cost": 2,
+     "text": "[kw=retain]Retain[/kw]. After [b]3[/b] turns, becomes a [kw=card:tiny_tyrant]Tiny Tyrant[/kw]. Gain [b]2[/b] [kw=might]Might[/kw] and [down]3[/down] [kw=block]Block[/kw] each time you play another egg.",
+     "keywords": [
+      "Retain"
+     ],
+     "targeting": "None",
+     "playable": false,
+     "why": "Not enough energy",
+     "flavor": null,
+     "glow": false,
+     "tags": [
+      "egg"
+     ]
+    },
+    {
+     "uid": 105,
+     "id": "dynasty",
+     "name": "Dynasty",
+     "pool": "Dino",
+     "kind": "Power",
+     "rarity": "Rare",
+     "upgrades": 0,
+     "cost": 3,
+     "base_cost": 3,
+     "text": "At the start of your turn, gain [b]1[/b] [kw=might]Might[/kw].",
+     "keywords": [],
+     "targeting": "None",
+     "playable": false,
+     "why": "Not enough energy",
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 106,
+     "id": "wound",
+     "name": "Wound",
+     "pool": "Status",
+     "kind": "Status",
+     "rarity": "Common",
+     "upgrades": 0,
+     "cost": -2,
+     "base_cost": -2,
+     "text": "[kw=unplayable]Unplayable[/kw].",
+     "keywords": [
+      "Unplayable"
+     ],
+     "targeting": "None",
+     "playable": false,
+     "why": "This card cannot be played",
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 107,
+     "id": "flipper_slap",
+     "name": "Flipper Slap",
+     "pool": "Seal",
+     "kind": "Attack",
+     "rarity": "Starter",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Deal [b]6[/b] damage.",
+     "keywords": [],
+     "targeting": "Enemy",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Buzzard",
+   "class": "Ptero",
+   "hp": 40,
+   "max_hp": 62,
+   "gold": 120,
+   "connected": true,
+   "ready": false,
+   "relics": [
+    {
+     "id": "amber_heart",
+     "name": "Amber Heart",
+     "text": "Heal [b]6[/b] HP after each fight.",
+     "flavor": "Still warm.",
+     "rarity": "Starter",
+     "counter": null,
+     "used_up": false
+    },
+    {
+     "id": "old_buoy",
+     "name": "Old Buoy",
+     "text": "Every [b]10[/b] cards, gain [b]4[/b] [kw=block]Block[/kw].",
+     "flavor": "Still warm.",
+     "rarity": "Common",
+     "counter": 7,
+     "used_up": false
+    },
+    {
+     "id": "warm_stone",
+     "name": "Warm Stone",
+     "text": "The first time you fall below half HP, heal [b]12[/b].",
+     "flavor": "Still warm.",
+     "rarity": "Rare",
+     "counter": null,
+     "used_up": true
+    }
+   ],
+   "potions": [
+    "healing_potion",
+    null,
+    null
+   ],
+   "deck_size": 12,
+   "deck": [
+    {
+     "uid": 101,
+     "id": "bite",
+     "name": "Bite+",
+     "pool": "Dino",
+     "kind": "Attack",
+     "rarity": "Starter",
+     "upgrades": 1,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Deal [up]12[/up] damage.",
+     "keywords": [],
+     "targeting": "Enemy",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": [
+      "bite"
+     ]
+    },
+    {
+     "uid": 102,
+     "id": "tuck",
+     "name": "Tuck",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Starter",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Gain [b]5[/b] [kw=block]Block[/kw].",
+     "keywords": [],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 103,
+     "id": "roar",
+     "name": "Roar",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Uncommon",
+     "upgrades": 0,
+     "cost": 0,
+     "base_cost": 1,
+     "text": "Apply [b]2[/b] [kw=exposed]Exposed[/kw] to all enemies. Draw [b]1[/b] card.",
+     "keywords": [],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": "It is mostly for morale.",
+     "glow": true,
+     "tags": []
+    },
+    {
+     "uid": 104,
+     "id": "tyrant_egg",
+     "name": "Cracking Tyrant Egg",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Rare",
+     "upgrades": 0,
+     "cost": 2,
+     "base_cost": 2,
+     "text": "[kw=retain]Retain[/kw]. After [b]3[/b] turns, becomes a [kw=card:tiny_tyrant]Tiny Tyrant[/kw]. Gain [b]2[/b] [kw=might]Might[/kw] and [down]3[/down] [kw=block]Block[/kw] each time you play another egg.",
+     "keywords": [
+      "Retain"
+     ],
+     "targeting": "None",
+     "playable": false,
+     "why": "Not enough energy",
+     "flavor": null,
+     "glow": false,
+     "tags": [
+      "egg"
+     ]
+    },
+    {
+     "uid": 105,
+     "id": "dynasty",
+     "name": "Dynasty",
+     "pool": "Dino",
+     "kind": "Power",
+     "rarity": "Rare",
+     "upgrades": 0,
+     "cost": 3,
+     "base_cost": 3,
+     "text": "At the start of your turn, gain [b]1[/b] [kw=might]Might[/kw].",
+     "keywords": [],
+     "targeting": "None",
+     "playable": false,
+     "why": "Not enough energy",
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 106,
+     "id": "wound",
+     "name": "Wound",
+     "pool": "Status",
+     "kind": "Status",
+     "rarity": "Common",
+     "upgrades": 0,
+     "cost": -2,
+     "base_cost": -2,
+     "text": "[kw=unplayable]Unplayable[/kw].",
+     "keywords": [
+      "Unplayable"
+     ],
+     "targeting": "None",
+     "playable": false,
+     "why": "This card cannot be played",
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 107,
+     "id": "flipper_slap",
+     "name": "Flipper Slap",
+     "pool": "Seal",
+     "kind": "Attack",
+     "rarity": "Starter",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Deal [b]6[/b] damage.",
+     "keywords": [],
+     "targeting": "Enemy",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    }
+   ]
+  }
+ ],
+ "map": {
+  "nodes": [
+   {
+    "id": 1,
+    "row": 0,
+    "col": 1,
+    "kind": "combat",
+    "next": [
+     8
+    ]
+   },
+   {
+    "id": 3,
+    "row": 0,
+    "col": 3,
+    "kind": "combat",
+    "next": [
+     10
+    ]
+   },
+   {
+    "id": 5,
+    "row": 0,
+    "col": 5,
+    "kind": "combat",
+    "next": [
+     12
+    ]
+   },
+   {
+    "id": 8,
+    "row": 1,
+    "col": 1,
+    "kind": "rest",
+    "next": [
+     15
+    ]
+   },
+   {
+    "id": 10,
+    "row": 1,
+    "col": 3,
+    "kind": "combat",
+    "next": [
+     17
+    ]
+   },
+   {
+    "id": 12,
+    "row": 1,
+    "col": 5,
+    "kind": "shop",
+    "next": [
+     19
+    ]
+   },
+   {
+    "id": 15,
+    "row": 2,
+    "col": 1,
+    "kind": "event",
+    "next": [
+     22
+    ]
+   },
+   {
+    "id": 17,
+    "row": 2,
+    "col": 3,
+    "kind": "elite",
+    "next": [
+     24
+    ]
+   },
+   {
+    "id": 19,
+    "row": 2,
+    "col": 5,
+    "kind": "treasure",
+    "next": [
+     26
+    ]
+   },
+   {
+    "id": 22,
+    "row": 3,
+    "col": 1,
+    "kind": "rest",
+    "next": [
+     29
+    ]
+   },
+   {
+    "id": 24,
+    "row": 3,
+    "col": 3,
+    "kind": "combat",
+    "next": [
+     31
+    ]
+   },
+   {
+    "id": 26,
+    "row": 3,
+    "col": 5,
+    "kind": "shop",
+    "next": [
+     33
+    ]
+   },
+   {
+    "id": 29,
+    "row": 4,
+    "col": 1,
+    "kind": "event",
+    "next": [
+     36
+    ]
+   },
+   {
+    "id": 31,
+    "row": 4,
+    "col": 3,
+    "kind": "elite",
+    "next": [
+     38
+    ]
+   },
+   {
+    "id": 33,
+    "row": 4,
+    "col": 5,
+    "kind": "treasure",
+    "next": [
+     40
+    ]
+   },
+   {
+    "id": 36,
+    "row": 5,
+    "col": 1,
+    "kind": "rest",
+    "next": [
+     43
+    ]
+   },
+   {
+    "id": 38,
+    "row": 5,
+    "col": 3,
+    "kind": "combat",
+    "next": [
+     45
+    ]
+   },
+   {
+    "id": 40,
+    "row": 5,
+    "col": 5,
+    "kind": "shop",
+    "next": [
+     47
+    ]
+   },
+   {
+    "id": 43,
+    "row": 6,
+    "col": 1,
+    "kind": "event",
+    "next": [
+     50
+    ]
+   },
+   {
+    "id": 45,
+    "row": 6,
+    "col": 3,
+    "kind": "elite",
+    "next": [
+     52
+    ]
+   },
+   {
+    "id": 47,
+    "row": 6,
+    "col": 5,
+    "kind": "treasure",
+    "next": [
+     54
+    ]
+   },
+   {
+    "id": 50,
+    "row": 7,
+    "col": 1,
+    "kind": "rest",
+    "next": [
+     57
+    ]
+   },
+   {
+    "id": 52,
+    "row": 7,
+    "col": 3,
+    "kind": "combat",
+    "next": [
+     59
+    ]
+   },
+   {
+    "id": 54,
+    "row": 7,
+    "col": 5,
+    "kind": "shop",
+    "next": [
+     61
+    ]
+   },
+   {
+    "id": 57,
+    "row": 8,
+    "col": 1,
+    "kind": "event",
+    "next": [
+     64
+    ]
+   },
+   {
+    "id": 59,
+    "row": 8,
+    "col": 3,
+    "kind": "elite",
+    "next": [
+     66
+    ]
+   },
+   {
+    "id": 61,
+    "row": 8,
+    "col": 5,
+    "kind": "treasure",
+    "next": [
+     68
+    ]
+   },
+   {
+    "id": 64,
+    "row": 9,
+    "col": 1,
+    "kind": "rest",
+    "next": [
+     71
+    ]
+   },
+   {
+    "id": 66,
+    "row": 9,
+    "col": 3,
+    "kind": "combat",
+    "next": [
+     73
+    ]
+   },
+   {
+    "id": 68,
+    "row": 9,
+    "col": 5,
+    "kind": "shop",
+    "next": [
+     75
+    ]
+   },
+   {
+    "id": 71,
+    "row": 10,
+    "col": 1,
+    "kind": "event",
+    "next": [
+     78
+    ]
+   },
+   {
+    "id": 73,
+    "row": 10,
+    "col": 3,
+    "kind": "elite",
+    "next": [
+     80
+    ]
+   },
+   {
+    "id": 75,
+    "row": 10,
+    "col": 5,
+    "kind": "treasure",
+    "next": [
+     82
+    ]
+   },
+   {
+    "id": 78,
+    "row": 11,
+    "col": 1,
+    "kind": "rest",
+    "next": [
+     85
+    ]
+   },
+   {
+    "id": 80,
+    "row": 11,
+    "col": 3,
+    "kind": "combat",
+    "next": [
+     87
+    ]
+   },
+   {
+    "id": 82,
+    "row": 11,
+    "col": 5,
+    "kind": "shop",
+    "next": [
+     89
+    ]
+   },
+   {
+    "id": 85,
+    "row": 12,
+    "col": 1,
+    "kind": "event",
+    "next": [
+     92
+    ]
+   },
+   {
+    "id": 87,
+    "row": 12,
+    "col": 3,
+    "kind": "elite",
+    "next": [
+     94
+    ]
+   },
+   {
+    "id": 89,
+    "row": 12,
+    "col": 5,
+    "kind": "treasure",
+    "next": [
+     96
+    ]
+   },
+   {
+    "id": 92,
+    "row": 13,
+    "col": 1,
+    "kind": "rest",
+    "next": [
+     99
+    ]
+   },
+   {
+    "id": 94,
+    "row": 13,
+    "col": 3,
+    "kind": "combat",
+    "next": [
+     101
+    ]
+   },
+   {
+    "id": 96,
+    "row": 13,
+    "col": 5,
+    "kind": "shop",
+    "next": [
+     103
+    ]
+   },
+   {
+    "id": 99,
+    "row": 14,
+    "col": 1,
+    "kind": "event",
+    "next": []
+   },
+   {
+    "id": 101,
+    "row": 14,
+    "col": 3,
+    "kind": "elite",
+    "next": []
+   },
+   {
+    "id": 103,
+    "row": 14,
+    "col": 5,
+    "kind": "treasure",
+    "next": []
+   }
+  ],
+  "at": 8,
+  "visited": [
+   1,
+   8
+  ],
+  "options": [
+   15
+  ],
+  "votes": []
+ },
+ "room": {
+  "t": "combat",
+  "combat": {
+   "turn": 2,
+   "side": "players",
+   "tier": "Boss",
+   "encounter": "x",
+   "me": 1,
+   "energy": 1,
+   "max_energy": 3,
+   "hand": [
+    {
+     "uid": 108,
+     "id": "peck",
+     "name": "Peck",
+     "pool": "Ptero",
+     "kind": "Attack",
+     "rarity": "Starter",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Deal [b]6[/b] damage.",
+     "keywords": [],
+     "targeting": "Enemy",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 109,
+     "id": "swoop",
+     "name": "Swoop",
+     "pool": "Ptero",
+     "kind": "Attack",
+     "rarity": "Starter",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Deal [up]12[/up] damage. Lose all [kw=altitude]Altitude[/kw].",
+     "keywords": [],
+     "targeting": "Enemy",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": [
+      "dive"
+     ]
+    },
+    {
+     "uid": 110,
+     "id": "updraft",
+     "name": "Updraft",
+     "pool": "Ptero",
+     "kind": "Skill",
+     "rarity": "Starter",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Gain [b]2[/b] [kw=altitude]Altitude[/kw] and [b]3[/b] [kw=block]Block[/kw].",
+     "keywords": [],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 111,
+     "id": "shiny_button",
+     "name": "Shiny Button",
+     "pool": "Ptero",
+     "kind": "Skill",
+     "rarity": "Special",
+     "upgrades": 0,
+     "cost": 0,
+     "base_cost": 0,
+     "text": "Gain [b]3[/b] [kw=block]Block[/kw]. [kw=exhaust]Exhaust[/kw].",
+     "keywords": [
+      "Exhaust"
+     ],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": [
+      "shiny"
+     ]
+    },
+    {
+     "uid": 112,
+     "id": "shiny_spoon",
+     "name": "Shiny Spoon",
+     "pool": "Ptero",
+     "kind": "Skill",
+     "rarity": "Special",
+     "upgrades": 0,
+     "cost": 0,
+     "base_cost": 0,
+     "text": "Apply [b]1[/b] [kw=exposed]Exposed[/kw]. [kw=exhaust]Exhaust[/kw].",
+     "keywords": [
+      "Exhaust"
+     ],
+     "targeting": "Enemy",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": [
+      "shiny"
+     ]
+    },
+    {
+     "uid": 113,
+     "id": "tailwind",
+     "name": "Tailwind",
+     "pool": "Ptero",
+     "kind": "Skill",
+     "rarity": "Common",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Draw [b]2[/b] cards.",
+     "keywords": [],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    }
+   ],
+   "draw": [
+    {
+     "uid": 101,
+     "id": "bite",
+     "name": "Bite+",
+     "pool": "Dino",
+     "kind": "Attack",
+     "rarity": "Starter",
+     "upgrades": 1,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Deal [up]12[/up] damage.",
+     "keywords": [],
+     "targeting": "Enemy",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": [
+      "bite"
+     ]
+    },
+    {
+     "uid": 102,
+     "id": "tuck",
+     "name": "Tuck",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Starter",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Gain [b]5[/b] [kw=block]Block[/kw].",
+     "keywords": [],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 103,
+     "id": "roar",
+     "name": "Roar",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Uncommon",
+     "upgrades": 0,
+     "cost": 0,
+     "base_cost": 1,
+     "text": "Apply [b]2[/b] [kw=exposed]Exposed[/kw] to all enemies. Draw [b]1[/b] card.",
+     "keywords": [],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": "It is mostly for morale.",
+     "glow": true,
+     "tags": []
+    },
+    {
+     "uid": 104,
+     "id": "tyrant_egg",
+     "name": "Cracking Tyrant Egg",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Rare",
+     "upgrades": 0,
+     "cost": 2,
+     "base_cost": 2,
+     "text": "[kw=retain]Retain[/kw]. After [b]3[/b] turns, becomes a [kw=card:tiny_tyrant]Tiny Tyrant[/kw]. Gain [b]2[/b] [kw=might]Might[/kw] and [down]3[/down] [kw=block]Block[/kw] each time you play another egg.",
+     "keywords": [
+      "Retain"
+     ],
+     "targeting": "None",
+     "playable": false,
+     "why": "Not enough energy",
+     "flavor": null,
+     "glow": false,
+     "tags": [
+      "egg"
+     ]
+    },
+    {
+     "uid": 105,
+     "id": "dynasty",
+     "name": "Dynasty",
+     "pool": "Dino",
+     "kind": "Power",
+     "rarity": "Rare",
+     "upgrades": 0,
+     "cost": 3,
+     "base_cost": 3,
+     "text": "At the start of your turn, gain [b]1[/b] [kw=might]Might[/kw].",
+     "keywords": [],
+     "targeting": "None",
+     "playable": false,
+     "why": "Not enough energy",
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 106,
+     "id": "wound",
+     "name": "Wound",
+     "pool": "Status",
+     "kind": "Status",
+     "rarity": "Common",
+     "upgrades": 0,
+     "cost": -2,
+     "base_cost": -2,
+     "text": "[kw=unplayable]Unplayable[/kw].",
+     "keywords": [
+      "Unplayable"
+     ],
+     "targeting": "None",
+     "playable": false,
+     "why": "This card cannot be played",
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 107,
+     "id": "flipper_slap",
+     "name": "Flipper Slap",
+     "pool": "Seal",
+     "kind": "Attack",
+     "rarity": "Starter",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Deal [b]6[/b] damage.",
+     "keywords": [],
+     "targeting": "Enemy",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    }
+   ],
+   "discard": [
+    {
+     "uid": 101,
+     "id": "bite",
+     "name": "Bite+",
+     "pool": "Dino",
+     "kind": "Attack",
+     "rarity": "Starter",
+     "upgrades": 1,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Deal [up]12[/up] damage.",
+     "keywords": [],
+     "targeting": "Enemy",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": [
+      "bite"
+     ]
+    },
+    {
+     "uid": 102,
+     "id": "tuck",
+     "name": "Tuck",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Starter",
+     "upgrades": 0,
+     "cost": 1,
+     "base_cost": 1,
+     "text": "Gain [b]5[/b] [kw=block]Block[/kw].",
+     "keywords": [],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": null,
+     "glow": false,
+     "tags": []
+    },
+    {
+     "uid": 103,
+     "id": "roar",
+     "name": "Roar",
+     "pool": "Dino",
+     "kind": "Skill",
+     "rarity": "Uncommon",
+     "upgrades": 0,
+     "cost": 0,
+     "base_cost": 1,
+     "text": "Apply [b]2[/b] [kw=exposed]Exposed[/kw] to all enemies. Draw [b]1[/b] card.",
+     "keywords": [],
+     "targeting": "None",
+     "playable": true,
+     "why": null,
+     "flavor": "It is mostly for morale.",
+     "glow": true,
+     "tags": []
+    }
+   ],
+   "exhaust": [],
+   "allies": [
+    {
+     "id": 1,
+     "name": "Kite",
+     "sprite": "ptero",
+     "player": 1,
+     "hp": 52,
+     "max_hp": 62,
+     "block": 9,
+     "alive": true,
+     "statuses": [
+      {
+       "id": "altitude",
+       "name": "Altitude",
+       "kind": "Buff",
+       "amount": 3,
+       "text": "Diving cards spend it all.",
+       "show_amount": true
+      },
+      {
+       "id": "might",
+       "name": "Might",
+       "kind": "Buff",
+       "amount": 3,
+       "text": "Attacks deal [b]3[/b] more damage.",
+       "show_amount": true
+      }
+     ],
+     "intent": null,
+     "ready": false,
+     "energy": 1,
+     "hand_size": 6
+    },
+    {
+     "id": 2,
+     "name": "Marlow",
+     "sprite": "seal",
+     "player": 2,
+     "hp": 60,
+     "max_hp": 72,
+     "block": 0,
+     "alive": true,
+     "statuses": [],
+     "intent": null,
+     "ready": true,
+     "energy": 0,
+     "hand_size": 3
+    },
+    {
+     "id": 3,
+     "name": "Kestrel",
+     "sprite": "ptero",
+     "player": 3,
+     "hp": 20,
+     "max_hp": 62,
+     "block": 4,
+     "alive": true,
+     "statuses": [
+      {
+       "id": "altitude",
+       "name": "Altitude",
+       "kind": "Buff",
+       "amount": 10,
+       "text": "Diving cards spend it all.",
+       "show_amount": true
+      }
+     ],
+     "intent": null,
+     "ready": false,
+     "energy": 2,
+     "hand_size": 5
+    },
+    {
+     "id": 4,
+     "name": "Buzzard",
+     "sprite": "ptero",
+     "player": 4,
+     "hp": 40,
+     "max_hp": 62,
+     "block": 0,
+     "alive": true,
+     "statuses": [],
+     "intent": null,
+     "ready": false,
+     "energy": 3,
+     "hand_size": 5
+    }
+   ],
+   "enemies": [
+    {
+     "id": 10,
+     "name": "Leviathan",
+     "sprite": "leviathan",
+     "player": null,
+     "hp": 300,
+     "max_hp": 320,
+     "block": 20,
+     "alive": true,
+     "statuses": [
+      {
+       "id": "might",
+       "name": "Might",
+       "kind": "Buff",
+       "amount": 3,
+       "text": "Attacks deal [b]3[/b] more damage.",
+       "show_amount": true
+      }
+     ],
+     "intent": {
+      "kind": "Attack",
+      "name": "Strike",
+      "damage": 9,
+      "times": 3,
+      "text": "Intends to act."
+     },
+     "ready": false,
+     "energy": 0,
+     "hand_size": 0
+    }
+   ]
+  }
+ },
+ "region": "trench"
+}

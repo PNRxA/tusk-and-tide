@@ -22,6 +22,7 @@ func _ready() -> void:
 func _run() -> void:
 	TtProfile.set_player_name("Regress")
 	TtProfile.set_setting("seen_howto", true)
+	TtProfile.set_setting("hints_seen", Hints.ALL.keys())
 	for m in get_method_list():
 		var n: String = m.name
 		if n.begins_with("test_") and (not opt.has("only") or n == "test_" + str(opt.only)):
@@ -317,6 +318,146 @@ func test_daily_again() -> void:
 	check("Daily Climb" in texts and not "Extinction" in texts, "it is the daily")
 	await shoot("lobby_daily")
 	Game.lobby = {}
+	_done = true
+
+# ------------------------------------------------------------------ second wave
+
+func labels(root: Node) -> String:
+	return " | ".join(root.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.is_visible_in_tree()).map(func(l: Label) -> String: return l.text))
+
+## Hints come one at a time, go when they are needless, and never come back.
+func test_hints() -> void:
+	TtProfile.set_setting("hints_seen", [])
+	await run_with("combat")
+	var h: Hints = get_tree().current_scene.find_children("*", "Hints", true, false)[0]
+	await until(func() -> bool: return h.showing == "intent", "the first hint")
+	await wait(0.4)
+	await shoot("hint")
+	await press("Got it")
+	await until(func() -> bool: return h.showing == "card", "the second hint")
+	h.acted("card")
+	await until(func() -> bool: return h.showing == "block", "the third hint")
+	h.acted("end_turn")
+	check(Hints.all_seen() and h.showing == "", "all of them are done")
+	await run_with("combat")
+	await wait(2.0)
+	h = get_tree().current_scene.find_children("*", "Hints", true, false)[0]
+	check(h.showing == "", "none comes twice")
+	_done = true
+
+## Whatever a tooltip has to say, and wherever: all of it is on the screen.
+func test_tips_fit() -> void:
+	await title()
+	var screen := Rect2(0, 0, 640, 360)
+	var worst := []
+	for e: Dictionary in TtContent.all("cards"):
+		worst.append([Ui.card_sections(e.base).size(), e.base])
+	worst.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	for i in 12:
+		for at_: Vector2 in [Vector2(2, 30), Vector2(630, 350), Vector2(320, 340), Vector2(630, 20)]:
+			Ui.show_tip(Rect2(at_, Vector2(8, 8)), Ui.card_sections(worst[i][1]) + Ui.card_sections(worst[i + 1][1]), self)
+			for f in 4:
+				await get_tree().process_frame
+			var b: Control = Ui._tips._box
+			check(screen.encloses(b.get_rect()), "%s at %s: %s" % [worst[i][1].name, at_, b.get_rect()])
+	await shoot("tip_long")
+	Ui.hide_tip(self)
+	_done = true
+
+## Altitude lifts Kite and whatever belongs to the head, more with every stack; without it Kite stands.
+func test_altitude() -> void:
+	await run_with("bones")
+	var fight: CombatScreen = get_tree().current_scene.find_children("*", "CombatScreen", true, false)[0]
+	var u: UnitNode = fight.units[1]
+	await wait(0.8)
+	var low := u.lift
+	check(low > 6.0 and u.sprite.rest == "cast", "three stacks fly: %s" % low)
+	await again(func(v: Dictionary) -> void: v.room.combat.allies[0].statuses[0].amount = 10)
+	await wait(1.2)
+	check(u.lift > low + 10.0, "ten fly higher: %s" % u.lift)
+	await again(func(v: Dictionary) -> void: v.room.combat.allies[0].statuses.remove_at(0))
+	await wait(1.5)
+	check(u.lift == 0.0 and u.sprite.rest == "idle" and u.sprite.position.y == 0.0, "down again: %s" % u.lift)
+	_done = true
+
+## A new level is shown once, with everything it opened, however impatient the player.
+func test_bond_up() -> void:
+	await title()
+	var new: Array = TtContent.bond_unlocks("Ptero", 1)
+	check(not new.is_empty(), "Bond 1 opens something")
+	var gain := {"class": "Ptero", "gained": 100, "before": {"level": 0, "max_level": 5, "score": 90, "into": 90, "needed": 150},
+		"after": {"level": 1, "max_level": 5, "score": 190, "into": 40, "needed": 250}, "unlocked": new}
+	var d := BondDialog.new().with(gain)
+	Ui.open(d)
+	await wait(0.3)
+	await key(KEY_SPACE)
+	await until(func() -> bool: return not d._ok.disabled, "the end of it")
+	check(d._row.get_child_count() + d._things.get_child_count() == new.size(), "everything is there")
+	check(d._bar._word.text == "Bond 1" and d._bar._num.text == "40/250", "the bar is right: " + d._bar._num.text)
+	await wait(0.5)
+	await shoot("bond_up")
+	await press("Wonderful")
+	check(not Ui.has_popup(), "closed")
+	_done = true
+
+## What is locked says what opens it.
+func test_locked() -> void:
+	TtProfile.reset_progress()
+	Router.go("compendium", {}, true)
+	await until(at("compendium"), "the compendium")
+	await press("Kite")
+	await wait(1.0)
+	check("Bond 1\nwith Kite" in labels(get_tree().current_scene), "cards name their Bond")
+	_done = true
+
+## One's own place is lit, or stands below the list; a server without a board says so; nobody answering is no dead end.
+func test_leaderboard() -> void:
+	await title()
+	TtProfile.set_setting("server", "127.0.0.1:9")
+	Router.go("leaderboard", {}, true)
+	await until(at("leaderboard"), "the leaderboard")
+	var s := get_tree().current_scene
+	await until(func() -> bool: return "does not answer" in labels(s), "the reason")
+	check(Router.current == "leaderboard" and not Ui.has_popup(), "it stays")
+	var one := {"rank": 1, "score": 500, "floors": 20, "victory": false, "players": [{"name": "Ann", "class": "Seal"}]}
+	var mine := {"rank": 140, "score": 5, "floors": 2, "victory": false, "players": [{"name": "Me", "class": "Ptero"}]}
+	s.show_board({"date": s.date(), "solo": [one], "party": [], "mine": mine})
+	await wait(0.3)
+	check(s._mine.get_child_count() == 1 and "140" in labels(s._mine), "my place below")
+	s.show_board({"date": "2020-01-01", "solo": [], "party": [], "mine": null})
+	check(s._list.get_child_count() == 1, "an old answer is ignored")
+	await press("Together")
+	check("No party has" in labels(s), "an empty side")
+	await press("Back")
+	await until(at("lobby"), "the way back")
+	var friend := await friend_hosts()
+	Router.go("leaderboard", {}, true)
+	await until(at("leaderboard"), "the leaderboard")
+	s = get_tree().current_scene
+	await until(func() -> bool: return "keeps no leaderboard" in labels(s), "a server without one")
+	await done_hosting(friend)
+	_done = true
+
+## A game nearby: one click leads to choosing a climber for it. Full and foreign ones cannot be clicked.
+func test_nearby() -> void:
+	await title()
+	await press("Play Together")
+	await press("Join a Game")
+	await wait(0.4)
+	var d: JoinDialog = Ui.modals.back()
+	check(Client.is_lan_searching(), "it listens")
+	Client.stop_lan_search()
+	var g := {"id": "1", "address": "ws://127.0.0.1:9", "code": "FERN", "host": "Grandpip", "players": 2, "max_players": 4, "act": 2, "floor": 21, "extinction": 3, "started": true, "daily": false, "compatible": true}
+	d.show_games([g, g.merged({"id": "2", "players": 4}, true), g.merged({"id": "3", "compatible": false}, true)])
+	await wait(0.2)
+	check(d._near.get_children().map(func(b: Button) -> bool: return b.disabled) == [false, true, true], "only the first is open")
+	await Shot.click(self, d._near.get_child(0).get_global_rect().get_center())
+	await until(at("lobby"), "the lobby")
+	var s := get_tree().current_scene
+	check(s._with.get("code") == "FERN" and s._with.get("address") == "ws://127.0.0.1:9", "for that game")
+	Net.quiet = true
+	await title()
+	Net.quiet = false
 	_done = true
 
 # ------------------------------------------------------------------ connections, against a server in this process

@@ -27,6 +27,8 @@ var _target: NinePatchRect
 var _hovering := false
 var _time := randf() * 6.0
 var _move: Tween
+## Pixels above the ground: Altitude.
+var lift := 0.0
 
 static func make(v: Dictionary, seat_ := -1, coop_ := false) -> UnitNode:
 	var u := UnitNode.new()
@@ -114,14 +116,14 @@ func place(pos: Vector2, animated: bool) -> void:
 		position = home
 
 func head() -> Vector2:
-	return Vector2(0, sprite.bounds.position.y)
+	return Vector2(0, sprite.bounds.position.y - roundf(lift))
 
 func chest() -> Vector2:
-	return Vector2(0, sprite.bounds.position.y * 0.55).round()
+	return Vector2(0, sprite.bounds.position.y * 0.55 - lift).round()
 
 ## Bounds on the stage.
 func rect() -> Rect2:
-	return Rect2(position + sprite.bounds.position, sprite.bounds.size)
+	return Rect2(position + sprite.bounds.position - Vector2(0, roundf(lift)), sprite.bounds.size)
 
 func alive() -> bool:
 	return not gone and bool(view.get("alive", true))
@@ -252,21 +254,49 @@ func sections() -> Array:
 
 func _process(delta: float) -> void:
 	_time += delta
-	var lift := 0.0 if Fx.reduced else roundf(sin(_time * 2.6) * 1.6)
-	var y := sprite.bounds.position.y - 20.0
+	_fly(delta)
+	var bob := 0.0 if Fx.reduced else roundf(sin(_time * 2.6) * 1.6)
+	var y := head().y - 20.0
 	if _name.visible and not hero:
 		y -= 13.0
 	# The tallest bosses reach the bars at the top.
 	y = maxf(y, 46.0 - position.y)
-	_intent.position = Vector2(roundf(-_intent.size.x / 2), y + lift)
+	_intent.position = Vector2(roundf(-_intent.size.x / 2), y + bob)
 	_badge.position = Vector2(roundf(_name.size.x / 2) + 1, _name.position.y + 1)
 	if _target.visible:
 		var g := 5.0 if Fx.reduced else roundf(absf(sin(_time * 5.0)) * 2.0) + 4.0
-		_target.position = sprite.bounds.position - Vector2(g, g)
+		_target.position = sprite.bounds.position - Vector2(g, g + roundf(lift))
 		_target.size = sprite.bounds.size + Vector2(g, g) * 2.0
 
+func altitude() -> int:
+	return int(_statuses.altitude.status.amount) if _statuses.has("altitude") else 0
+
+## Whoever has Altitude hovers, higher with every stack.
+func _fly(delta: float) -> void:
+	var n := altitude()
+	var goal := 6.0 + minf(n, 10) * 2.4 if n > 0 and alive() and not gone else 0.0
+	if goal == 0.0 and lift == 0.0:
+		return
+	lift = goal if Fx.reduced or absf(lift - goal) < 0.3 else lerpf(lift, goal, 1.0 - exp(-delta * 7.0))
+	sprite.rest = "cast" if lift > 4.0 else "idle"
+	var sway := sin(_time * 3.1) * 1.8 if goal > 0.0 and not Fx.reduced else 0.0
+	# A dive moves the body down by as much as it was up.
+	sprite.position.y = -roundf(maxf(lift + sway, body.position.y))
+	_name.position.y = sprite.bounds.position.y - 15.0 - roundf(lift)
+	hit.position.y = sprite.bounds.position.y - 3.0 - roundf(lift)
+	hit.size.y = 20.0 - sprite.bounds.position.y + roundf(lift)
+	queue_redraw()
+
 func _draw() -> void:
-	var w := roundi(sprite.bounds.size.x * 0.46)
+	var w := roundi(sprite.bounds.size.x * 0.46 * (1.0 - lift * 0.012))
+	if lift > 5.0:
+		# The air it stands on.
+		for i in 3:
+			var k := fposmod(_time * 0.9 + i / 3.0, 1.0) if not Fx.reduced else (i + 0.5) / 3.0
+			var half := roundf(6.0 + 12.0 * k)
+			var y := -roundf((lift - 3.0) * (1.0 - k))
+			draw_rect(Rect2(-half, y, half * 0.7, 1), Color(Pal.WHITE, 0.55 * (1.0 - k)))
+			draw_rect(Rect2(roundf(half * 0.3), y + 1, half * 0.7, 1), Color(Pal.WHITE, 0.4 * (1.0 - k)))
 	for i in range(-5, 5):
 		var r := roundf(sqrt(1.0 - pow((i + 0.5) / 5.0, 2.0)) * w)
 		draw_rect(Rect2(-r, i, r * 2, 1), Color(Pal.NIGHT, 0.38))
@@ -292,6 +322,26 @@ func cast(speed: float) -> void:
 	t.tween_property(body, "position:y", -5.0, 0.09 / speed).set_ease(Tween.EASE_OUT)
 	t.tween_property(body, "position:y", 0.0, 0.12 / speed).set_ease(Tween.EASE_IN)
 	await get_tree().create_timer(0.12 / speed).timeout
+
+## Up, then down on somebody at `to` (on the stage), or on the spot if INF. Returns when it lands.
+func dive(speed: float, to := Vector2.INF) -> void:
+	sprite.speed = speed
+	sprite.play("cast")
+	var z := z_index
+	z_index = 8
+	var down := lift
+	var at := Vector2(to.x - position.x - signf(to.x - position.x) * 34.0, down) if to != Vector2.INF else Vector2(0, down)
+	var t := create_tween()
+	t.tween_property(body, "position", Vector2(-10 if to != Vector2.INF else 0, -20), 0.16 / speed).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	t.tween_callback(sprite.play.bind("attack"))
+	t.tween_property(body, "position", at.round(), 0.12 / speed).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	t.tween_interval(0.12 / speed)
+	t.tween_property(body, "position:x", 0.0, 0.3 / speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	t.parallel().tween_property(body, "position:y", 0.0, 0.3 / speed).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_property(self, "z_index", z, 0.0)
+	await get_tree().create_timer(0.28 / speed).timeout
+	Fx.burst(self, Vector2(at.x, 0), [Pal.WHITE, Color("dcc6a0"), Color("988d95")], {"count": 10 + int(down), "speed": 60.0 + down * 2.0, "gravity": 60.0, "box": Vector2(16, 2), "dir": Vector2.UP, "spread": 80.0})
+	Fx.shake(2.0 + down * 0.12)
 
 func recoil(amount: int) -> void:
 	sprite.play("hurt")

@@ -163,7 +163,7 @@ func _music(view: Dictionary) -> void:
 			match view.room.combat.tier:
 				"Boss": Audio.music("final_boss" if int(view.act) == 4 else "boss", 0.5)
 				"Elite": Audio.music("elite", 0.6)
-				_: Audio.music("act%d" % view.act)
+				_: Audio.music(Regions.music(Regions.of(view)))
 		"over": Audio.music("victory" if view.room.victory else "defeat", 0.6)
 		_:
 			if MUSIC.has(kind):
@@ -286,12 +286,12 @@ func show_menu() -> void:
 			m.close(null)
 			if Game.client.set_lan(true):
 				var at: Dictionary = Game.client.lan_info()
-				Ui.toast("Friends can join %s with code %s." % [at.addresses[0], at.code], "good")
+				Ui.toast("Friends nearby see it under Join a Game, or join %s with code %s." % [at.addresses[0], at.code], "good")
 			else:
 				Ui.toast("Could not open the game to the network.", "bad")))
 	elif Game.client.is_lan():
 		var at: Dictionary = Game.client.lan_info()
-		var l := Ui.rich("[center]Friends can join\n[color=#f4d069]%s[/color]\nwith code [color=#f4d069]%s[/color][/center]" % [" or ".join(at.addresses.slice(0, 2)), at.code])
+		var l := Ui.rich("[center]Friends nearby find this climb under Join a Game, or at\n[color=#f4d069]%s[/color]\nwith code [color=#f4d069]%s[/color][/center]" % [" or ".join(at.addresses.slice(0, 2)), at.code])
 		l.custom_minimum_size.x = 150
 		m.body.add_child(l)
 	m.body.add_child(Ui.button("Save and Quit" if solo else "Leave (Keep Seat)", func() -> void:

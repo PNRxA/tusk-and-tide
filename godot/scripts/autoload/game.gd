@@ -68,6 +68,8 @@ func _on_error(_code: String, message: String) -> void:
 	Ui.toast(message, "bad")
 
 func _on_disconnected(_code: String, reason: String) -> void:
+	if Net.quiet:
+		return	# the screen that asked stays and says so
 	view = {}
 	lobby = {}
 	Ui.toast(reason if reason != "" else "Disconnected.", "bad")

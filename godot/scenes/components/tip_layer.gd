@@ -4,7 +4,7 @@ extends Control
 
 const W := 132
 
-var _box: VBoxContainer
+var _box: HBoxContainer
 var _who: Object
 
 func _init() -> void:
@@ -16,26 +16,33 @@ func show_for(anchor: Rect2, sections: Array, who: Object, avoid: Array = []) ->
 	_who = who
 	if sections.is_empty():
 		return
-	_box = VBoxContainer.new()
+	_box = HBoxContainer.new()
 	_box.mouse_filter = MOUSE_FILTER_IGNORE
 	_box.add_theme_constant_override("separation", 2)
 	_box.modulate.a = 0.0
+	var col := _column()
 	for s: Dictionary in sections:
 		if s.has("card"):
 			var v := CardView.make(s.card)
 			v.mouse_filter = MOUSE_FILTER_IGNORE
 			v.size_flags_horizontal = SIZE_SHRINK_BEGIN
-			_box.add_child(v)
+			col.add_child(v)
 			continue
-		_box.add_child(_section(s))
+		col.add_child(_section(s))
 	add_child(_box)
 	var b := _box
 	await get_tree().process_frame
 	if not is_instance_valid(b):
 		return
 	b.reset_size()
-	var size_ := b.size
 	var screen := get_viewport_rect().size
+	if b.size.y > screen.y - 6:
+		_split(col, screen.y - 6)
+		await get_tree().process_frame
+		if not is_instance_valid(b):
+			return
+		b.reset_size()
+	var size_ := b.size
 	var best := Vector2.ZERO
 	var spots := [
 		Vector2(anchor.end.x + 4, anchor.position.y), Vector2(anchor.position.x - size_.x - 4, anchor.position.y),
@@ -56,6 +63,25 @@ func show_for(anchor: Rect2, sections: Array, who: Object, avoid: Array = []) ->
 			best = p
 	b.position = best
 	b.modulate.a = 1.0
+
+func _column() -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.mouse_filter = MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 2)
+	_box.add_child(v)
+	return v
+
+## More than the screen is tall: go on in another column.
+func _split(col: VBoxContainer, height: float) -> void:
+	var y := 0.0
+	var into := col
+	for c: Control in col.get_children():
+		if y > 0.0 and y + c.size.y > height:
+			into = _column()
+			y = 0.0
+		y += c.size.y + 2
+		if into != col:
+			c.reparent(into, false)
 
 func hide_for(who: Object) -> void:
 	if who and who != _who:

@@ -140,7 +140,7 @@ func _main() -> void:
 func _together() -> void:
 	MenuKit.clear(_menu)
 	_item("Host Game", _host, "Share a code")
-	_item("Join with Code", _join, "", Pal.TEXT)
+	_item("Join a Game", _join, "Nearby or by code")
 	_item("Quick Play", func() -> void: Net.visit("lobby", {"mode": "quick"}), "Any open party")
 	_item("Browse Rooms", func() -> void: Net.visit("browser"))
 	_item("Back", _main, "", Pal.DIM)

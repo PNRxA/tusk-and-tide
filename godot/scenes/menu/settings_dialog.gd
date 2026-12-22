@@ -145,9 +145,12 @@ func _display(v: Control) -> void:
 func _play(v: Control) -> void:
 	_toggle(v, "Fast mode", "fast_mode", false, "Shorter animations in fights.")
 	_choice(v, "Story text", "text_speed", ["Slow", "Normal", "Fast", "Instant"], ["slow", "normal", "fast", "instant"], "normal")
-	var b := Ui.button("How to Play", func() -> void: Ui.open(HowToPlay.new()), 90)
-	b.size_flags_horizontal = SIZE_SHRINK_BEGIN
-	v.add_child(b)
+	var row := MenuKit.hbox(6)
+	row.add_child(Ui.button("How to Play", func() -> void: Ui.open(HowToPlay.new()), 90))
+	row.add_child(Ui.button("Show hints again", func() -> void:
+		TtProfile.set_setting("hints_seen", [])
+		Ui.toast("Your next fight points things out again.", "good"), 110))
+	v.add_child(row)
 
 func _account(v: Control) -> void:
 	_name = LineEdit.new()
@@ -163,7 +166,7 @@ func _account(v: Control) -> void:
 	_server.custom_minimum_size.x = 170
 	_server.text_changed.connect(func(t: String) -> void: TtProfile.set_setting("server", t.strip_edges()))
 	_row(v, "Online server", _server)
-	v.add_child(MenuKit.para("Used by Host Game, Join with Code, Quick Play and Browse Rooms.", 290, "text", Pal.DIM))
+	v.add_child(MenuKit.para("Used by Host Game, Join a Game, Quick Play and Browse Rooms.", 290, "text", Pal.DIM))
 	var r := Ui.button("Reset progress", _reset)
 	r.theme_type_variation = "Red"
 	r.size_flags_horizontal = SIZE_SHRINK_BEGIN

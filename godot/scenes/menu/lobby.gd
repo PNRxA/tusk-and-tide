@@ -44,7 +44,7 @@ func _ready() -> void:
 		var b := _tab(c)
 		b.position = Vector2(8, y)
 		add_child(b)
-		y += 77
+		y += 57
 	_info = Ui.panel("panel")
 	_info.position = Vector2(318, 34)
 	_info.custom_minimum_size = Vector2(314, 226)
@@ -166,7 +166,10 @@ func _start() -> void:
 		"solo":
 			_busy = Client.play_solo(_class, _extinction, _seed.text.strip_edges() if _seed else "", false)
 		"daily":
-			_busy = Client.play_solo(_class, 0, "", true)
+			if _online_daily():
+				_daily_room()
+			else:
+				_busy = Client.play_solo(_class, 0, "", true)
 		"join":
 			_connect_first()
 			Client.join_room(_with.get("code", ""), _class)
@@ -187,8 +190,8 @@ func _set_extinction(to: int) -> void:
 
 func _tab(c: String) -> Button:
 	var h := MenuKit.hero(c)
-	var b := MenuKit.plaque(Vector2(104, 68), _pick.bind(c))
-	var v := MenuKit.vbox(0)
+	var b := MenuKit.plaque(Vector2(104, 55), _pick.bind(c))
+	var v := MenuKit.vbox(-3)
 	v.mouse_filter = MOUSE_FILTER_IGNORE
 	v.set_anchors_preset(PRESET_FULL_RECT)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -252,6 +255,10 @@ func _fill_info(h: Dictionary) -> void:
 	d.size_flags_vertical = SIZE_SHRINK_CENTER
 	r.add_child(d)
 	v.add_child(r)
+	var low := MenuKit.gap()
+	low.size_flags_vertical = SIZE_EXPAND_FILL
+	v.add_child(low)
+	v.add_child(BondBar.make(_class, 288))
 
 func _way(name_: String, text: String) -> Control:
 	var r := Ui.rich("[color=#85deb1]%s.[/color] %s" % [name_, text])
@@ -275,6 +282,8 @@ func _refresh() -> void:
 		c.queue_free()
 	_head.add_child(MenuKit.gap())
 	(_head.get_child(1) as Label).text = {"daily": "Daily Climb", "join": "Join room %s" % _with.get("code", ""), "quick": "Quick Play"}.get(_mode, "Choose your climber") if not in_room() else "Daily Climb" if _lobby.get("daily", false) else ("Choose your climber" if _alone() else "The party gathers")
+	if _mode == "daily" and not in_room():
+		_head.add_child(Ui.button("Leaderboard", func() -> void: Net.visit("leaderboard", {"back": "daily"}), 90))
 	if in_room() and not _alone():
 		_head.add_child(_code_plate())
 	MenuKit.clear(_bottom)
@@ -299,7 +308,7 @@ func _refresh() -> void:
 				row.add_child(MenuKit.gap())
 				row.add_child(_seed_box())
 			"daily":
-				row.add_child(_daily_blurb())
+				row.add_child(_daily_choice())
 				row.add_child(MenuKit.gap())
 			"join":
 				row.add_child(_blurb("Pick who you will be. If the party is already climbing you get cards, relics and Gold to match, and join them where they are."))
@@ -316,6 +325,39 @@ func _blurb(t: String) -> Control:
 	var l := MenuKit.para(t, 400)
 	l.size_flags_vertical = SIZE_SHRINK_CENTER
 	return l
+
+func _daily_choice() -> Control:
+	var v := MenuKit.vbox(3)
+	v.size_flags_vertical = SIZE_SHRINK_CENTER
+	v.add_child(_daily_blurb())
+	var c := CheckBox.new()
+	c.text = "Climb online, for the leaderboard. Friends can come along."
+	c.button_pressed = _online_daily()
+	c.toggled.connect(func(on: bool) -> void: TtProfile.set_setting("daily_online", on))
+	v.add_child(c)
+	return v
+
+func _online_daily() -> bool:
+	return bool(TtProfile.setting("daily_online", true))
+
+## The daily on the server, where the leaderboard is. Without an answer it is climbed here.
+func _daily_room() -> void:
+	if not await Net.settle_seat():
+		_busy = false
+		if is_inside_tree():
+			_refresh()
+		return
+	Net.quiet = true
+	Net.go_online()
+	var ok: Variant = await Net.signed_in()
+	Net.quiet = false
+	if not is_inside_tree():
+		return
+	if ok == null:
+		_busy = Client.play_solo(_class, 0, "", true)
+		Ui.toast("The leaderboard does not answer. Climbing without it.")
+	else:
+		Client.create_room(_class, 0, "", false, true)
 
 func _daily_blurb() -> Control:
 	return _blurb("One mountain a day, the same for everybody. Three twists change the rules; you see them once you set out. Today: %s." % str(TtProfile.daily_seed()).trim_prefix("DAILY-"))
@@ -412,7 +454,13 @@ func _code_plate() -> Control:
 		c.button_pressed = _lobby["public"]
 		c.toggled.connect(func(on: bool) -> void: Client.set_public(on))
 		h.add_child(c)
-	elif Client.is_local() and str(Client.lan_address()) != "":
+	elif Client.is_lan():
+		var near := Ui.icon(Assets.tex("ui/nearby.png"))
+		near.size_flags_vertical = SIZE_SHRINK_CENTER
+		near.mouse_filter = MOUSE_FILTER_STOP
+		Ui.tip(near, func() -> Array: return [{"title": "Seen nearby", "text": "Everybody on this network has this game in their list under Join a Game. Address and code work too."}])
+		h.add_child(near)
+	if Client.is_local() and str(Client.lan_address()) != "":
 		h.add_child(Ui.label("Address %s" % Client.lan_address(), "text", MenuKit.SOFT, 2))
 	h.add_child(Ui.label("Room code", "text", MenuKit.SOFT, 2))
 	var l := Ui.label(_lobby.code, "huge", Pal.GOLD, 4)

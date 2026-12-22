@@ -50,6 +50,7 @@ func _build() -> void:
 			Ui.toast("The party is getting ready to climb again.", "good"))
 	Client.error.connect(_on_error)
 	_count_up(s)
+	tree_exiting.connect(func() -> void: TtProfile.clear_last_bond())
 
 ## The room may be gone by now; the results stay.
 func _on_error(_code: String, _message: String) -> void:
@@ -128,6 +129,15 @@ func _count_up(s: Dictionary) -> void:
 	Audio.sfx("reward")
 	Fx.burst(self, n.global_position + n.size / 2, [Pal.WHITE, Pal.GOLD, Pal.EMBER], {"count": 24, "speed": 100.0})
 	var mine := str(me().get("class", "Dino"))
+	var gain: Dictionary = TtProfile.last_bond()
+	if not gain.is_empty() and int(gain.gained) > 0:
+		var bar := BondBar.make(gain["class"], 170, gain.before.duplicate())
+		_left.add_child(bar)
+		MenuKit.enter(bar)
+		if gain.unlocked.is_empty():
+			bar.run_to(gain.after, 1.4 * pace)
+		else:
+			_celebrate(gain, bar)
 	var stats: Dictionary = TtProfile.class_stats(mine)
 	if int(stats.get("best_score", 0)) <= int(s.score) and int(s.score) > 0:
 		_note("New best for %s" % MenuKit.hero(mine).name, Pal.GOLD)
@@ -136,8 +146,20 @@ func _count_up(s: Dictionary) -> void:
 	var names := []
 	for e: Dictionary in Net.earned:
 		names.append(e.name)
-	for i in mini(names.size(), 3):
-		_note(names[i] if i < 2 or names.size() == 3 else "and %d more" % (names.size() - 2), Pal.TEAL)
+	# As much as fits under the rest.
+	var fits := maxi(1, 11 - _left.get_child_count())
+	for i in mini(names.size(), fits):
+		_note(names[i] if i < fits - 1 or names.size() <= fits else "and %d more" % (names.size() - fits + 1), Pal.TEAL)
+
+## A new Bond level gets its own moment.
+func _celebrate(gain: Dictionary, bar: BondBar) -> void:
+	await get_tree().create_timer(0.6).timeout
+	if is_inside_tree() and not Ui.has_popup():
+		var d := BondDialog.new().with(gain)
+		Ui.open(d)
+		await d.closed
+	if is_instance_valid(bar):
+		bar.show_state(gain.after)
 
 func _note(text: String, color: Color) -> void:
 	var h := MenuKit.hbox(4)

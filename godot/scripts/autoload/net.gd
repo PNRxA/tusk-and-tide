@@ -12,6 +12,8 @@ const FRIENDLY := {
 	"internal": ["Something broke", "The server had a problem. Your run is saved up to the last step."],
 }
 
+## A screen that says itself what is wrong with the connection sets this.
+var quiet := false
 ## Achievements of the current run, for its last screen.
 var earned: Array[Dictionary] = []
 
@@ -118,18 +120,23 @@ var _leave_seat := false
 
 ## Open the "lobby" or "browser" screen for playing online. Whoever still has a seat on that server decides first what becomes of it.
 func visit(screen: String, with := {}) -> void:
+	if with.get("lan", false) or await settle_seat(str(with.get("address", ""))):
+		Router.go(screen, with)
+
+## Before signing in at `address`: ask what becomes of a seat we hold there. False when the player goes back to it, or stays here.
+func settle_seat(address := "") -> bool:
 	var s := seat()
-	if not s.is_empty() and not with.get("lan", false) and _host(s.url) == _host(with.address if with.get("address", "") != "" else server()):
+	if not s.is_empty() and _host(s.url) == _host(address if address != "" else server()):
 		var m := SeatDialog.new()
 		m.build(s)
 		Ui.open(m)
 		match await m.closed:
 			"rejoin":
 				rejoin()
-				return
+				return false
 			"leave": _leave_seat = true
-			_: return
-	Router.go(screen, with)
+			_: return false
+	return true
 
 func _remember(code: String, class_: String, act: int, floor_: int) -> void:
 	var url := str(Client.server_url())
@@ -225,6 +232,8 @@ func _process(delta: float) -> void:
 	_bar_spin.modulate.a = 0.55 + 0.45 * sin(_since * 6.0)
 
 func _on_disconnected(code: String, reason: String) -> void:
+	if quiet:
+		return
 	var f: Array = FRIENDLY.get(code, ["Disconnected", reason])
 	if Router.busy:
 		await Router.changed

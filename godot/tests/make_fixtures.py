@@ -69,6 +69,30 @@ late["room"]["combat"].update(me=0, hand=[], energy=0)
 pick = view(solo, P[:1])
 pick["me"]["choice"] = dict(prompt="Choose 2 cards to discard", options=[dict(t="card", card=c) for c in HAND], min=2, max=2)
 
+# Kite in the new places: hovering at different heights, Shinies in hand.
+ALT = lambda n: st("altitude", "Altitude", n, "Diving cards spend it all.")
+KH = [
+    card("peck", "Peck", "Ptero", "Attack", 1, "Deal [b]6[/b] damage.", "Enemy", "Starter"),
+    card("swoop", "Swoop", "Ptero", "Attack", 1, "Deal [up]12[/up] damage. Lose all [kw=altitude]Altitude[/kw].", "Enemy", "Starter", tags=["dive"]),
+    card("updraft", "Updraft", "Ptero", "Skill", 1, "Gain [b]2[/b] [kw=altitude]Altitude[/kw] and [b]3[/b] [kw=block]Block[/kw].", rarity="Starter"),
+    card("shiny_button", "Shiny Button", "Ptero", "Skill", 0, "Gain [b]3[/b] [kw=block]Block[/kw]. [kw=exhaust]Exhaust[/kw].", rarity="Special", tags=["shiny"], keywords=["Exhaust"]),
+    card("shiny_spoon", "Shiny Spoon", "Ptero", "Skill", 0, "Apply [b]1[/b] [kw=exposed]Exposed[/kw]. [kw=exhaust]Exhaust[/kw].", "Enemy", "Special", tags=["shiny"], keywords=["Exhaust"]),
+    card("tailwind", "Tailwind", "Ptero", "Skill", 1, "Draw [b]2[/b] cards."),
+]
+KP = [player(1, "Kite", "Ptero", 52, 62), player(2, "Marlow", "Seal", 60, 72, True), player(3, "Kestrel", "Ptero", 20, 62), player(4, "Buzzard", "Ptero", 40, 62)]
+kites = [unit(1, "Kite", "ptero", 52, 62, 9, [ALT(3), MIGHT], player=1, energy=1, hand=6), unit(2, "Marlow", "seal", 60, 72, 0, [], player=2, ready=True, hand=3), unit(3, "Kestrel", "ptero", 20, 62, 4, [ALT(10)], player=3, energy=2, hand=5), unit(4, "Buzzard", "ptero", 40, 62, 0, [], player=4, energy=3, hand=5)]
+def region(id, act, name, foes, tier="Normal", allies=kites, players=KP):
+    v = scene(act, name, foes, tier, allies, players)
+    v["region"] = id
+    v["room"]["combat"]["hand"] = KH
+    v["me"]["deck"] = KH * 2
+    return v
+hop = [unit(10, "Compy", "compy", 9, 14, 0, [], hit(4)), unit(11, "Spitter", "spitter", 30, 38, 0, [], hit(6))]
+marsh = region("saltmarsh", 1, "The Saltmarsh", hop)
+trench = region("trench", 2, "The Sunless Trench", hop)
+trench_boss = region("trench", 2, "The Sunless Trench", [unit(10, "Leviathan", "leviathan", 300, 320, 20, [MIGHT], hit(9, 3))], "Boss")
+bones = region("boneyard", 3, "The Boneyard", hop, allies=kites[:1], players=KP[:1])
+
 OUT.mkdir(exist_ok=True)
-for n, v in dict(combat=view(solo, P[:1]), coop=view(co, P), boss=view(boss, P[:1]), pick=pick, act2=act2, act3=act3, night=night, late=late).items():
+for n, v in dict(combat=view(solo, P[:1]), coop=view(co, P), boss=view(boss, P[:1]), pick=pick, act2=act2, act3=act3, night=night, late=late, marsh=marsh, trench=trench, trench_boss=trench_boss, bones=bones).items():
     (OUT / f"{n}.json").write_text(json.dumps(v, indent=1) + "\n")

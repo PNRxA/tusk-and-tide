@@ -8,8 +8,11 @@ var _taken := Vector2.ZERO
 var _count := -1
 
 func _build() -> void:
-	add_child(MenuKit.bg("act%d" % clampi(int(view.act), 1, 4), 0.35))
-	add_child(MenuKit.motes({1: "motes", 2: "snow", 3: "embers"}.get(int(view.act), "motes"), 24))
+	add_child(MenuKit.bg(Regions.bg(Regions.of(view)), 0.35))
+	var air := Ambient.new()
+	air.setup(Regions.of(view), 0.5)
+	air.z_index = 0
+	add_child(air)
 	var heroes := stand([[Vector2(152, 262), false], [Vector2(488, 262), true], [Vector2(94, 284), false], [Vector2(560, 284), true]])
 	for u: UnitSprite in heroes.values():
 		u.play("cast")

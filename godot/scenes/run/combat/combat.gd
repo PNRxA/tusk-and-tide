@@ -12,7 +12,7 @@ const DRAW := Vector2(20, 336)
 const DISCARD := Vector2(618, 336)
 const EXHAUST := Vector2(590, 336)
 const SHOW_AT := Vector2(311, 150)
-const STATUS_SFX := {"venom": "venom", "chill": "chill", "burning": "burn", "stunned": "stun"}
+const STATUS_SFX := {"venom": "venom", "chill": "chill", "burning": "burn", "stunned": "stun", "gust": "gust", "altitude": "gust", "fair_wind": "gust"}
 
 ## Batches still waiting; raises the animation speed.
 var backlog := 0
@@ -47,6 +47,7 @@ var _hover: UnitNode
 var _timer_text := ""
 var _timer_end := 0
 var _order := []
+var _hints: Hints
 
 func _ready() -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
@@ -113,10 +114,15 @@ func _ready() -> void:
 	_flights.set_anchors_preset(PRESET_FULL_RECT)
 	_flights.mouse_filter = MOUSE_FILTER_IGNORE
 	_hud.add_child(_flights)
+	_hints = Hints.new()
+	_hints.fight = self
+	_hud.add_child(_hints)
 	_hand = Hand.new()
 	_hand.fight = self
 	_hud.add_child(_hand)
-	_hand.play.connect(func(card: Dictionary, target: int) -> void: Game.client.play_card(card.uid, target))
+	_hand.play.connect(func(card: Dictionary, target: int) -> void:
+		_hints.acted("card")
+		Game.client.play_card(card.uid, target))
 	_arrow = AimArrow.new()
 	_arrow.z_index = 30
 	_arrow.visible = false
@@ -166,7 +172,7 @@ func update_view(view: Dictionary) -> void:
 		_latest = cv
 		_bg.texture = _background(view)
 		var a := Ambient.new()
-		a.setup(view.act)
+		a.setup(Regions.of(view))
 		_stage.add_child(a)
 		var mine: Dictionary = Game.player(Game.my_id())
 		_orb.texture = Assets.tex("ui/orb_%s.png" % str(mine.get("class", "neutral")).to_lower())
@@ -175,7 +181,7 @@ func update_view(view: Dictionary) -> void:
 		_sync_mine()
 
 func _background(view: Dictionary) -> Texture2D:
-	var src := Assets.bg("act%d%s" % [view.act, "_boss" if view.room.combat.tier == "Boss" else ""])
+	var src := Assets.bg(Regions.bg(Regions.of(view), view.room.combat.tier == "Boss"))
 	# Extend by a border so the shake never shows an edge.
 	var img := src.get_image()
 	if img.is_compressed():
@@ -349,6 +355,16 @@ func _refresh_buttons() -> void:
 	elif players_turn and living > 1 and not ready_ and done > 0:
 		_note.text = "%d of %d ready" % [done, living]
 
+## For the hints: it is up to me, and the cards are on the table.
+func my_move() -> bool:
+	return not _latest.is_empty() and not _end.disabled and not _i_am_ready() and not _i_am_down() and _flying.is_empty()
+
+func can_play() -> bool:
+	return _hand.any_playable()
+
+func has_block() -> bool:
+	return int(_mine().get("block", 0)) > 0 or _latest.hand.any(func(c: Dictionary) -> bool: return "[kw=block]" in str(c.text))
+
 func _end_help() -> Array:
 	if _left_alone():
 		return [{"title": "Go On", "text": "Nobody else is here. Let the enemies act without waiting for the others. [E]"}]
@@ -361,6 +377,7 @@ func _toggle_ready() -> void:
 		return
 	_hand.cancel()
 	Ui.hide_tip(_end)
+	_hints.acted("end_turn")
 	Game.client.end_turn(not _i_am_ready())
 
 func _on_error(_code: String, _message: String) -> void:
@@ -685,6 +702,10 @@ func _event(e: Dictionary, next: Dictionary, c: Dictionary, view: Dictionary) ->
 					_hand.remove(e.card, e.to == "Exhaust")
 					await _wait(0.03)
 		"card_added":
+			if "shiny" in Game.thing("cards", e.id).get("tags", []):
+				for h: UnitNode in units.values():
+					if h.hero and h.view.player == e.player:
+						_glitter(h)
 			if e.pile != "Hand" and _my_card(e):
 				_show_added(e)
 				await _wait(0.12)
@@ -825,12 +846,29 @@ func _card_played(e: Dictionary, u: UnitNode) -> void:
 		_show_ally_card(card, u, units.get(e.target) if e.get("target") != null else null)
 	if u == null:
 		return
-	if card.kind == "Attack":
+	var tags: Array = card.get("tags", [])
+	if "shiny" in tags:
+		_glitter(u)
+	if "dive" in tags:
+		Audio.sfx("dive")
+		var foes := targets("Enemy")
+		var to := Vector2.INF
+		if e.get("target") != null and units.has(e.target) and not units[e.target].hero:
+			to = units[e.target].position
+		elif card.kind == "Attack" and not foes.is_empty():
+			# Right into the middle of them.
+			to = units[foes[(foes.size() - 1) / 2]].position
+		await u.dive(speed(), to)
+	elif card.kind == "Attack":
 		await u.lunge(speed())
 	else:
 		if card.kind == "Power":
-			Audio.sfx({"dino": "roar_dino", "seal": "bark_seal", "hyrax": "bark_hyrax"}.get(u.view.sprite, "buff"), -4.0)
+			Audio.sfx(MenuKit.bark(u.view.sprite), -4.0)
 		await u.cast(speed())
+
+func _glitter(u: UnitNode) -> void:
+	Audio.sfx("shiny")
+	Fx.burst(_fx, u.position + u.chest(), [Pal.WHITE, Pal.GOLD, Pal.WHITE, Pal.TEAL], {"count": 12, "speed": 60.0, "gravity": 40.0, "life": 0.7, "box": Vector2(18, 24), "size": 1.0})
 
 ## What a team-mate just played, small, above their head.
 func _show_ally_card(card: Dictionary, u: UnitNode, target: UnitNode) -> void:

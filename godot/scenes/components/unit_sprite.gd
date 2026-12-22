@@ -9,6 +9,8 @@ var sheet := {}
 ## Bounds of the drawn body relative to the origin.
 var bounds := Rect2(-24, -48, 48, 48)
 var speed := 1.0
+## What it does between other things: "idle", or "cast" for wings spread in the air.
+var rest := "idle": set = set_rest
 var _spr: Sprite2D
 var _anim := "idle"
 var _t := 0.0
@@ -47,6 +49,14 @@ func set_sprite(sprite_id: String) -> void:
 	bounds = Rect2(_spr.position + Vector2(b[0], b[1]), Vector2(b[2], b[3]))
 	_frame()
 
+func set_rest(a: String) -> void:
+	if rest == a or (a != "idle" and not has_anim(a)):
+		return
+	var resting := _loop
+	rest = a
+	if resting:
+		_anim = rest
+
 func has_anim(a: String) -> bool:
 	return sheet.get("anims", {}).has(a)
 
@@ -56,6 +66,8 @@ func play(a: String) -> void:
 		a = "attack" if a == "cast" and has_anim("attack") else "idle"
 	_anim = a
 	_loop = a == "idle"
+	if _loop:
+		_anim = rest
 	_t = 0.0
 	_frame()
 
@@ -68,7 +80,7 @@ func _process(delta: float) -> void:
 		return
 	_t += delta * speed
 	if not _loop and _t >= length(_anim):
-		_anim = "idle"
+		_anim = rest
 		_loop = true
 		_t = 0.0
 		finished.emit()
