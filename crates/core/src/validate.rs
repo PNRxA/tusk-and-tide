@@ -78,7 +78,7 @@ impl V<'_> {
 
     fn cond(&mut self, c: &Cond, o: Owner) {
         match c {
-            Cond::HpBelowPct(w, _) | Cond::HasBlock(w) | Cond::IntendsAttack(w) => self.who(w, o),
+            Cond::HpBelowPct(w, _) | Cond::HasBlock(w) | Cond::IntendsAttack(w) | Cond::Plays(w, _) => self.who(w, o),
             Cond::Has(w, s) | Cond::StatusAtLeast(w, s, _) => { self.who(w, o); self.status(s); }
             Cond::AtLeast(a, _) => self.amount(a, o),
             Cond::CardIs(f) => self.filter(f),

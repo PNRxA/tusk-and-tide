@@ -137,6 +137,8 @@ data! {
         Party(i32),
         /// Somebody in the fight plays this hero (living or not).
         Hero(Class),
+        /// The selected unit is this hero, e.g. `Plays(Source, Dino)`: Rexa herself did it.
+        Plays(Who, Class),
         Not(Box<Cond>),
         All(Vec<Cond>),
         Any(Vec<Cond>),

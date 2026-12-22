@@ -36,6 +36,8 @@ const STATUSES: &str = r#"[
   (id: "swell", name: "Swell", kind: Buff, text: "x", icon: "x"),
   (id: "ouroboros", name: "Ouroboros", kind: Buff, hooks: [(on: BlockGained, effects: [Block(amount: N(1)), Block(amount: N(1)), Block(amount: StatusOf(Me, "ouroboros"))])], text: "x", icon: "x"),
   (id: "scary", name: "Scary", kind: Debuff, text: "x", icon: "x"),
+  (id: "as_rexa", name: "As Rexa", kind: Buff, hooks: [(on: Attacked, when: Plays(Source, Dino), effects: [Apply(status: "swell", amount: N(1), to: Me)])], text: "x", icon: "x"),
+  (id: "as_marlow", name: "As Marlow", kind: Buff, hooks: [(on: Attacked, when: Plays(Source, Seal), effects: [Apply(status: "high", amount: N(1), to: Me)])], text: "x", icon: "x"),
 ]"#;
 const ENEMIES: &str = r#"[
   (id: "dummy", name: "Dummy", hp: (100, 100), moves: [(id: "wait", name: "Wait", intent: Unknown, effects: [])], ai: Cycle(["wait"]), lore: ""),
@@ -1473,4 +1475,15 @@ fn a_hit_barnacle_grows_a_turn_later() {
     play(&mut r, 1, c, Some(ids[0]));
     end(&mut r, 1);
     assert_eq!((foe(&mut r, 0).status("encrusting"), foe(&mut r, 1).status("encrusting")), (start, start - 1));
+}
+
+#[test]
+fn a_hook_can_ask_which_hero_did_it() {
+    let mut r = fight(1, "dummy");
+    let it = foe(&mut r, 0).id;
+    status(&mut r, it, "as_rexa", 1);
+    status(&mut r, it, "as_marlow", 1);
+    let c = hand(&mut r, 1, &["bite"])[0];
+    play(&mut r, 1, c, Some(it));
+    assert_eq!((foe(&mut r, 0).status("swell"), foe(&mut r, 0).status("high")), (1, 0));
 }

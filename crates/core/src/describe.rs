@@ -476,6 +476,7 @@ impl Writer<'_> {
             Cond::StatusIs(s) => format!("it is {}", self.status(s)),
             Cond::Party(n) => format!("{}+ players are here", b(*n)),
             Cond::Hero(c) => format!("{} is in your party", hero_name(*c)),
+            Cond::Plays(w, c) => format!("{} {} {}", subj(w), if *w == Who::Me { "are" } else { "is" }, hero_name(*c)),
             Cond::Not(c) => match &**c {
                 Cond::Has(w, s) => format!("{} no {}", has(w), self.status(s)),
                 Cond::HasBlock(w) => format!("{} no {}", has(w), block()),

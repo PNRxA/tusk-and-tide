@@ -132,6 +132,7 @@ impl<'a> Look<'a> {
             Cond::StatusIs(s) => ctx.status.as_ref() == Some(s),
             Cond::Party(n) => self.players.len() as i32 >= *n,
             Cond::Hero(class) => self.c.fighters.iter().any(|f| self.player(f.player).is_some_and(|p| p.class == *class)),
+            Cond::Plays(w, class) => any(w, &|u| u.player.and_then(|p| self.player(p)).is_some_and(|p| p.class == *class)),
             Cond::Not(c) => !self.cond(c, ctx, roll),
             Cond::All(v) => v.iter().all(|c| self.cond(c, ctx, roll)),
             Cond::Any(v) => v.iter().any(|c| self.cond(c, ctx, roll)),
