@@ -46,8 +46,17 @@ func press(text: String) -> bool:
 	await Shot.click(self, b.get_global_rect().get_center())
 	return true
 
-func press_c(c: Control) -> void:
-	await Shot.click(self, c.get_global_rect().get_center())
+func press_c(c: Variant) -> void:
+	if c is Control and is_instance_valid(c):
+		await Shot.click(self, c.get_global_rect().get_center())
+
+## A part of the room on screen, or null when the party has moved on in the meantime.
+func part(name_: String, child := -1) -> Variant:
+	var r: Variant = get_tree().current_scene.get("room") if get_tree().current_scene else null
+	var c: Variant = r.get(name_) if r else null
+	if child < 0 or c == null:
+		return c
+	return c.get_child(child) if child < c.get_child_count() else null
 
 func fail(why: String) -> void:
 	printerr("TOUR FAILED: ", why)
@@ -239,7 +248,9 @@ func _step() -> bool:
 				var want: Array = v.map.options.duplicate()
 				# See every kind of room.
 				want.sort_custom(func(a: int, b: int) -> bool: return _taste(v, a) > _taste(v, b))
-				await press_c(run.room._spots[int(want[0])])
+				var spots: Variant = part("_spots")
+				if spots:
+					await press_c(spots.get(int(want[0])))
 			await wait(0.5)
 		"combat":
 			await shoot("combat")
@@ -250,11 +261,11 @@ func _step() -> bool:
 				await wait(0.5)
 			elif not v.room.rewards.is_empty() and (v.room.rewards[0].t != "potion" or v.me.potions.has(null)):
 				await shoot("rewards")
-				await press_c(run.room._list.get_child(0))
+				await press_c(part("_list", 0))
 				await wait(0.4)
 			else:
 				await shoot("rewards_empty")
-				await press_c(run.room._done)
+				await press_c(part("_done"))
 		"shop":
 			await wait(1.0)
 			await shoot("shop")
@@ -263,36 +274,37 @@ func _step() -> bool:
 			for i in v.room.items.size():
 				var it: Dictionary = v.room.items[i]
 				if not it.sold and int(it.price) <= int(mine.gold) and (it.item.t != "potion" or v.me.potions.has(null)):
-					run.room._buy(i, Vector2(300, 200))
+					if run.room.has_method("_buy"):
+						run.room._buy(i, Vector2(300, 200))
 					await wait(0.6)
 					await shoot("shop_bought")
 					return false
-			await press_c(run.room._done)
+			await press_c(part("_done"))
 		"rest":
 			await wait(0.8)
 			await shoot("rest" if not v.room.taken else "rest_done")
 			if mine.ready:
 				return false
 			if v.room.taken:
-				await press_c(run.room._done)
+				await press_c(part("_done"))
 			else:
 				var pick := 0 if float(mine.hp) / mine.max_hp < 0.6 else 1
-				await press_c(run.room._row.get_child(pick))
+				await press_c(part("_row", pick))
 			await wait(0.4)
 		"event":
 			await wait(0.5)
-			if run.room._writing:
+			if part("_writing"):
 				await Shot.click(self, Vector2(320, 300))
 				await wait(0.4)
 			await shoot("blessing" if int(v.floor) == 0 else "event" if not v.room.done else "event_done")
 			if mine.ready:
 				return false
 			if v.room.done:
-				await press_c(run.room._done)
+				await press_c(part("_done"))
 			else:
 				for i in v.room.options.size():
 					if v.room.options[i].enabled:
-						await press_c(run.room._options.get_child(i))
+						await press_c(part("_options", i))
 						break
 			await wait(0.4)
 		"treasure":
@@ -300,7 +312,7 @@ func _step() -> bool:
 			await shoot("treasure" if not v.room.opened else "treasure_open")
 			if mine.ready:
 				return false
-			await press_c(run.room._chest if not v.room.opened else run.room._done)
+			await press_c(part("_chest") if not v.room.opened else part("_done"))
 			await wait(1.5)
 		"over":
 			await wait(5.0)
@@ -310,7 +322,8 @@ func _step() -> bool:
 				await press("Climb Again")
 				await wait(2.0)
 				await shoot("lobby_again")
-				await press("Ready!")
+				if not await press("Set out"):
+					await press("Ready!")
 				await wait(2.0)
 				return false
 			await press("Back to Title")

@@ -118,6 +118,10 @@ func _me() -> Dictionary:
 			return p
 	return {}
 
+## A room of our own on this computer that nobody else can reach.
+func _alone() -> bool:
+	return in_room() and Client.is_local() and not Client.is_lan()
+
 func is_host() -> bool:
 	return in_room() and int(_lobby.host) == Client.player_id()
 
@@ -269,8 +273,8 @@ func _refresh() -> void:
 		_head.remove_child(c)
 		c.queue_free()
 	_head.add_child(MenuKit.gap())
-	(_head.get_child(1) as Label).text = {"daily": "Daily Climb", "join": "Join room %s" % _with.get("code", ""), "quick": "Quick Play"}.get(_mode, "Choose your climber") if not in_room() else "The party gathers"
-	if in_room():
+	(_head.get_child(1) as Label).text = {"daily": "Daily Climb", "join": "Join room %s" % _with.get("code", ""), "quick": "Quick Play"}.get(_mode, "Choose your climber") if not in_room() else ("Choose your climber" if _alone() else "The party gathers")
+	if in_room() and not _alone():
 		_head.add_child(_code_plate())
 	MenuKit.clear(_bottom)
 	var bar := Ui.panel("panel_dark")
@@ -279,7 +283,10 @@ func _refresh() -> void:
 	_bottom.add_child(bar)
 	var row := MenuKit.hbox(10)
 	bar.add_child(row)
-	if in_room():
+	if _alone():
+		row.add_child(_difficulty(300, true))
+		row.add_child(MenuKit.gap())
+	elif in_room():
 		row.add_child(_party())
 		row.add_child(MenuKit.gap())
 		row.add_child(_difficulty(140, is_host()))
@@ -314,7 +321,7 @@ func _go_box() -> Control:
 	var ready_ := bool(_me().get("ready", false))
 	var text := "Set out"
 	if in_room():
-		text = "Not ready" if ready_ else "Ready!"
+		text = "Set out" if _alone() else ("Not ready" if ready_ else "Ready!")
 	elif _mode == "join":
 		text = "Join"
 	elif _mode == "quick":
@@ -333,7 +340,7 @@ func _go_box() -> Control:
 	_go.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	set_meta("first_focus", _go)
 	v.add_child(_go)
-	if in_room():
+	if in_room() and not _alone():
 		var waiting := []
 		for p in _lobby.players:
 			if not p.ready and p.connected:

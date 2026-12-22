@@ -52,6 +52,10 @@ func _build() -> void:
 
 var _going := false
 
+## Nobody waits for anybody here.
+func _show_waiting() -> void:
+	pass
+
 ## After a win the sunrise has the screen to itself for a moment.
 func _linger() -> float:
 	return 2.4 if room.victory and not Fx.reduced else 0.0

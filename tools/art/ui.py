@@ -93,6 +93,10 @@ def controls():
     c = Ic(12); c.p(c.L([(3, 3), (9, 9)], 2.4) | c.L([(9, 3), (3, 9)], 2.4), "red"); save("close", c)
     c = Ic(18); c.f(rr(c, 1, 1, 17, 17, 4), "stone1"); c.o(rr(c, 1, 1, 17, 17, 4), "stone0"); m = c.E(9, 10, 4.4) | c.R(7.6, 3.6, 10.4, 7); c.f(m, "stone0"); c.o(m, "stone2"); save("potion_slot", c)
     c = Ic(16); c.p(c.P(star_pts(8, 7, 5, 0, 8, 8)), "steel"); c.f(c.E(8, 8, 2.2), "stone0"); save("gear", c)
+    c = Ic(16); c.p(rr(c, 1, 2, 15, 11, 3) | c.P([(4, 9.5), (4, 14.6), (9, 9.5)]), "ivory", rr=2); [c.f(c.R(x, 6, x + 2, 8), "stone1") for x in (4, 7, 10)]; save("chat", c)
+    c = Ic(16)
+    for x, y in ((1, 3), (5.7, 1.6), (10.4, 3)): c.p(c.P([(x, y), (x + 4.7, 4.6 - y), (x + 4.7, 16.2 - y), (x, 11.6 + y)]), "ivory", rr=1)
+    [c.f(c.R(x, y, x + 1, y + 1), "ember2") for x, y in ((3, 11), (5, 10), (7, 9), (9, 8))]; c.f(c.R(11, 5, 12, 6) | c.R(13, 5, 14, 6) | c.R(12, 6, 13, 7) | c.R(11, 7, 12, 8) | c.R(13, 7, 14, 8), "red3"); save("map", c)
 
 
 def wedge(c, pts, ws, curve=True):

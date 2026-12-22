@@ -16,7 +16,7 @@ const LINES := [
 	["title", "Type"],
 	["text", "Tiny5. Copyright 2022-2024 The Tiny5 Project Authors."],
 	["text", "Jersey 10. Copyright 2023 The Soft Type Project Authors."],
-	["text", "Pixelify Sans. Copyright 2021 The Pixelify Sans Project Authors."],
+	["text", "Pixelify Sans, letters redrawn. Copyright 2021 The Pixelify Sans Project Authors."],
 	["text", "All three under the SIL Open Font License 1.1. The licence texts ship with the game."],
 	["", ""],
 	["title", "With thanks to"],

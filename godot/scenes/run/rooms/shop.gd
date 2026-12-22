@@ -43,14 +43,14 @@ func say(text: String) -> void:
 		_bubble.queue_free()
 	_bubble = Ui.panel("panel_parchment")
 	_bubble.mouse_filter = MOUSE_FILTER_IGNORE
-	_bubble.add_child(MenuKit.para(text, 112, "text", Color("35203a")))
-	_bubble.position = Vector2(100, 46)
+	_bubble.add_child(MenuKit.para(text, 106, "text", Color("35203a")))
+	_bubble.position = Vector2(104, 48)
 	add_child(_bubble)
 	_talk = 0.5 + text.length() * 0.035
 	var b := _bubble
 	await get_tree().process_frame
 	if is_instance_valid(b):
-		b.position.y = maxf(46, 100 - b.size.y)
+		b.position.y = maxf(48, 102 - b.size.y)
 		var t := b.create_tween()
 		t.tween_interval(3.0 + text.length() * 0.05)
 		t.tween_property(b, "modulate:a", 0.0, 0.4)

@@ -74,8 +74,8 @@ func _ready() -> void:
 	Ui.tip(_code, func() -> Array: return [{"title": "Room %s" % _view.get("code", ""), "text": "Friends can join with this code at any time. Click to copy."}])
 	row.add_child(_code)
 	_social.append(_button(row, Assets.tex("emotes/wave.png"), "Emote [G]", emote_pressed))
-	_social.append(_button(row, null, "Chat [T]", chat_pressed, "..."))
-	_button(row, Assets.tex("map/dot_open.png"), "Map [M]", map_pressed, "Map")
+	_social.append(_button(row, Assets.tex("ui/chat.png"), "Chat [T]", chat_pressed))
+	_button(row, Assets.tex("ui/map.png"), "Map [M]", map_pressed)
 	_button(row, Assets.tex("ui/draw_pile.png"), "Your deck [V]", deck_pressed)
 	_button(row, Assets.tex("ui/gear.png"), "Menu [Esc]", menu_pressed)
 	_relics = HFlowContainer.new()
@@ -101,14 +101,11 @@ func _gap(row: Control, w: int, grow := false) -> void:
 		c.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(c)
 
-func _button(row: Control, tex: Texture2D, title: String, sig: Signal, text := "") -> Button:
+func _button(row: Control, tex: Texture2D, title: String, sig: Signal) -> Button:
 	var b := Button.new()
 	b.theme_type_variation = "Flat"
 	b.focus_mode = FOCUS_NONE
-	if text != "":
-		b.text = text
-	else:
-		b.icon = tex
+	b.icon = tex
 	b.custom_minimum_size.x = 20
 	b.pressed.connect(func() -> void: sig.emit())
 	Ui.tip(b, func() -> Array: return [{"title": title, "text": "", "color": Pal.TEXT}])

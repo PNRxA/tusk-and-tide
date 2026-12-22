@@ -205,9 +205,14 @@ func _show_choice(choice: Variant) -> void:
 	d.build(choice)
 	_choice = d
 	d.closed.connect(func(picks: Variant) -> void:
-		if picks is Array and _choice == d:
-			_choice = null
-			Game.client.choose(picks))
+		if _choice != d:
+			return
+		_choice = null
+		if picks is Array:
+			Game.client.choose(picks)
+		else:
+			# Swept away unanswered, as when the party walks on while a latecomer still picks: ask again.
+			_choice_key = "")
 	Ui.open(d)
 
 # ------------------------------------------------------------------ bars
