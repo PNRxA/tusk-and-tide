@@ -511,11 +511,13 @@ func _step() -> bool:
 			await _fight(v)
 		"rewards":
 			await wait(0.6)
+			# A relic may forbid potions; then a second try is no use either.
+			var next: int = v.room.rewards.find_custom(func(r: Dictionary) -> bool: return r.t != "potion" or v.me.potions.has(null) and stuck < 3)
 			if mine.ready:
 				await wait(0.5)
-			elif not v.room.rewards.is_empty() and (v.room.rewards[0].t != "potion" or v.me.potions.has(null)):
+			elif next >= 0:
 				await shoot("rewards")
-				await press_c(part("_list", 0))
+				await press_c(part("_list", next))
 				await wait(0.4)
 			else:
 				await shoot("rewards_empty")

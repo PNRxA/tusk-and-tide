@@ -23,6 +23,8 @@ var _tabs := {}
 var _stage: Control
 var _hero: UnitSprite
 var _shadow: Control
+## The panel about the climber ends above the bar at the bottom.
+const INFO_HIGH := 226.0
 var _info: PanelContainer
 var _head: HBoxContainer
 var _bottom: Control
@@ -59,7 +61,7 @@ func _ready() -> void:
 	add_child(_late)
 	_info = Ui.panel("panel")
 	_info.position = Vector2(318, 34)
-	_info.custom_minimum_size = Vector2(314, 226)
+	_info.custom_minimum_size = Vector2(314, INFO_HIGH)
 	_info.size = _info.custom_minimum_size
 	add_child(_info)
 	_bottom = Control.new()
@@ -417,6 +419,16 @@ func _fill_info(h: Dictionary) -> void:
 	low.size_flags_vertical = SIZE_EXPAND_FILL
 	v.add_child(low)
 	v.add_child(BondBar.make(_class, 288))
+	_squeeze.call_deferred(v)
+
+## A long relic text takes its room from the space between the lines, not from the bar below.
+func _squeeze(v: VBoxContainer) -> void:
+	var gap := 5
+	while is_instance_valid(v) and gap > 1 and _info.get_combined_minimum_size().y > INFO_HIGH:
+		gap -= 1
+		v.add_theme_constant_override("separation", gap)
+	if is_instance_valid(v):
+		_info.reset_size()
 
 func _way(name_: String, text: String) -> Control:
 	var r := Ui.rich("[color=#85deb1]%s.[/color] %s" % [name_, text])

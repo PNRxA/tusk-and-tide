@@ -170,6 +170,22 @@ func test_climb_loadouts() -> void:
 			check(d._pick.disabled == not all[i].unlocked or not d._pick.visible, "%s: %s" % [all[i].name, d._pick.text])
 		d.cancel()
 		await wait(0.15)
+	# Whatever is in the bag, the panel about the climber stays above the bar.
+	for c: String in MenuKit.CLASSES:
+		var s := await to("lobby", {"mode": "solo", "climb": "Standard"})
+		s._pick(c, false)
+		await wait(0.2)
+		check(s._info.size.y <= s.INFO_HIGH, "%s: the panel is %d high" % [c, s._info.size.y])
+		var worst: Dictionary = {}
+		for l: Dictionary in TtProfile.loadouts(c):
+			if worst.is_empty() or l.relic.text.length() > worst.relic.text.length():
+				worst = l
+		var t: RichTextLabel = s._info.find_children("*", "RichTextLabel", true, false).back()
+		t.text = "[color=#f4d069]%s.[/color] %s" % [worst.relic.name, worst.relic.text]
+		await wait(0.1)
+		s._squeeze(s._info.get_child(-1))
+		await wait(0.1)
+		check(s._info.size.y <= s.INFO_HIGH, "%s with %s: the panel is %d high" % [c, worst.relic.name, s._info.size.y])
 	_done = true
 
 # ------------------------------------------------------------------ on the way
