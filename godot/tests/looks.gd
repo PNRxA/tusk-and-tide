@@ -379,6 +379,10 @@ func _long() -> void:
 			q.deck = cards
 			return q)
 		sum.loop = 3
+		v.mode = "Endless"
+		v.room.victory = n == 1
+		Net.records.assign([{"kind": "loop", "class": "Dino", "value": 3, "before": 1}])
+		Net.earned.assign(cards.slice(0, 9))
 		Game.view = v
 		await open("run")
 		await snap("long_%d" % n, 7.0)

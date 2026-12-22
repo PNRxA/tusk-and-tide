@@ -45,7 +45,7 @@ func _results() -> void:
 	var rest: bool = win and loop > 0
 	var head := ("A Good Place to Rest" if rest else "Dawn") if win else "The Climb Ends"
 	MenuKit.centered(self, head, Vector2(320, 12), "huge", Pal.GOLD if win else Pal.PINK, 6, 500)
-	var line := ("%d mountains climbed. The next one will still be there tomorrow." % loop if rest else Regions.dawn(str(s.get("region", Regions.of(view))))) if win else _epitaph(s)
+	var line := ("%s climbed. The next one will still be there tomorrow." % ("%d mountains" % _climbed(s) if _climbed(s) > 1 else "One mountain") if rest else Regions.dawn(str(s.get("region", Regions.of(view))))) if win else _epitaph(s)
 	MenuKit.centered(self, line, Vector2(320, 48), "text", Pal.TEXT, 3, 620)
 	var a := Ui.panel("panel")
 	a.position = Vector2(8, 72)
@@ -104,6 +104,10 @@ func _rise(p: Control, late: float) -> void:
 	p.modulate.a = 0.0
 	p.create_tween().tween_property(p, "modulate:a", 1.0, 0.25).set_delay(_linger() + late)
 
+## Whole mountains: the one a victory ends on is not in `loop` yet.
+func _climbed(s: Dictionary) -> int:
+	return int(s.get("loop", 0)) + int(bool(room.victory))
+
 func _epitaph(s: Dictionary) -> String:
 	if s.get("killed_by") == null:
 		return "The Spine keeps its secrets for another day."
@@ -140,8 +144,9 @@ func _count_up(s: Dictionary) -> void:
 	var rows := [["Floors climbed", s.floors], ["Enemies beaten", s.enemies_slain], ["Elites beaten", s.elites_slain], ["Bosses beaten", s.bosses_slain]]
 	if int(s.extinction) > 0:
 		rows.append(["Extinction level", s.extinction])
-	if int(s.get("loop", 0)) > 0:
-		rows.append(["Mountains climbed", s.loop])
+	var climbed := _climbed(s)
+	if climbed > 1 or int(s.get("loop", 0)) > 0:
+		rows.append(["Mountains climbed", climbed])
 	var mode := str(s.get("mode", "Daily" if s.daily else "Standard"))
 	if mode != "Standard":
 		var h := MenuKit.hbox(5)
@@ -183,10 +188,11 @@ func _count_up(s: Dictionary) -> void:
 		else:
 			_celebrate(gain, bar)
 	var stats: Dictionary = TtProfile.class_stats(mine)
+	var notes := []
 	if mode != "Custom" and int(stats.get("best_score", 0)) <= int(s.score) and int(s.score) > 0:
-		_note("New best for %s" % MenuKit.hero(mine).name, Pal.GOLD)
+		notes.append(["New best for %s" % MenuKit.hero(mine).name, Pal.GOLD])
 	if room.victory and mode in ["Standard", "Endless"] and int(TtProfile.max_extinction(mine)) == int(s.extinction) + 1:
-		_note("Extinction %d unlocked" % (int(s.extinction) + 1), Pal.RED_LIGHT)
+		notes.append(["Extinction %d unlocked" % (int(s.extinction) + 1), Pal.RED_LIGHT])
 	for r: Dictionary in Net.records:
 		var said := ""
 		match str(r.kind):
@@ -195,14 +201,17 @@ func _count_up(s: Dictionary) -> void:
 			"custom": said = "Best custom climb"
 			"endless": said = "Endless Climb is open"
 		if said != "":
-			_note(said, Pal.PURPLE if r.kind in ["loop", "endless"] else Pal.GOLD)
-	var names := []
+			notes.append([said, Pal.PURPLE if r.kind in ["loop", "endless"] else Pal.GOLD])
 	for e: Dictionary in Net.earned:
-		names.append(e.name)
-	# As much as fits under the rest.
-	var fits := maxi(1, 10 - _left.get_child_count())
-	for i in mini(names.size(), fits):
-		_note(names[i] if i < fits - 1 or names.size() <= fits else "and %d more" % (names.size() - fits + 1), Pal.TEAL)
+		notes.append([e.name, Pal.TEAL])
+	# As much as fits above the seed; the rest is in the tooltip of the last line.
+	var fits := maxi(1, 12 - _left.get_child_count())
+	if notes.size() > fits:
+		var rest := notes.slice(fits - 1)
+		notes = notes.slice(0, fits - 1)
+		notes.append(["and %d more" % rest.size(), Pal.TEAL, rest.map(func(e: Array) -> String: return e[0])])
+	for one: Array in notes:
+		_note(one[0], one[1], one[2] if one.size() > 2 else [])
 
 ## A new Bond level gets its own moment.
 func _celebrate(gain: Dictionary, bar: BondBar) -> void:
@@ -214,8 +223,11 @@ func _celebrate(gain: Dictionary, bar: BondBar) -> void:
 	if is_instance_valid(bar):
 		bar.show_state(gain.after)
 
-func _note(text: String, color: Color) -> void:
+func _note(text: String, color: Color, more := []) -> void:
 	var h := MenuKit.hbox(4)
+	if not more.is_empty():
+		h.mouse_filter = MOUSE_FILTER_STOP
+		Ui.tip(h, func() -> Array: return [{"title": "Also", "text": "\n".join(more)}])
 	var i := Ui.icon(Assets.tex("ui/ready.png"))
 	i.size_flags_vertical = SIZE_SHRINK_CENTER
 	h.add_child(i)

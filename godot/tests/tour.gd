@@ -596,6 +596,7 @@ func _step() -> bool:
 		"over":
 			if int(v.get("loop", 0)) < int(opt.get("loops", "0")):
 				await fail("the climb ended in loop %d, before loop %s" % [int(v.get("loop", 0)), opt.loops])
+				await wait(60.0)
 				return false
 			for i in 20:
 				await wait(0.5)
@@ -721,7 +722,7 @@ func _fight(v: Dictionary) -> void:
 		await wait(0.3)
 		return
 	# Time to lose: the ending has to be seen too.
-	if int(v.floor) > int(opt.get("floors", "99")):
+	if int(v.floor) > int(opt.get("floors", "9999" if opt.has("loops") else "99")):
 		Client.end_turn()
 		await wait(0.4)
 		return

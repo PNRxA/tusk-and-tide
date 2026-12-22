@@ -293,6 +293,36 @@ func test_climb_ending() -> void:
 	Ui.close_all()
 	_done = true
 
+## Three mountains fill the results to the brim: nothing slides under the buttons or over the seed, and all three count.
+func test_climb_long_over() -> void:
+	for n: int in [1, 3]:
+		var f := Shot.fixture("r_over")
+		var v: Dictionary = f.view.duplicate(true)
+		var sum: Dictionary = v.room.summary
+		var relics: Array = TtContent.all("relics").slice(0, 44).map(func(e: Dictionary) -> Dictionary: return e.relic)
+		var cards: Array = TtContent.all("cards").slice(0, 80).map(func(e: Dictionary) -> Dictionary: return e.base)
+		sum.players = range(n).map(func(i: int) -> Dictionary: return sum.players[i % sum.players.size()].merged({"relics": relics, "deck": cards}, true))
+		sum.loop = 2
+		v.merge({"mode": "Endless", "loop": 2}, true)
+		v.room.victory = true
+		Net.records.assign([{"kind": "loop", "class": "Dino", "value": 2, "before": 1}])
+		Net.earned.assign(cards.slice(0, 9))
+		Router.current = ""
+		Game.view = v
+		await to("run")
+		await until(func() -> bool: return "and 8 more" in labels(scene()), "the notes")
+		await wait(0.6)
+		inside(scene(), "long results")
+		var panels := scene().find_children("*", "PanelContainer", true, false).filter(func(p: Control) -> bool: return p.is_visible_in_tree() and p.size.y > 200)
+		check(panels.size() >= 2, "both tables are there")
+		for p: Control in panels:
+			check(p.get_global_rect().end.y <= 326, "a table reaches down to %d" % p.get_global_rect().end.y)
+		check("3 mountains climbed. The next one will still be there tomorrow." in labels(scene()), "three mountains count as three")
+	Net.records.clear()
+	Net.earned.clear()
+	Ui.close_all()
+	_done = true
+
 ## The Journal opens for everybody, with nothing told yet as well.
 func test_climb_journal() -> void:
 	TtProfile.reset_progress()
