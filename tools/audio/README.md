@@ -19,8 +19,8 @@ committed `.ogg` files are the originals: do not delete them to "rebuild".
 The script stops before a request that could leave under 2,000 credits (`--floor`). ElevenLabs' own counter lags by
 minutes, so the script also keeps a ledger in `raw/ledger.json` and trusts the lower figure.
 
-**In Godot.** Every music file except `victory` and `defeat` is a loop: set `loop = true` on the `AudioStreamOggVorbis`
-(in the import settings or in code), with loop offset 0. Loops are a whole number of bars. The end is already crossfaded into the start.
+**In Godot.** Every music file except `victory` and `defeat` is a loop, and its `.import` file sets `loop=true`,
+with loop offset 0. Loops are a whole number of bars. The end is already crossfaded into the start.
 `campfire` is a one-shot; overlap plays or crossfade it for a bed.
 
 **Levels.** Music is -18 LUFS. Every effect peaks at -3 dB, tiny ones included, so turn `ui_hover`, `card_hover` and
