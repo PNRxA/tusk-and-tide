@@ -1,0 +1,36 @@
+//! Evolves decks that play as many cards in one turn as possible, to find endless combos.
+//! `cargo run --release -p tt-core --example loops -- [deck size] [relics] [rounds]`
+use rand::Rng;
+use tt_core::{bot, content::content, model::stream, schema::*};
+
+/// The rules stop a turn here anyway.
+const CAP: usize = tt_core::tune::MAX_PLAYS as usize;
+
+fn main() {
+    let arg = |i: usize, d: usize| std::env::args().nth(i).and_then(|x| x.parse().ok()).unwrap_or(d);
+    let (size, relics, rounds) = (arg(1, 14), arg(2, 3), arg(3, 3000));
+    let db = content();
+    std::thread::scope(|s| for class in [Class::Dino, Class::Seal, Class::Hyrax] { s.spawn(move || {
+        let own_pool = match class { Class::Dino => Pool::Dino, Class::Seal => Pool::Seal, Class::Hyrax => Pool::Hyrax };
+        let ok = |p: Pool| p == own_pool || p == Pool::Neutral;
+        let cards: Vec<&Id> = db.cards.values().filter(|c| ok(c.pool) && c.rarity != Rarity::Special && !c.coop_only).map(|c| &c.id).collect();
+        let shiny: Vec<&Id> = db.relics.values().filter(|r| ok(r.pool) && r.rarity != Rarity::Starter).map(|r| &r.id).collect();
+        for lap in 0..4 {
+            let mut rng = stream(&format!("{class:?}{lap}"), "evolve");
+            let mut deck: Vec<Id> = (0..size).map(|_| cards[rng.random_range(0..cards.len())].clone()).collect();
+            let mut own: Vec<Id> = (0..relics).map(|_| shiny[rng.random_range(0..shiny.len())].clone()).collect();
+            let mut top = 0;
+            for _ in 0..rounds {
+                let (mut d, mut o) = (deck.clone(), own.clone());
+                for _ in 0..rng.random_range(1..3) { let i = rng.random_range(0..size); d[i] = cards[rng.random_range(0..cards.len())].clone(); }
+                if relics > 0 && rng.random_range(0..3) == 0 { let i = rng.random_range(0..relics); o[i] = shiny[rng.random_range(0..shiny.len())].clone(); }
+                if d.iter().any(|x| d.iter().filter(|y| *y == x).count() > 3) || o.iter().any(|x| o.iter().filter(|y| *y == x).count() > 1) { continue; }
+                let n = bot::longest_turn(class, &d, &o, CAP, 3);
+                if n >= top { (top, deck, own) = (n, d, o); }
+                if top >= CAP { break; }
+            }
+            deck.sort(); own.sort();
+            println!("{class:?} {lap}: {top} cards in a turn\n   {}\n   {}", deck.join(" "), own.join(" "));
+        }
+    }); });
+}

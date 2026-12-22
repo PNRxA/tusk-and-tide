@@ -62,6 +62,15 @@ impl Fight<'_> {
         let Some(u) = look.unit(id).filter(|u| u.alive) else { return };
         if !look.can_act(id) { self.ev.push(GameEvent::Popup { unit: id, text: "Stunned".into() }); return; }
         let Some(m) = look.next_move(u) else { return };
+        let changing = match self.db.enemies.get(&u.sprite).map(|d| &d.ai) {
+            Some(Ai::Phases { phases, .. }) if u.forced => u.phase.checked_sub(1).and_then(|i| phases.get(i)),
+            _ => None,
+        };
+        if let Some(p) = changing && let Some(u) = self.unit(id) {
+            if p.sprite.is_some() { u.form.clone_from(&p.sprite); }
+            let sprite = u.form.clone().unwrap_or_else(|| u.sprite.clone());
+            self.ev.push(GameEvent::PhaseChanged { unit: id, sprite, name: m.name.clone() });
+        }
         if let Some(u) = self.unit(id) {
             u.next = None;
             u.forced = false;

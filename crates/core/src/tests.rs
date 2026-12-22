@@ -41,7 +41,7 @@ const ENEMIES: &str = r#"[
   (id: "brute", name: "Brute", hp: (100, 100), hooks: [(on: CombatStart, effects: [Apply(status: "scary", amount: N(2), to: AllFoes)])],
      moves: [(id: "hit", name: "Hit", intent: Attack, effects: [Damage(amount: N(10))]), (id: "hex", name: "Hex", intent: Debuff, effects: [Apply(status: "exposed", amount: N(2), to: AllFoes)])], ai: Cycle(["hit", "hex"]), lore: ""),
   (id: "boss", name: "Boss", hp: (100, 100), moves: [(id: "a", name: "A", intent: Attack, effects: [Damage(amount: N(3))]), (id: "t", name: "T", intent: Buff, effects: [Apply(status: "might", amount: N(3), to: Me)]), (id: "b", name: "B", intent: Attack, effects: [Damage(amount: N(4), times: N(2))])],
-     ai: Phases(start: Cycle(["a"]), phases: [(below_pct: 50, transition: "t", ai: Cycle(["b"]))]), lore: ""),
+     ai: Phases(start: Cycle(["a"]), phases: [(below_pct: 50, transition: "t", sprite: "boss_2", ai: Cycle(["b"]))]), lore: ""),
   (id: "slime", name: "Slime", hp: (6, 6), hooks: [(on: Died, effects: [Summon(enemy: "dummy", count: N(2))])], moves: [(id: "wait", name: "Wait", intent: Unknown, effects: [])], ai: Cycle(["wait"]), lore: ""),
 ]"#;
 const RELICS: &str = r#"[
@@ -280,6 +280,17 @@ fn runaway_combos_end() {
 }
 
 #[test]
+fn a_turn_has_a_last_card() {
+    let mut r = fight(1, "dummy");
+    for _ in 0..crate::tune::MAX_PLAYS { let c = give(&mut r, 1, "tax"); play(&mut r, 1, c, None); }
+    let c = give(&mut r, 1, "tax");
+    assert!(r.apply(1, Command::PlayCard { card: c, target: None }).is_err());
+    end(&mut r, 1);
+    let c = give(&mut r, 1, "tax");
+    play(&mut r, 1, c, None);
+}
+
+#[test]
 fn echo_and_grow() {
     let mut r = fight(1, "dummy");
     let u = hand(&mut r, 1, &["twice", "grow", "bite"]);
@@ -313,7 +324,11 @@ fn phases_interrupt_once() {
     let c = hand(&mut r, 1, &["bite"])[0];
     play(&mut r, 1, c, None);
     assert_eq!(foe(&mut r, 0).next.as_deref(), Some("t"));
-    end(&mut r, 1);
+    let sprite = |r: &Run| { let RoomView::Combat { combat } = r.view(1).room else { panic!() }; combat.enemies[0].sprite.clone() };
+    assert_eq!(sprite(&r), "boss", "changes when the transition plays, not when it is announced");
+    let ev = r.apply(1, Command::EndTurn { ready: true }).unwrap();
+    assert_eq!(ev.iter().filter(|e| matches!(e, GameEvent::PhaseChanged { sprite, name, .. } if sprite == "boss_2" && name == "T")).count(), 1);
+    assert_eq!(sprite(&r), "boss_2");
     assert_eq!((foe(&mut r, 0).status("might"), foe(&mut r, 0).next.as_deref()), (3, Some("b")));
     end(&mut r, 1);
     assert_eq!((hero(&mut r, 1).hp, foe(&mut r, 0).next.as_deref()), (80 - 14, Some("b")));
@@ -634,7 +649,7 @@ fn majority_picks_the_path() {
 #[test]
 fn coop_scales_enemies() {
     let mut r = fight(3, "brute");
-    assert_eq!(foe(&mut r, 0).max_hp, 100 + 2 * crate::tune::coop_hp_pct(Tier::Easy));
+    assert_eq!(foe(&mut r, 0).max_hp, 100 + crate::tune::coop_hp_pct(Tier::Easy, 3));
     let RoomView::Combat { combat } = r.view(1).room else { panic!() };
     let shown = combat.enemies[0].intent.as_ref().unwrap().damage.unwrap();
     for p in 1..=3 { end(&mut r, p); }

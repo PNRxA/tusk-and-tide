@@ -235,7 +235,7 @@ wire! {
     pub struct UnitView {
         pub id: UnitId,
         pub name: String,
-        /// Enemy def id, or "dino" / "seal" / "hyrax".
+        /// Enemy def id (or its current phase's sprite), or "dino" / "seal" / "hyrax".
         pub sprite: String,
         pub player: Option<PlayerId>,
         pub hp: i32, pub max_hp: i32, pub block: i32,
@@ -268,6 +268,8 @@ wire! {
         CardAdded { player: PlayerId, id: Id, pile: Pile },
         CardTransformed { player: PlayerId, card: CardUid, into: Id },
         Shuffled { player: PlayerId },
+        /// A boss enters its next phase; comes right before the `EnemyMove` of the transition, whose name it carries.
+        PhaseChanged { unit: UnitId, sprite: String, name: String },
         EnemyMove { unit: UnitId, name: String, intent: Intent },
         Damage { from: Option<UnitId>, to: UnitId, amount: i32, blocked: i32, attack: bool },
         BlockGained { unit: UnitId, amount: i32 },

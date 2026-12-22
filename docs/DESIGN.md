@@ -27,7 +27,7 @@ Humour comes from character, never memes. Everything is original: no names, text
 - **All players act simultaneously** in one shared player phase; the server serialises commands. When every living, connected
   player is ready, players' TurnEnd hooks run, then enemies act in order. Un-readying is allowed until then.
 - Enemy attacks hit **every living player**; `Who::RandomFoe` etc. for single-target ones. Intent damage is shown per viewer.
-- Enemy HP x (1 + 0.85 per extra player) [bosses/elites 1 + 0.95], fixed when combat starts. Enemy block-gains scale x(1+0.5 per extra).
+- Enemy HP and attack damage grow with the party (x2.1 / x3 / x4 HP, +15% / +32% / +46% damage for 2 / 3 / 4 players; exact numbers in `crates/core/src/tune.rs`), fixed when combat starts. Enemy block-gains scale x(1+0.5 per extra).
 - A player at 0 HP is **downed** (out of the fight, hand discarded). If the fight is won they return with 1 HP + 15% max HP.
   If all are downed the run ends. Disconnected players: hidden ready=true, take damage as usual but only half.
 - Rewards, shops, events, chests and rest actions are **personal**; every player gets their own. Map path = vote; majority wins,

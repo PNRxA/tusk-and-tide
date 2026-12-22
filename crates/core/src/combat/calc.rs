@@ -235,6 +235,7 @@ impl<'a> Look<'a> {
             return Some("You cannot play this kind of card");
         }
         if self.cost(f, card).is_some_and(|c| c > f.energy) { return Some("Not enough Energy"); }
+        if f.played >= tune::MAX_PLAYS { return Some("Worn out until next turn"); }
         if face.targeting != Targeting::None && self.targets(face.targeting, f.unit).is_empty() { return Some("No one to target"); }
         None
     }

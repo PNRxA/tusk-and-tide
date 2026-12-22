@@ -1,10 +1,14 @@
 //! Balance knobs, all in one place.
 use crate::schema::Tier;
 
-/// Extra enemy HP per player after the first, in percent.
-pub fn coop_hp_pct(tier: Tier) -> i32 { match tier { Tier::Elite | Tier::Boss => 115, _ => 105 } }
-/// Extra enemy attack damage per player after the first, in percent.
-pub const COOP_DAMAGE_PCT: i32 = 18;
+/// Extra enemy HP in percent, for a party of `n`. Grows faster than the party: focus fire and
+/// party-wide buffs make each extra player worth more than the last.
+pub fn coop_hp_pct(tier: Tier, n: i32) -> i32 {
+    let big = matches!(tier, Tier::Elite | Tier::Boss);
+    match n { ..=1 => 0, 2 => if big { 110 } else { 100 }, 3 => if big { 210 } else { 195 }, _ => if big { 315 } else { 290 } }
+}
+/// Extra enemy attack damage in percent, for a party of `n`.
+pub fn coop_damage_pct(n: i32) -> i32 { match n { ..=1 => 0, 2 => 15, 3 => 32, _ => 46 } }
 /// Extra enemy Block per player after the first, in percent.
 pub const COOP_BLOCK_PCT: i32 = 50;
 
@@ -27,6 +31,9 @@ pub const EASY_FIGHTS: i32 = 3;
 /// Extinction bonuses to enemy numbers, percent.
 pub const EXT_DAMAGE_PCT: i32 = 12;
 pub const EXT_HP_PCT: i32 = 10;
+
+/// Cards one player may play in a turn. Endless combos exist; the rest of the party should not have to watch.
+pub const MAX_PLAYS: i32 = 60;
 
 /// From this turn on every enemy gains Might each turn, so no fight can stall forever.
 pub const RESTLESS_TURN: i32 = 40;

@@ -63,7 +63,7 @@
             (id: "last_light", name: "Last Light", intent: AttackDebuff, effects: [Damage(amount: N(11), times: N(2)), Apply(status: "burning", amount: N(4), to: AllFoes)]),
             (id: "starfall_again", name: "Starfall, Again", intent: AttackDefend, effects: [Damage(amount: StatusOf(Me, "falling_star")), Block(amount: N(20))]),
         ],
-        ai: Phases(start: Open(["hum", "shed"], Cycle(["fracture", "hum", "shed"])), phases: [(below_pct: 70, transition: "hatch", ai: Cycle(["claw_the_sky", "devour_hour", "constellation", "extinction"])), (below_pct: 33, transition: "collapse", ai: Cycle(["starfall", "last_light", "starfall_again"]))]),
+        ai: Phases(start: Open(["hum", "shed"], Cycle(["fracture", "hum", "shed"])), phases: [(below_pct: 70, transition: "hatch", sprite: "long_night_2", ai: Cycle(["claw_the_sky", "devour_hour", "constellation", "extinction"])), (below_pct: 33, transition: "collapse", sprite: "long_night_3", ai: Cycle(["starfall", "last_light", "starfall_again"]))]),
         lore: "It has been falling for sixty-six million years. It would like to land.",
     ),
 ]

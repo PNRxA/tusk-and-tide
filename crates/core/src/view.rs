@@ -65,7 +65,7 @@ impl Look<'_> {
         let f = self.fighter(u.id);
         let away = u.player.and_then(|p| self.player(p)).is_some_and(|p| !p.connected);
         UnitView {
-            id: u.id, name: u.name.clone(), sprite: u.sprite.clone(), player: u.player, hp: u.hp, max_hp: u.max_hp, block: u.block, alive: u.alive,
+            id: u.id, name: u.name.clone(), sprite: u.form.as_ref().unwrap_or(&u.sprite).clone(), player: u.player, hp: u.hp, max_hp: u.max_hp, block: u.block, alive: u.alive,
             statuses: u.statuses.iter().filter_map(|s| {
                 let d = self.db.statuses.get(&s.id)?;
                 Some(StatusView { id: s.id.clone(), name: d.name.clone(), kind: d.kind, amount: s.n, text: status_text(d, s.n, self.chill_limit(u)), show_amount: d.stacks })

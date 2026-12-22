@@ -545,10 +545,10 @@ impl Run {
         };
         for p in &mut self.players { p.here = Here::default(); }
         let party = self.players.iter().filter(|p| !p.catching_up).count().max(1) as i32;
-        let (ext, extra) = (self.cfg.extinction, party - 1);
+        let ext = self.cfg.extinction;
         let (dmg_at, hp_at) = match def.tier { Tier::Elite => (3, 8), Tier::Boss => (4, 9), _ => (2, 7) };
-        let mut hp = 100 + tune::coop_hp_pct(def.tier) * extra;
-        let mut damage = tune::COOP_DAMAGE_PCT * extra;
+        let mut hp = 100 + tune::coop_hp_pct(def.tier, party);
+        let mut damage = tune::coop_damage_pct(party);
         if ext >= hp_at { hp += hp * tune::EXT_HP_PCT / 100; }
         if ext >= dmg_at { damage += tune::EXT_DAMAGE_PCT; }
         if self.has_twist(Twist::BigGame) { hp += hp / 5; }

@@ -53,6 +53,9 @@ pub struct Unit {
     /// `next` is a phase transition and must not be replaced.
     pub forced: bool,
     pub phase: usize,
+    /// Sprite of the current phase, when it is not the usual one.
+    #[serde(default)]
+    pub form: Option<Id>,
     pub cursors: BTreeMap<String, usize>,
     pub last: Vec<Id>,
     pub stolen: Vec<(PlayerId, i32)>,
@@ -197,7 +200,7 @@ impl Fight<'_> {
         let Some(p) = self.player(pid) else { return };
         let unit = Unit {
             id, name: p.name.clone(), sprite: class_sprite(p.class).into(), player: Some(pid), hp: p.hp, max_hp: p.max_hp, block: 0, alive: true,
-            statuses: vec![], hp_lost: 0, freezes: 0, hooks: vec![], next: None, forced: false, phase: 0, cursors: BTreeMap::new(), last: vec![], stolen: vec![],
+            statuses: vec![], hp_lost: 0, freezes: 0, hooks: vec![], next: None, forced: false, phase: 0, form: None, cursors: BTreeMap::new(), last: vec![], stolen: vec![],
         };
         for h in p.relics.iter_mut().flat_map(|r| r.hooks.iter_mut()) { h.turn = false; h.combat = false; }
         let mut draw: Vec<Card> = p.deck.iter().map(|c| Card::new(c.uid, &c.id, c.up)).collect();
@@ -238,7 +241,7 @@ impl Fight<'_> {
         self.c.next_unit += 1;
         self.c.units.push(Unit {
             id: uid, name: def.name.clone(), sprite: id.into(), player: None, hp, max_hp: hp, block: 0, alive: true, statuses: vec![], hp_lost: 0, freezes: 0,
-            hooks: vec![], next: None, forced: false, phase: 0, cursors: BTreeMap::new(), last: vec![], stolen: vec![],
+            hooks: vec![], next: None, forced: false, phase: 0, form: None, cursors: BTreeMap::new(), last: vec![], stolen: vec![],
         });
         for (s, n) in &def.start { self.set_status(uid, s, *n); }
         Some(uid)

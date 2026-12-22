@@ -203,3 +203,41 @@ fn score(run: &Run, id: PlayerId) -> f64 {
     }
     s + f64::from(f.energy) * 0.9 + f.hand.len() as f64 * 0.7
 }
+
+/// How many cards one player gets to play in a turn with this deck against a foe that never dies,
+/// up to `cap`. Tries a few times, always playing the cheapest card it can. Finds endless combos.
+pub fn longest_turn(class: Class, deck: &[Id], relics: &[Id], cap: usize, tries: u64) -> usize {
+    let mut best = 0;
+    for t in 0..tries {
+        let seed = format!("loop{t}");
+        let mut rng = stream(&seed, "bot");
+        let mut run = Run::new(RunConfig { code: String::new(), seed, extinction: 0, daily: false });
+        run.add_player(1, "Bot", class);
+        let cards: Vec<Card> = deck.iter().map(|id| run.new_card(id, 1)).collect();
+        let p = &mut run.players[0];
+        (p.deck, p.max_hp, p.hp) = (cards, 9999, 9999);
+        p.relics.extend(relics.iter().map(|id| Relic { id: id.clone(), hooks: vec![] }));
+        run.fight(run.db.encounters.values().find(|e| e.tier == Tier::Boss).map(|e| e.id.clone()));
+        let mut plays = 0;
+        let mut turn = 1;
+        for _ in 0..cap * 4 {
+            let Room::Combat(c) = &mut run.room else { break };
+            for u in &mut c.units { if u.player.is_none() { u.max_hp = 90_000; u.hp = 90_000; } }
+            if c.turn != turn { turn = c.turn; plays = 0; if turn > 4 { break; } }
+            let look = Look { c, players: &run.players, db: run.db };
+            let Some(f) = c.fighter(1) else { break };
+            let cmd = if f.pending.is_some() { choice(&run, &run.players[0], &mut rng).unwrap_or(Command::Proceed) }
+            else {
+                let able = f.hand.iter().filter(|x| look.why_not(f, x).is_none()).min_by_key(|x| (look.cost(f, x), rng.random_range(0..100)));
+                able.map_or(Command::EndTurn { ready: true }, |x| {
+                    let targets = x.face(run.db).map(|x| look.targets(x.targeting, f.unit)).unwrap_or_default();
+                    Command::PlayCard { card: x.uid, target: targets.first().copied() }
+                })
+            };
+            let play = matches!(cmd, Command::PlayCard { .. });
+            if run.apply(1, cmd).is_ok() && play { plays += 1; best = best.max(plays); }
+            if plays >= cap { return cap; }
+        }
+    }
+    best
+}

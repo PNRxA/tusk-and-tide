@@ -368,7 +368,13 @@ data! {
         /// When HP first drops below pct: interrupt, do `transition` next, then use the new ai.
         Phases { start: Box<Ai>, phases: Vec<Phase> },
     }
-    pub struct Phase { pub below_pct: i32, pub transition: Id, pub ai: Ai }
+    pub struct Phase {
+        pub below_pct: i32,
+        pub transition: Id,
+        pub ai: Ai,
+        /// Sprite from the transition move onwards, when it differs from the enemy's id.
+        #[serde(default)] pub sprite: Option<Id>,
+    }
 
     pub struct EnemyDef {
         pub id: Id,
