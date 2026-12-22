@@ -40,6 +40,24 @@
       "loop": true,
       "prompt": "Card battle music beneath a falling star frozen over a mountain summit. D minor, 104 BPM, 4/4. Cosmic pipe organ chords, fast glittering chiptune arpeggios, deep synth bass, distant timpani, the motif D-F-A-G-A slow and huge. Vast, eerie, resolute. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
     },
+    "saltmarsh": {
+      "source": "music",
+      "seconds": 50,
+      "loop": true,
+      "prompt": "Card battle music on a grey-gold tidal saltmarsh of mangroves and wrecked boats. D minor with dorian colour, 92 BPM, 4/4. Wheezy concertina plays the motif D-F-A-G-A, plucked bouzouki and pizzicato strings roll underneath like a slow tide, upright bass, soft frame drum and shaker, small square-wave lead accents. Salty, sly, wistful, steady enough to loop for hours. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "trench": {
+      "source": "music",
+      "seconds": 50,
+      "loop": true,
+      "prompt": "Card battle music on a sunless deep sea floor beside a drowned city. D minor, 88 BPM, 4/4. A steady repeating groove: warm triangle-wave bass and muted low drum, sonar-like echoing plucks in constant eighth notes, soft bubbling percussion, deep bells playing the motif D-F-A-G-A every four bars, low wordless choir pads. All instruments play throughout at the same volume, repeating one eight-bar phrase with small variations, no build-up. Dark, mysterious, glowing. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "boneyard": {
+      "source": "music",
+      "seconds": 50,
+      "loop": true,
+      "prompt": "Card battle music in a white desert of giant restless fossils at dusk. D minor with phrygian colour, 108 BPM, 4/4. Dry bone rattles, woodblocks and frame drum groove, breathy bone flute plays the motif D-F-A-G-A, dusty twanging acoustic guitar riff, upright bass, gritty square-wave accents. Parched, swaggering, haunted, wry. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
     "elite": {
       "source": "music",
       "seconds": 36,
@@ -50,7 +68,8 @@
       "source": "music",
       "seconds": 54,
       "loop": true,
-      "prompt": "Boss battle music for a pixel art fantasy game. D minor, 148 BPM, 4/4. Driving taiko and snare, galloping string ostinato, heroic horns and square-wave lead trading the motif D-F-A-G-A, pumping chip bass. Relentless, heroic, high stakes. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+      "prompt": "Boss battle music for a pixel art fantasy game. D minor, 148 BPM, 4/4. Driving taiko and snare, galloping string ostinato, heroic horns and square-wave lead trading the motif D-F-A-G-A, pumping chip bass. Relentless, heroic, high stakes. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade.",
+      "seam_lift": 4
     },
     "final_boss": {
       "source": "music",
@@ -296,6 +315,37 @@
       "source": "sfx",
       "seconds": 1.4,
       "prompt": "Reward collected, cheerful short rising jingle of marimba and 8-bit chime"
+    },
+    "ptero_cry": {
+      "source": "sfx",
+      "seconds": 1.2,
+      "prompt": "Young pterosaur cry, sharp vain screech with a slightly comic crack at the end"
+    },
+    "dive": {
+      "source": "sfx",
+      "seconds": 0.9,
+      "prompt": "Flying creature dives steeply, fast falling whistling whoosh"
+    },
+    "gust": {
+      "source": "sfx",
+      "seconds": 1.1,
+      "highpass": 100,
+      "prompt": "Sudden gust of wind rushing past, airy hissing whoosh, bright and breathy"
+    },
+    "shiny": {
+      "source": "sfx",
+      "seconds": 0.7,
+      "prompt": "Small shiny metal trinket picked up, bright glinting tinkle"
+    },
+    "bond_up": {
+      "source": "sfx",
+      "seconds": 1.6,
+      "prompt": "Friendship level up, warm rising marimba and wooden flute flourish ending in a bright 8-bit chime"
+    },
+    "unlock": {
+      "source": "sfx",
+      "seconds": 1.3,
+      "prompt": "New item unlocked, cheerful rising 8-bit arpeggio chime with a sparkling, ringing last note"
     }
   }
 }

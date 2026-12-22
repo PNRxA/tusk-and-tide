@@ -37,7 +37,7 @@ RAW = HERE / "raw"
 OUT = HERE.parent.parent / "godot" / "assets" / "audio"
 API = "https://api.elevenlabs.io/v1"
 SR = 44100
-# Credits per second of audio, measured on a Starter plan in December 2026.
+# Credits per second of audio, measured in December 2026.
 COST = {"music": 30, "sfx": 10}
 
 
@@ -53,29 +53,32 @@ def request(path, body=None):
         return r.read()
 
 
-def reported():
-    """Credits left according to the API. This can lag minutes behind what was really spent."""
+def subscription():
+    """(credits left, plan limit) according to the API. This can lag minutes behind what was really spent."""
     for attempt in range(6):
         try:
             s = json.loads(request("user/subscription"))
-            return s["character_limit"] - s["character_count"]
+            return s["character_limit"] - s["character_count"], s["character_limit"]
         except urllib.error.HTTPError as err:
             if err.code != 429 or attempt == 5:
                 raise
             time.sleep(10 * (attempt + 1))
 
 
-def ledger():
-    """Our own record of the last day's paid requests: [time, credits reported before it, estimate]."""
+def ledger(limit):
+    """Our own record of the last day's paid requests: [time, credits reported before it, estimate, plan limit].
+
+    Rows from before a change of plan say nothing about the present balance, so they are left out.
+    """
     path = RAW / "ledger.json"
     rows = json.loads(path.read_text()) if path.exists() else []
-    return [r for r in rows if r[0] > time.time() - 86400]
+    return [r for r in rows if r[0] > time.time() - 86400 and r[3:] == [limit]]
 
 
 def remaining():
     """The most pessimistic reading of the reported figure and our own ledger."""
-    left, spent = reported(), 0
-    for _, before, cost in reversed(ledger()):
+    (left, limit), spent = subscription(), 0
+    for _, before, cost, _ in reversed(ledger(limit)):
         spent += cost
         left = min(left, before - spent)
     return left
@@ -83,7 +86,8 @@ def remaining():
 
 def record(cost):
     RAW.mkdir(exist_ok=True)
-    rows = ledger() + [[time.time(), reported(), cost]]
+    left, limit = subscription()
+    rows = ledger(limit) + [[time.time(), left, cost, limit]]
     (RAW / "ledger.json").write_text(json.dumps(rows))
 
 
@@ -168,6 +172,13 @@ def fade(x, seconds_in, seconds_out):
     x[:a] *= np.linspace(0, 1, a)[:, None]
     x[-b:] *= (np.cos(np.linspace(0, np.pi, b)) * 0.5 + 0.5)[:, None]
     return x
+
+
+def highpass(x, hz):
+    """Remove rumble nobody can hear but which would use up the peak level (manifest "highpass", in Hz)."""
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    gain = 1 / np.sqrt(1 + (hz / np.maximum(f, 1e-3)) ** 8)
+    return np.fft.irfft(np.fft.rfft(x, axis=0) * gain[:, None], len(x), axis=0)
 
 
 def soft_limit(x, ceiling=0.84, knee=0.6):
@@ -264,6 +275,18 @@ def seam(x):
     return float(np.abs(x[0] - x[-1]).max() / (np.percentile(step, 99.9) + 1e-9)), float(level)
 
 
+def lift_seam(x, gain_db, seconds=0.6):
+    """Raise a dip just before the loop point (manifest "seam_lift", in dB), so the restart does not jump out.
+
+    A smooth bump centred on the last 250 ms; it wraps round the end, so the gain is continuous there.
+    """
+    n = int(SR * seconds)
+    at = (np.arange(n) - n // 2 - SR // 8) % len(x)
+    x = x.copy()
+    x[at] *= 10 ** (gain_db * np.hanning(n) / 20)[:, None]
+    return x
+
+
 # ---------------------------------------------------------------- synth (free sounds)
 
 def note(name):
@@ -327,11 +350,15 @@ def build(e):
         x = decode(RAW / f"{e['id']}.mp3", 2)
         if e.get("loop"):
             x = make_loop(x)
+            if e.get("seam_lift"):
+                x = lift_seam(x, e["seam_lift"])
         else:
             x = fade(trim(x, -48), 0.003, e.get("fade", 1.0))
         return to_loudness(x, -18)
     x = SYNTHS[e["id"]]()[:, None] if e["source"] == "synth" else decode(RAW / f"{e['id']}.mp3", 1)
     x -= x.mean(axis=0)
+    if e.get("highpass"):
+        x = highpass(x, e["highpass"])
     x = tame(trim(x, -46))
     x = trim(x, -40)[:int(SR * e.get("max_seconds", 9))]
     x = fade(x, 0.002, min(0.25, len(x) / SR * 0.3))

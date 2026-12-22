@@ -15,13 +15,16 @@ python3 tools/audio/generate.py --check             # verify the committed files
 Raw downloads are cached in `raw/`, which is git-ignored. A new take never sounds the same as the old one, so the
 committed `.ogg` files are the originals: do not delete them to "rebuild".
 
-**Credits.** Music costs about 30 credits a second and sound effects about 10 (Starter plan, December 2026).
+**Credits.** Music costs about 30 credits a second and sound effects about 10 (December 2026).
 The script stops before a request that could leave under 2,000 credits (`--floor`). ElevenLabs' own counter lags by
 minutes, so the script also keeps a ledger in `raw/ledger.json` and trusts the lower figure.
 
 **In Godot.** Every music file except `victory` and `defeat` is a loop, and its `.import` file sets `loop=true`,
 with loop offset 0. Loops are a whole number of bars. The end is already crossfaded into the start.
 `campfire` is a one-shot; overlap plays or crossfade it for a bed.
+
+**Fixes in post-processing.** Optional manifest keys, free to change: `seam_lift` (dB) raises a dip just before a loop
+point, `highpass` (Hz) removes inaudible rumble from an effect.
 
 **Levels.** Music is -18 LUFS. Every effect peaks at -3 dB, tiny ones included, so turn `ui_hover`, `card_hover` and
 `footsteps` well down in the mix.
@@ -55,6 +58,9 @@ Added to every effect prompt: “close, dry, retro fantasy video game sound effe
 | `act2` | 54 | Card battle music on a moonlit ice shelf. D minor, 100 BPM, 4/4. Glassy bells and celesta play the motif D-F-A-G-A, low wordless humming choir pad, soft cello, triangle-wave bass, brushed frosty percussion. Cold, beautiful, quietly tense. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
 | `act3` | 54 | Card battle music on an erupting volcano. D phrygian, 126 BPM, 4/4. Taiko drums, distorted chiptune square bass riff, low brass, frantic marimba, the motif D-F-A-G-A in horns. Hot, dangerous, propulsive. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
 | `act4` | 46 | Card battle music beneath a falling star frozen over a mountain summit. D minor, 104 BPM, 4/4. Cosmic pipe organ chords, fast glittering chiptune arpeggios, deep synth bass, distant timpani, the motif D-F-A-G-A slow and huge. Vast, eerie, resolute. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
+| `saltmarsh` | 50 | Card battle music on a grey-gold tidal saltmarsh of mangroves and wrecked boats. D minor with dorian colour, 92 BPM, 4/4. Wheezy concertina plays the motif D-F-A-G-A, plucked bouzouki and pizzicato strings roll underneath like a slow tide, upright bass, soft frame drum and shaker, small square-wave lead accents. Salty, sly, wistful, steady enough to loop for hours. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
+| `trench` | 50 | Card battle music on a sunless deep sea floor beside a drowned city. D minor, 88 BPM, 4/4. A steady repeating groove: warm triangle-wave bass and muted low drum, sonar-like echoing plucks in constant eighth notes, soft bubbling percussion, deep bells playing the motif D-F-A-G-A every four bars, low wordless choir pads. All instruments play throughout at the same volume, repeating one eight-bar phrase with small variations, no build-up. Dark, mysterious, glowing. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
+| `boneyard` | 50 | Card battle music in a white desert of giant restless fossils at dusk. D minor with phrygian colour, 108 BPM, 4/4. Dry bone rattles, woodblocks and frame drum groove, breathy bone flute plays the motif D-F-A-G-A, dusty twanging acoustic guitar riff, upright bass, gritty square-wave accents. Parched, swaggering, haunted, wry. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
 | `elite` | 36 | Elite enemy battle music, short and fierce. D minor, 138 BPM, 4/4. Driving hand drums and low toms, staccato strings, gritty square-wave bass, wood flute stabs quoting the motif D-F-A-G-A. Stalking, tense, dangerous. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
 | `boss` | 54 | Boss battle music for a pixel art fantasy game. D minor, 148 BPM, 4/4. Driving taiko and snare, galloping string ostinato, heroic horns and square-wave lead trading the motif D-F-A-G-A, pumping chip bass. Relentless, heroic, high stakes. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
 | `final_boss` | 52 | Final boss battle music against a falling star that ends the age of dinosaurs. D minor, 152 BPM, 4/4. Full orchestra, thunderous taiko, pipe organ, blazing chiptune arpeggios, low wordless choir, the motif D-F-A-G-A as a huge brass theme. Apocalyptic, defiant, epic. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
@@ -115,3 +121,9 @@ Added to every effect prompt: “close, dry, retro fantasy video game sound effe
 | `thunder` | 2.2 | Thunder crack followed by a rolling rumble |
 | `summon` | 1.1 | Creature summoned, swirling magical whoosh ending in a pop |
 | `reward` | 1.4 | Reward collected, cheerful short rising jingle of marimba and 8-bit chime |
+| `ptero_cry` | 1.2 | Young pterosaur cry, sharp vain screech with a slightly comic crack at the end |
+| `dive` | 0.9 | Flying creature dives steeply, fast falling whistling whoosh |
+| `gust` | 1.1 | Sudden gust of wind rushing past, airy hissing whoosh, bright and breathy |
+| `shiny` | 0.7 | Small shiny metal trinket picked up, bright glinting tinkle |
+| `bond_up` | 1.6 | Friendship level up, warm rising marimba and wooden flute flourish ending in a bright 8-bit chime |
+| `unlock` | 1.3 | New item unlocked, cheerful rising 8-bit arpeggio chime with a sparkling, ringing last note |
