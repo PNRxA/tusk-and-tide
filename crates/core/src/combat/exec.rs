@@ -152,7 +152,8 @@ impl Fight<'_> {
                     let innate = f.draw.iter().filter(|c| c.face(self.db).is_some_and(|x| x.keywords.contains(&Keyword::Innate))).count() as i32;
                     n = n.max(innate);
                 }
-                self.draw(p, n);
+                let hand = self.draw(p, n);
+                if let Some(f) = self.fighter(p) { f.drawn -= hand; }
             }
             Op::HandTurnEnd(p) => {
                 let uids: Vec<CardUid> = self.c.fighter(p).map(|f| f.hand.iter().map(|c| c.uid).collect()).unwrap_or_default();
@@ -188,6 +189,8 @@ impl Fight<'_> {
             f.energy = energy;
             f.played = 0;
             f.attacks = 0;
+            f.drawn = 0;
+            f.dropped = 0;
             f.echo.clear();
             for c in f.hand.iter_mut().chain(&mut f.draw).chain(&mut f.discard) { for h in &mut c.hooks { h.turn = false; } }
         }
@@ -550,11 +553,36 @@ impl Fight<'_> {
                     }
                 }
             }
+            Effect::AddRandom { from, pile, count, upgraded, to } => {
+                let n = num(self, count, f).clamp(0, 20);
+                let ids: Vec<&'static Id> = self.db.cards.values().filter(|c| Card::new(0, &c.id, 0).matches(self.db, from)).map(|c| &c.id).collect();
+                for p in self.who_players(to, &f.ctx) {
+                    for _ in 0..n {
+                        let Some(id) = self.player(p).and_then(|x| pick(&mut x.draw_rng, &ids).copied()) else { break };
+                        let mut c = Card::new(self.new_uid(), id, 0);
+                        if *upgraded && c.upgradable(self.db) { c.up = 1; }
+                        self.add_card(p, c, *pile);
+                    }
+                }
+            }
+            Effect::StealCards { count, to } => {
+                let n = num(self, count, f).clamp(0, 10);
+                for p in self.who_players(to, &f.ctx) {
+                    for _ in 0..n {
+                        let Some(x) = self.c.fighter(p) else { break };
+                        let uids: Vec<CardUid> = x.draw.iter().chain(&x.discard).map(|c| c.uid).collect();
+                        let Some(c) = pick(&mut self.c.rng, &uids).copied().and_then(|uid| self.take_card(p, uid)) else { break };
+                        self.ev.push(GameEvent::Popup { unit: me, text: format!("Stole {}", self.db.cards.get(&c.id).map_or(c.id.as_str(), |d| &d.name)) });
+                        if let Some(u) = self.unit(me) { u.loot.push((p, c)); }
+                    }
+                }
+            }
             Effect::Discover { pool, kind, options, free } => {
                 let p = own?;
+                let bond = self.player(p)?.bond;
                 let solo = self.players.len() < 2;
                 let ids: Vec<&Id> = self.db.cards.values().filter(|c| {
-                    c.pool == *pool && kind.is_none_or(|k| c.kind == k) && !(solo && c.coop_only)
+                    c.pool == *pool && c.unlock <= bond && kind.is_none_or(|k| c.kind == k) && !(solo && c.coop_only)
                         && (matches!(pool, Pool::Status | Pool::Curse) || matches!(c.rarity, Rarity::Common | Rarity::Uncommon | Rarity::Rare))
                 }).map(|c| &c.id).collect();
                 let rng = &mut self.player(p)?.draw_rng;
@@ -718,11 +746,13 @@ impl Fight<'_> {
             u.alive = false;
             u.hp = 0;
             let stolen = std::mem::take(&mut u.stolen);
+            let loot = std::mem::take(&mut u.loot);
             self.c.slain += 1;
             self.ev.push(GameEvent::Died { unit: id });
             for (p, n) in stolen {
                 if let Some(x) = self.player(p) { x.gold += n; self.ev.push(GameEvent::GoldChanged { player: p, delta: n }); }
             }
+            for (p, c) in loot { self.add_card(p, c, Pile::Hand); }
             self.fire(Trigger::Died, id, Info { source: from, ..Info::default() });
             for (_, h) in self.heroes() { self.fire(Trigger::EnemyDied, h, Info { source: Some(id), ..Info::default() }); }
             for x in self.c.foes() { self.fire(Trigger::AllyDowned, x, Info { source: Some(id), ..Info::default() }); }
@@ -837,6 +867,7 @@ impl Fight<'_> {
         let mut n = n.clamp(-999, 999);
         if !d.can_go_negative { n = n.max(0); }
         if !d.stacks { n = n.min(1); }
+        if let Some(m) = d.max { n = n.min(m); }
         if n == had { return; }
         if n == 0 { u.statuses.retain(|s| s.id != id); }
         else if let Some(s) = u.statuses.iter_mut().find(|s| s.id == id) { s.n = n; }
@@ -869,6 +900,8 @@ impl Fight<'_> {
             f.hand.push(c);
         }
         if drawn.is_empty() { return 0; }
+        if let Some(f) = self.fighter(p) { f.drawn += drawn.len() as i32; }
+        for uid in &drawn { self.price_drawn(p, *uid); }
         self.ev.push(GameEvent::CardsDrawn { player: p, cards: drawn.clone() });
         for uid in &drawn {
             let Some(f) = self.c.fighter(p) else { break };
@@ -877,6 +910,18 @@ impl Fight<'_> {
             self.fire(Trigger::CardDrawn, unit, Info { card, ..Info::default() });
         }
         drawn.len() as i32
+    }
+
+    /// Gusts: a stack of each `DrawnCost` status goes into the drawn card's price.
+    fn price_drawn(&mut self, p: PlayerId, uid: CardUid) {
+        let Some(unit) = self.c.fighter(p).map(|f| f.unit) else { return };
+        let gusts: Vec<(Id, i32)> = self.c.unit(unit).map(|u| u.statuses.iter().filter(|s| s.n > 0).filter_map(|s| {
+            self.db.statuses.get(&s.id)?.modifiers.iter().find_map(|m| match m { Modifier::DrawnCost(v) => Some((s.id.clone(), *v)), _ => None })
+        }).collect()).unwrap_or_default();
+        for (id, by) in gusts {
+            if let Some(c) = self.fighter(p).and_then(|f| f.card_mut(uid)) { c.cost_turn = (c.cost_turn + by).clamp(-99, 99); }
+            self.shift_status(unit, &id, -1);
+        }
     }
 
     fn add_card(&mut self, p: PlayerId, c: Card, pile: Pile) {
@@ -962,7 +1007,7 @@ impl Fight<'_> {
             match act {
                 PickAct::Discard => {
                     let Some(c) = self.take_card(p, uid) else { continue };
-                    if let Some(x) = self.fighter(p) { x.discard.push(c.clone()); }
+                    if let Some(x) = self.fighter(p) { x.discard.push(c.clone()); x.dropped += 1; }
                     self.ev.push(GameEvent::CardMoved { player: p, card: uid, id: c.id.clone(), to: Pile::Discard });
                     self.fire_card(Trigger::ThisDiscarded, p, uid);
                     self.fire(Trigger::CardDiscarded, unit, Info { card: Some(c), ..Info::default() });

@@ -49,6 +49,8 @@ pub struct Run {
     pub(crate) db: &'static Content,
     pub(crate) cfg: RunConfig,
     pub(crate) act: i32,
+    /// Region id of the act. Empty in old saves: the original one.
+    #[serde(default)] pub(crate) region: String,
     pub(crate) floor: i32,
     pub(crate) map: Map,
     /// Encounter id of this act's boss.
@@ -82,8 +84,6 @@ pub struct Run {
 
 pub(crate) fn not_fighting(held: bool) -> &'static str { if held { "You sit this fight out: the seat's last owner left during it." } else { "You join the fight next turn." } }
 
-pub fn act_name(act: i32) -> &'static str { match act { 1 => "Fernwild", 2 => "Frostbite Shelf", 3 => "Emberpeak", _ => "The Long Night" } }
-
 impl Run {
     pub fn new(cfg: RunConfig) -> Run { Run::with_content(cfg, content()) }
 
@@ -93,7 +93,7 @@ impl Run {
         let mut twist_rng = stream(&seed, "twists");
         let twists = if cfg.daily { sample(&mut twist_rng, &Twist::ALL, 3) } else { vec![] };
         let mut run = Run {
-            db, act: 0, floor: 0, map: Map { nodes: vec![], at: None, visited: vec![] }, boss: String::new(), encore: None, room: Room::Map, players: vec![], seats: 0, uid: 0,
+            db, act: 0, region: String::new(), floor: 0, map: Map { nodes: vec![], at: None, visited: vec![] }, boss: String::new(), encore: None, room: Room::Map, players: vec![], seats: 0, uid: 0,
             twists, fights: 0, seen_events: vec![], seen_fights: vec![], brawl: None, purse: vec![], slain: [0; 3],
             map_rng: stream(&seed, "map"), fight_rng: stream(&seed, "combat"), event_rng: stream(&seed, "events"), ev: vec![], depth: 0, quiet: false, cfg,
         };
@@ -128,7 +128,10 @@ impl Run {
     // ------------------------------------------------------------ seats
 
     /// Seat a player at any time. Latecomers get cards, relics and gold to match the party.
-    pub fn add_player(&mut self, id: PlayerId, name: &str, class: Class) -> Vec<GameEvent> {
+    pub fn add_player(&mut self, id: PlayerId, name: &str, class: Class) -> Vec<GameEvent> { self.add_player_with(id, name, class, crate::bond::MAX) }
+
+    /// The same for a player who has not unlocked everything (see `bond`). Daily runs ignore it.
+    pub fn add_player_with(&mut self, id: PlayerId, name: &str, class: Class, bond: i32) -> Vec<GameEvent> {
         if self.players.len() >= MAX_PLAYERS || self.is_over() || self.pr(id).is_some() { return vec![]; }
         let db = self.db;
         let ext = self.cfg.extinction;
@@ -138,6 +141,7 @@ impl Run {
         let mut p = Player::new(id, name, class, self.seats, &self.cfg.seed);
         self.seats += 1;
         p.gold = gold;
+        p.bond = if self.cfg.daily { crate::bond::MAX } else { bond.clamp(0, crate::bond::MAX) };
         if self.has_twist(Twist::LongTeeth) { p.max_hp += 12; }
         if ext >= 14 { p.max_hp -= p.max_hp / 12; }
         p.hp = if ext >= 6 && self.floor == 0 { p.max_hp * 9 / 10 } else { p.max_hp };
@@ -414,6 +418,7 @@ impl Run {
         }
         match p.class {
             Class::Dino => v.push(opt(RestAction::Lift, "Lift Rocks", format!("Start every fight with 1 more Might. ({}/{} times)", p.lifts, tune::MAX_LIFTS), p.lifts < tune::MAX_LIFTS)),
+            Class::Ptero => v.push(opt(RestAction::Dig, "Scavenge", "Find 30 Gold and a random potion.".into(), true)),
             Class::Seal => v.push(opt(RestAction::Dig, "Go Diving", "Find 30 Gold and a random potion.".into(), true)),
             Class::Hyrax => v.push(opt(RestAction::Dig, "Dig a Burrow", "Find 30 Gold and a random potion.".into(), true)),
         }
@@ -538,7 +543,7 @@ impl Run {
 
     fn draw_encounter(&mut self, tier: Tier) -> Option<Id> {
         let act = self.act;
-        let all: Vec<&EncounterDef> = self.db.encounters.values().filter(|e| e.act == act && e.tier == tier).collect();
+        let all: Vec<&EncounterDef> = self.db.encounters.values().filter(|e| e.act == act && e.region() == self.region() && e.tier == tier).collect();
         let fresh: Vec<&EncounterDef> = all.iter().filter(|e| !self.seen_fights.contains(&e.id)).copied().collect();
         let v = if fresh.is_empty() { all } else { fresh };
         let w: Vec<i32> = v.iter().map(|e| e.weight.unwrap_or(10)).collect();
@@ -550,7 +555,7 @@ impl Run {
     fn draw_event(&mut self) -> Option<Id> {
         let act = self.act;
         let ok = |e: &&EventDef, seen: bool| {
-            (e.acts.is_empty() || e.acts.contains(&act)) && !e.acts.contains(&0) && (seen || !self.seen_events.contains(&e.id))
+            (e.acts.is_empty() || e.acts.contains(&act)) && e.region.as_deref().is_none_or(|r| r == self.region()) && !e.acts.contains(&0) && (seen || !self.seen_events.contains(&e.id))
                 && e.requires.as_ref().is_none_or(|c| self.players.iter().any(|p| self.holds(p.id, c)))
         };
         let mut v: Vec<Id> = self.db.events.values().filter(|e| ok(e, false)).map(|e| e.id.clone()).collect();
@@ -639,8 +644,9 @@ impl Run {
         self.act += 1;
         self.fights = 0;
         self.seen_fights.clear();
+        self.region = self.draw_region();
         self.map = Map::generate(&mut self.map_rng, self.act, self.cfg.extinction >= 1);
-        let bosses: Vec<Id> = self.db.encounters.values().filter(|e| e.act == self.act && e.tier == Tier::Boss).map(|e| e.id.clone()).collect();
+        let bosses: Vec<Id> = self.db.encounters.values().filter(|e| e.act == self.act && e.region() == self.region() && e.tier == Tier::Boss).map(|e| e.id.clone()).collect();
         let order = sample(&mut self.map_rng, &bosses, 2);
         self.boss = order.first().cloned().unwrap_or_default();
         self.encore = if self.act == 3 && self.cfg.extinction >= 15 { order.get(1).cloned() } else { None };
@@ -648,7 +654,18 @@ impl Run {
             let pct = if self.cfg.extinction >= 5 { tune::ACT_HEAL_PCT.1 } else { tune::ACT_HEAL_PCT.0 };
             for p in self.ids() { let n = self.pr(p).map_or(0, |p| (p.max_hp - p.hp) * pct / 100); self.hp(p, n); }
         }
-        self.ev.push(GameEvent::ActStarted { act: self.act, name: act_name(self.act).into() });
+        self.ev.push(GameEvent::ActStarted { act: self.act, name: region_name(self.region()).into() });
+    }
+
+    pub fn region(&self) -> &str { if self.region.is_empty() { home_region(self.act) } else { &self.region } }
+
+    /// One of the act's regions, each as likely as the other. Content without fights for one never goes there.
+    fn draw_region(&mut self) -> String {
+        let act = self.act.clamp(1, 4);
+        let usable = |r: &str| [Tier::Easy, Tier::Normal, Tier::Elite, Tier::Boss].iter().all(|t| self.db.encounters.values().any(|e| e.act == act && e.region() == r && e.tier == *t));
+        let v: Vec<&str> = REGIONS.iter().filter(|r| r.0 == act && usable(r.1)).map(|r| r.1).collect();
+        if v.len() < 2 { return v.first().copied().unwrap_or(home_region(act)).into(); }
+        pick(&mut self.map_rng, &v).copied().unwrap_or_default().into()
     }
 
     // ------------------------------------------------------------ views
@@ -658,7 +675,7 @@ impl Run {
         let fight = match &self.room { Room::Combat(c) => Some(Look { c, players: &self.players, db }), _ => None };
         let me = self.pr(id);
         GameView {
-            code: self.cfg.code.clone(), seed: self.cfg.seed.clone(), act: self.act, act_name: act_name(self.act).into(), floor: self.floor, extinction: self.cfg.extinction,
+            code: self.cfg.code.clone(), seed: self.cfg.seed.clone(), act: self.act, act_name: region_name(self.region()).into(), region: self.region().into(), floor: self.floor, extinction: self.cfg.extinction,
             boss: db.encounters.get(&self.boss).map(|e| e.name.clone()).unwrap_or_default(),
             me: PlayerView {
                 id, deck: me.map(|p| p.deck.iter().map(|c| plain_card(db, c)).collect()).unwrap_or_default(),

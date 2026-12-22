@@ -99,6 +99,8 @@ impl<'a> Look<'a> {
             Amount::CardsMatching(p, flt) => f.map_or(0, |f| f.pile(*p).iter().filter(|c| c.matches(self.db, flt)).count() as i32),
             Amount::CardsPlayedThisTurn => f.map_or(0, |f| f.played),
             Amount::AttacksPlayedThisTurn => f.map_or(0, |f| f.attacks),
+            Amount::CardsDrawnThisTurn => f.map_or(0, |f| f.drawn),
+            Amount::CardsDiscardedThisTurn => f.map_or(0, |f| f.dropped),
             Amount::TimesPlayed => ctx.times_played,
             Amount::LastDamage => ctx.last_damage,
             Amount::LastCards => ctx.last_cards,

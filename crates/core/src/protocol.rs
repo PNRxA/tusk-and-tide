@@ -1,10 +1,10 @@
 //! Wire protocol (JSON text frames) and the per-player `GameView` the client renders.
 //! The server is authoritative; clients send commands and receive `Update { events, view }`.
 //! Enums are externally tagged unless `#[serde(tag = "t")]`, which GDScript reads as `d.t`.
-use crate::schema::*;
+use crate::{bond::everything, schema::*};
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 pub const MAX_PLAYERS: usize = 4;
 pub type PlayerId = u32;
 /// Combatants: players and enemies share one id space inside a combat.
@@ -19,15 +19,15 @@ wire! {
     pub enum ClientMsg {
         /// First frame. `token` resumes an earlier identity (and its seat in a room).
         Hello { version: u32, name: String, #[serde(default)] token: Option<String> },
-        CreateRoom { class: Class, extinction: i32, #[serde(default)] seed: Option<String>, public: bool, #[serde(default)] daily: bool },
+        CreateRoom { class: Class, extinction: i32, #[serde(default)] seed: Option<String>, public: bool, #[serde(default)] daily: bool, /** Bond with this class, see `bond` */ #[serde(default = "everything")] bond: i32 },
         /// Works at any time, including mid-run (drop-in).
-        JoinRoom { code: String, class: Class },
+        JoinRoom { code: String, class: Class, #[serde(default = "everything")] bond: i32 },
         /// Join any open public room or create one.
-        QuickPlay { class: Class },
+        QuickPlay { class: Class, #[serde(default = "everything")] bond: i32 },
         ListRooms,
         LeaveRoom,
         // lobby
-        SetClass { class: Class },
+        SetClass { class: Class, #[serde(default = "everything")] bond: i32 },
         SetReady { ready: bool },
         SetExtinction { level: i32 },
         SetPublic { public: bool },
@@ -41,6 +41,8 @@ wire! {
         Cmd { cmd: Command },
         /// After a run is over: take the whole party back to the lobby to go again.
         ReturnToLobby,
+        /// The best Daily Climbs of a UTC day, "2026-12-31". Works in or out of a room.
+        GetDaily { date: String },
     }
 
     /// In-run commands, applied by `Run::apply`.
@@ -98,9 +100,14 @@ wire! {
         /// The party is waiting for these players; the server acts for them when `seconds` runs out.
         /// Empty `waiting_for` = timer cancelled.
         TurnTimer { waiting_for: Vec<PlayerId>, seconds: u32 },
+        /// Best first, at most 100 each. `mine` is the asker's own entry, ranked even when it is not in the list.
+        Daily { date: String, solo: Vec<DailyEntry>, party: Vec<DailyEntry>, mine: Option<DailyEntry> },
         Error { code: String, message: String },
     }
 
+    /// One finished Daily Climb. `mine.players.len() > 1` tells the party board from the solo one.
+    pub struct DailyEntry { /** from 1 */ pub rank: u32, pub score: i32, pub floors: i32, pub victory: bool, pub players: Vec<DailyPlayer> }
+    pub struct DailyPlayer { pub name: String, pub class: Class }
     pub struct RoomInfo { pub code: String, pub host: String, pub players: u32, pub max_players: u32, pub act: i32, pub floor: i32, pub extinction: i32, pub started: bool }
     pub struct LobbyView { pub code: String, pub host: PlayerId, pub players: Vec<LobbyPlayer>, pub extinction: i32, pub public: bool, pub daily: bool, pub seed: Option<String> }
     pub struct LobbyPlayer { pub id: PlayerId, pub name: String, pub class: Class, pub ready: bool, pub connected: bool }
@@ -112,6 +119,8 @@ wire! {
         pub seed: String,
         pub act: i32,
         pub act_name: String,
+        /// Region id: fernwild, saltmarsh, frostbite, trench, emberpeak, boneyard, long_night.
+        #[serde(default)] pub region: String,
         /// Total floors climbed in the run.
         pub floor: i32,
         pub extinction: i32,
@@ -237,7 +246,7 @@ wire! {
     pub struct UnitView {
         pub id: UnitId,
         pub name: String,
-        /// Enemy def id (or its current phase's sprite), or "dino" / "seal" / "hyrax".
+        /// Enemy def id (or its current phase's sprite), or "dino" / "seal" / "hyrax" / "ptero".
         pub sprite: String,
         pub player: Option<PlayerId>,
         pub hp: i32, pub max_hp: i32, pub block: i32,

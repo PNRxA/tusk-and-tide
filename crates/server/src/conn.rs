@@ -330,15 +330,15 @@ impl Session {
         match m {
             ClientMsg::Heartbeat | ClientMsg::Hello { .. } => {}
             ClientMsg::ListRooms => self.out.send_msg(&ServerMsg::Rooms { rooms: self.hub.public_rooms() }),
-            ClientMsg::CreateRoom { class, extinction, seed, public, daily } => {
+            ClientMsg::CreateRoom { class, extinction, seed, public, daily, .. } => {
                 self.create(class, RoomOptions { extinction, seed, public, daily }).await;
             }
-            ClientMsg::JoinRoom { code, class } => {
+            ClientMsg::JoinRoom { code, class, .. } => {
                 if let Err((code, message)) = self.join(&util::clean_code(&code), class).await {
                     self.out.error(code, message);
                 }
             }
-            ClientMsg::QuickPlay { class } => {
+            ClientMsg::QuickPlay { class, .. } => {
                 let current = self.hub.room_of(self.id).map(|r| crate::hub::lock(&r.meta).info.code.clone());
                 for r in self.hub.public_rooms().into_iter().filter(|r| Some(&r.code) != current.as_ref()).take(10) {
                     if self.join(&r.code, class).await.is_ok() {

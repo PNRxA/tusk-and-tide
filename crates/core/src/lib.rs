@@ -1,6 +1,7 @@
 //! Pure, deterministic rules engine for Tusk & Tide. No IO, no async, no clocks.
 //!
 //! `run::Run` is the whole game; `compendium::compendium` lists all content for browsing.
+pub mod bond;
 #[doc(hidden)]
 pub mod bot;
 pub mod combat;

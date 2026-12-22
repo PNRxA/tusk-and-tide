@@ -42,9 +42,25 @@ pub fn weighted(rng: &mut Rand, w: &[i32]) -> Option<usize> {
 }
 pub fn percent(rng: &mut Rand, pct: i32) -> bool { rng.random_range(0..100) < pct }
 
-pub fn class_pool(c: Class) -> Pool { match c { Class::Dino => Pool::Dino, Class::Seal => Pool::Seal, Class::Hyrax => Pool::Hyrax } }
-pub fn class_hp(c: Class) -> i32 { match c { Class::Dino => 80, Class::Seal => 72, Class::Hyrax => 70 } }
-pub fn class_sprite(c: Class) -> &'static str { match c { Class::Dino => "dino", Class::Seal => "seal", Class::Hyrax => "hyrax" } }
+pub fn class_pool(c: Class) -> Pool { match c { Class::Dino => Pool::Dino, Class::Seal => Pool::Seal, Class::Hyrax => Pool::Hyrax, Class::Ptero => Pool::Ptero } }
+pub fn class_hp(c: Class) -> i32 { match c { Class::Dino => 80, Class::Seal => 72, Class::Hyrax => 70, Class::Ptero => 62 } }
+pub fn class_sprite(c: Class) -> &'static str { match c { Class::Dino => "dino", Class::Seal => "seal", Class::Hyrax => "hyrax", Class::Ptero => "ptero" } }
+
+/// Every hero, in the order they are listed.
+pub const CLASSES: [Class; 4] = [Class::Dino, Class::Seal, Class::Hyrax, Class::Ptero];
+
+/// (act, id, name). The first of each act is the original one, where content without a region belongs.
+pub const REGIONS: [(i32, &str, &str); 7] = [
+    (1, "fernwild", "Fernwild"), (1, "saltmarsh", "The Saltmarsh"),
+    (2, "frostbite", "Frostbite Shelf"), (2, "trench", "The Sunless Trench"),
+    (3, "emberpeak", "Emberpeak"), (3, "boneyard", "The Boneyard"),
+    (4, "long_night", "The Long Night"),
+];
+pub fn home_region(act: i32) -> &'static str { REGIONS.iter().find(|r| r.0 == act.clamp(1, 4)).map_or("", |r| r.1) }
+pub fn region_name(id: &str) -> &'static str { REGIONS.iter().find(|r| r.1 == id).map_or("", |r| r.2) }
+impl EncounterDef {
+    pub fn region(&self) -> &str { self.region.as_deref().unwrap_or(home_region(self.act)) }
+}
 
 fn zero(n: &i32) -> bool { *n == 0 }
 fn no(b: &bool) -> bool { !*b }
@@ -184,6 +200,8 @@ pub struct Player {
     pub id: PlayerId,
     pub name: String,
     pub class: Class,
+    /// Bond level: which cards, relics and potions may be offered. Never lowers what is already owned.
+    #[serde(default = "crate::bond::everything")] pub bond: i32,
     pub connected: bool,
     pub hp: i32,
     pub max_hp: i32,
@@ -213,7 +231,7 @@ impl Player {
     pub fn new(id: PlayerId, name: &str, class: Class, seat: u32, seed: &str) -> Player {
         let hp = class_hp(class);
         Player {
-            id, name: name.chars().take(24).collect(), class, connected: true, hp, max_hp: hp, gold: 99,
+            id, name: name.chars().take(24).collect(), class, bond: crate::bond::MAX, connected: true, hp, max_hp: hp, gold: 99,
             deck: vec![], relics: vec![], potions: vec![None; 3], choices: VecDeque::new(), questions: 0, catching_up: false,
             removals: 0, lifts: 0, potion_chance: 40, rare_pity: -5, here: Here::default(), tally: Tally::default(),
             rng: stream(seed, &format!("player{seat}")), draw_rng: stream(seed, &format!("draw{seat}")),

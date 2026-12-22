@@ -92,7 +92,7 @@ impl Bot {
         self.until(code, |_, m| matches!(m, ServerMsg::Error { code: c, .. } if c == code)).await;
     }
     async fn create(&mut self, class: Class, seed: &str, public: bool) -> String {
-        self.send(ClientMsg::CreateRoom { class, extinction: 0, seed: Some(seed.into()), public, daily: false }).await;
+        self.send(ClientMsg::CreateRoom { class, extinction: 0, seed: Some(seed.into()), public, daily: false, bond: 5 }).await;
         self.until("lobby", |_, m| matches!(m, ServerMsg::Lobby { .. })).await;
         self.lobby.as_ref().unwrap().code.clone()
     }
@@ -111,7 +111,7 @@ impl Bot {
     }
     async fn join(s: &Embedded, name: &str, class: Class, code: &str) -> Bot {
         let mut b = Bot::new(s, name).await;
-        b.send(ClientMsg::JoinRoom { code: code.to_lowercase(), class }).await;
+        b.send(ClientMsg::JoinRoom { code: code.to_lowercase(), class, bond: 5 }).await;
         b.until("the room", |b, _| b.view.is_some() || b.lobby.is_some()).await;
         b
     }
@@ -183,7 +183,7 @@ impl Bot {
                 self.cmd(c.clone()).await;
                 // Friends' updates look like answers too. A request that is always refused marks the place
                 // where the server is done with our command, and everything before it has been seen.
-                self.send(ClientMsg::SetClass { class: Class::Dino }).await;
+                self.send(ClientMsg::SetClass { class: Class::Dino, bond: 5 }).await;
                 refused += 1;
                 let mut scolded = false;
                 loop {
@@ -244,7 +244,7 @@ async fn four_bots_play_to_the_end_and_go_again() {
     }
     // Room for four, not five.
     let mut fifth = Bot::new(&s, "Fifth").await;
-    fifth.send(ClientMsg::JoinRoom { code: code.clone(), class: Class::Dino }).await;
+    fifth.send(ClientMsg::JoinRoom { code: code.clone(), class: Class::Dino, bond: 5 }).await;
     fifth.error("room_full").await;
 
     for b in &mut bots {
@@ -381,7 +381,7 @@ async fn quick_play_finds_public_rooms_and_the_list_shows_them() {
     let mut hidden = Bot::new(&s, "Hidden").await;
     hidden.create(Class::Dino, "x", false).await;
     let mut a = Bot::new(&s, "A").await;
-    a.send(ClientMsg::QuickPlay { class: Class::Dino }).await;
+    a.send(ClientMsg::QuickPlay { class: Class::Dino, bond: 5 }).await;
     a.until("lobby", |b, _| b.lobby.is_some()).await;
     let code = a.lobby.as_ref().unwrap().code.clone();
     let mut b = Bot::new(&s, "B").await;
@@ -389,7 +389,7 @@ async fn quick_play_finds_public_rooms_and_the_list_shows_them() {
     b.until("rooms", |_, m| matches!(m, ServerMsg::Rooms { .. })).await;
     let ServerMsg::Rooms { rooms } = b.log.last().unwrap() else { unreachable!() };
     assert_eq!(rooms.iter().map(|r| (r.code.as_str(), r.host.as_str(), r.players)).collect::<Vec<_>>(), [(code.as_str(), "A", 1)]);
-    b.send(ClientMsg::QuickPlay { class: Class::Seal }).await;
+    b.send(ClientMsg::QuickPlay { class: Class::Seal, bond: 5 }).await;
     b.until("lobby", |b, _| b.lobby.is_some()).await;
     assert_eq!(b.lobby.as_ref().unwrap().code, code);
 
@@ -461,7 +461,7 @@ async fn bad_input_is_survived() {
     let mut a = Bot::new(&s, "Mallory").await;
     a.cmd(Command::Proceed).await;
     a.error("not_in_room").await;
-    a.send(ClientMsg::JoinRoom { code: "../..".into(), class: Class::Dino }).await;
+    a.send(ClientMsg::JoinRoom { code: "../..".into(), class: Class::Dino, bond: 5 }).await;
     a.error("no_such_room").await;
     a.create(Class::Dino, "x", false).await;
     a.cmd(Command::Proceed).await;
@@ -592,14 +592,14 @@ async fn left_is_the_last_word_of_the_old_room() {
     for _ in 0..20 {
         a = Bot::with_token(&s, "Pip", Some(a.token.clone())).await;
         a.send(ClientMsg::LeaveRoom).await;
-        a.send(ClientMsg::JoinRoom { code: code.clone(), class: Class::Hyrax }).await;
+        a.send(ClientMsg::JoinRoom { code: code.clone(), class: Class::Hyrax, bond: 5 }).await;
         a.until("left", |_, m| matches!(m, ServerMsg::Left)).await;
         a.until("the new room", |_, m| {
             assert!(!matches!(m, ServerMsg::Update { .. }), "the old room spoke after Left");
             matches!(m, ServerMsg::Lobby { .. })
         })
         .await;
-        a.send(ClientMsg::JoinRoom { code: old.clone(), class: Class::Hyrax }).await;
+        a.send(ClientMsg::JoinRoom { code: old.clone(), class: Class::Hyrax, bond: 5 }).await;
         a.in_run().await;
     }
 }
@@ -665,7 +665,7 @@ async fn one_address_only_crowds_out_itself_and_rooms_in_use_stay() {
         bots.push(Bot::run_with(&s, "Busy", Class::Seal, "busy").await.0);
     }
     let mut late = Bot::new(&s, "Late").await;
-    late.send(ClientMsg::CreateRoom { class: Class::Dino, extinction: 0, seed: None, public: false, daily: false }).await;
+    late.send(ClientMsg::CreateRoom { class: Class::Dino, extinction: 0, seed: None, public: false, daily: false, bond: 5 }).await;
     late.error("server_full").await;
 }
 

@@ -189,6 +189,7 @@ pub fn class_key(c: Class) -> &'static str {
         Class::Dino => "Dino",
         Class::Seal => "Seal",
         Class::Hyrax => "Hyrax",
+        Class::Ptero => "Ptero",
     }
 }
 
@@ -676,6 +677,7 @@ mod tests {
             seed: "S".into(),
             act,
             act_name: String::new(),
+            region: String::new(),
             floor: 1,
             extinction: 2,
             boss: String::new(),

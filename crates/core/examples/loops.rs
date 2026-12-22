@@ -1,7 +1,7 @@
 //! Evolves decks that play as many cards in one turn as possible, to find endless combos.
 //! `cargo run --release -p tt-core --example loops -- [deck size] [relics] [rounds]`
 use rand::Rng;
-use tt_core::{bot, content::content, model::stream, schema::*};
+use tt_core::{bot, content::content, model::{CLASSES, class_pool, stream}, schema::*};
 
 /// The rules stop a turn here anyway.
 const CAP: usize = tt_core::tune::MAX_PLAYS as usize;
@@ -10,8 +10,8 @@ fn main() {
     let arg = |i: usize, d: usize| std::env::args().nth(i).and_then(|x| x.parse().ok()).unwrap_or(d);
     let (size, relics, rounds) = (arg(1, 14), arg(2, 3), arg(3, 3000));
     let db = content();
-    std::thread::scope(|s| for class in [Class::Dino, Class::Seal, Class::Hyrax] { s.spawn(move || {
-        let own_pool = match class { Class::Dino => Pool::Dino, Class::Seal => Pool::Seal, Class::Hyrax => Pool::Hyrax };
+    std::thread::scope(|s| for class in CLASSES { s.spawn(move || {
+        let own_pool = class_pool(class);
         let ok = |p: Pool| p == own_pool || p == Pool::Neutral;
         let cards: Vec<&Id> = db.cards.values().filter(|c| ok(c.pool) && c.rarity != Rarity::Special && !c.coop_only).map(|c| &c.id).collect();
         let shiny: Vec<&Id> = db.relics.values().filter(|r| ok(r.pool) && r.rarity != Rarity::Starter).map(|r| &r.id).collect();

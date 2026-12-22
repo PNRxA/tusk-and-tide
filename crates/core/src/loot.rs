@@ -13,10 +13,11 @@ impl Run {
 
     // ------------------------------------------------------------ rolling
 
-    fn card_pool(&self, pool: Pool, rarity: Option<Rarity>, kind: Option<CardKind>, not: &[Id]) -> Vec<Id> {
+    fn card_pool(&self, pid: PlayerId, pool: Pool, rarity: Option<Rarity>, kind: Option<CardKind>, not: &[Id]) -> Vec<Id> {
         let solo = self.players.len() < 2;
+        let bond = self.pr(pid).map_or(0, |p| p.bond);
         self.db.cards.values().filter(|c| {
-            c.pool == pool && !(solo && c.coop_only) && kind.is_none_or(|k| c.kind == k) && !not.contains(&c.id)
+            c.pool == pool && c.unlock <= bond && !(solo && c.coop_only) && kind.is_none_or(|k| c.kind == k) && !not.contains(&c.id)
                 && match rarity { Some(r) => c.rarity == r, None => matches!(c.rarity, Rarity::Common | Rarity::Uncommon | Rarity::Rare) || matches!(pool, Pool::Curse | Pool::Status) }
         }).map(|c| c.id.clone()).collect()
     }
@@ -37,8 +38,8 @@ impl Run {
         let mut ids: Vec<Id> = vec![];
         for _ in 0..n {
             let r = match rarity { Some(r) => r, None => self.roll_rarity(pid, extra_rare) };
-            let mut options = self.card_pool(pool, Some(r), None, &ids);
-            if options.is_empty() { options = self.card_pool(pool, None, None, &ids); }
+            let mut options = self.card_pool(pid, pool, Some(r), None, &ids);
+            if options.is_empty() { options = self.card_pool(pid, pool, None, None, &ids); }
             let Some(p) = self.p(pid) else { break };
             if let Some(id) = pick(&mut p.rng, &options) { ids.push(id.clone()); }
         }
@@ -59,7 +60,7 @@ impl Run {
         let r = rarity.unwrap_or(match p.rng.random_range(0..100) { 0..50 => Rarity::Common, 50..83 => Rarity::Uncommon, _ => Rarity::Rare });
         let own = class_pool(p.class);
         let of = |p: &Player, ok: &dyn Fn(Rarity) -> bool| db.relics.values().filter(|x| {
-            ok(x.rarity) && (x.pool == Pool::Neutral || x.pool == own) && !(solo && x.coop_only) && !p.has_relic(&x.id) && !not.contains(&x.id)
+            ok(x.rarity) && x.unlock <= p.bond && (x.pool == Pool::Neutral || x.pool == own) && !(solo && x.coop_only) && !p.has_relic(&x.id) && !not.contains(&x.id)
         }).map(|x| x.id.clone()).collect::<Vec<_>>();
         let mut v = of(p, &|x| x == r);
         if v.is_empty() { v = of(p, &|x| matches!(x, Rarity::Common | Rarity::Uncommon | Rarity::Rare)); }
@@ -70,8 +71,8 @@ impl Run {
         let db = self.db;
         let p = self.p(pid)?;
         let r = match p.rng.random_range(0..100) { 0..65 => Rarity::Common, 65..90 => Rarity::Uncommon, _ => Rarity::Rare };
-        let own = class_pool(p.class);
-        let of = |ok: &dyn Fn(Rarity) -> bool| db.potions.values().filter(|x| ok(x.rarity) && (x.pool == Pool::Neutral || x.pool == own)).map(|x| x.id.clone()).collect::<Vec<_>>();
+        let (own, bond) = (class_pool(p.class), p.bond);
+        let of = |ok: &dyn Fn(Rarity) -> bool| db.potions.values().filter(|x| ok(x.rarity) && x.unlock <= bond && (x.pool == Pool::Neutral || x.pool == own)).map(|x| x.id.clone()).collect::<Vec<_>>();
         let mut v = of(&|x| x == r);
         if v.is_empty() { v = of(&|_| true); }
         pick(&mut p.rng, &v).cloned()
@@ -199,7 +200,7 @@ impl Run {
             }
             RunEffect::RandomCard { pool, rarity } => {
                 let Some(p) = self.pr(pid) else { return };
-                let ids = self.card_pool(pool.unwrap_or(class_pool(p.class)), *rarity, None, &[]);
+                let ids = self.card_pool(pid, pool.unwrap_or(class_pool(p.class)), *rarity, None, &[]);
                 if let Some(id) = self.p(pid).and_then(|p| pick(&mut p.rng, &ids).cloned()) { let c = self.new_card(&id, 0); self.add_to_deck(pid, c); }
             }
             RunEffect::RemoveCards(n) => self.ask(pid, RunChoice::Remove { n: *n, paid: None }),
@@ -315,7 +316,7 @@ impl Run {
         let Some(i) = p.deck.iter().position(|c| c.uid == uid) else { return };
         let old = p.deck[i].id.clone();
         let pool = self.db.cards.get(&old).map(|c| c.pool).filter(|p| *p == Pool::Neutral).unwrap_or(class_pool(p.class));
-        let ids = self.card_pool(pool, None, None, std::slice::from_ref(&old));
+        let ids = self.card_pool(pid, pool, None, None, std::slice::from_ref(&old));
         let Some(p) = self.p(pid) else { return };
         let Some(new) = pick(&mut p.rng, &ids).cloned() else { return };
         p.deck.remove(i);
@@ -461,8 +462,8 @@ impl Run {
         for kind in shelf {
             let pool = if kind.is_some() { own } else { Pool::Neutral };
             let r = self.roll_rarity(pid, 6);
-            let mut v = self.card_pool(pool, Some(r), kind, &ids);
-            if v.is_empty() { v = self.card_pool(pool, None, kind, &ids); }
+            let mut v = self.card_pool(pid, pool, Some(r), kind, &ids);
+            if v.is_empty() { v = self.card_pool(pid, pool, None, kind, &ids); }
             let Some(id) = self.p(pid).and_then(|p| pick(&mut p.rng, &v).cloned()) else { continue };
             ids.push(id.clone());
             let rarity = db.cards.get(&id).map_or(Rarity::Common, |c| c.rarity);

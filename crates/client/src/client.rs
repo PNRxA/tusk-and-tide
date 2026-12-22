@@ -18,7 +18,7 @@ use tt_server::{DEFAULT_PORT, Embedded};
 const LOCAL: &str = "local";
 
 pub fn parse_class(s: &str) -> Option<Class> {
-    [("dino", Class::Dino), ("seal", Class::Seal), ("hyrax", Class::Hyrax)].into_iter().find(|(n, _)| s.eq_ignore_ascii_case(n)).map(|(_, c)| c)
+    [("dino", Class::Dino), ("seal", Class::Seal), ("hyrax", Class::Hyrax), ("ptero", Class::Ptero)].into_iter().find(|(n, _)| s.eq_ignore_ascii_case(n)).map(|(_, c)| c)
 }
 
 /// "hyrax" -> "Hyrax"; unknown names pass through.
@@ -548,16 +548,16 @@ impl TtClient {
         #[opt(default = false)] daily: bool,
     ) {
         let seed = Some(seed.to_string()).filter(|s| !s.trim().is_empty());
-        self.with_class(&class, |class| ClientMsg::CreateRoom { class, extinction, seed, public, daily });
+        self.with_class(&class, |class| ClientMsg::CreateRoom { class, extinction, seed, public, daily, bond: tt_core::bond::MAX });
     }
     /// Works at any time, including in the middle of a run.
     #[func]
     fn join_room(&mut self, code: GString, class: GString) {
-        self.with_class(&class, |class| ClientMsg::JoinRoom { code: code.to_string(), class });
+        self.with_class(&class, |class| ClientMsg::JoinRoom { code: code.to_string(), class, bond: tt_core::bond::MAX });
     }
     #[func]
     fn quick_play(&mut self, class: GString) {
-        self.with_class(&class, |class| ClientMsg::QuickPlay { class });
+        self.with_class(&class, |class| ClientMsg::QuickPlay { class, bond: tt_core::bond::MAX });
     }
     #[func]
     fn list_rooms(&mut self) {
@@ -576,7 +576,7 @@ impl TtClient {
     }
     #[func]
     fn set_class(&mut self, class: GString) {
-        self.with_class(&class, |class| ClientMsg::SetClass { class });
+        self.with_class(&class, |class| ClientMsg::SetClass { class, bond: tt_core::bond::MAX });
     }
     /// The run starts when every connected player is ready.
     #[func]

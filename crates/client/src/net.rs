@@ -326,7 +326,7 @@ mod tests {
         let link = Link::open(format!("ws://{addr}"), "Pip".into(), None).unwrap();
         let Event::Connected { player, resumed, .. } = wait(&link, |e| matches!(e, Event::Connected { .. })) else { unreachable!() };
         assert!(!resumed);
-        link.send(ClientMsg::CreateRoom { class: tt_core::schema::Class::Hyrax, extinction: 0, seed: None, public: false, daily: false });
+        link.send(ClientMsg::CreateRoom { class: tt_core::schema::Class::Hyrax, extinction: 0, seed: None, public: false, daily: false, bond: 5 });
         wait(&link, |e| matches!(e, Event::Message { json, .. } if json["t"] == "lobby"));
         std::thread::sleep(Duration::from_millis(1200)); // let it save
         server.stop();
@@ -358,7 +358,7 @@ mod tests {
         let url = format!("ws://{upstream}");
         let first = Link::open(url.clone(), "Pip".into(), None).unwrap();
         let Event::Connected { token, .. } = wait(&first, |e| matches!(e, Event::Connected { .. })) else { unreachable!() };
-        first.send(ClientMsg::CreateRoom { class: tt_core::schema::Class::Hyrax, extinction: 0, seed: None, public: false, daily: false });
+        first.send(ClientMsg::CreateRoom { class: tt_core::schema::Class::Hyrax, extinction: 0, seed: None, public: false, daily: false, bond: 5 });
         wait(&first, |e| matches!(e, Event::Message { json, .. } if json["t"] == "lobby"));
 
         let old = Link::open(slow, "Pip".into(), Some(token.clone())).unwrap();

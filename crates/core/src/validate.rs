@@ -1,5 +1,5 @@
 //! Static checks over all content: every id resolves, every move exists, pools are big enough.
-use crate::{content::Content, schema::*};
+use crate::{content::Content, model::*, schema::*};
 use std::collections::BTreeSet;
 
 #[derive(Default, Debug)]
@@ -11,10 +11,11 @@ pub struct Report {
 
 /// (class, starter deck, starter relic). The decks are rules, so they live in code.
 pub type Starter = (Class, &'static [(&'static str, usize)], &'static str);
-pub const STARTERS: [Starter; 3] = [
+pub const STARTERS: [Starter; 4] = [
     (Class::Dino, &[("bite", 5), ("tuck", 4), ("roar", 1)], "amber_heart"),
     (Class::Seal, &[("flipper_slap", 4), ("blubber", 4), ("ebb", 1), ("flow", 1)], "old_buoy"),
     (Class::Hyrax, &[("nip", 4), ("scurry", 4), ("sentinel_call", 1), ("sunpatch", 1)], "warm_stone"),
+    (Class::Ptero, &[("peck", 4), ("tuck_wings", 4), ("updraft", 1), ("swoop", 1)], "brass_goggles"),
 ];
 
 /// Statuses the engine itself refers to.
@@ -26,10 +27,13 @@ pub const CORE_STATUSES: [&str; 20] = [
 #[derive(Clone, Copy, PartialEq)]
 enum Owner { Card { aimed: bool }, Enemy, Passive }
 
-struct V<'a> { c: &'a Content, at: String, r: Report, /** card being checked */ own: Id }
+/// Content of the first expansion is still being written: what it lacks is only worth a warning.
+const PENDING: bool = true;
+
+struct V<'a> { c: &'a Content, at: String, r: Report, /** errors count as warnings */ soft: bool, /** card being checked */ own: Id }
 
 pub fn validate(c: &Content) -> Report {
-    let mut v = V { c, at: String::new(), r: Report::default(), own: Id::new() };
+    let mut v = V { c, at: String::new(), r: Report::default(), soft: false, own: Id::new() };
     v.cards();
     v.statuses();
     v.relics();
@@ -38,11 +42,12 @@ pub fn validate(c: &Content) -> Report {
     v.encounters();
     v.events();
     v.pools();
+    v.unlocks();
     v.r
 }
 
 impl V<'_> {
-    fn err(&mut self, m: impl std::fmt::Display) { self.r.errors.push(format!("{}: {m}", self.at)); }
+    fn err(&mut self, m: impl std::fmt::Display) { if self.soft { return self.warn(m); } self.r.errors.push(format!("{}: {m}", self.at)); }
     fn warn(&mut self, m: impl std::fmt::Display) { self.r.warnings.push(format!("{}: {m}", self.at)); }
 
     fn status(&mut self, id: &str) { if !self.c.statuses.contains_key(id) { self.err(format!("unknown status `{id}`")); } }
@@ -97,7 +102,7 @@ impl V<'_> {
 
     fn effect(&mut self, e: &Effect, o: Owner) {
         use Effect::*;
-        let enemy_only = matches!(e, Summon { .. } | Flee | Die | StealGold { .. });
+        let enemy_only = matches!(e, Summon { .. } | Flee | Die | StealGold { .. } | StealCards { .. });
         if enemy_only && matches!(o, Owner::Card { .. }) { self.err(format!("{e:?} is for enemies only")); }
         let needs_hand = matches!(e, Discover { .. } | Discard { .. } | Exhaust { .. } | Move { .. } | UpgradeCards { .. } | Duplicate { .. }
             | ModifyCost { .. } | PlayTop { .. } | Echo { .. } | GrowSelf { .. } | CostSelf { .. } | TransformSelf { .. } | ExhaustSelf | EndTurn);
@@ -113,6 +118,11 @@ impl V<'_> {
                 self.card(card); self.amount(count, o); self.who(to, o);
                 if o == Owner::Enemy && *to == Who::Me { self.err("enemy AddCard needs `to: AllFoes` (or another player selector)"); }
             }
+            AddRandom { from, count, to, .. } => {
+                self.filter(from); self.amount(count, o); self.who(to, o);
+                if o == Owner::Enemy && *to == Who::Me { self.err("enemy AddRandom needs `to: AllFoes` (or another player selector)"); }
+            }
+            StealCards { count, to } => { self.amount(count, o); self.who(to, o); }
             Discover { .. } => {}
             Discard { filter, .. } | Exhaust { filter, .. } | Move { filter, .. } | UpgradeCards { filter, .. } | Duplicate { filter, .. } | ModifyCost { filter, .. } => self.filter(filter),
             PlayTop { count, .. } => self.amount(count, o),
@@ -192,6 +202,8 @@ impl V<'_> {
         for (id, s) in &self.c.statuses {
             self.at = format!("status {id}");
             self.modifiers(&s.modifiers);
+            if s.max.is_some_and(|m| m < 1 || !s.stacks) { self.err("`max` must be at least 1, on a status that stacks"); }
+            if s.text.contains("{max}") && s.max.is_none() { self.err("text says {max} but there is none"); }
             self.hooks(&s.hooks, false, false);
             if s.text.is_empty() { self.err("text is empty"); }
             if s.hooks.iter().any(|h| heals(&h.effects)) && !s.text.contains("{heal:") { self.err("heals: write the number as {heal:10} or {heal:n}, it is bigger on enemies in co-op"); }
@@ -202,6 +214,7 @@ impl V<'_> {
         for (id, r) in &self.c.relics {
             self.at = format!("relic {id}");
             self.modifiers(&r.modifiers);
+            if r.modifiers.iter().any(|m| matches!(m, Modifier::DrawnCost(_))) { self.err("DrawnCost uses up stacks: it only works on statuses"); }
             self.hooks(&r.hooks, true, false);
             self.run_effects(&r.on_pickup, None);
             if r.modifiers.is_empty() && r.hooks.is_empty() && r.on_pickup.is_empty() { self.err("does nothing"); }
@@ -266,15 +279,18 @@ impl V<'_> {
             if e.enemies.len() > 5 { self.warn("more than 5 enemies will not fit on screen"); }
             if !(1..=4).contains(&e.act) { self.err("act must be 1..=4"); }
             for x in &e.enemies { self.enemy(x); }
+            if !REGIONS.iter().any(|r| r.0 == e.act && r.1 == e.region()) { self.err(format!("act {} has no region `{}`", e.act, e.region())); }
         }
-        for act in 1..=4 {
-            let need: &[(Tier, usize)] = if act == 4 { &[(Tier::Elite, 1), (Tier::Boss, 1)] } else { &[(Tier::Easy, 3), (Tier::Normal, 5), (Tier::Elite, 3), (Tier::Boss, 2)] };
+        for (act, region, _) in REGIONS {
+            self.soft = PENDING && region != home_region(act);
+            let need: &[(Tier, usize)] = if act == 4 { &[(Tier::Elite, 1), (Tier::Boss, 1)] } else { &[(Tier::Easy, 5), (Tier::Normal, 10), (Tier::Elite, 3), (Tier::Boss, 2)] };
             for (tier, n) in need {
-                self.at = format!("encounters act {act} {tier:?}");
-                let have = self.c.encounters.values().filter(|e| e.act == act && e.tier == *tier).count();
+                self.at = format!("encounters {region} {tier:?}");
+                let have = self.c.encounters.values().filter(|e| e.act == act && e.region() == region && e.tier == *tier).count();
                 if have < *n { self.err(format!("needs at least {n}, has {have}")); }
             }
         }
+        self.soft = false;
     }
 
     fn run_cond(&mut self, c: &RunCond) {
@@ -312,6 +328,7 @@ impl V<'_> {
         for (id, e) in &self.c.events {
             self.at = format!("event {id}");
             if let Some(c) = &e.requires { self.run_cond(c); }
+            if let Some(r) = &e.region && !REGIONS.iter().any(|x| x.1 == r && e.acts == [x.0]) { self.err(format!("region `{r}` needs `acts` to be the act it is in")); }
             if e.pages.is_empty() { self.err("no pages"); }
             let pages: BTreeSet<&str> = e.pages.iter().map(|p| p.id.as_str()).collect();
             if pages.len() != e.pages.len() { self.err("duplicate page ids"); }
@@ -327,24 +344,30 @@ impl V<'_> {
         }
         self.at = "events".into();
         if !self.c.events.values().any(|e| e.acts.contains(&0)) { self.err("no blessing event (acts: [0])"); }
-        for act in 1..=3 {
-            let n = self.c.events.values().filter(|e| e.acts.is_empty() || e.acts.contains(&act)).count();
-            if n < 5 { self.err(format!("act {act} needs at least 5 events, has {n}")); }
+        for (act, region, _) in REGIONS.into_iter().filter(|r| r.0 < 4) {
+            let n = self.c.events.values().filter(|e| (e.acts.is_empty() || e.acts.contains(&act)) && e.region.as_deref().is_none_or(|r| r == region)).count();
+            if n < 5 { self.err(format!("{region} needs at least 5 events, has {n}")); }
+            let own = self.c.events.values().filter(|e| e.region.as_deref() == Some(region)).count();
+            self.soft = PENDING;
+            if region != home_region(act) && own < 5 { self.err(format!("{region} needs at least 5 events of its own, has {own}")); }
+            self.soft = false;
         }
     }
 
     fn pools(&mut self) {
         for (class, deck, relic) in STARTERS {
+            self.soft = PENDING && class == Class::Ptero;
             self.at = format!("starter {class:?}");
             for (c, _) in deck { self.card(c); }
             self.relic(relic);
-            let pool = match class { Class::Dino => Pool::Dino, Class::Seal => Pool::Seal, Class::Hyrax => Pool::Hyrax };
+            let pool = class_pool(class);
             for r in [Rarity::Common, Rarity::Uncommon, Rarity::Rare] {
                 self.at = format!("card pool {pool:?} {r:?}");
                 let n = self.c.cards.values().filter(|c| c.pool == pool && c.rarity == r && !c.coop_only).count();
                 if n < 4 { self.err(format!("needs at least 4 solo-legal cards, has {n}")); }
             }
         }
+        self.soft = false;
         self.at = "relic pool".into();
         for (r, need) in [(Rarity::Common, 5), (Rarity::Uncommon, 5), (Rarity::Rare, 5), (Rarity::Boss, 4), (Rarity::Shop, 1)] {
             let n = self.c.relics.values().filter(|x| x.pool == Pool::Neutral && x.rarity == r && !x.coop_only).count();
@@ -358,6 +381,25 @@ impl V<'_> {
         if n < 5 { self.err(format!("needs at least 5 offered cards, has {n}")); }
         self.at = "card pool Curse".into();
         if !self.c.cards.values().any(|x| x.pool == Pool::Curse) { self.err("needs at least 1 curse"); }
+    }
+
+    /// Bond may hold back interesting things, never the bread and butter.
+    fn unlocks(&mut self) {
+        let c = self.c;
+        let all = c.cards.values().map(|x| ("card", &x.id, x.pool, x.rarity, x.unlock)).chain(c.relics.values().map(|x| ("relic", &x.id, x.pool, x.rarity, x.unlock)))
+            .chain(c.potions.values().map(|x| ("potion", &x.id, x.pool, x.rarity, x.unlock)));
+        let mut pools: std::collections::BTreeMap<(&str, Pool), (usize, usize)> = Default::default();
+        for (what, id, pool, rarity, unlock) in all {
+            self.at = format!("{what} {id}");
+            if !(0..=crate::bond::MAX).contains(&unlock) { self.err("unlock must be 0..=5"); }
+            let offered = !matches!(pool, Pool::Status | Pool::Curse) && !matches!(rarity, Rarity::Starter | Rarity::Special | Rarity::Event);
+            if unlock > 0 && !offered { self.err("is never offered, so it cannot be unlocked"); }
+            if offered { let n = pools.entry((what, pool)).or_default(); n.0 += 1; n.1 += usize::from(unlock > 0); }
+        }
+        for ((what, pool), (n, locked)) in pools {
+            self.at = format!("{what} pool {pool:?}");
+            if locked * 5 > n && locked > 1 { self.err(format!("{locked} of {n} are locked, at most a fifth may be")); }
+        }
     }
 }
 

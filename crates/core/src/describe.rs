@@ -99,6 +99,8 @@ impl Writer<'_> {
             Amount::CardsMatching(p, f) => term(format!("{} in your {}", self.noun(f, 1), pile(*p))),
             Amount::CardsPlayedThisTurn => term(if self.hook { "card played this turn" } else { "other card played this turn" }.into()),
             Amount::AttacksPlayedThisTurn => term(if self.hook { "Attack played this turn" } else { "other Attack played this turn" }.into()),
+            Amount::CardsDrawnThisTurn => term("extra card drawn this turn".into()),
+            Amount::CardsDiscardedThisTurn => term("card discarded this turn".into()),
             Amount::TimesPlayed => term("time already played this fight".into()),
             Amount::LastDamage => term("unblocked damage dealt".into()),
             Amount::LastCards => term(self.counted.get().into()),
@@ -295,6 +297,14 @@ impl Writer<'_> {
                 let whose = match to { Who::Me => "your".into(), Who::Target => format!("{}'s", self.aimed()), Who::AllAllies => "everyone's".into(), Who::OtherAllies => "your allies'".into(), _ => "their".to_string() };
                 Clause::whole(format!("Add {what} to {whose} {}{tail}", pile(*p)))
             }
+            Effect::AddRandom { from, pile: p, count, upgraded, to } => {
+                let plus = if *upgraded { "[kw=upgrade]Upgraded[/kw] " } else { "" };
+                let (n, tail) = self.plain(count);
+                let what = if self.is_one(count) { format!("a random {plus}{}", self.noun(from, 1)) } else { format!("{n} random {plus}{}", self.noun(from, 2)) };
+                let whose = match to { Who::Me => "your".into(), Who::Target => format!("{}'s", self.aimed()), Who::AllAllies => "everyone's".into(), Who::OtherAllies => "your allies'".into(), _ => "their".to_string() };
+                Clause::whole(format!("Add {what} to {whose} {}{tail}", pile(*p)))
+            }
+            Effect::StealCards { count, .. } => { let (n, tail) = self.plain(count); Clause::whole(format!("Steal {n} random cards{tail}")) }
             Effect::Discover { pool, kind, options, free } => {
                 let pool = match pool { Pool::Neutral => "neutral ".into(), Pool::Status | Pool::Curse => String::new(), p => format!("{p:?} ") };
                 let noun = kind.map_or("cards".into(), |k| plural(&format!("{k:?}")));
@@ -379,7 +389,7 @@ impl Writer<'_> {
         if let Some((verb, what)) = later { return Clause::whole(format!("{}{n} {what} next turn{tail}", self.gets(to, verb))); }
         // Powers spell out what their status does rather than naming it.
         if self.kind == CardKind::Power && !self.hook && !neg && tail.is_empty() && self.only_from_powers(status) {
-            let text = fill(&d.text, &n, 5);
+            let text = fill(&d.text.replace("{max}", &d.max.unwrap_or(0).to_string()), &n, 5);
             let text = text.trim_end_matches('.');
             return Clause::whole(match to { Who::Me => text.to_string(), Who::AllAllies => format!("Everyone gets: {text}"), Who::OtherAllies => format!("Allies get: {text}"), t => format!("{}{name}: {text}", self.gets(t, "gain")) });
         }
@@ -431,6 +441,8 @@ impl Writer<'_> {
             Cond::AtLeast(a, n) => match a {
                 Amount::CardsPlayedThisTurn => format!("you played {}+ {}cards this turn", b(*n), if self.hook { "" } else { "other " }),
                 Amount::AttacksPlayedThisTurn => format!("you played {}+ {}Attacks this turn", b(*n), if self.hook { "" } else { "other " }),
+                Amount::CardsDrawnThisTurn => format!("you drew {}+ extra cards this turn", b(*n)),
+                Amount::CardsDiscardedThisTurn => if *n == 1 { "you discarded a card this turn".into() } else { format!("you discarded {}+ cards this turn", b(*n)) },
                 Amount::CardsMatching(p, f) => if *n == 1 { let s = self.noun(f, 1); format!("you have {} {s} in your {}", article(&s), pile(*p)) } else { format!("you have {}+ {} in your {}", b(*n), self.noun(f, 2), pile(*p)) },
                 Amount::CardsInPile(p) => format!("you have {}+ cards in your {}", b(*n), pile(*p)),
                 Amount::LastDamage if *n == 1 => "this deals unblocked damage".into(),
@@ -583,6 +595,7 @@ fn enemy_effects(db: &'static Content, v: &[Effect], live: Option<(Look, &Unit, 
             Effect::AddCard { card, pile: p, count, .. } => { let k = if let Amount::N(n) = count { *n } else { 2 }; format!("Adds {} {} to your {}.", value(count), w.card(card, k, false), pile(*p)) }
             Effect::Summon { enemy, count } => { let name = db.enemies.get(enemy).map_or(enemy.as_str(), |e| &e.name); if *count == Amount::N(1) { format!("Summons {} {name}.", article(name)) } else { format!("Summons {} {}.", value(count), plural(name)) } }
             Effect::StealGold { amount } => format!("Steals {} Gold from everyone.", value(amount)),
+            Effect::StealCards { count, to } => format!("Steals {} from {} until it dies.", if *count == Amount::N(1) { "a random card".into() } else { format!("{} random cards", value(count)) }, whom(to)),
             Effect::Flee => "Flees.".into(),
             Effect::Die => "Destroys itself.".into(),
             Effect::If { cond, then, otherwise } => {
@@ -613,7 +626,7 @@ pub fn status_text(d: &StatusDef, n: i32, chill_limit: i32, heal_pct: i32) -> St
         out += &scale(what.parse().unwrap_or(n), heal_pct).to_string();
         rest = after;
     }
-    fill(&(out + rest), &n.to_string(), chill_limit)
+    fill(&(out + rest).replace("{max}", &d.max.unwrap_or(0).to_string()), &n.to_string(), chill_limit)
 }
 /// The same text without a unit to scale for.
 pub fn plain_heals(text: &str) -> String {

@@ -638,7 +638,7 @@ impl Room {
             ClientMsg::Emote { emote } if util::EMOTES.contains(&emote.as_str()) => self.broadcast(&ServerMsg::Emote { from: id, emote }),
             ClientMsg::Emote { .. } => self.refuse(id, "unknown_emote", "There is no such emote."),
             ClientMsg::Ping { unit, node } => self.broadcast(&ServerMsg::Ping { from: id, unit, node }),
-            ClientMsg::SetClass { class } if in_lobby => {
+            ClientMsg::SetClass { class, .. } if in_lobby => {
                 if let Some(s) = self.seat_mut(id) {
                     s.class = class;
                 }

@@ -9,9 +9,9 @@ macro_rules! data { ($($i:item)*) => { $(#[derive(Clone, Debug, PartialEq, Seria
 macro_rules! tag { ($($i:item)*) => { $(#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)] $i)* } }
 
 tag! {
-    pub enum Class { Dino, Seal, Hyrax }
+    pub enum Class { Dino, Seal, Hyrax, Ptero }
     /// Which pool a card/relic/potion is drawn from.
-    pub enum Pool { Dino, Seal, Hyrax, Neutral, Status, Curse }
+    pub enum Pool { Dino, Seal, Hyrax, Neutral, Status, Curse, Ptero }
     pub enum CardKind { Attack, Skill, Power, Status, Curse }
     pub enum Rarity { Starter, Common, Uncommon, Rare, Boss, Shop, Event, Special }
     pub enum Keyword { Exhaust, Ethereal, Innate, Retain, Unplayable }
@@ -71,6 +71,10 @@ data! {
         CardsMatching(Pile, CardFilter),
         CardsPlayedThisTurn,
         AttacksPlayedThisTurn,
+        /// Cards drawn this turn on top of the opening hand.
+        CardsDrawnThisTurn,
+        /// Cards discarded by effects this turn (the end-of-turn discard does not count).
+        CardsDiscardedThisTurn,
         /// Times this very card instance was played this combat (before this play).
         TimesPlayed,
         /// Unblocked damage dealt by the previous Damage effect of this card/hook.
@@ -148,6 +152,9 @@ data! {
         Energy { amount: Amount, #[serde(default = "me")] to: Who },
         /// Create new copies. For enemies `to` defaults to Me: pass AllFoes to shove junk at players.
         AddCard { card: Id, pile: Pile, #[serde(default = "one")] count: Amount, #[serde(default)] upgraded: bool, #[serde(default = "me")] to: Who },
+        /// Create random cards matching the filter, `Special` ones included, each rolled separately.
+        /// For families made in fights: `AddRandom(from: Tag("shiny"), pile: Hand)`.
+        AddRandom { from: CardFilter, pile: Pile, #[serde(default = "one")] count: Amount, #[serde(default)] upgraded: bool, #[serde(default = "me")] to: Who },
         /// Player picks 1 of `options` random cards from a pool; it goes to hand and costs 0 this turn when `free`.
         Discover { pool: Pool, #[serde(default)] kind: Option<CardKind>, #[serde(default = "three")] options: i32, #[serde(default)] free: bool },
         Discard { pick: Pick, #[serde(default = "any")] filter: CardFilter },
@@ -178,6 +185,9 @@ data! {
         Flee,
         Die,
         StealGold { amount: Amount },
+        /// Enemies only: take random cards from each selected player's draw and discard piles. They come
+        /// back to hand when the thief dies, and are gone for the fight if it flees.
+        StealCards { #[serde(default = "one")] count: Amount, #[serde(default = "all_foes")] to: Who },
         If { cond: Cond, then: Vec<Effect>, #[serde(default)] otherwise: Vec<Effect> },
         Repeat { times: Amount, effects: Vec<Effect> },
     }
@@ -256,6 +266,9 @@ data! {
         /// Extra cards on turn 1.
         OpeningDraw(i32),
         CardCost(CardFilter, i32),
+        /// Every card the owner draws costs this much more (negative: less) for the turn, and uses up 1 stack.
+        /// Statuses only.
+        DrawnCost(i32),
         /// Extra damage per hit only for cards matching.
         CardDamage(CardFilter, i32),
         /// Venom (or any) application bonus: +n each time the owner applies the status.
@@ -305,6 +318,8 @@ data! {
         pub art: Art,
         /// Only offered in runs with 2+ players.
         #[serde(default)] pub coop_only: bool,
+        /// Bond with the picker's class needed before this is offered: 0 = always, up to 5.
+        #[serde(default)] pub unlock: i32,
         /// Overrides generated rules text; use only when generated text would be unreadable.
         #[serde(default)] pub text: Option<String>,
         #[serde(default)] pub text_upgraded: Option<String>,
@@ -321,6 +336,8 @@ data! {
         /// Does the number mean anything? false = on/off, stacks capped at 1.
         #[serde(default = "yes")] pub stacks: bool,
         #[serde(default)] pub can_go_negative: bool,
+        /// More stacks than this are lost. `{max}` in the text is replaced by it.
+        #[serde(default)] pub max: Option<i32>,
         #[serde(default)] pub modifiers: Vec<Modifier>,
         #[serde(default)] pub hooks: Vec<Hook>,
         /// Tooltip. `{n}` is replaced by the stacks.
@@ -342,6 +359,8 @@ data! {
         /// Short visual description used by tools/art: "cracked amber with mosquito".
         pub icon: String,
         #[serde(default)] pub coop_only: bool,
+        /// See `CardDef::unlock`.
+        #[serde(default)] pub unlock: i32,
     }
 
     pub struct PotionDef {
@@ -354,6 +373,8 @@ data! {
         pub text: String,
         /// "shape colour": shapes round|tall|flask|jar|shell|horn.
         pub icon: String,
+        /// See `CardDef::unlock`.
+        #[serde(default)] pub unlock: i32,
     }
 
     pub struct Move { pub id: Id, pub name: String, pub intent: Intent, pub effects: Vec<Effect> }
@@ -399,6 +420,8 @@ data! {
         pub tier: Tier,
         pub enemies: Vec<Id>,
         #[serde(default)] pub weight: Option<i32>,
+        /// Region id (see `model::REGIONS`). None = the original region of the act.
+        #[serde(default)] pub region: Option<String>,
     }
 
     pub enum RunCond {
@@ -453,6 +476,8 @@ data! {
         pub name: String,
         /// Empty = any act. 0 = run-start blessing.
         #[serde(default)] pub acts: Vec<i32>,
+        /// Region id. None = any region of its acts.
+        #[serde(default)] pub region: Option<String>,
         #[serde(default)] pub requires: Option<RunCond>,
         /// First page is the entry page.
         pub pages: Vec<EventPage>,
@@ -475,6 +500,7 @@ impl Amount {
 
 fn one() -> Amount { Amount::N(1) }
 fn three() -> i32 { 3 }
+fn all_foes() -> Who { Who::AllFoes }
 fn target() -> Who { Who::Target }
 fn me() -> Who { Who::Me }
 fn any() -> CardFilter { CardFilter::Any }

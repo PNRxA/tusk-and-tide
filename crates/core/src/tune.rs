@@ -39,6 +39,9 @@ pub const CARD_RARITY: (i32, i32, i32) = (60, 37, 3);
 /// Fights of an act drawn from the Easy tier.
 pub const EASY_FIGHTS: i32 = 3;
 
+/// Total score (all runs with a class) that reaches Bond 1, 2, 3...
+pub const BOND: [i32; 5] = [150, 400, 800, 1400, 2200];
+
 /// Extinction bonuses to enemy numbers, percent.
 pub const EXT_DAMAGE_PCT: i32 = 7;
 pub const EXT_HP_PCT: i32 = 5;
