@@ -1,0 +1,86 @@
+// Kite's relics.
+[
+    (
+        id: "brass_goggles",
+        name: "Brass Goggles",
+        pool: Ptero,
+        rarity: Starter,
+        hooks: [
+            (on: CombatStart, effects: [Apply(status: "altitude", amount: N(2), to: Me)]),
+        ],
+        text: "At the start of each combat, gain 2 Altitude.",
+        flavor: "There is no glass in them. The look is the point.",
+        icon: "brass aviator goggles with a leather strap",
+    ),
+    (
+        id: "lucky_button",
+        name: "Lucky Button",
+        pool: Ptero,
+        rarity: Common,
+        hooks: [
+            (on: AfterDraw, once_per_combat: true, effects: [AddRandom(from: Tag("shiny"), pile: Hand, count: N(2))]),
+        ],
+        text: "At the start of each combat, add 2 random Shinies to your hand.",
+        flavor: "Lucky for Kite. The coat fell open at a bad moment.",
+        icon: "large golden coat button with four holes",
+    ),
+    (
+        id: "wind_sock",
+        name: "Wind Sock",
+        pool: Ptero,
+        rarity: Common,
+        hooks: [
+            (on: CardDiscarded, once_per_turn: true, effects: [Block(amount: N(5))]),
+        ],
+        text: "The first time an effect makes you discard each turn, gain 5 Block.",
+        flavor: "The other one was lost in the wind. It did its job.",
+        icon: "striped orange knitted sock flying from a pole",
+    ),
+    (
+        id: "crash_helmet",
+        name: "Crash Helmet",
+        pool: Ptero,
+        rarity: Uncommon,
+        unlock: 4,
+        hooks: [
+            (on: CardPlayed, when: CardIs(Tag("dive")), effects: [Block(amount: N(5))]),
+        ],
+        text: "Whenever you play a Dive, gain 5 Block.",
+        flavor: "Has a very long hole in it for the crest.",
+        icon: "round plum leather helmet with a slot at the back",
+    ),
+    (
+        id: "weather_diary",
+        name: "Weather Diary",
+        pool: Ptero,
+        rarity: Uncommon,
+        hooks: [
+            (on: CardDrawn, every: 10, effects: [Energy(amount: N(1))]),
+        ],
+        text: "Every 10th card you draw, gain 1 Energy.",
+        flavor: "\"Tuesday. Windy. I looked marvellous.\"",
+        icon: "small blue notebook with a cloud on the cover",
+    ),
+    (
+        id: "the_good_silver",
+        name: "The Good Silver",
+        pool: Ptero,
+        rarity: Rare,
+        hooks: [
+            (on: CardPlayed, when: CardIs(Tag("shiny")), effects: [RawDamage(amount: N(3), to: AllFoes)]),
+        ],
+        text: "Whenever you play a Shiny, deal 3 damage to all enemies.",
+        flavor: "For guests. Kite has never had guests. Kite has been one, briefly.",
+        icon: "silver knife fork and spoon tied with a plum ribbon",
+    ),
+    (
+        id: "cloud_on_a_string",
+        name: "Cloud on a String",
+        pool: Ptero,
+        rarity: Rare,
+        modifiers: [StatusBonus("altitude", 1)],
+        text: "Whenever you gain Altitude, gain 1 more.",
+        flavor: "It answers to Gregory.",
+        icon: "small white cloud tied to a string like a balloon",
+    ),
+]

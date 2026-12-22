@@ -1,0 +1,14 @@
+// Kite's potions.
+[
+  (id: "thermal_soda", name: "Thermal Soda", pool: Ptero, rarity: Common,
+   effects: [Apply(status: "altitude", amount: N(5), to: Me)], text: "Gain 5 Altitude.", icon: "tall pink"),
+  (id: "glitter_tonic", name: "Glitter Tonic", pool: Ptero, rarity: Common,
+   effects: [AddRandom(from: Tag("shiny"), pile: Hand, count: N(3), upgraded: true)],
+   text: "Add 3 random upgraded Shinies to your hand.", icon: "round brass"),
+  (id: "bottled_gale", name: "Bottled Gale", pool: Ptero, rarity: Uncommon,
+   effects: [Apply(status: "gust", amount: N(3), to: Me), Draw(amount: N(3))],
+   text: "Draw 3 cards. They cost 1 less this turn.", icon: "flask sky"),
+  (id: "liquid_confidence", name: "Liquid Confidence", pool: Ptero, rarity: Rare, unlock: 3,
+   effects: [Apply(status: "altitude", amount: N(3), to: Me), Echo(count: N(1), filter: Tag("dive"))],
+   text: "Gain 3 Altitude. The next Dive you play this turn is played twice.", icon: "horn plum"),
+]
