@@ -70,6 +70,8 @@ RAMPS = {
     "a7mid":  _h("6c3c5c 8a5466 ae7468 cc946c e4b67c f6d898"),
     "a7near": _h("38203e 52304c 744a58 9a6a60 c08e6c e2b684"),
     "a7sand": _h("664060 8c5c68 b88472 dcae80 f4d6a0 fff4d0"),
+    # --- second expansion (appended, same rule)
+    "russet": _h("271527 4f2036 7d3638 ac5638 d98a50 f6c486"),
 }
 
 INK = RAMPS["stone"][0]

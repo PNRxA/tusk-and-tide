@@ -16,6 +16,7 @@ PAD, TOP = 58, 30    # generous working margins; frames() crops them away again
 class Pose:
     def __init__(self, anim="idle", i=0):
         self.anim, self.i = anim, i
+        self.alt = False                            # second outfit, for heroes
         k = i if anim == "idle" else 0
         self.b = [0.0, 0.6, 1.0, 0.4][k]            # breath in
         self.s = [0.0, 1.0, 0.0, -1.0][k]           # sway
@@ -46,9 +47,9 @@ class Pose:
         return max(0.0, self.atk)
 
 
-def creature(cid, w, h, flip=False, cast=False, rim=None, lunge=6, lean=0.10, breathe=0.022, group="", fly=False, shade=5):
+def creature(cid, w, h, flip=False, cast=False, rim=None, lunge=6, lean=0.10, breathe=0.022, group="", fly=False, shade=5, alt=False):
     def deco(fn):
-        REG[cid] = dict(fn=fn, w=w + PAD * 2, pad=PAD, h=h + TOP, top=TOP, flip=flip, cast=cast, rim=rim, lunge=lunge, lean=lean, breathe=breathe, group=group, fly=fly, shade=shade)
+        REG[cid] = dict(fn=fn, w=w + PAD * 2, pad=PAD, h=h + TOP, top=TOP, flip=flip, cast=cast, rim=rim, lunge=lunge, lean=lean, breathe=breathe, group=group, fly=fly, shade=shade, alt=alt)
         return fn
     return deco
 
@@ -60,6 +61,7 @@ def render(cid, anim="idle", i=0):
     r = REG[cid]
     c = Canvas(r["w"], r["h"], flip=r["flip"])
     p = Pose(anim, i)
+    p.alt = r["alt"]
     g, cx = r["h"] - r["top"], r["w"] / 2
     dx = p.wind * r["lunge"] * 0.5 - p.hit * r["lunge"] + p.hurt * 3
     sh = (p.hit - p.wind * 0.7 - p.hurt * 1.1) * r["lean"]
