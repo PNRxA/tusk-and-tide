@@ -12,7 +12,7 @@
     (id: "by_tar", name: "What the Tar Kept", act: 3, region: "boneyard", tier: Normal, enemies: ["tar_thing"], weight: 7),
     (id: "by_tar_raptor", name: "Stuck in the Past", act: 3, region: "boneyard", tier: Normal, enemies: ["fossil_raptor", "tar_thing"], weight: 6),
     (id: "by_vulture_raptor", name: "A Brief Service", act: 3, region: "boneyard", tier: Normal, enemies: ["fossil_raptor", "vulture_cleric"]),
-    (id: "by_beetle_viper", name: "Under the Sand", act: 3, region: "boneyard", tier: Normal, enemies: ["bone_beetle", "sand_viper"]),
+    (id: "by_beetle_viper", name: "Under the Sand", act: 3, region: "boneyard", tier: Normal, enemies: ["bone_beetle", "sand_viper"], weight: 6),
     (id: "by_devils", name: "Two Winds, One Hat", act: 3, region: "boneyard", tier: Normal, enemies: ["dust_devil", "dust_devil"]),
     (id: "by_cactus_scorpion", name: "The Pointed End of the Day", act: 3, region: "boneyard", tier: Normal, enemies: ["sun_scorpion", "cactus_ancient"], weight: 6),
     (id: "by_tortoise_vulture", name: "The Long Wait", act: 3, region: "boneyard", tier: Normal, enemies: ["skull_tortoise", "vulture_cleric"]),

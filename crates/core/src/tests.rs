@@ -1297,3 +1297,21 @@ fn enemies_that_count_hits_count_per_player() {
         assert_eq!(foe(&mut r, 0).status("might"), 2, "party of {party}");
     }
 }
+
+#[test]
+fn the_validator_refuses_cards_that_never_run_out() {
+    let mut c = Content::parse().0;
+    let clean = |c: &Content| !crate::validate::validate(c).errors.iter().any(|e| e.contains("never end"));
+    assert!(clean(&c));
+    let card = c.cards.get_mut("tailwind").unwrap();
+    card.effects.push(Effect::Apply { status: "gust".into(), amount: Amount::N(1), to: Who::Me });
+    assert!(!clean(&c), "draws and gives Gust");
+    let card = c.cards.get_mut("tailwind").unwrap();
+    card.keywords.push(Keyword::Exhaust);
+    assert!(clean(&c));
+    let card = c.cards.get_mut("tailwind").unwrap();
+    card.keywords.clear();
+    card.effects.pop();
+    card.upgrade.as_mut().unwrap().cost = Some(Cost::E(0));
+    assert!(!clean(&c), "draws for nothing once upgraded");
+}

@@ -31,7 +31,7 @@
     (
         id: "lamp_squid",
         name: "Lamp Squid",
-        hp: (43, 49),
+        hp: (40, 46),
         moves: [
             (id: "flash", name: "Flash", intent: AttackDebuff, effects: [Damage(amount: N(9)), Apply(status: "dazzled", amount: N(1), to: AllFoes)]),
             (id: "embrace", name: "Eight Arms and Two More", intent: Attack, effects: [Damage(amount: N(4), times: N(3))]),
@@ -43,7 +43,7 @@
     (
         id: "ghost_ray",
         name: "Ghost Ray",
-        hp: (42, 47),
+        hp: (38, 43),
         moves: [
             (id: "fade", name: "Fade", intent: AttackBuff, effects: [Damage(amount: N(8)), Apply(status: "insubstantial", amount: N(1), to: Me)]),
             (id: "pass_through", name: "Pass Through", intent: Attack, effects: [If(cond: Has(Me, "insubstantial"), then: [LoseHp(amount: N(8), to: AllFoes), Remove(status: "insubstantial", to: Me)], otherwise: [Damage(amount: N(7))])]),
@@ -70,7 +70,7 @@
     (
         id: "sea_lily_choir",
         name: "Sea Lily Choir",
-        hp: (44, 50),
+        hp: (42, 48),
         moves: [
             (id: "lullaby", name: "Lullaby", intent: AttackDebuff, effects: [Damage(amount: N(7)), Apply(status: "drowsy", amount: N(2), to: AllFoes)]),
             (id: "chorus", name: "Chorus", intent: Attack, effects: [Damage(amount: N(4), times: N(3))]),
@@ -110,7 +110,7 @@
     (
         id: "bone_worm",
         name: "Bone Worm",
-        hp: (40, 46),
+        hp: (37, 43),
         start: [("grave_feeder", 3)],
         moves: [
             (id: "bore", name: "Bore", intent: AttackDebuff, effects: [Damage(amount: N(8)), AddCard(card: "wound", pile: Draw, count: N(1), to: AllFoes)]),
@@ -123,7 +123,7 @@
     (
         id: "glass_shrimp",
         name: "Glass Shrimp",
-        hp: (37, 42),
+        hp: (35, 40),
         start: [("glass_shell", 1), ("dodge", 1)],
         moves: [
             (id: "snap", name: "Snap", intent: Attack, effects: [Damage(amount: N(12))]),
@@ -212,7 +212,7 @@
     (
         id: "the_pale_shark",
         name: "The Pale Shark",
-        hp: (290, 303),
+        hp: (278, 291),
         start: [("old_hunger", 1)],
         moves: [
             (id: "circle", name: "Circle", intent: AttackBuff, effects: [Damage(amount: N(8)), Apply(status: "submerged", amount: N(1), to: Me), Block(amount: N(10))]),

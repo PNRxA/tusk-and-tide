@@ -11,7 +11,7 @@
         upgrade: (effects: [Block(amount: N(8))]),
         art: (motif: "wing", bg: "sky", fx: "none")),
     (id: "updraft", name: "Updraft", pool: Ptero, kind: Skill, rarity: Starter, cost: E(1),
-        effects: [Apply(status: "altitude", amount: N(2), to: Me), Block(amount: N(3))],
+        effects: [Apply(status: "altitude", amount: N(2), to: Me), Block(amount: N(2))],
         upgrade: (effects: [Apply(status: "altitude", amount: N(3), to: Me), Block(amount: N(5))]),
         art: (motif: "arrow_up", bg: "sky", fx: "swirl"),
         flavor: "The sky was going that way anyway."),
@@ -172,7 +172,7 @@
         art: (motif: "scroll", bg: "sky", fx: "triple_slash"),
         flavor: "Most of it is the chart."),
     (id: "to_the_wind", name: "Caution, to the Wind", pool: Ptero, kind: Attack, rarity: Uncommon, cost: E(1), targeting: Enemy,
-        effects: [Discard(pick: All), Damage(amount: Add([N(6), Mul(LastCards, 5)]))],
+        effects: [Discard(pick: All), Damage(amount: Add([N(5), Mul(LastCards, 5)]))],
         upgrade: (effects: [Discard(pick: All), Damage(amount: Add([N(8), Mul(LastCards, 6)]))]),
         art: (motif: "cards", bg: "sky", fx: "swirl")),
     (id: "slipstream", name: "Slipstream", pool: Ptero, kind: Attack, rarity: Uncommon, cost: E(1), targeting: Enemy,
@@ -201,7 +201,7 @@
 
     // ---- Uncommon: Magpie
     (id: "kitchen_raid", name: "Kitchen Raid", pool: Ptero, kind: Attack, rarity: Uncommon, cost: E(2),
-        effects: [Damage(amount: N(9), to: AllFoes), AddCard(card: "shiny_spoon", pile: Hand, count: N(2))],
+        effects: [Damage(amount: N(8), to: AllFoes), AddCard(card: "shiny_spoon", pile: Hand, count: N(2))],
         upgrade: (effects: [Damage(amount: N(12), to: AllFoes), AddCard(card: "shiny_spoon", pile: Hand, count: N(2), upgraded: true)]),
         art: (motif: "spoon", bg: "cave", fx: "triple_slash"),
         flavor: "Forks were considered. Forks are common."),

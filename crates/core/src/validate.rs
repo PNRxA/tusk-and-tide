@@ -187,6 +187,11 @@ impl V<'_> {
             let playable = !c.keywords.contains(&Keyword::Unplayable);
             if playable && c.cost == Cost::None { self.err("cost None needs the Unplayable keyword"); }
             if playable && !junk && c.effects.is_empty() && c.hooks.is_empty() { self.err("does nothing"); }
+            let up = c.upgrade.as_ref();
+            let after = |cost, effects, keys| CardFace { cost, effects, keys };
+            let base = after(&c.cost, &c.effects, &c.keywords);
+            let better = after(up.and_then(|u| u.cost.as_ref()).unwrap_or(&c.cost), up.and_then(|u| u.effects.as_ref()).unwrap_or(&c.effects), up.and_then(|u| u.keywords.as_ref()).unwrap_or(&c.keywords));
+            if c.kind != CardKind::Power && (base.loops(c.pool) || better.loops(c.pool)) { self.err("draws and gives Gust, or draws for 0, without Exhaust: hands of these never end"); }
             if c.targeting != Targeting::None && !uses_target(&c.effects) { self.err("asks for a target but never uses it"); }
             if c.art.motif.is_empty() { self.err("art.motif is empty"); }
         }
@@ -392,6 +397,18 @@ impl V<'_> {
             self.at = format!("{what} pool {pool:?}");
             if locked * 5 > n && locked > 1 { self.err(format!("{locked} of {n} are locked, at most a fifth may be")); }
         }
+    }
+}
+
+/// A card as it is played, before or after its upgrade.
+struct CardFace<'a> { cost: &'a Cost, effects: &'a [Effect], keys: &'a [Keyword] }
+
+impl CardFace<'_> {
+    /// With Gust drawn cards are free, so in Kite's deck a card that replaces itself for nothing goes round for ever.
+    fn loops(&self, pool: Pool) -> bool {
+        let text = format!("{:?}", self.effects);
+        let (draws, gust) = (text.contains("Draw {"), text.contains("\"gust\""));
+        !self.keys.contains(&Keyword::Exhaust) && draws && (gust || pool == Pool::Ptero && *self.cost == Cost::E(0))
     }
 }
 

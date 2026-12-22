@@ -1,5 +1,6 @@
 //! Plays whole runs with bots and reports balance numbers.
 //! `cargo run --release -p tt-core --example simulate -- [runs] [players] [greedy|planner|random] [extinction] [brief|full] [first seed]`
+//! `TT_CLASS=Hyrax` plays that hero alone, for the same seeds before and after a change.
 use std::collections::BTreeMap;
 use tt_core::{bot, model::{REGIONS, Rand, stream}, protocol::Command, run::*};
 
@@ -62,10 +63,11 @@ fn play(i: u32, party: usize, think: Bot, ext: i32, st: &mut Stats) {
     let seed = format!("sim{i}");
     let mut rng: Rand = stream(&seed, "bot");
     let mut run = Run::new(RunConfig { code: "SIM".into(), seed, extinction: ext, daily: false });
-    let classes = tt_core::model::CLASSES;
+    let only = std::env::var("TT_CLASS").ok();
+    let classes: Vec<_> = tt_core::model::CLASSES.into_iter().filter(|c| only.as_ref().is_none_or(|o| *o == format!("{c:?}"))).collect();
     let mut team = vec![];
     for n in 0..party {
-        let c = classes[(i as usize + n) % 4];
+        let c = classes[(i as usize + n) % classes.len()];
         team.push(format!("{c:?}"));
         run.add_player(n as u32 + 1, "Bot", c);
     }

@@ -43,7 +43,7 @@ pub fn weighted(rng: &mut Rand, w: &[i32]) -> Option<usize> {
 pub fn percent(rng: &mut Rand, pct: i32) -> bool { rng.random_range(0..100) < pct }
 
 pub fn class_pool(c: Class) -> Pool { match c { Class::Dino => Pool::Dino, Class::Seal => Pool::Seal, Class::Hyrax => Pool::Hyrax, Class::Ptero => Pool::Ptero } }
-pub fn class_hp(c: Class) -> i32 { match c { Class::Dino => 80, Class::Seal => 72, Class::Hyrax => 70, Class::Ptero => 62 } }
+pub fn class_hp(c: Class) -> i32 { match c { Class::Dino => 80, Class::Seal => 72, Class::Hyrax => 75, Class::Ptero => 62 } }
 pub fn class_sprite(c: Class) -> &'static str { match c { Class::Dino => "dino", Class::Seal => "seal", Class::Hyrax => "hyrax", Class::Ptero => "ptero" } }
 
 /// Every hero, in the order they are listed.

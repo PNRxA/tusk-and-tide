@@ -3,10 +3,10 @@
     (
         id: "sand_viper",
         name: "Sand Viper",
-        hp: (54, 60),
+        hp: (49, 55),
         start: [("dodge", 1)],
         moves: [
-            (id: "strike", name: "Strike", intent: AttackDebuff, effects: [Damage(amount: N(9)), Apply(status: "venom", amount: N(3), to: AllFoes)]),
+            (id: "strike", name: "Strike", intent: AttackDebuff, effects: [Damage(amount: N(8)), Apply(status: "venom", amount: N(3), to: AllFoes)]),
             (id: "rattle", name: "Rattle", intent: DefendBuff, effects: [MultiplyStatus(status: "venom", by: 2, to: AllFoes), Block(amount: N(12)), Apply(status: "might", amount: N(2), to: Me)]),
             (id: "sidewind", name: "Sidewind", intent: Attack, effects: [Damage(amount: N(15))]),
         ],
@@ -31,8 +31,8 @@
         name: "Bone Beetle",
         hp: (66, 74),
         hooks: [
-            (on: CombatStart, effects: [Apply(status: "disturbed_earth", amount: N(6), to: AllFoes)]),
-            (on: Died, effects: [Apply(status: "disturbed_earth", amount: N(-6), to: AllFoes)]),
+            (on: CombatStart, effects: [Apply(status: "disturbed_earth", amount: N(5), to: AllFoes)]),
+            (on: Died, effects: [Apply(status: "disturbed_earth", amount: N(-5), to: AllFoes)]),
         ],
         moves: [
             (id: "excavate", name: "Excavate", intent: AttackDefend, effects: [Damage(amount: N(12)), Block(amount: N(12))]),
@@ -82,7 +82,7 @@
     (
         id: "sun_scorpion",
         name: "Sun Scorpion",
-        hp: (60, 66),
+        hp: (56, 62),
         moves: [
             (id: "high_noon", name: "High Noon", intent: AttackDebuff, effects: [Damage(amount: N(11)), Apply(status: "sunstruck", amount: N(2), to: AllFoes)]),
             (id: "pincers", name: "Pincers", intent: Attack, effects: [Damage(amount: N(8), times: N(2))]),

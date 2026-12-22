@@ -180,7 +180,7 @@
     (
         id: "the_undertow",
         name: "The Undertow",
-        hp: (178, 186),
+        hp: (172, 180),
         moves: [
             (id: "drag_down", name: "Drag Down", intent: AttackDebuff, effects: [Damage(amount: N(7)), Apply(status: "undertow", amount: N(2), to: AllFoes)]),
             (id: "swallow_ship", name: "Swallow a Ship", intent: Attack, effects: [Damage(amount: N(15))]),
@@ -200,7 +200,7 @@
     (
         id: "admiral_archelon",
         name: "Admiral Archelon",
-        hp: (194, 202),
+        hp: (210, 218),
         start: [("ramparts", 3)],
         hooks: [
             (on: CombatStart, effects: [Block(amount: N(14))]),
@@ -208,7 +208,7 @@
         moves: [
             (id: "broadside", name: "Broadside", intent: AttackDefend, effects: [Damage(amount: N(6), times: StatusOf(Me, "ramparts")), Block(amount: N(15))]),
             (id: "man_the_walls", name: "Man the Walls", intent: DefendBuff, effects: [Block(amount: N(20)), Apply(status: "might", amount: N(1), to: Me)]),
-            (id: "ramming_speed", name: "Ramming Speed, Eventually", intent: AttackDefend, effects: [Damage(amount: N(15)), Block(amount: N(13))]),
+            (id: "ramming_speed", name: "Ramming Speed, Eventually", intent: AttackDefend, effects: [Damage(amount: N(17)), Block(amount: N(13))]),
             (id: "belly_slide", name: "Unburdened", intent: Attack, effects: [Damage(amount: N(19))]),
             (id: "beak", name: "Left Beak, Right Beak", intent: Attack, effects: [Damage(amount: N(7), times: N(2))]),
             (id: "sea_story", name: "Tell the One About the Squid", intent: AttackDebuff, effects: [Damage(amount: N(6)), Apply(status: "weary", amount: N(1), to: AllFoes), AddCard(card: "daze", pile: Discard, count: N(1), to: AllFoes)]),

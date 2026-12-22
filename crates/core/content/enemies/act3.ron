@@ -247,7 +247,7 @@
     (
         id: "volcano_heart",
         name: "The Volcano's Heart",
-        hp: (322, 338),
+        hp: (308, 324),
         start: [("mantle", 1)],
         hooks: [
             (on: CombatStart, effects: [Block(amount: N(35)), Apply(status: "scorched_ground", amount: N(2), to: AllFoes)]),

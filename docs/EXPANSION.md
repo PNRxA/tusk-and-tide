@@ -1,6 +1,6 @@
 # Expansion 1: "Not Technically a Dinosaur"
 
-Contract for the second wave of content. `DESIGN.md` still holds for everything not mentioned; fold this in there when done.
+Done and folded into `DESIGN.md`, which is what counts; kept as the original brief.
 
 ## Fourth hero
 Class `Ptero` (wire `"Ptero"`, sprite/pool id `ptero`): **Kite, Not Technically a Dinosaur** (62 HP). "Pterosaur. It's a whole different branch. There's a chart."
