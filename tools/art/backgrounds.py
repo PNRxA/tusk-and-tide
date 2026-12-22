@@ -1630,20 +1630,20 @@ def dead_tree(c, x, y, h, ramp, seed, lev=1):
 def boneyard():
     """Nothing here has been buried deep enough."""
     c = new()
-    sky(c, "a7sky", 220, 186, 460, 210, wob=.55, seed=83, lo=.0, hi=5.3)
+    sky(c, "a7sky", 236, 186, 460, 210, wob=.55, seed=83, lo=.0, hi=5.3)
     n = fbm(c.X * .22 + c.Y * .15, c.Y * 2.2, 34, 19)
     m = (n > .6) & (c.Y < 150); c.lev[m] = np.minimum(c.lev[m] + 1, 5)
-    c.part(ell(220, 164, 24, 24), "a7sky", flat=5, line=None, shadow=0, fixed=True)
+    c.part(ell(256, 164, 24, 24), "a7sky", flat=5, line=None, shadow=0, fixed=True)
     spine(c, 446, 212, 96, 150, "a7far", 1, 9); star(c, 448, 58, .7)
     dune(c, "a7far", 196, 9, 90, 3, 2)
     # a long-neck, standing where it stopped
     q = P(W, H)
-    vertebrae(q, [(92, 88), (108, 96), (120, 120), (134, 146), (162, 160), (196, 160), (228, 168), (262, 188), (300, 208)], "a7far", 2.6, 4.6, amb=-.16, lo=0, spines=.6)
+    vertebrae(q, [(118, 76), (134, 84), (146, 110), (158, 140), (182, 158), (214, 160), (246, 168), (278, 188), (316, 208)], "a7far", 2.6, 4.6, amb=-.16, lo=0, spines=.6)
     for k in range(9):
-        x = 146 + k * 9; L = 34 - abs(k - 3) * 3
+        x = 166 + k * 9; L = 34 - abs(k - 3) * 3
         q.part(limb([(x, 162 + k * .6, 1.6), (x - 5, 162 + L * .6, 1.5), (x - 1, 164 + L, .9)]), "a7far", lo=0, hi=2, line=None, shadow=0)
-    for x in (144, 154, 212, 224): q.part(limb([(x, 166, 2.8), (x + 3, 188, 2), (x - 1, 212, 2.6)]), "a7far", lo=0, hi=2, line=None, shadow=0)
-    hd = bonehead(40, 24, "a7far", 2, -.14); q.blit(hd, 62, 76)
+    for x in (164, 174, 230, 242): q.part(limb([(x, 166, 2.8), (x + 3, 188, 2), (x - 1, 212, 2.6)]), "a7far", lo=0, hi=2, line=None, shadow=0)
+    hd = bonehead(40, 24, "a7far", 2, -.14); q.blit(hd, 86, 62)
     c.blit(q, 0, 0)
     dune(c, "a7far", 210, 7, 70, 8, 3)
     haze(c, "a7sky", 184, 222, 4, .45, 7)
@@ -1654,15 +1654,15 @@ def boneyard():
         c.part(limb([(x, 236, 3.4), (x - 9, 236 - L * .55, 3), (x - 2, 236 - L, 1.5)]), "a7mid", lo=2, line=None, amb=.12, shadow=0)
     c.part(limb([(286, 233, 3.4), (330, 229, 3.2)], smooth=False), "a7mid", lo=2, line=None, amb=.1)
     for x, y in ((284, 230), (283, 236), (332, 226), (333, 232)): c.part(ell(x, y, 4, 3.4), "a7mid", lo=2, line=None, amb=.12)
-    h = ground(c, "a7sand", 236, 121, 3.0, wav=5)
+    h = ground(c, "a7sand", 236, 121, 2.5, wav=5)
     rp_ = (c.Y > 250) & (np.sin(np.maximum(c.Y - 236, 0) ** .8 * 2.1 + fbm(c.X * .4, c.Y * .8, 30, 6) * 14) > .7) & (noise(c.X * .6, c.Y * 1.6, 30, 5) > .42)
     c.lev[rp_] = np.clip(c.lev[rp_] + 1, 0, 5)
     # near: a colossal hand on the right, a wind-hollowed arch of stone on the left
     A = dict(lo=0, line=None, tex=rock(17, .3, .16, 9))
-    c.part(blob([(-10, 262), (-10, 70), (10, 48), (44, 42), (84, 58), (104, 90), (98, 104), (76, 92), (54, 88), (40, 108), (44, 150), (58, 200), (76, 262)]), "a7near", amb=.02, **A)
+    c.part(blob([(-10, 262), (-10, 84), (6, 70), (34, 66), (62, 74), (72, 92), (60, 106), (38, 114), (30, 136), (36, 170), (52, 210), (72, 262)]), "a7near", amb=.02, **A)
     for y in range(66, 260, 17):
         m = (c.ramp == RID["a7near"]) & (np.abs(c.Y - y - 5 * np.sin(c.X / 23.0)) < 1.6); c.lev[m] = np.maximum(c.lev[m] - 1, 0)
-    for f, pts in enumerate(([(548, 262), (536, 214), (510, 186), (498, 160)], [(572, 262), (566, 190), (546, 140), (538, 100)], [(598, 262), (600, 180), (592, 118), (592, 74)], [(624, 262), (634, 196), (636, 142), (646, 104)])):
+    for f, pts in enumerate(([(548, 253), (536, 214), (510, 186), (498, 160)], [(572, 253), (566, 190), (546, 140), (538, 100)], [(598, 253), (600, 180), (592, 118), (592, 74)], [(624, 253), (634, 196), (636, 142), (646, 104)])):
         for (a, b), r in zip(zip(pts, pts[1:]), (9.5, 8, 6.4)):
             c.part(limb([(a[0], a[1], r), ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, r * .68), (b[0], b[1], r * .92)], smooth=False), "bone", lo=1, hi=4, line="sel", amb=-.14, tex=grain(.12, 5))
         e = pts[-1]; d = np.array(e) - np.array(pts[-2]); d = d / np.hypot(*d)
@@ -1695,7 +1695,7 @@ def boneyard_boss():
         c.bands(np.clip(3.6 - d * 2.4 + (fbm(c.X, c.Y, 14, 4) - .5) * 3.2, 0, 4), "a7mid", (d > 0) & (c.Y < 232), .5)
     dune(c, "a7far", 206, 7, 80, 31, 2); 
     # the great skull, resting its chin on the horizon
-    q = bonehead(168, 104, "a7mid", 5, .06, 1); c.blit(q, 236, 134); glow(c, 340, 168, 26, 18, -1)
+    q = bonehead(168, 104, "a7mid", 5, .06, 1); c.blit(q, 236, 148)
     haze(c, "a7sky", 194, 238, 4, .42, 9)
     dune(c, "a7mid", 226, 5, 90, 36, 3)
     h = ground(c, "a7sand", 238, 141, 2.6, wav=3)
@@ -1708,7 +1708,7 @@ def boneyard_boss():
             c.part(limb([(X(q0 - 22), foot, rr * .62), (X(q0 + 6), foot - 52, rr * .92), (X(q0 + 8), (foot + top_) / 2 - 14, rr), (X(q0 - 26), top_ + 18, rr), (X(q0 - 92), top_ - 14 - k * 4, rr * .8)]), rp, lo=0 if rp != "bone" else 1, hi=4, line="sel" if rp == "bone" else None, amb=am, tex=grain(.12, 6, k))
     q = P(W, 60); vertebrae(q, [(-20, 26), (140, 12), (320, 7), (500, 12), (660, 26)], "bone", 13, 13, amb=-.24, lo=1, spines=-.55, step=1.7); c.blit(q, 0, -8)
     for x, L, sd in ((92, 40, 1), (206, 22, 2), (438, 26, 3), (556, 44, 4)):       # rags and rope left by earlier expeditions
-        c.line([(x, 14), (x + 1, 14 + L)], "a7near", 1); c.part(blob([(x - 4, 14 + L, 1), (x + 6, 14 + L), (x + 5, 30 + L, 1), (x + 1, 25 + L), (x - 3, 33 + L, 1)]), "red", lo=1, hi=3, amb=-.1, line=None)
+        c.line([(x, 14), (x + 1, 14 + L)], "a7near", 1); c.part(blob([(x - 4, 14 + L, 1), (x + 6, 14 + L), (x + 5, 30 + L, 1), (x + 1, 25 + L), (x - 3, 33 + L, 1)]), "clay", lo=1, hi=2, amb=-.1, line=None)
     for x, w_, hh in ((40, 180, 26), (604, 180, 26), (134, 70, 10), (508, 70, 10)):
         q = P(w_, hh); q.part(blob([(0, hh, 1), (w_ * .22, hh * .45), (w_ * .5, 2), (w_ * .8, hh * .5), (w_, hh, 1)]), "a7sand", lo=1, hi=4, amb=.04, line=None); c.blit(q, x - w_ / 2, 270 - hh)
     for x, y in ((180, 268), (470, 272), (256, 326), (404, 330)): c.stamp(x, y, ["W.W.W.W", "WWWWWWW", ".b.b.b."])
