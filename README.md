@@ -33,6 +33,17 @@ make            # everything else
 
 If Godot has another name: `make run GODOT=/path/to/godot`. Solo play needs no server and no network.
 
+### Controls
+
+| | Mouse | Keys | Gamepad |
+|---|---|---|---|
+| Play a card | Click or drag it, then the target | 1 to 0, arrows to aim, Enter | Left and right, A, aim, A |
+| End turn | End Turn | E | Y |
+| Potions | Click one | Up | Up |
+| Deck, map, piles | Click them | V, M, D, F, X | X, Back, shoulder buttons |
+| Chat, emote | Buttons at the top | T, G | |
+| Menu | Gear | Esc | Start |
+
 ## Playing together
 
 | | Host | Friends |
