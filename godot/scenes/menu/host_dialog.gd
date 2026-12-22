@@ -7,6 +7,8 @@ var _tabs: Array[Button] = []
 var _note: Label
 var _seed: LineEdit
 var _public: CheckBox
+var _set: Button
+var _ok: Button
 
 func _init() -> void:
 	super()
@@ -23,6 +25,9 @@ func _init() -> void:
 	_note = MenuKit.para("", 242, "text", MenuKit.SOFT)
 	_note.custom_minimum_size.y = 28
 	body.add_child(_note)
+	_set = Ui.button("Settings", _settings, 90)
+	_set.size_flags_horizontal = SIZE_SHRINK_CENTER
+	body.add_child(_set)
 	_public = CheckBox.new()
 	_public.text = "Show in the public room list"
 	body.add_child(_public)
@@ -37,19 +42,26 @@ func _init() -> void:
 	var foot := MenuKit.hbox(8)
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot.add_child(Ui.button("Cancel", cancel, 70))
-	var ok := Ui.button("Open the room", _go, 100)
-	ok.theme_type_variation = "Primary"
-	foot.add_child(ok)
+	_ok = Ui.button("Open the room", _go, 100)
+	_ok.theme_type_variation = "Primary"
+	foot.add_child(_ok)
 	body.add_child(foot)
-	_pick(false)
+	_pick(not Net.has_server())
+
+func _settings() -> void:
+	await Net.ask_for_server()
+	_pick(_lan)
 
 func _pick(lan: bool) -> void:
 	_lan = lan
 	_tabs[0].set_pressed_no_signal(not lan)
 	_tabs[1].set_pressed_no_signal(lan)
-	_public.disabled = lan
-	_public.modulate.a = 0.45 if lan else 1.0
-	_note.text = "Runs on this computer. Everybody on this network finds the game under Join a Game, now or halfway up." if lan \
+	var nowhere := not lan and not Net.has_server()
+	_set.visible = nowhere
+	_ok.disabled = nowhere
+	_public.disabled = lan or nowhere
+	_public.modulate.a = 0.45 if _public.disabled else 1.0
+	_note.text = Net.NO_SERVER if nowhere else "Runs on this computer. Everybody on this network finds the game under Join a Game, now or halfway up." if lan \
 		else "Runs on the server in Settings. Friends anywhere join with the code, now or halfway up."
 
 func _go() -> void:

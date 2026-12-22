@@ -161,12 +161,12 @@ func _account(v: Control) -> void:
 	_name.text_submitted.connect(func(_t: String) -> void: _save_name())
 	_row(v, "Your name", _name)
 	_server = LineEdit.new()
-	_server.placeholder_text = Net.DEFAULT_SERVER
-	_server.text = str(TtProfile.setting("server", Net.DEFAULT_SERVER))
+	_server.placeholder_text = "Such as play.example.com"
+	_server.text = str(TtProfile.setting("server", ""))
 	_server.custom_minimum_size.x = 170
 	_server.text_changed.connect(func(t: String) -> void: TtProfile.set_setting("server", t.strip_edges()))
 	_row(v, "Online server", _server)
-	v.add_child(MenuKit.para("Used by Host Game, Join a Game, Quick Play and Browse Rooms.", 290, "text", Pal.DIM))
+	v.add_child(MenuKit.para("For playing online and the leaderboard. Solo and the same network need none.", 290, "text", Pal.DIM))
 	var r := Ui.button("Reset progress", _reset)
 	r.theme_type_variation = "Red"
 	r.size_flags_horizontal = SIZE_SHRINK_BEGIN

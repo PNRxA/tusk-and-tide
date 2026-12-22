@@ -808,3 +808,102 @@ func test_daily_refused() -> void:
 	check(not Net.quiet, "and it speaks up again")
 	await done_hosting(friend)
 	_done = true
+
+## A fresh copy knows no online server: nothing tries to reach one, and everything says what to do.
+func test_no_server() -> void:
+	TtProfile.set_setting("server", "")
+	TtProfile.set_setting("daily_online", true)
+	await title()
+	var tried := []
+	var watch := func() -> void:
+		if Client.state() != "offline" and not Client.is_local():
+			tried.append(Router.current)
+	get_tree().process_frame.connect(watch)
+	check(not Net.has_server(), "no server")
+	await press("Play Together")
+	await wait(0.4)
+	var s := get_tree().current_scene
+	for text in ["Quick Play", "Browse Rooms"]:
+		check(s.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == text and b.disabled and not b.is_queued_for_deletion()), text + " is off")
+	check(Net.NO_SERVER in labels(s), "and it says why")
+	await shoot("no_server_menu")
+	await press("Host Game")
+	await wait(0.3)
+	var h: HostDialog = Ui.modals.back()
+	check(h._lan and not h._ok.disabled, "hosting starts with the same network")
+	await press("Online")
+	check(h._ok.disabled and h._note.text == Net.NO_SERVER, "online is not possible yet")
+	await shoot("no_server_host")
+	await press("Settings")
+	await wait(0.3)
+	var d := Ui.modals.back() as SettingsDialog
+	check(d != null and d._server.is_visible_in_tree() and d._server.text == "", "the button leads to the empty field")
+	await shoot("no_server_settings")
+	d._server.text = "127.0.0.1:7777"
+	d._server.text_changed.emit(d._server.text)
+	await press("Done")
+	await wait(0.2)
+	check(Net.has_server() and not h._ok.disabled and not h._set.visible, "typed on purpose, so it counts, and hosting online is possible")
+	await press("Cancel")
+	await wait(0.3)
+	check(_enabled(s, "Quick Play"), "the menu knows it, too")
+	TtProfile.set_setting("server", "")
+	await press("Join a Game")
+	await wait(0.3)
+	var j: JoinDialog = Ui.modals.back()
+	check(j._where.selected == 1 and j._addr.visible, "joining starts with the same network")
+	j._code.text = "FERNY"
+	j._where.select(0)
+	j._where.item_selected.emit(0)
+	check(j._ok.disabled and j._set.visible and j._hint.text == Net.NO_SERVER, "online says what is missing")
+	await wait(0.1)
+	await shoot("no_server_join")
+	await press("Cancel")
+	Router.go("leaderboard", {}, true)
+	await until(at("leaderboard"), "the leaderboard")
+	s = get_tree().current_scene
+	check(s._note.text.begins_with(Net.NO_SERVER) and s._retry.visible and s._retry.text == "Settings", "said at once")
+	await wait(0.4)
+	await shoot("no_server_board")
+	Router.go("lobby", {"mode": "daily"}, true)
+	await until(at("lobby"), "the daily")
+	await wait(0.4)
+	await shoot("no_server_daily")
+	var from := Time.get_ticks_msec()
+	await press("Set out")
+	await until(func() -> bool: return Router.current == "run", "the climb")
+	check(Client.is_local() and Time.get_ticks_msec() - from < 3000, "the daily starts here, without a wait")
+	check(not "does not answer" in toasts(), "and without a complaint: " + toasts())
+	get_tree().process_frame.disconnect(watch)
+	check(tried.is_empty(), "nothing went looking for a server: %s" % [tried])
+	await title()
+	TtClient.forget_local_save()
+	_done = true
+
+## With a server everything starts online.
+func test_with_server() -> void:
+	TtProfile.set_setting("server", Net.DEFAULT_SERVER)
+	await title()
+	check(Net.has_server(), "one's own computer, typed on purpose, counts")
+	await press("Play Together")
+	await wait(0.4)
+	var s := get_tree().current_scene
+	check(_enabled(s, "Quick Play") and _enabled(s, "Browse Rooms") and not Net.NO_SERVER in labels(s), "all is open")
+	await press("Host Game")
+	await wait(0.3)
+	var h: HostDialog = Ui.modals.back()
+	check(not h._lan and not h._ok.disabled and not h._set.visible, "hosting starts online")
+	await press("Cancel")
+	await press("Join a Game")
+	await wait(0.3)
+	var j: JoinDialog = Ui.modals.back()
+	check(j._where.selected == 0 and not j._set.visible, "joining starts online")
+	await press("Cancel")
+	Router.go("lobby", {"mode": "daily"}, true)
+	await until(at("lobby"), "the daily")
+	check(get_tree().current_scene._online_daily(), "the daily is climbed online")
+	TtProfile.set_setting("server", "")
+	_done = true
+
+func _enabled(s: Node, text: String) -> bool:
+	return s.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == text and not b.disabled and not b.is_queued_for_deletion())

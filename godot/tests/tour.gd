@@ -126,6 +126,8 @@ func _run() -> void:
 		TtProfile.set_setting("hints_seen", Hints.ALL.keys())
 	if opt.has("server"):
 		TtProfile.set_setting("server", opt.server)
+	elif not Net.has_server() and not opt.has("daily") and not opt.has("lan"):
+		TtProfile.set_setting("server", Net.DEFAULT_SERVER)
 	if not opt.has("join") and not opt.has("keep"):
 		TtClient.forget_local_save()
 	Router.go("title", {}, true)

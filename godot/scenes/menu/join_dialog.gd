@@ -7,6 +7,8 @@ var _code: LineEdit
 var _addr: LineEdit
 var _where: OptionButton
 var _ok: Button
+var _hint: Label
+var _set: Button
 var _near: VBoxContainer
 var _none: Label
 var _wave: TextureRect
@@ -44,6 +46,7 @@ func _init() -> void:
 	_where.add_item("Online")
 	_where.add_item("Same network")
 	_where.size_flags_horizontal = SIZE_EXPAND_FILL
+	_where.select(0 if Net.has_server() else 1)
 	_where.item_selected.connect(func(_i: int) -> void: _refresh())
 	row.add_child(_where)
 	right.add_child(row)
@@ -52,7 +55,13 @@ func _init() -> void:
 	_addr.text = str(TtProfile.setting("lan_address", ""))
 	_addr.text_changed.connect(func(_t: String) -> void: _refresh())
 	right.add_child(_addr)
-	right.add_child(MenuKit.para("You can join at any time, even in the middle of a fight.", 200, "text", Pal.DIM))
+	_hint = MenuKit.para("", 200, "text", Pal.DIM)
+	right.add_child(_hint)
+	_set = Ui.button("Settings", func() -> void:
+		await Net.ask_for_server()
+		_refresh(), 90)
+	_set.size_flags_horizontal = SIZE_SHRINK_CENTER
+	right.add_child(_set)
 	var foot := MenuKit.hbox(8)
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	foot.add_child(Ui.button("Cancel", cancel, 70))
@@ -179,7 +188,10 @@ func _typed(t: String) -> void:
 
 func _refresh() -> void:
 	_addr.visible = _where.selected == 1
-	_ok.disabled = _code.text.length() < 4 or (_addr.visible and _addr.text.strip_edges() == "")
+	var nowhere := _where.selected == 0 and not Net.has_server()
+	_set.visible = nowhere
+	_hint.text = Net.NO_SERVER if nowhere else "You can join at any time, even in the middle of a fight."
+	_ok.disabled = nowhere or _code.text.length() < 4 or (_addr.visible and _addr.text.strip_edges() == "")
 
 func _go() -> void:
 	if _ok.disabled:

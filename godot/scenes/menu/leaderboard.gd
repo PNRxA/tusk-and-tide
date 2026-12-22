@@ -54,7 +54,7 @@ func _ready() -> void:
 	_note.position = Vector2(110, 130)
 	_note.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_note)
-	_retry = Ui.button("Try again", _ask, 90)
+	_retry = Ui.button("Try again", _again, 90)
 	_retry.position = Vector2(275, 190)
 	_retry.hide()
 	add_child(_retry)
@@ -92,9 +92,19 @@ func _ask() -> void:
 	_later.disabled = _day <= 0
 	_board = {}
 	_answered = false
+	_retry.text = "Try again" if Net.has_server() else "Settings"
+	if not Net.has_server():
+		_say(Net.NO_SERVER + " Climbs on this computer count for your own records, but are not on the board.", true)
+		return
 	_say("One moment...")
 	Net.go_online()
 	Client.request_daily(date())
+
+func _again() -> void:
+	if not Net.has_server():
+		await Net.ask_for_server()
+	if is_inside_tree():
+		_ask()
 
 func _on_disconnected(code: String, reason: String) -> void:
 	_say("The leaderboard is on the online server, and that does not answer. Climbs on this computer count for your own records, but are not on the board."

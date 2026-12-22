@@ -3,6 +3,7 @@ extends CanvasLayer
 ## errors, and keyboard/gamepad focus for menus.
 
 const DEFAULT_SERVER := "ws://127.0.0.1:7777"
+const NO_SERVER := "No online server is set. Enter one under Settings."
 ## What to say when the connection is given up, by code. Anything else shows the server's own words.
 const FRIENDLY := {
 	"unreachable": ["Nobody answers", "The server could not be reached. Check your connection and the address under Settings, then try again."],
@@ -87,6 +88,18 @@ func _ready() -> void:
 			for p in v.players:
 				if int(p.id) == int(v.me.id):
 					_remember(v.code, p["class"], int(v.act), int(v.floor)))
+
+## Has the player entered an online server? There is none to begin with. Only typing (or a test) writes the setting,
+## so whoever enters their own computer has one, too.
+func has_server() -> bool:
+	return str(TtProfile.setting("server", "")).strip_edges() != ""
+
+## Settings, open where the server is entered. Returns when they are closed.
+func ask_for_server() -> void:
+	var d := SettingsDialog.new()
+	d._show("Account")
+	Ui.open(d)
+	await d.closed
 
 ## The address online play uses.
 func server() -> String:

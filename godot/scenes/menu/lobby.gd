@@ -331,14 +331,15 @@ func _daily_choice() -> Control:
 	v.size_flags_vertical = SIZE_SHRINK_CENTER
 	v.add_child(_daily_blurb())
 	var c := CheckBox.new()
-	c.text = "Climb online, for the leaderboard. Friends can come along."
+	c.text = "Climb online, for the leaderboard. Friends can come along." if Net.has_server() else "Climb online: " + Net.NO_SERVER[0].to_lower() + Net.NO_SERVER.substr(1)
+	c.disabled = not Net.has_server()
 	c.button_pressed = _online_daily()
 	c.toggled.connect(func(on: bool) -> void: TtProfile.set_setting("daily_online", on))
 	v.add_child(c)
 	return v
 
 func _online_daily() -> bool:
-	return bool(TtProfile.setting("daily_online", true))
+	return Net.has_server() and bool(TtProfile.setting("daily_online", true))
 
 ## The daily on the server, where the leaderboard is. Without an answer it is climbed here.
 func _daily_room() -> void:

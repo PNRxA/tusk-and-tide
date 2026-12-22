@@ -53,6 +53,8 @@ the sprite by `UnitNode.lift` (use `head()`, `chest()` and `rect()`, which know 
 
 - `BondBar` shows level and progress. `over.gd` fills it up after a run; a new level opens `BondDialog`, which reveals what it unlocked.
   Locked things in the compendium say "Bond 3 with Kite".
+- A fresh copy has no online server. `Net.has_server()` says whether one was entered; without one nothing online is tried: hosting and joining start
+  with the same network, the daily is climbed on this computer, and the rest shows `Net.NO_SERVER` and a way to Settings (`Net.ask_for_server()`).
 - `scenes/menu/leaderboard.gd` shows the daily boards of the online server. "Climb online" on the Daily Climb screen opens a daily room there;
   without an answer the daily is climbed on this computer and does not count for the board.
 - `JoinDialog` listens for games on the network while it is open.

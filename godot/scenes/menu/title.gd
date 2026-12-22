@@ -103,7 +103,7 @@ func _item(text: String, act: Callable, note := "", color := Pal.TEXT) -> Button
 	mark.hide()
 	b.add_child(mark)
 	var on := func(yes: bool) -> void:
-		mark.visible = yes
+		mark.visible = yes and not b.disabled
 	b.mouse_entered.connect(on.bind(true))
 	b.mouse_exited.connect(func() -> void: on.call(b.has_focus()))
 	b.focus_entered.connect(on.bind(true))
@@ -141,9 +141,25 @@ func _together() -> void:
 	MenuKit.clear(_menu)
 	_item("Host Game", _host, "Share a code")
 	_item("Join a Game", _join, "Nearby or by code")
-	_item("Quick Play", func() -> void: Net.visit("lobby", {"mode": "quick"}), "Any open party")
-	_item("Browse Rooms", func() -> void: Net.visit("browser"))
+	var some := Net.has_server()
+	for b: Button in [_item("Quick Play", func() -> void: Net.visit("lobby", {"mode": "quick"}), "Any open party" if some else ""),
+			_item("Browse Rooms", func() -> void: Net.visit("browser"))]:
+		if not some:
+			b.disabled = true
+			b.focus_mode = FOCUS_NONE
+			b.add_theme_color_override("font_disabled_color", Pal.DIM)
+	if not some:
+		var l := MenuKit.para(Net.NO_SERVER, 190, "text", MenuKit.SOFT)
+		l.add_theme_constant_override("outline_size", 2)
+		l.add_theme_color_override("font_outline_color", Pal.INK)
+		_menu.add_child(l)
+		_item("Settings", _enter_server)
 	_item("Back", _main, "", Pal.DIM)
+
+func _enter_server() -> void:
+	await Net.ask_for_server()
+	if is_inside_tree():
+		_together()
 
 func _rejoin() -> void:
 	if not await Net.rejoin() and is_inside_tree():
@@ -173,6 +189,8 @@ func _host() -> void:
 	var r: Variant = await d.closed
 	if r is Dictionary:
 		Net.visit("lobby", r)
+	elif is_inside_tree():
+		_together()	# a server may have been entered meanwhile
 
 func _join() -> void:
 	var d := JoinDialog.new()
@@ -180,6 +198,8 @@ func _join() -> void:
 	var r: Variant = await d.closed
 	if r is Dictionary:
 		Net.visit("lobby", r)
+	elif is_inside_tree():
+		_together()	# a server may have been entered meanwhile
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel") and not Ui.has_popup():
