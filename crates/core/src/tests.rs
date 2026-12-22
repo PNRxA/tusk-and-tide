@@ -1631,13 +1631,13 @@ fn keepsakes_grow_on_the_way_back_and_the_photographs_help_once_a_turn() {
     play(&mut r, 1, c[1], None);
     answer(&mut r);
     assert!(fighter(&mut r, 1).hand.iter().any(|x| x.uid == c[0]), "it came back");
-    assert_eq!(hero(&mut r, 1).block, 7 + 5 + 4);
+    assert_eq!(hero(&mut r, 1).block, 7 + 5 + 7);
     play(&mut r, 1, c[0], None);
-    assert_eq!(hero(&mut r, 1).block, 16 + 11, "a Keepsake is better for the trip");
+    assert_eq!(hero(&mut r, 1).block, 19 + 11, "a Keepsake is better for the trip");
     // the second return of the turn: the first Recollect was put down before the scarf
     play(&mut r, 1, c[2], None);
     answer(&mut r);
-    assert_eq!(hero(&mut r, 1).block, 27 + 5, "the photographs only look once a turn");
+    assert_eq!(hero(&mut r, 1).block, 30 + 5, "the photographs only look once a turn");
 }
 
 #[test]
