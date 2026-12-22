@@ -196,7 +196,7 @@ def sky(s):
 def sunset(s):
     s.grad([("violet", 1), ("violet", 2), ("pink", 2), ("red", 3), ("red", 4), ("ember", 4)], 0, .68); s.glow(.5, .6, .4, [("red", 4), ("ember", 4), ("ember", 5)]); s.flat(s.E(s.w * .5, s.h * .6, s.h * .19), tone("bone", 5))
     for _ in range(6 if s.big else 4): y = s.rng.uniform(.1, .5); x = s.rng.random(); s.put(np.abs(s.yy / s.h - y - .015 * np.sin(s.xx * .2)) < .025 * np.clip(1 - np.abs(s.xx / s.w - x) / .3, 0, 1), tone("pink", 3 if y > .25 else 2))
-    s.ridge(.64, .16, ("violet", 2), ("pink", 3)); s.ridge(.74, .12, ("violet", 1), ("violet", 2)); s.ridge(.88, .08, ("violet", 0), ("violet", 1)); s.palm(.1, .95, .55, ("violet", 0)); s.palm(.92, .98, .42, ("violet", 0), None, -.2)
+    s.put(s.yy > s.h * .67, tone("violet", 2)); s.ridge(.64, .16, ("violet", 2), ("pink", 3)); s.ridge(.74, .12, ("violet", 1), ("violet", 2)); s.ridge(.88, .08, ("violet", 0), ("violet", 1)); s.palm(.1, .95, .55, ("violet", 0)); s.palm(.92, .98, .42, ("violet", 0), None, -.2)
 
 
 @scene

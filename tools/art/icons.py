@@ -3,6 +3,7 @@
 Recipes work in pixel coordinates (0..16, y down). Helpers on Ic:
   m(motif, ramp, x, y, scale, rot, flip)   a library motif
   p(mask, ramp, ...)  shaded shape     f(mask, "ember4")  flat shape    l(points, width, "col")  flat line    d("x,y x,y", "col")  pixels
+They return None, so `a or b` in a comprehension runs both.
 """
 import math, sys
 import numpy as np
@@ -19,12 +20,11 @@ class Ic(Cv):
     def m(s, n, r=None, x=None, y=None, k=None, rot=0, flip=False):
         old = (s.ox, s.oy, s.s, s.rot, s.flip); x0, y0 = s.T(s.w / 2 if x is None else x, s.h / 2 if y is None else y)
         s.at(x0, y0, (k or s.w * .0245) * old[2], rot, flip); motifs.draw(s, n, r); s.ox, s.oy, s.s, s.rot, s.flip = old; return s
-    def p(s, m, r, **k): return s.paint(m, r, **{"soft": .6, **k})
-    def f(s, m, c, a=255): return s.flat(m, col(c), a)
-    def l(s, pts, w, c, a=255): return s.flat(s.L(pts, w, curve=len(pts) > 2), col(c), a)
+    def p(s, m, r, **k): s.paint(m, r, **{"soft": .6, **k})
+    def f(s, m, c, a=255): s.flat(m, col(c), a)
+    def l(s, pts, w, c, a=255): s.flat(s.L(pts, w, curve=len(pts) > 2), col(c), a)
     def d(s, pts, c):
         for q in pts.split(): x, y = map(int, q.split(",")); s.a[y, x] = (*col(c), 255) if 0 <= x < s.w and 0 <= y < s.h else 0
-        return s
     def o(s, m, c): return s.edge(m, col(c))
     def star(s, x, y, r, c="ember5", n=4, k=.3): return s.f(s.P(star_pts(n, r, r * k, cx=x, cy=y)), c)
 
