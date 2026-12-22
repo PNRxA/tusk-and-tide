@@ -7,7 +7,7 @@ but keeps the light top-left. p (Pose) drives animation parameters.
 import math
 
 from px import *  # noqa: F401,F403
-from px import Canvas, _hash, _sh
+from px import KEYS, RID, Canvas, _hash, _sh
 
 REG = {}
 PAD, TOP = 58, 30    # generous working margins; frames() crops them away again
@@ -17,6 +17,10 @@ class Pose:
     def __init__(self, anim="idle", i=0):
         self.anim, self.i = anim, i
         self.alt = False                            # second outfit, for heroes
+        self.mood = ""                              # pictures only: "soft" (tender eyes), "laugh"
+        self.bare = False                           # pictures only: without hat, helm or armour
+        self.nod = 0.0                              # pictures only: degrees the head is bowed (Rexa)
+        self.extra = None                           # pictures only: fn(canvas), drawn last in the figure's own coordinates
         k = i if anim == "idle" else 0
         self.b = [0.0, 0.6, 1.0, 0.4][k]            # breath in
         self.s = [0.0, 1.0, 0.0, -1.0][k]           # sway
@@ -73,6 +77,68 @@ def render(cid, anim="idle", i=0):
         c.ground_shade(r["h"] - r["shade"], r["h"])
     if r["rim"]:
         c.rim(*r["rim"])
+    c.finish()
+    return c
+
+
+class Big(Canvas):
+    """A canvas for figures drawn at twice their size in full-screen pictures: shapes scale as vectors,
+    hand-placed pixels grow through EPX so eyes and claws keep round corners."""
+
+    def _dot(self, X, Y, r, l, fix=True):
+        for a in (0, 1):
+            for b in (0, 1):
+                if 0 <= X + a < self.w and 0 <= Y + b < self.h:
+                    self.ramp[Y + b, X + a], self.lev[Y + b, X + a], self.fix[Y + b, X + a] = r, l, fix
+
+    def px(self, x, y, ramp, lev, over=False):
+        V = self.tf(np.array([[x + .5, y + .5]]))[0]
+        X, Y = int(math.floor(V[0])) - 1, int(math.floor(V[1])) - 1
+        if not over or (0 <= X < self.w and 0 <= Y < self.h and self.ramp[Y, X] >= 0):
+            self._dot(X, Y, RID[ramp], lev)
+
+    def stamp(self, x, y, rows, keys=None, over=False):
+        V = self.tf(np.array([[x + .5, y + .5]]))[0]
+        X, Y = int(math.floor(V[0])) - 1, int(math.floor(V[1])) - 1
+        n = max(len(q) for q in rows)
+        g = np.array([[" "] * (n + 2)] + [[" "] + list(q.ljust(n).replace(".", " ")) + [" "] for q in rows] + [[" "] * (n + 2)])
+        for j in range(1, g.shape[0] - 1):
+            for i in range(1, n + 1):
+                A, B, C, D, P = g[j - 1, i], g[j, i + 1], g[j, i - 1], g[j + 1, i], g[j, i]
+                q = (A if C == A and C != D and A != B else P, B if A == B and A != C and B != D else P,
+                     C if D == C and D != B and C != A else P, D if B == D and B != A and D != C else P)
+                for k, ch in enumerate(q):
+                    if ch == " ":
+                        continue
+                    r, l = (keys or {}).get(ch) or KEYS[ch]
+                    u, v = (i - 1) * 2 + k % 2, (j - 1) * 2 + k // 2
+                    a, b = X + (1 - u if self.flip else u), Y + v
+                    if 0 <= a < self.w and 0 <= b < self.h and not (over and self.ramp[b, a] < 0):
+                        self.ramp[b, a], self.lev[b, a], self.fix[b, a] = RID[r], l, True
+
+    def line(self, pts, ramp, lev, smooth=False, over=False, fixed=True, w=1):
+        Canvas.line(self, pts, ramp, lev, smooth, over, fixed, w * 2)
+        if lev < 4:
+            with self.at(dx=.5):
+                Canvas.line(self, pts, ramp, lev, smooth, over, fixed, w * 2)
+
+
+def big(cid, anim="idle", i=0, right=True, mood="", bare=False, alt=None, tweak=None):
+    """A creature at twice its size for pictures. right: which way it looks. tweak(pose) may adjust the pose."""
+    r = REG[cid]
+    c = Big(r["w"] * 2, r["h"] * 2, flip=right)
+    p = Pose(anim, i)
+    p.alt, p.mood, p.bare = r["alt"], mood, bare
+    if tweak:
+        tweak(p)
+    g, cx = r["h"] - r["top"], r["w"] / 2
+    with c.at(sx=2):
+        with c.at(dx=r["pad"], dy=r["top"], cx=cx - r["pad"], cy=g, sy=1 + p.b * r["breathe"]):
+            r["fn"](c, p)
+            if p.extra:
+                p.extra(c)
+    if r["shade"]:
+        c.ground_shade(c.h - r["shade"] * 2, c.h)
     c.finish()
     return c
 

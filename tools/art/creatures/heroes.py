@@ -36,32 +36,38 @@ def dino(c, p):
     c.part(blob([(36, 29), (45, 30 + w), (52, 35 - w, 1), (50, 31 - w), (53, 29 - w), (45, 26 + w), (36, 27)]), S, amb=-.2)
     c.part(blob([(35, 26), (44, 21 + w), (52, 22 + w), (61, 16 - w, 1), (59, 22 - w), (62, 26 - w, 1), (51, 28 + w), (43, 27 + w), (36, 31)]), S, con=1.1)
     c.line([(37, 28), (44, 24 + w), (52, 25 + w), (58, 22 - w)], S, 2, smooth=True)
-    # lower jaw
-    with c.at(rot=-m * 16, cx=33, cy=24):
-        c.part(blob([(33, 22), (20, 25), (9, 25), (8, 28), (13, 31), (26, 32), (35, 28)]), R, amb=-.05)
-        c.mark(blob([(4, 24), (20, 26), (31, 27), (33, 36), (4, 36)]), "bone")
-        if m > .3:
-            c.part(blob([(30, 23), (12, 24), (11, 26.5), (28, 27)]), "pink", lo=1, hi=3, line=None, shadow=0)
-            teeth(c, [(11, 24), (22, 24)], 4, 2, up=True)
-    # head
-    with c.at(rot=m * 9, cx=33, cy=22):
-        c.part(blob([(34, 6), (39, 1, 1), (39, 6), (44, 4, 1), (42, 10), (46, 11, 1), (39, 17)]), CR, con=1.2)
-        hd = c.part(blob([(5, 18), (8, 13), (16, 12), (21, 6), (30, 4), (38, 10), (39, 20), (34, 27), (22, 25), (8, 25.5), (5, 23)]), R, tex=scales(0.08))
-        c.mark(blob([(4, 22), (20, 23), (24, 24), (22, 28), (4, 28)]), None, d=-1, within=hd)
-        for x, y in ((29, 5), (34, 7), (38, 12)):
-            c.mark(ell(x, y, 1.4, 4.6, -20), None, d=-1, within=hd)
-        # mouth line + teeth
-        c.line([(6, 25), (14, 25), (22, 24), (28, 25), (31, 23)], R, 0)
-        teeth(c, [(9, 26), (24, 25.5)], 4, 2, big=(0,) if m > .5 else ())
-        c.stamp(7, 17, ["k.", "kk"])
-        # brow ridge & eye
-        c.part(blob([(17, 11), (24, 7), (31, 10), (30, 12), (22, 12)]), R, amb=.15, line=None)
-        if p.blink:
-            eye(c, 18, 13, size=7, blink=True)
-        else:
-            c.stamp(17, 12, ["kkkkk....", ".wwwkkkk.", ".wkwOkkkk", ".wkkOOk..", ".wkkOok..", "..wOook..", "...kkk..."])
-        # scar
-        c.stamp(26, 9, ["P..", "PP.", ".P.", ".PP", "..P"])
+    with c.at(rot=-p.nod, cx=34, cy=28):
+        # lower jaw
+        with c.at(rot=-m * 16, cx=33, cy=24):
+            c.part(blob([(33, 22), (20, 25), (9, 25), (8, 28), (13, 31), (26, 32), (35, 28)]), R, amb=-.05)
+            c.mark(blob([(4, 24), (20, 26), (31, 27), (33, 36), (4, 36)]), "bone")
+            if m > .3:
+                c.part(blob([(30, 23), (12, 24), (11, 26.5), (28, 27)]), "pink", lo=1, hi=3, line=None, shadow=0)
+                teeth(c, [(11, 24), (22, 24)], 4, 2, up=True)
+        # head
+        with c.at(rot=m * 9, cx=33, cy=22):
+            c.part(blob([(34, 6), (39, 1, 1), (39, 6), (44, 4, 1), (42, 10), (46, 11, 1), (39, 17)]), CR, con=1.2)
+            hd = c.part(blob([(5, 18), (8, 13), (16, 12), (21, 6), (30, 4), (38, 10), (39, 20), (34, 27), (22, 25), (8, 25.5), (5, 23)]), R, tex=scales(0.08))
+            c.mark(blob([(4, 22), (20, 23), (24, 24), (22, 28), (4, 28)]), None, d=-1, within=hd)
+            for x, y in ((29, 5), (34, 7), (38, 12)):
+                c.mark(ell(x, y, 1.4, 4.6, -20), None, d=-1, within=hd)
+            # mouth line + teeth
+            c.line([(6, 25), (14, 25), (22, 24), (28, 25), (31, 23)], R, 0)
+            teeth(c, [(9, 26), (24, 25.5)], 4, 2, big=(0,) if m > .5 else ())
+            c.stamp(7, 17, ["k.", "kk"])
+            # brow ridge & eye
+            if not p.mood:
+                c.part(blob([(17, 11), (24, 7), (31, 10), (30, 12), (22, 12)]), R, amb=.15, line=None)
+            if p.mood == "laugh":
+                c.stamp(17, 12, ["..kkkk..", ".kkkkkk.", "kk....kk", "k......k"])
+            elif p.mood:
+                c.stamp(16, 10, ["...kkkkk..", ".kkkkkkkkk", "kwwOkwwkkk", "wwOkkwwkO.", "wwOkkkkkO.", ".wwOkkkO..", "..wwOOw..."])
+            elif p.blink:
+                eye(c, 18, 13, size=7, blink=True)
+            else:
+                c.stamp(17, 12, ["kkkkk....", ".wwwkkkk.", ".wkwOkkkk", ".wkkOOk..", ".wkkOok..", "..wOook..", "...kkk..."])
+            # scar
+            c.stamp(26, 9, ["P..", "PP.", ".P.", ".PP", "..P"])
     # scarf collar
     c.part(limb([(24, 32, 3), (31, 33.5, 3.6), (38, 29, 3.4), (40, 24, 2.4)]), S, con=1.1)
     c.line([(25, 34), (31, 35), (37, 32)], S, 1)
@@ -88,7 +94,8 @@ def seal(c, p):
     R = "steel"
     w = p.s * 1.2
     # cape
-    c.part(blob([(26, 26), (44, 26), (54, 38), (63 + w, 55, 1), (57 + w, 55), (54 + w, 60, 1), (40, 58), (26, 52)]), "gold" if p.alt else "red", con=1.2, tex=bark(0.13, 4))
+    if not p.bare:
+        c.part(blob([(26, 26), (44, 26), (54, 38), (63 + w, 55, 1), (57 + w, 55), (54 + w, 60, 1), (40, 58), (26, 52)]), "gold" if p.alt else "red", con=1.2, tex=bark(0.13, 4))
     # tail flippers
     c.part(blob([(42, 55), (52, 55), (61, 50 - w, 1), (60, 56), (63, 61, 1), (50, 62), (40, 62)]), R, amb=-.12)
     c.line([(52, 58), (59, 54)], R, 1)
@@ -103,15 +110,17 @@ def seal(c, p):
         for y in (39, 44, 49, 54):
             c.mark(rect(8, y + .5, 50, 2) & jy, "blue", d=-1, within=body)
     # trident (behind near flipper)
+    armed = not p.bare
     th = -p.hit * 80 + p.wind * 5 - p.cast * 4
     ty = -p.cast * 5 + p.b * .5
-    with c.at(dx=-5 + p.hit * 6, dy=ty, rot=th, cx=9, cy=46):
-        c.part(limb([(9, 25, 1.5), (9, 62, 1.5)], smooth=False), "gold", con=1.2, shadow=0)
-        c.part(rect(4, 23, 10, 2), "gold", line=None, amb=.2)
-        for x in (3, 7.5, 12):
-            c.part(poly([(x, 24), (x + 2.2, 24), (x + 2, 14), (x + 1, 10 if x == 7.5 else 13), (x, 14)]), "gold", flat=4, line=None, shadow=0)
-            c.line([(x, 14), (x, 22)], "gold", 5)
-        c.part(ell(9, 27, 2, 1.6), "red")
+    if armed:
+        with c.at(dx=-5 + p.hit * 6, dy=ty, rot=th, cx=9, cy=46):
+            c.part(limb([(9, 25, 1.5), (9, 62, 1.5)], smooth=False), "gold", con=1.2, shadow=0)
+            c.part(rect(4, 23, 10, 2), "gold", line=None, amb=.2)
+            for x in (3, 7.5, 12):
+                c.part(poly([(x, 24), (x + 2.2, 24), (x + 2, 14), (x + 1, 10 if x == 7.5 else 13), (x, 14)]), "gold", flat=4, line=None, shadow=0)
+                c.line([(x, 14), (x, 22)], "gold", 5)
+            c.part(ell(9, 27, 2, 1.6), "red")
     # head
     ctx = c.at(dy=2, sx=1, sy=.93, cx=28, cy=34)
     ctx.__enter__()
@@ -130,7 +139,9 @@ def seal(c, p):
     c.line([(20, 30), (27, 31), (30, 32)], "bone", 5)
     c.line([(11, 29), (7, 30)], "bone", 5)
     c.line([(11, 27), (7, 25)], "bone", 5)
-    if p.alt:
+    if p.bare:
+        pass        # a perfectly round head, and nothing on it
+    elif p.alt:
         # sou'wester: a soft crown and a brim made for turning its back on the weather
         c.part(blob([(6, 15, 1), (14, 11), (28, 10), (40, 13), (50, 22), (59, 35 + w, 1), (47, 32), (39, 24), (30, 19), (17, 18)]), "gold", con=1.2, amb=-.02)
         c.part(blob([(14, 14), (17, 3), (28, -2), (39, 3), (44, 16), (36, 14), (24, 12)]), "gold", con=1.25, amb=.08)
@@ -149,7 +160,11 @@ def seal(c, p):
             c.px(x, 12, "steel", 0)
         c.part(ell(35, 14, 2.2, 2.2), "gold", con=1.3, amb=.1)
     # eye
-    if p.blink:
+    if p.mood == "laugh" or (p.mood and p.blink):
+        c.stamp(20, 20, ["..kkk..", ".kkkkk.", "kk...kk"])
+    elif p.mood:
+        c.stamp(19, 18, ["..kkkk..", ".kkkkkk.", "kwwkkkkk", "kwwkknnk", "kkkknuUk", ".kknuUk.", "..kkkk.."])
+    elif p.blink:
         c.stamp(21, 23, ["k...k", ".kkk."])
     else:
         c.stamp(19, 19, ["........", "........", ".kkkkkkk", ".kwwknuk", ".kwwkuuk", "..knuUk.", "...kkk.."], keys={"l": ("steel", 3)})
@@ -162,7 +177,8 @@ def seal(c, p):
         c.line([(23, 42 - p.cast * 3), (23, 50 - p.cast * 3)], "gold", 5, over=True)
     c.line([(9 + fx, 44 + ty - p.hit * 2), (11 + fx, 45 + ty - p.hit * 2)], R, 1)
     # cape clasp
-    c.part(ell(32, 35.5, 2.4), "gold", amb=.2)
+    if not p.bare:
+        c.part(ell(32, 35.5, 2.4), "gold", amb=.2)
 
 
 @creature("hyrax_alt", 64, 64, flip=True, cast=True, lunge=8, alt=True)
@@ -229,7 +245,11 @@ def hyrax(c, p):
         # pale brow patch
         c.part(blob([(18, 18), (22, 14), (29, 16), (30, 20), (24, 19)]), "bone", hi=4, line=None, shadow=0)
         # eye with scowl
-        if p.blink:
+        if p.mood == "laugh" or (p.mood and p.blink):
+            c.stamp(19, 20, ["..kkk..", ".kkkkk.", "kk...kk"])
+        elif p.mood:
+            c.stamp(19, 18, ["..kkkk..", ".kkkkkkk", "kwwkkkkk", "kwwkkkFk", "kkkkkFFk", ".kkkFFk.", "..kkkk.."])
+        elif p.blink:
             c.stamp(20, 22, ["kkkkkk", "....kk"])
         else:
             c.stamp(19, 19, ["kk......", "kkkkk...", ".wwkkkk.", ".wkkkkkk", ".kkkkFk.", ".kkkfFk.", "..kkkk.."])
@@ -347,7 +367,9 @@ def ptero(c, p):
         c.part(ell(27.8, 4.5, 3.9, 3.7), LN, flat=3, line=None, shadow=0)
         c.stamp(25, 2, [".CC.", "CCc.", "Cc..", "...t"], keys={"C": (LN, 5), "c": (LN, 4), "t": (LN, 3)})
         # eye: half-lidded, long-lashed, thoroughly pleased with itself
-        if p.blink:
+        if p.mood == "laugh":
+            c.stamp(25, 12, ["...kkkk..", ".kkkkkkk.", "kkk...kkk", "k.......k"])
+        elif p.blink:
             c.stamp(26, 14, ["........kk", "k......k..", "kk....kkk.", ".kkkkkk..."])
         else:
             c.stamp(25, 10, ["........k.k", "..kkkkkkkk.", "kkkkkkkkkkk", "kwwkkkkkk..", ".wwkwkVkw..", ".wwkkkVkw..", ".wwkVVVkw..", "..wwkkkw...", "...kkkk...."])
@@ -446,7 +468,10 @@ def mammoth(c, p):
             c.mark(blob([(41, 29), (47, 27), (51, 34 + w * .5), (50, 42 + w), (44, 43)]), None, d=-1, within=e)
             # fringe escaping from under the hat
             c.part(blob([(13, 18), (22, 11), (34, 11), (39, 18), (37, 25, 1), (33, 19), (28, 23, 1), (24, 18), (17, 23, 1), (15, 20)]), R, amb=.22, con=1.15)
-            if p.alt:       # summer: a straw hat, daisies, and the nerve to wear them
+            if p.bare:      # a tuft that has not seen daylight in years
+                for q in ([(40, 15, 3), (39, 8, 2), (34, 4, .7)], [(35, 13, 3.4), (33, 4, 2.4), (25, -1, .7)], [(24, 13, 3.4), (18, 7, 2.2), (10, 7, .7)], [(30, 12, 3.8), (26, 5, 2.6), (17, 1, .7)]):
+                    c.part(limb(q), R, amb=.14, con=1.1)
+            elif p.alt:       # summer: a straw hat, daisies, and the nerve to wear them
                 c.part(blob([(3, 17 - w * .4, 1), (13, 12), (29, 9), (45, 13), (57, 21 + w * .4, 1), (45, 21), (30, 17), (15, 18)]), "gold", con=1.2, amb=.02, tex=grain(.12, 2.2))
                 c.part(blob([(15, 14), (18, 3), (28, -1), (38, 3), (42, 15), (29, 12)]), "gold", con=1.2, amb=.08, tex=scales(.12))
                 c.part(limb([(15, 13, 1.7), (29, 10, 1.9), (42, 14, 1.7)]), "teal", con=1.2)
@@ -460,7 +485,9 @@ def mammoth(c, p):
                     c.line([(x, y + 1), (x, y + 4)], K, 2, over=True)
                 c.part(ell(27 + w * .6, -3, 5, 4.6), K2, tex=fur(.24, 1, 1, 3, 3), con=1.05, tuft=1)
             # eye: big, wet, looking at the floor
-            if p.blink:
+            if p.mood == "laugh":
+                c.stamp(15, 29, ["...kkkk...", ".kkkkkkkk.", "kkk....kkk", "k........k"])
+            elif p.blink:
                 c.stamp(16, 33, ["k.......k", "kk.....kk", ".kkkkkkk.", "..k.k.k.."])
             else:
                 c.stamp(17, 29, ["..kkkkk.", ".kkkkkkk", "kwwkFkwk", ".wwkkkwk", ".wkkkkk.", ".wkFFkw.", "..kkkk.."])

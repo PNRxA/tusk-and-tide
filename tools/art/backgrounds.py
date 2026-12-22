@@ -233,11 +233,12 @@ def spine(c, x, y, w, h, ramp, lev, seed=0):
 
 
 # ------------------------------------------------------------------ ACT 1
-def jungle(c, seed, boss=False):
+def jungle(c, seed, fallen=True):
     r = random.Random(seed)
     sky(c, "a1sky", 330, 120, 420, 190, wob=.5, seed=seed)
     spine(c, 400, 200, 120, 158, "a1far", 4, seed)
-    star(c, 404, 36, .7)
+    if fallen:
+        star(c, 404, 36, .7)
     ridge(c, "a1far", 158, 22, 90, seed + 1, 3)
     # far tree wall
     for i in range(26):
@@ -819,16 +820,16 @@ def title():
     for x, y, w_, sd in ((560, 246, 70, 1), (622, 262, 96, 4), (250, 242, 40, 3)):
         q = rockpile(w_, w_ // 2, "a4near", sd, .1, 3); c.blit(q, x - w_ / 2, y - q.h + 2)
     # the cliff the heroes stand on
-    cliff(c, [(-4, 262), (60, 258), (132, 262), (196, 270), (214, 280), (204, 296), (212, 316), (190, 334), (196, 364), (-4, 364)], "a4near", 7, .08, "moss")
+    cliff(c, [(-4, 262), (60, 258), (170, 262), (240, 270), (258, 280), (246, 296), (252, 316), (226, 334), (230, 364), (-4, 364)], "a4near", 7, .08, "moss")
     c.lev[(c.ramp == RID["moss"])] -= 1
     r = random.Random(4)
-    for x in range(2, 206, 3):
+    for x in range(2, 250, 3):
         yy = np.argmax(c.ramp[240:, x] == RID["moss"]) + 240
         if r.random() < .6 and yy > 240:
             for k in range(r.randint(2, 6)):
                 c.px(x + (k // 3) * r.choice((-1, 1)), yy - k, "moss", 2 + (k > 2))
-    heroes(c, (("ptero", 40, "idle", 0), ("hyrax", 82, "idle", 0), ("dino", 131, "idle", 2), ("seal", 181, "idle", 1)), 264)
-    fade = (c.X < 214) & (c.Y > 280) & ((c.Y - 280) / 60.0 > _hash(c.X, c.Y, 5)) & ~c.fix
+    heroes(c, (("ptero", 40, "idle", 0), ("mammoth", 98, "idle", 0), ("hyrax", 146, "idle", 0), ("dino", 185, "idle", 2), ("seal", 230, "idle", 1)), 264)
+    fade = (c.X < 258) & (c.Y > 280) & ((c.Y - 280) / 60.0 > _hash(c.X, c.Y, 5)) & ~c.fix
     c.lev[fade] = np.maximum(c.lev[fade] - 1, 0)
     for x, y in ((300, 128), (318, 120), (286, 118), (560, 120), (574, 128)):     # distant pterosaurs
         c.stamp(x, y, ["k.....k", ".kk.kk.", "...k..."])
@@ -864,8 +865,8 @@ def victory():
         rp = r.choice(("pink", "gold", "violet", "bone")); c.stamp(x, y, [".a.", "aba", ".a.", ".g."], keys={"a": (rp, 4), "b": ("ember", 5)})
     for x, s_, sd in ((-6, 66, 3), (644, 70, 4), (70, 40, 5), (574, 42, 6)):
         f = fern("fern", s_, 2, sd); c.blit(f, x - f.w / 2, 300 - f.h + (s_ > 60) * 20)
-    c.part(ell(320, 296, 150, 9), "fern", flat=1, line=None, shadow=0)
-    heroes(c, (("ptero", 208, "cast", 1), ("hyrax", 282, "cast", 1), ("dino", 356, "cast", 1), ("seal", 432, "cast", 1)), 296)
+    c.part(ell(320, 296, 186, 9), "fern", flat=1, line=None, shadow=0)
+    heroes(c, (("ptero", 166, "cast", 1), ("mammoth", 248, "cast", 1), ("hyrax", 324, "cast", 1), ("dino", 394, "cast", 1), ("seal", 466, "cast", 1)), 296)
     for k in range(70):
         x, y = r.randint(0, W), r.randint(0, 250); c.px(x, y, r.choice(("gold", "pink", "bone")), 5); c.px(x + 1, y, "gold", 4)
     return c
@@ -873,7 +874,7 @@ def victory():
 
 @bg
 def defeat():
-    """What the four of you left behind."""
+    """What the five of you left behind."""
     c = new()
     cosmos(c, 41, 470, 60)
     c.lev = np.maximum(c.lev - (~c.fix).astype(int), 0)
@@ -899,6 +900,14 @@ def defeat():
     q.line([(70, 60), (78, 63), (104, 63), (124, 58)], "fur", 2, w=2)      # Kite's goggles, hung where they catch the light
     for x in (83, 97):
         q.part(ell(x, 67, 6, 5.6), "gold", con=1.3, amb=.05); q.part(ell(x, 67, 3.9, 3.6), "teal", flat=3, line=None, shadow=0); q.stamp(x - 2, 65, ["CC", "C."])
+    # Hilda's hat, set down where it will not get wet, and her bell
+    with q.at(dx=8, dy=66, rot=-14, cx=30, cy=14):
+        q.part(blob([(16, 14), (18, 5), (27, 0), (36, 3), (42, 14), (30, 12)]), "teal", con=1.1, amb=.04)
+        q.part(limb([(14, 16.5, 2.9), (22, 13, 3.2), (32, 12.4, 3.2), (43, 17, 2.9)]), "teal", amb=.16, con=1.1)
+        for x in (17, 21, 25, 29, 33, 37, 41):
+            q.line([(x, 12), (x, 16)], "teal", 2, over=True)
+        q.part(ell(26, -2, 4.6, 4.2), "bone", con=1.05)
+    q.part(blob([(170, 74), (174, 74), (177, 81), (180, 87, 1), (164, 87, 1), (167, 81)]), "gold", con=1.3, amb=.05); q.part(blob([(172, 74), (166, 69, 1), (163, 74, 1), (172, 75), (181, 73, 1), (178, 68, 1)]), "red", con=1.2); q.line([(166, 85), (178, 85)], "gold", 2)
     q.finish(); c.blit(q, 220, 212)
     r = random.Random(9)
     for k in range(240):       # rain
@@ -1715,6 +1724,9 @@ def boneyard_boss():
     sandblow(c, 34, 15, 236, 336); sandblow(c, 18, 17, 90, 232, ln=(20, 80))
     vignette(c, 1.0)
     return c
+
+
+import endings  # noqa: E402,F401 - registers the pictures of the last chapters in BGS
 
 
 def paint(n):
