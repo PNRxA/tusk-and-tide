@@ -63,9 +63,9 @@
         pool: Neutral,
         rarity: Rare,
         hooks: [
-            (on: TurnEnd, every: 6, effects: [Apply(status: "intangible", amount: N(2), to: Me)]),
+            (on: TurnEnd, every: 6, effects: [Apply(status: "intangible", amount: N(1), to: Me)]),
         ],
-        text: "At the end of every 6th turn, become Intangible until the start of the turn after next.",
+        text: "At the end of every 6th turn, gain 1 Intangible, which lasts until your next turn.",
         flavor: "The flame leans away from you, out of respect.",
         icon: "iron lantern with a pale blue ghost flame",
     ),

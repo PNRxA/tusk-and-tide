@@ -279,7 +279,7 @@
         hooks: [
             (on: Attacked, when: StatusAtLeast(Me, "core_heat", 1), effects: [Apply(status: "core_heat", amount: N(-2), to: Me), If(cond: Not(StatusAtLeast(Me, "core_heat", 1)), then: [Remove(status: "core_heat", to: Me)])]),
         ],
-        text: "Meltdown will deal {n} damage. Every hit, blocked or not, vents 2.",
+        text: "Meltdown will deal {n} damage to every player. Every hit, blocked or not, vents 2.",
         icon: "flame white",
     ),
     (
@@ -359,9 +359,9 @@
         kind: Buff,
         can_go_negative: true,
         hooks: [
-            (on: TurnStart, effects: [Apply(status: "falling_star", amount: N(1), to: Me)]),
+            (on: TurnStart, effects: [Apply(status: "falling_star", amount: N(2), to: Me)]),
         ],
-        text: "Starfall deals {n} damage to all players. Grows by 1 each turn.",
+        text: "Starfall deals {n} damage to all players. Grows by 2 each turn.",
         icon: "meteor gold",
     ),
     (

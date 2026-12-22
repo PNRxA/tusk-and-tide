@@ -1,0 +1,5 @@
+[
+    (id: "a4_cousin_zero", name: "Cousin Zero", act: 4, tier: Elite, enemies: ["void_hyrax"]),
+    (id: "a4_star_spawn", name: "Star Spawn", act: 4, tier: Elite, enemies: ["star_spawn"]),
+    (id: "a4_long_night", name: "The Long Night", act: 4, tier: Boss, enemies: ["long_night"]),
+]

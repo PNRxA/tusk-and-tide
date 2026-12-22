@@ -1,0 +1,36 @@
+[
+    (id: "a2_urchin_wisp", name: "Mind Your Feet", act: 2, tier: Easy, enemies: ["ice_wisp", "frost_urchin"]),
+    (id: "a2_narwhal", name: "A Formal Challenge", act: 2, tier: Easy, enemies: ["narwhal_duelist"]),
+    (id: "a2_leopard", name: "Shakedown", act: 2, tier: Easy, enemies: ["leopard_seal"]),
+    (id: "a2_two_wolves", name: "Coming In From the Left", act: 2, tier: Easy, enemies: ["pack_wolf", "pack_wolf"]),
+    (id: "a2_two_zealots", name: "Have You Heard", act: 2, tier: Easy, enemies: ["penguin_zealot", "penguin_zealot"]),
+    (id: "a2_golem", name: "It Has a Carrot", act: 2, tier: Easy, enemies: ["snow_golem"]),
+    // Normal
+    (id: "a2_wolf_pack", name: "The Whole Pack", act: 2, tier: Normal, enemies: ["pack_wolf", "pack_wolf", "pack_wolf"]),
+    (id: "a2_cult", name: "Morning Service", act: 2, tier: Normal, enemies: ["penguin_zealot", "penguin_deacon", "penguin_zealot"]),
+    (id: "a2_calf", name: "Let It Sleep", act: 2, tier: Normal, enemies: ["ice_wisp", "frozen_mammoth_calf"]),
+    (id: "a2_deep_lights", name: "Lovely Lights", act: 2, tier: Normal, enemies: ["krill_swarm", "anglerfish"]),
+    (id: "a2_spider", name: "Legs, Then More Legs", act: 2, tier: Normal, enemies: ["sea_spider", "frost_urchin"]),
+    (id: "a2_skuas", name: "Air Piracy", act: 2, tier: Normal, enemies: ["ice_skua", "ice_skua"]),
+    (id: "a2_swarm", name: "Bait Ball", act: 2, tier: Normal, enemies: ["krill_swarm", "krill_swarm"]),
+    (id: "a2_duel_second", name: "The Duelist and the Second", act: 2, tier: Normal, enemies: ["ice_wisp", "narwhal_duelist"]),
+    (id: "a2_seal_skua", name: "Known Associates", act: 2, tier: Normal, enemies: ["ice_skua", "leopard_seal"]),
+    (id: "a2_golem_wisps", name: "Cold Snap", act: 2, tier: Normal, enemies: ["ice_wisp", "ice_wisp", "snow_golem"]),
+    (id: "a2_deacon_calf", name: "Animal Blessing", act: 2, tier: Normal, enemies: ["penguin_deacon", "frozen_mammoth_calf"], weight: 6),
+    (id: "a2_angler_spider", name: "Below the Shelf", act: 2, tier: Normal, enemies: ["anglerfish", "sea_spider"], weight: 6),
+    (id: "a2_leopards", name: "Two of Them", act: 2, tier: Normal, enemies: ["leopard_seal", "leopard_seal"], weight: 4),
+    // Elite
+    (id: "a2_walrus", name: "The Walrus Warlord", act: 2, tier: Elite, enemies: ["walrus_warlord"]),
+    (id: "a2_crab", name: "Eleven Shells and a Lighthouse", act: 2, tier: Elite, enemies: ["frost_giant_crab"]),
+    (id: "a2_pope", name: "High Mass of the Cold Egg", act: 2, tier: Elite, enemies: ["penguin_zealot", "penguin_pope", "penguin_zealot"]),
+    (id: "a2_knight", name: "The Drowned Knight", act: 2, tier: Elite, enemies: ["drowned_knight"]),
+    // Boss
+    (id: "a2_leviathan", name: "Leviathan", act: 2, tier: Boss, enemies: ["leviathan"]),
+    (id: "a2_mammoth_queen", name: "The Queen Under Ice", act: 2, tier: Boss, enemies: ["mammoth_queen"]),
+    (id: "a2_kraken", name: "The Kraken", act: 2, tier: Boss, enemies: ["kraken_arm", "kraken", "kraken_arm"]),
+    // Event
+    (id: "ev_egg_heist", name: "The Congregation Objects", act: 2, tier: Event, enemies: ["penguin_zealot", "penguin_zealot", "penguin_zealot"]),
+    (id: "ev_osric", name: "Sir Osric Rises", act: 2, tier: Event, enemies: ["drowned_knight"]),
+    (id: "ev_duel", name: "First Blood", act: 2, tier: Event, enemies: ["narwhal_duelist"]),
+    (id: "ev_pack_trial", name: "The Pack's Question", act: 2, tier: Event, enemies: ["pack_wolf", "pack_wolf"]),
+]

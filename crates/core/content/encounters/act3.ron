@@ -1,0 +1,35 @@
+[
+    (id: "a3_newt_bat", name: "Warm Welcome", act: 3, tier: Easy, enemies: ["cinder_bat", "magma_newt"]),
+    (id: "a3_two_hounds", name: "Good Boys", act: 3, tier: Easy, enemies: ["basalt_hound", "basalt_hound"]),
+    (id: "a3_slime", name: "Do Not Pop", act: 3, tier: Easy, enemies: ["lava_slime"]),
+    (id: "a3_monk", name: "The Silent Path", act: 3, tier: Easy, enemies: ["pachy_monk"]),
+    (id: "a3_ants", name: "Patrol", act: 3, tier: Easy, enemies: ["fire_ant_soldier", "fire_ant_soldier"]),
+    (id: "a3_beetle", name: "Polished", act: 3, tier: Easy, enemies: ["obsidian_beetle"]),
+    // Normal
+    (id: "a3_ant_column", name: "The Column", act: 3, tier: Normal, enemies: ["fire_ant_soldier", "fire_ant_soldier", "fire_ant_soldier"]),
+    (id: "a3_djinn_newt", name: "Careful What You Wish", act: 3, tier: Normal, enemies: ["magma_newt", "smoke_djinn"]),
+    (id: "a3_vultures", name: "They Have Picked a Bit", act: 3, tier: Normal, enemies: ["ash_vulture", "ash_vulture"]),
+    (id: "a3_guard_shaman", name: "Gate and Gatekeeper", act: 3, tier: Normal, enemies: ["ankylo_guard", "flint_shaman"]),
+    (id: "a3_mimic", name: "Free Chest", act: 3, tier: Normal, enemies: ["molten_mimic"]),
+    (id: "a3_bats", name: "The Roost", act: 3, tier: Normal, enemies: ["cinder_bat", "cinder_bat", "cinder_bat"]),
+    (id: "a3_beetle_vulture", name: "Shine and Shadow", act: 3, tier: Normal, enemies: ["obsidian_beetle", "ash_vulture"]),
+    (id: "a3_shaman_hounds", name: "Walking the Dogs", act: 3, tier: Normal, enemies: ["basalt_hound", "basalt_hound", "flint_shaman"]),
+    (id: "a3_monk_newt", name: "The Monk and the Hot Spring", act: 3, tier: Normal, enemies: ["magma_newt", "pachy_monk"]),
+    (id: "a3_slime_bat", name: "Plural", act: 3, tier: Normal, enemies: ["lava_slime", "cinder_bat"]),
+    (id: "a3_guard_ants", name: "Changing of the Guard", act: 3, tier: Normal, enemies: ["fire_ant_soldier", "ankylo_guard"], weight: 6),
+    (id: "a3_djinn_hound", name: "Three Wishes, One Dog", act: 3, tier: Normal, enemies: ["basalt_hound", "smoke_djinn"], weight: 6),
+    // Elite
+    (id: "a3_carno", name: "Bout Nine Hundred and One", act: 3, tier: Elite, enemies: ["carno_champion"]),
+    (id: "a3_colossus", name: "The Obsidian Colossus", act: 3, tier: Elite, enemies: ["obsidian_colossus"]),
+    (id: "a3_phoenix", name: "First of Many", act: 3, tier: Elite, enemies: ["phoenix_chick"]),
+    (id: "a3_witch", name: "The Ash Witch", act: 3, tier: Elite, enemies: ["ash_witch"]),
+    // Boss
+    (id: "a3_tyrant", name: "The Tyrant", act: 3, tier: Boss, enemies: ["tyrant"]),
+    (id: "a3_volcano", name: "The Volcano's Heart", act: 3, tier: Boss, enemies: ["volcano_heart"]),
+    (id: "a3_twins", name: "Dusk & Dawn", act: 3, tier: Boss, enemies: ["pterodactyl_twins_a", "pterodactyl_twins_b"]),
+    // Event
+    (id: "ev_arena", name: "Exhibition Match", act: 3, tier: Event, enemies: ["pachy_monk", "basalt_hound"]),
+    (id: "ev_mimic", name: "Second Chest on the Left", act: 3, tier: Event, enemies: ["molten_mimic"]),
+    (id: "ev_ant_debt", name: "The Colony Collects", act: 3, tier: Event, enemies: ["fire_ant_soldier", "fire_ant_soldier", "fire_ant_soldier"]),
+    (id: "ev_witch_pact", name: "The Witch Is Home", act: 3, tier: Event, enemies: ["ash_witch"]),
+]
