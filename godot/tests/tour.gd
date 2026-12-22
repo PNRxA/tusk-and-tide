@@ -198,6 +198,10 @@ func _run() -> void:
 			await press("Next")
 	else:
 		await press("Daily Climb" if opt.has("daily") else "Play Solo")
+	await wait(0.5)
+	if Ui.has_popup() and Ui.modals.back() is SeatDialog:
+		await shoot("seat_dialog")
+		await press("Give it up")
 	await wait(2.0)
 	if Router.current != "lobby":
 		await fail("no lobby, at " + Router.current)
@@ -477,6 +481,11 @@ func _broken_line(before: Dictionary) -> bool:
 		await wait(0.1)
 	await wait(2.0)
 	await shoot("cut_back")
+	# It may come back in the middle of a fight that is just opening.
+	t = 0
+	while not Ui.has_popup() and Game.view.get("me", {}).get("choice") != null and t < 100:
+		t += 1
+		await wait(0.1)
 	var now: Variant = Game.view.get("me", {}).get("choice")
 	print("BACK %s in %s, choice open: %s, dialog: %s" % [Client.state(), Game.view.get("room", {}).get("t"), now != null, Ui.has_popup()])
 	if now != null and not Ui.has_popup():
