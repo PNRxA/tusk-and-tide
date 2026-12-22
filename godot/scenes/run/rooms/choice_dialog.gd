@@ -39,6 +39,8 @@ func build(choice: Dictionary) -> void:
 		_ok.visible = int(choice.min) == 0
 	foot.add_child(_ok)
 	body.add_child(foot)
+	var below: Array[Control] = [_ok]
+	MenuKit.wire(_items, _items.size() if few else (4 if _is_upgrade() else 6), below, _ok)
 	_update()
 
 func _ready() -> void:

@@ -201,3 +201,26 @@ static func tab(text: String, act: Callable, width: int) -> Button:
 ## The dark panel, lit up: for hovered plaques.
 static func hot() -> StyleBox:
 	return Ui.lit_box("panel_dark")
+
+## Arrow keys and gamepads walk `items` as the grid they are laid out in, and from its last row to `down`, one of the buttons below.
+## Godot's own guess would rather take a wide button nearby than the next big card.
+static func wire(items: Array[Control], cols: int, foot: Array[Control], down: Control) -> void:
+	var n := items.size()
+	for i in n:
+		var c := items[i]
+		c.focus_neighbor_left = c.get_path_to(items[i - 1] if i % cols > 0 else c)
+		c.focus_neighbor_right = c.get_path_to(items[i + 1] if i % cols < cols - 1 and i + 1 < n else c)
+		c.focus_neighbor_top = c.get_path_to(items[i - cols] if i >= cols else c)
+		if i / cols < (n - 1) / cols:
+			c.focus_neighbor_bottom = c.get_path_to(items[mini(i + cols, n - 1)])
+		else:
+			c.focus_neighbor_bottom = c.get_path_to(down)
+		c.focus_entered.connect(func() -> void:
+			for b in foot:
+				b.focus_neighbor_top = b.get_path_to(c))
+	for k in foot.size():
+		var b := foot[k]
+		b.focus_neighbor_left = b.get_path_to(foot[maxi(k - 1, 0)])
+		b.focus_neighbor_right = b.get_path_to(foot[mini(k + 1, foot.size() - 1)])
+		if n > 0:
+			b.focus_neighbor_top = b.get_path_to(items[n - 1])

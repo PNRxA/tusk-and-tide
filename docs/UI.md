@@ -14,6 +14,9 @@ The viewport is **640x360**. Fonts are pixel-exact only at their own size, so us
 
 Label styles: `huge` (32), `title` (16), `text` (11, default), `small` (8). Button variations (`theme_type_variation`): `Primary`, `Blue`, `Red`, `Green`, `Tab` (toggle), `Flat`. Colours: `Pal`.
 
+`Net` watches the connection and the seat we hold online. Open the lobby or the room browser for online play with `Net.visit(screen, args)`:
+it asks first when a seat is still kept on that server. `Net.rejoin()`, `Net.leave()` and `await Net.signed_in()` do the rest.
+
 Components (`scenes/components`, made in code): `CardView.make(card, scale, compact)`, `RelicIcon.make(relic)`, `PotionIcon.make(potion_or_null)`,
 `StatusIcon.make(status)`, `UnitSprite.make(id)` (origin at the feet), `Modal`, `CardGrid`, `ConfirmDialog`.
 
@@ -27,7 +30,11 @@ Components (`scenes/components`, made in code): `CardView.make(card, scale, comp
 - `func leave()` (optional, may `await`): last animation before the room goes away.
 
 The top bar and relic row cover y 0-44. The party panel sits at the left edge below them, only in co-op (x 0-92, y 46-120); keep important controls out of there.
-`Game.view.me.choice` is handled by the shell for all rooms.
+`Game.view.me.choice` is handled by the shell for all rooms: one dialog per `choice.id`, asked again when the answer was refused or lost.
+
+Everything must work without a mouse. A control that takes clicks needs `focus_mode = FOCUS_ALL` and `ui_accept`, a screen or pop-up names
+its `first_focus` as meta, and `MenuKit.wire(items, columns, buttons, down)` makes the arrows follow a grid of cards. Enter belongs to the focused
+thing; chat is on T.
 
 ## Looking at screens
 
@@ -41,5 +48,8 @@ All of these need a display (`xvfb-run -a` provides one) and take `--profile=NAM
   from those buttons. It prints cards that did not play and the time from release to answer.
 - The robot is a poor climber. `TT_DEV_BOOST=hp=900,might=6` in the environment gives everybody that much more, in debug builds of the
   game and on `tt-server --dev-boost hp=900,might=6`. Boosted rooms cannot be made public, and the server logs a warning.
-- `res://tests/pad.tscn` climbs with a gamepad only, or with `--keys` the keyboard only.
+- `res://tests/pad.tscn` climbs with a gamepad only, or with `--keys` the keyboard only. `--asks` looks for cards that ask something in a fight.
+- `res://tests/regress.tscn` repeats everything that broke once: choices, lost connections, kept seats, dead saves. `--only=choice_lost` runs one.
+- A bad connection: `python3 godot/tests/flaky.py 7812 7811 /tmp/line` stands between a copy of the game and a server, and a guest tour with
+  `--server=ws://127.0.0.1:7812 --cut=/tmp/line` loses it whenever a choice is open.
 - Seeds that meet every boss between them: `QA0`, `QA9`, `QA15` (until content changes).

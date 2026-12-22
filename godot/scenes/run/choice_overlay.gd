@@ -76,6 +76,11 @@ func build(choice: Dictionary) -> void:
 	_ok.theme_type_variation = "Primary"
 	foot.add_child(_ok)
 	foot.add_child(Ui.button("Look Around", _look.bind(true)))
+	var below: Array[Control] = []
+	for b in foot.get_children():
+		if b is Button:
+			below.append(b)
+	MenuKit.wire(_items, grid.columns, below, _ok)
 	_peek = Ui.button("Back to the Choice", _look.bind(false))
 	_peek.theme_type_variation = "Primary"
 	_peek.visible = false

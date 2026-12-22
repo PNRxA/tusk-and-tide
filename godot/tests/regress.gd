@@ -132,7 +132,13 @@ func test_choice_gamepad() -> void:
 	var got := []
 	d.closed.connect(func(r: Variant) -> void: got.append(r))
 	await pad(JOY_BUTTON_DPAD_LEFT)
-	await pad(JOY_BUTTON_DPAD_RIGHT)
+	for i in 2:
+		await pad(JOY_BUTTON_DPAD_RIGHT)
+	check(d._items[2].has_focus(), "right walks along the cards, not to the buttons")
+	await pad(JOY_BUTTON_DPAD_DOWN)
+	await pad(JOY_BUTTON_DPAD_UP)
+	check(d._items[2].has_focus(), "down and up again")
+	await pad(JOY_BUTTON_DPAD_LEFT)
 	await pad(JOY_BUTTON_A)
 	await shoot("choice_gamepad")
 	check(got.is_empty() and d._picks == [1], "A marks: %s" % [d._picks])
