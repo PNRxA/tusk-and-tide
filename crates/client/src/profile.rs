@@ -1684,4 +1684,25 @@ mod tests {
         p.observe(&[play], &fight(5, 1, 40, Tier::Normal));
         assert!(p.achievements.contains_key("duo_3"));
     }
+
+    #[test]
+    fn the_journal_tells_what_is_over_and_no_more() {
+        let mut p = Profile::default();
+        assert!(p.morning_pages().iter().all(|t| !t.is_empty()) && !p.morning_pages().is_empty());
+        for class in tt_core::model::CLASSES {
+            p.story_mut(class).chapter = 3;
+            // Read in the game; the others were finished while the line was down.
+            p.story_mut(class).told.insert(2, Told { time: 9, pages: vec!["As read.".into()] });
+            let j = p.journal(class);
+            assert_eq!(j.iter().map(|e| (e.chapter, e.done)).collect::<Vec<_>>(), [(1, true), (2, true), (3, true), (4, false), (5, false)]);
+            assert_eq!((j[1].time, j[1].pages.clone()), (9, vec!["As read.".to_string()]));
+            for e in j {
+                assert!(!e.name.is_empty());
+                assert_eq!((e.summary.is_empty(), e.pages.is_empty()), (!e.done, !e.done), "{class:?} {}", e.chapter);
+            }
+            p.story_mut(class).chapter = CHAPTERS;
+            assert!(!p.journal(class)[4].pages.is_empty(), "{class:?} has an ending");
+            assert!(!chapter_news(class, 4).keepsake.is_empty() && !chapter_news(class, 5).title.is_empty());
+        }
+    }
 }
