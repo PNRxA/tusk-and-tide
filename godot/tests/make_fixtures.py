@@ -55,9 +55,20 @@ co = combat([unit(1, "Rexa", "dino", 52, 80, 9, [MIGHT, EXPOSED], player=1, ener
             [unit(10, "Mossback", "mossback", 40, 60, 12, [st("plating", "Plating", 4, "Gains 4 Block each turn.")], intent("AttackDefend", "Trundle", 9)), unit(11, "Fern Stalker", "fern_stalker", 33, 33, 0, [], intent("Attack", "Pounce", 14))])
 boss = combat([solo["combat"]["allies"][0]], [unit(10, "Grandfather Mud", "old_crocodile", 180, 220, 0, [MIGHT, VENOM], intent("Attack", "Death Roll", 6, 4))], "Boss")
 
+full = co["combat"]["allies"]
+def scene(act, name, foes, tier="Normal", allies=full, players=P):
+    v = view(combat(copy.deepcopy(allies), foes, tier), players)
+    v.update(act=act, act_name=name)
+    return v
+hit = lambda n, t=1: intent("Attack", "Strike", n, t)
+act2 = scene(2, "Act 2", [unit(10, "Leviathan", "leviathan", 300, 320, 20, [MIGHT], hit(9, 3))], "Boss")
+act3 = scene(3, "Act 3", [unit(10 + i, "Compy", "compy", 14, 14, 0, [VENOM], hit(5)) for i in range(5)])
+night = scene(4, "Act 4", [unit(10, "The Long Night", "long_night_2", 500, 600, 0, [MIGHT, EXPOSED], hit(30))], "Boss")
+late = scene(1, "Fernwild", [unit(10, "Compy", "compy", 9, 14, 0, [], hit(4))])
+late["room"]["combat"].update(me=0, hand=[], energy=0)
 pick = view(solo, P[:1])
 pick["me"]["choice"] = dict(prompt="Choose 2 cards to discard", options=[dict(t="card", card=c) for c in HAND], min=2, max=2)
 
 OUT.mkdir(exist_ok=True)
-for n, v in dict(combat=view(solo, P[:1]), coop=view(co, P), boss=view(boss, P[:1]), pick=pick).items():
+for n, v in dict(combat=view(solo, P[:1]), coop=view(co, P), boss=view(boss, P[:1]), pick=pick, act2=act2, act3=act3, night=night, late=late).items():
     (OUT / f"{n}.json").write_text(json.dumps(v, indent=1) + "\n")
