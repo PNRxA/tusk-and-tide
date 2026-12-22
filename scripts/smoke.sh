@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Load the extension in headless Godot, play a few moves against the embedded server, and try rooms and seats.
+# Load the extension in headless Godot, play a few moves against the embedded server, try rooms and seats,
+# and let two copies of the game find each other on the network.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 godot=${GODOT:-godot}
@@ -12,3 +13,6 @@ play() { # script, profile, last words
 }
 play smoke.gd SMOKE "SMOKE OK"
 play net_api.gd NETAPI "NET API OK"
+timeout 60 "$godot" --headless --path godot -s tests/lan_api.gd -- --profile=LANHOST --host &
+play lan_api.gd LANGUEST "GUEST OK"
+wait $!

@@ -170,3 +170,7 @@ to players whose Bond with *their* class is at least that (daily runs offer ever
 - `make ext` after changing Rust, `make run` to play, `make smoke` to check the extension in headless Godot.
 - `make play2` starts two copies with separate profiles (`-- --profile=ONE`); without that, a second copy on the same computer would share the first one's identity.
 - `make server` runs a dedicated server; connect to `localhost`.
+- `godot/tests/lan_api.gd` (part of `make smoke`) lets two copies find each other; with `--server=ws://127.0.0.1:7777` it also plays a daily run and reads the leaderboard.
+- macOS and Windows may ask the player before a game listens on the network or calls out to it. If they decline, joining by address or code still works.
+- What the server keeps of a daily run: `<data>/daily/<date>.json`, 60 days. The first finished attempt of a player counts, alone or in a party; a player who gives up
+  before the end has not finished. A run in which somebody helped and left is a party's. With a newcomer, a veteran of the day plays for the newcomer's entry.
