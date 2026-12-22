@@ -24,3 +24,5 @@ pub mod view;
 mod tests;
 #[cfg(test)]
 mod modes_tests;
+#[cfg(test)]
+mod duo_tests;

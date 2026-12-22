@@ -1,0 +1,40 @@
+Air Cousins [2] Gain 1 Colony. Deal 3 damage to random enemies once per Colony in your party and once per Altitude in your party.
+Air Cousins+ [2] Gain 2 Colony. Deal 4 damage to random enemies once per Colony in your party and once per Altitude in your party.
+Avalanche Weather [1] Whenever you apply Chill to an enemy, gain 1 Rumble. Apply 1 Chill to all enemies.
+Avalanche Weather+ [1] Whenever you apply Chill to an enemy, gain 1 Rumble. Apply 2 Chill to all enemies.
+Cousins on Board [2] Everyone gains 1 Colony. Deal 12 damage, +2 per Colony in your party.
+Cousins on Board+ [2] Everyone gains 1 Colony. Deal 14 damage, +3 per Colony in your party.
+Drop the Dinosaur [2] Deal 10 damage to all enemies, +3 per Altitude. Lose all Altitude. Everyone gains 3 Fury.
+Drop the Dinosaur+ [2] Deal 14 damage to all enemies, +3 per Altitude. Lose all Altitude. Everyone gains 4 Fury.
+Everybody Jump [1] At the end of your turn, gain Rumble equal to half your Colony. Gain 1 Colony.
+Everybody Jump+ [1] At the end of your turn, gain Rumble equal to half your Colony. Gain 3 Colony.
+Fair Exchange [1] Whenever you play a Shiny, add 1 Herring to your hand. Add a random Shiny to your hand.
+Fair Exchange+ [1] Whenever you play a Shiny, add 1 Herring to your hand. Add 3 random Shinies to your hand.
+Feeding Time [1] Add a Herring to your hand. Exhaust up to 1 Fish. Everyone gains 1 Might per card Exhausted.
+Feeding Time+ [1] Add 2 Herring to your hand. Exhaust up to 2 Fish. Everyone gains 1 Might per card Exhausted.
+Fish Supper [1] At the start of your turn, add 1 Herring to your hand. Fish you play make Hatchlings deal 1 more damage per hit.
+Fish Supper+ [0] At the start of your turn, add 1 Herring to your hand. Fish you play make Hatchlings deal 1 more damage per hit.
+Herring and Spoon [1] Add a Herring to everyone's hand. Add a random Shiny to everyone's hand.
+Herring and Spoon+ [1] Add a Herring+ to everyone's hand. Add a random Upgraded Shiny to everyone's hand.
+Kept Warm [1] Gain 3 Wool. Add a Raptor Egg to your hand.
+Kept Warm+ [1] Gain 4 Wool. Add a Raptor Egg to your hand. Add a Trike Egg to your hand.
+Lost Property [1] Whenever you play a card that costs 2 or more, add 1 random Shiny to your hand.
+Lost Property+ [0] Whenever you play a card that costs 2 or more, add 1 random Shiny to your hand.
+Race You Down [1] Gain 2 Fury, +1 per Rumble. Everyone gains 3 Rumble.
+Race You Down+ [1] Gain 3 Fury, +1 per Rumble. Everyone gains 4 Rumble.
+Room for a Thousand [1] Everyone gains 1 Colony. Gain 1 Wool, +1 per Colony in your party.
+Room for a Thousand+ [1] Gain 5 Block. Everyone gains 1 Colony. Gain 1 Wool, +1 per Colony in your party.
+Room on the Rock [1] Everyone gains Low Tide and 2 Bask. Exhaust.
+Room on the Rock+ [1] Everyone gains Low Tide and 4 Bask. Exhaust.
+Satchel Full of Cousins [1] Every second card an effect makes you discard, gain 1 Colony. Gain 1 Colony.
+Satchel Full of Cousins+ [1] Every second card an effect makes you discard, gain 1 Colony. Gain 3 Colony.
+Shout from the Top [1] Gain 6 Block. Gain 2 Rumble, +1 per Altitude. Lose all Altitude.
+Shout from the Top+ [1] Gain 9 Block. Gain 4 Rumble, +1 per Altitude. Lose all Altitude.
+Skating, Briefly [1] When your Rumble breaks, all enemies gain 2 Chill. Gain 2 Rumble.
+Skating, Briefly+ [1] When your Rumble breaks, all enemies gain 3 Chill. Gain 4 Rumble.
+The Smallest Squires [1] Every second time you gain Swell, gain 1 Colony.
+The Smallest Squires+ [1] Every second time you gain Swell, gain 1 Colony. Gain 2 Colony.
+Three Cousins in a Coat [1] Spend 3 Colony: add a Tiny Tyrant to your hand. Otherwise, gain 2 Colony.
+Three Cousins in a Coat+ [1] Spend 3 Colony: add a Tiny Tyrant+ to your hand. Otherwise, gain 3 Colony.
+Throw the Pterosaur [2] Everyone gains 2 Altitude. Deal 12 damage, +2 per Altitude in your party.
+Throw the Pterosaur+ [2] Everyone gains 3 Altitude. Deal 15 damage, +2 per Altitude in your party.
