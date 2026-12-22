@@ -4,11 +4,13 @@
     python3 tools/art/build.py             everything
     python3 tools/art/build.py sprites bg  only those steps
 
-Any other module in this folder that defines build(out_dir) is picked up as an extra step.
+Any other module in this folder that defines build(out_dir) is picked up as an extra step, and
+main() is called in each of SCRIPTS. "fonts" downloads its sources, so it only runs when named.
 """
 import importlib
 import json
 import os
+import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
@@ -58,6 +60,7 @@ def bg(pool):
 
 
 OWN = {"palette", "px", "view", "build", "backgrounds"}
+SCRIPTS = ("fonts", "ui", "icons", "cards", "events")
 
 
 def main():
@@ -66,9 +69,13 @@ def main():
         for name, fn in (("sprites", sprites), ("bg", bg)):
             if not want or name in want:
                 fn(pool)
+    for n in SCRIPTS:
+        if n in want or (not want and n != "fonts"):
+            print("step", n, flush=True)
+            subprocess.run([sys.executable, "-c", f"import {n}; {n}.main()"], cwd=HERE, check=True)
     for f in sorted(os.listdir(HERE)):
         n = f[:-3]
-        if not f.endswith(".py") or n in OWN or (want and n not in want):
+        if not f.endswith(".py") or n in OWN or n in SCRIPTS or (want and n not in want):
             continue
         with open(os.path.join(HERE, f)) as fh:
             if "\ndef build(" not in fh.read():
