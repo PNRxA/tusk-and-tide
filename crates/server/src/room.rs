@@ -138,10 +138,11 @@ pub struct Room {
     floor: i32,
     over: bool,
     boosted: bool,
-    /// Connected players the party is waiting for, when somebody else is ready.
+    /// Connected players the party is waiting for.
     holdups: Vec<PlayerId>,
     holdup_since: Instant,
     warned: Vec<PlayerId>,
+    last_round: Instant,
     empty_since: Instant,
     /// The last player here left on purpose.
     deserted: bool,
@@ -200,6 +201,7 @@ impl Room {
             holdups: vec![],
             holdup_since: now,
             warned: vec![],
+            last_round: now,
             empty_since: now,
             deserted: false,
             dirty: true,
@@ -374,7 +376,7 @@ impl Room {
         }
         if let Some(v) = seen {
             (self.act, self.floor) = (v.act, v.floor);
-            self.note_holdups(&v);
+            self.note_holdups();
         }
     }
 
@@ -407,19 +409,14 @@ impl Room {
 
     // -------------------------------------------------------------------- afk
 
-    fn note_holdups(&mut self, v: &GameView) {
-        let here = |id: PlayerId| self.seat(id).is_some_and(|s| s.out.is_some());
-        // The downed, and friends who join next turn, have nothing to be late with.
-        let acts = |id: PlayerId| match &v.room {
-            RoomView::Combat { combat } => combat.allies.iter().any(|u| u.alive && u.player == Some(id)),
-            _ => true,
-        };
-        let (ready, waiting): (Vec<_>, Vec<_>) = v.players.iter().filter(|p| here(p.id) && acts(p.id)).partition(|p| p.ready);
-        let now_waiting: Vec<PlayerId> = if ready.is_empty() || self.over { vec![] } else { waiting.iter().map(|p| p.id).collect() };
-        if self.holdups.is_empty() && !now_waiting.is_empty() {
+    fn note_holdups(&mut self) {
+        // Somebody expected back after a restart counts as here for the engine, but cannot be hurried.
+        let here = |id: &PlayerId| self.seat(*id).is_some_and(|s| s.out.is_some());
+        let late: Vec<PlayerId> = self.game.as_ref().map(Game::holdups).unwrap_or_default().into_iter().filter(here).collect();
+        if self.holdups.is_empty() && !late.is_empty() {
             self.holdup_since = Instant::now();
         }
-        self.holdups = now_waiting;
+        self.holdups = late;
         self.calm_timer();
     }
 
@@ -461,17 +458,21 @@ impl Room {
     fn act_for(&mut self, id: PlayerId) {
         tracing::info!(code = %self.code, player = id, "acting for an idle player");
         let mut all = vec![];
-        for _ in 0..12 {
+        let mut leave = 0;
+        // Enough for all the picks of somebody who joined late.
+        for _ in 0..40 {
             let Some(Ok(v)) = self.game.as_ref().map(|g| g.view(id)) else { break };
             if v.players.iter().any(|p| p.id == id && p.ready) && v.me.choice.is_none() {
                 break;
             }
             let kind = std::mem::discriminant(&v.room);
             let floor = v.floor;
-            let Some(cmd) = auto_command(&v) else { break };
+            let Some(cmd) = auto_command(&v, leave) else { break };
+            let taking = if let Command::TakeReward { index } = cmd { Some(index as usize) } else { None };
             let done = matches!(cmd, Command::EndTurn { .. } | Command::Proceed | Command::VoteNode { .. });
             match self.engine(|g| g.apply(id, cmd)) {
                 Ok(ev) => all.extend(ev),
+                Err(Fault::Refused { .. }) if taking.is_some() => leave = taking.map_or(leave, |i| i + 1),
                 Err(_) => break,
             }
             let moved = self.game.as_ref().and_then(|g| g.view(id).ok()).is_none_or(|v| std::mem::discriminant(&v.room) != kind || v.floor != floor);
@@ -711,6 +712,13 @@ impl Room {
         if given_up && self.game.is_some() && self.anyone_here() {
             let ev = self.sync_connected(vec![]);
             self.changed(ev);
+        }
+        if self.last_round.elapsed() >= cfg.abandoned_round && self.game.is_some() && self.anyone_here() {
+            self.last_round = now;
+            let ev = self.engine(Game::tick).unwrap_or_default();
+            if !ev.is_empty() {
+                self.changed(ev);
+            }
         }
         self.check_afk(cfg);
         !self.seats.is_empty()

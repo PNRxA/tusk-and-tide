@@ -53,6 +53,14 @@ impl Game {
     pub fn set_connected(&mut self, id: PlayerId, on: bool) -> Result<Events, Fault> {
         fenced("set_connected", || self.0.set_connected(id, on))
     }
+    /// Time passes, for fights that nobody is left to fight.
+    pub fn tick(&mut self) -> Result<Events, Fault> {
+        fenced("tick", || self.0.tick())
+    }
+    /// Connected players the others are waiting for.
+    pub fn holdups(&self) -> Vec<PlayerId> {
+        fenced("holdups", || self.0.holdups()).unwrap_or_default()
+    }
     pub fn remove_player(&mut self, id: PlayerId) -> Result<Events, Fault> {
         fenced("remove_player", || self.0.remove_player(id))
     }
@@ -85,7 +93,8 @@ impl Game {
 }
 
 /// The least surprising thing to do for a player who has walked away. `None` = nothing sensible.
-pub fn auto_command(v: &GameView) -> Option<Command> {
+/// The first `leave` rewards have been tried and cannot be taken.
+pub fn auto_command(v: &GameView, leave: usize) -> Option<Command> {
     if let Some(c) = &v.me.choice {
         return Some(Command::Choose { picks: (0..c.min.max(0) as u32).collect() });
     }
@@ -95,6 +104,11 @@ pub fn auto_command(v: &GameView) -> Option<Command> {
         // The last option is by convention the polite refusal.
         RoomView::Event { options, done: false, .. } if !options.is_empty() => {
             options.iter().rposition(|o| o.enabled).map(|i| Command::PickEventOption { index: i as u32 })
+        }
+        // Going on forfeits what is left. Which card to add is a matter of taste, so that one is.
+        RoomView::Rewards { rewards, .. } => {
+            let take = rewards.iter().skip(leave).position(|r| !matches!(r, RewardView::Card)).map(|i| Command::TakeReward { index: (leave + i) as u32 });
+            Some(take.unwrap_or(Command::Proceed))
         }
         RoomView::Over { .. } => None,
         _ => Some(Command::Proceed),

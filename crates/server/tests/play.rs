@@ -802,3 +802,88 @@ async fn silent_sockets_are_counted_and_do_not_hold_up_a_shutdown() {
     stop(s).await;
     assert!(t.elapsed() < Duration::from_secs(1), "stopping took {:?}", t.elapsed());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_idle_player_still_gets_the_spoils() {
+    let s = server(fast(Config { afk_timeout: Duration::from_millis(2500), ..Config::default() }));
+    let (mut a, code) = Bot::run_with(&s, "Awake", Class::Dino, "spoils").await;
+    let mut b = Bot::join(&s, "Asleep", Class::Seal, &code).await;
+    a.wait_for("both", |v| v.players.len() == 2).await;
+    let spoils = |b: &Bot| matches!(&b.v().room, RoomView::Rewards { rewards, .. } if rewards.len() > 1);
+    let t = tokio::spawn(async move {
+        b.play(spoils).await;
+        b
+    });
+    a.play(spoils).await;
+    let mut b = t.await.unwrap();
+    let RoomView::Rewards { rewards, .. } = b.v().room.clone() else { panic!("no rewards") };
+    let due: i32 = rewards.iter().map(|r| if let RewardView::Gold { amount } = r { *amount } else { 0 }).sum();
+    let mine = |v: &GameView| v.players.iter().find(|p| p.name == "Asleep").unwrap().clone();
+    let before = mine(b.v());
+    let relics = rewards.iter().filter(|r| matches!(r, RewardView::Relic { .. })).count();
+    assert!(due > 0);
+    a.cmd(Command::Proceed).await;
+    b.wait_for("the party to move on", |v| !matches!(v.room, RoomView::Rewards { .. })).await;
+    let after = mine(b.v());
+    assert_eq!((after.gold - before.gold, after.relics.len() - before.relics.len()), (due, relics));
+}
+
+/// The party does not wait for a newcomer who is still choosing cards, so nobody chooses for them either.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_newcomer_may_choose_in_peace() {
+    let s = server(fast(Config { afk_timeout: Duration::from_millis(500), ..Config::default() }));
+    let (mut a, code) = Bot::run_with(&s, "Ann", Class::Dino, "peace").await;
+    a.play(|b| b.v().floor >= 3 && matches!(b.v().room, RoomView::Map)).await;
+    let mut late = Bot::join(&s, "Late", Class::Seal, &code).await;
+    late.wait_for("a choice", |v| v.me.choice.is_some()).await;
+    let choice = late.v().me.choice.clone();
+    let node = a.v().map.options[0];
+    a.cmd(Command::VoteNode { node }).await;
+    late.wait_for("the party to move on", |v| !matches!(v.room, RoomView::Map)).await;
+    let end = Instant::now() + Duration::from_secs(2);
+    while let Ok(m) = tokio::time::timeout_at(end, late.recv()).await {
+        assert!(!matches!(m, Some(ServerMsg::TurnTimer { waiting_for, .. }) if waiting_for.contains(&late.id)), "nobody waits for the newcomer");
+        assert_eq!(late.v().me.choice, choice);
+    }
+}
+
+/// Everyone still standing is gone, and the one who fell watches: the fight must come to an end.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fight_left_to_the_fallen_goes_on() {
+    fn fell(v: &mut Value, id: PlayerId) {
+        match v {
+            Value::Object(o) => {
+                if o.get("player") == Some(&id.into()) && o.contains_key("statuses") {
+                    o.insert("hp".into(), 0.into());
+                    o.insert("alive".into(), false.into());
+                }
+                o.values_mut().for_each(|v| fell(v, id));
+            }
+            Value::Array(a) => a.iter_mut().for_each(|v| fell(v, id)),
+            _ => {}
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = || fast(Config { restart_grace: Duration::ZERO, abandoned_round: Duration::from_millis(200), ..on_disk(dir.path()) });
+    let s = server(cfg());
+    let (mut a, code) = Bot::run_with(&s, "Gone", Class::Dino, "fallen").await;
+    let mut b = Bot::join(&s, "Fallen", Class::Seal, &code).await;
+    a.wait_for("both", |v| v.players.len() == 2).await;
+    let t = tokio::spawn(async move {
+        b.play(|b| turn(b.v()).is_some()).await;
+        b
+    });
+    a.play(|b| turn(b.v()).is_some()).await;
+    let b = t.await.unwrap();
+    stop(s).await;
+    let path = dir.path().join(format!("rooms/{code}.json"));
+    let mut file: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    fell(&mut file, b.id);
+    std::fs::write(&path, file.to_string()).unwrap();
+
+    let s = server(cfg());
+    let mut b = Bot::with_token(&s, "Fallen", Some(b.token.clone())).await;
+    b.in_run().await;
+    let before = turn(b.v()).expect("still in the fight");
+    b.wait_for("the next rounds", |v| turn(v).is_none_or(|t| t > before + 1)).await;
+}

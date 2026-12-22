@@ -64,6 +64,8 @@ pub struct Config {
     pub trust_proxy: TrustProxy,
     /// Act for a connected player who is the hold-up and has done nothing for this long. Zero = never.
     pub afk_timeout: Duration,
+    /// How long one round takes in a fight that only fallen players are left to watch.
+    pub abandoned_round: Duration,
     /// Keep an unfinished run with nobody connected for this long.
     pub room_ttl: Duration,
     /// The same for a run that has barely begun.
@@ -103,6 +105,7 @@ impl Default for Config {
             max_idle_rooms_per_ip: 50,
             trust_proxy: TrustProxy::No,
             afk_timeout: Duration::from_secs(90),
+            abandoned_round: Duration::from_secs(4),
             room_ttl: Duration::from_secs(7 * 86_400),
             fresh_ttl: Duration::from_secs(3600),
             deserted_ttl: Duration::from_secs(86_400),
