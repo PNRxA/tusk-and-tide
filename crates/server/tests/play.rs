@@ -553,3 +553,21 @@ async fn a_stuck_client_is_dropped() {
     a.play(|b| b.v().floor > floor).await;
     drop(stuck);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_dev_boost_stays_out_of_public_rooms() {
+    let boost = "hp=500,might=4".parse().unwrap();
+    let s = server(Config { dev_boost: Some(boost), ..Config::default() });
+    let hp = |b: &Bot| b.v().players.iter().find(|p| p.id == b.id).unwrap().max_hp;
+    let (mut a, code) = Bot::run_with(&s, "Ann", Class::Dino, "BOOST").await;
+    assert!(hp(&a) >= 500);
+    let late = Bot::join(&s, "Lee", Class::Seal, &code).await;
+    assert!(hp(&late) >= 500);
+    a.send(ClientMsg::SetPublic { public: true }).await;
+    a.error("dev_boost").await;
+    let mut p = Bot::new(&s, "Pam").await;
+    p.create(Class::Dino, "BOOST", true).await;
+    p.ready().await;
+    p.in_run().await;
+    assert!(hp(&p) < 200);
+}

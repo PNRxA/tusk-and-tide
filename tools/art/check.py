@@ -39,6 +39,16 @@ def main():
         for k in json.loads((ASSETS / "ui/ui.json").read_text()).get("nine_patch", {}): need(f"ui/{k}.png")
     else: bad.append("missing ui/ui.json")
     for d in load("enemies", "sprite"): need(f"sprites/{d.get('sprite') or d['id']}.png")
+    # Godot marks an import it could not finish; a fresh clone would then show the placeholder.
+    for ext in ("png", "ttf", "ogg"):
+        for p in ASSETS.rglob(f"*.{ext}"):
+            f = p.with_name(p.name + ".import")
+            if not f.exists(): bad.append(f"{p.relative_to(ASSETS)} was never imported (run: godot --headless --path godot --import)")
+            elif "valid=false" in f.read_text(): bad.append(f"{p.relative_to(ASSETS)} has a failed import: delete its line valid=false and import again")
+    scripts = "\n".join(p.read_text() for p in (ROOT / "godot").rglob("*.gd"))
+    for kind in ("sfx", "music"):
+        for i in set(re.findall(rf'Audio\.{kind}(?:\.bind)?\("(\w+)"', scripts)):
+            if not (ASSETS / f"audio/{kind}/{i}.ogg").exists(): bad.append(f"missing audio/{kind}/{i}.ogg")
     print("checked", ", ".join(f"{v} {k}" for k, v in n.items()))
     for b in dict.fromkeys(bad): print("  ", b)
     return 1 if bad else 0

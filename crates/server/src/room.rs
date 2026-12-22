@@ -121,6 +121,7 @@ pub struct Room {
     act: i32,
     floor: i32,
     over: bool,
+    boosted: bool,
     /// Connected players the party is waiting for, when somebody else is ready.
     holdups: Vec<PlayerId>,
     holdup_since: Instant,
@@ -138,6 +139,7 @@ pub fn restore(h: RoomHeader, run: Option<String>) -> Result<Room, String> {
     (r.act, r.floor) = (h.act, h.floor);
     r.over = game.as_ref().is_some_and(Game::is_over);
     r.game = game;
+    r.boosted = h.boosted;
     r.snapshot = run;
     r.dirty = false;
     r.publish_meta();
@@ -168,6 +170,7 @@ impl Room {
             act: 0,
             floor: 0,
             over: false,
+            boosted: false,
             holdups: vec![],
             holdup_since: now,
             warned: vec![],
@@ -246,7 +249,7 @@ impl Room {
         self.broadcast(&ServerMsg::Lobby { lobby: self.lobby_view() });
     }
 
-    fn start_if_ready(&mut self) {
+    fn start_if_ready(&mut self, cfg: &Config) {
         let mut here = self.seats.iter().filter(|s| s.out.is_some()).peekable();
         if self.game.is_some() || here.peek().is_none() || !here.all(|s| s.ready) {
             return;
@@ -259,6 +262,10 @@ impl Room {
                 tracing::info!(code = %self.code, %seed, players = players.len(), extinction, "run started");
                 self.game = Some(g);
                 self.over = false;
+                self.boosted = cfg.dev_boost.is_some() && !self.opts.public;
+                for (id, ..) in &players {
+                    self.boost(*id, cfg);
+                }
                 for s in &mut self.seats {
                     s.last_action = Instant::now();
                 }
@@ -276,6 +283,13 @@ impl Room {
     }
 
     // -------------------------------------------------------------------- run
+
+    fn boost(&mut self, id: PlayerId, cfg: &Config) {
+        if let (true, Some(b), Some(g)) = (self.boosted, cfg.dev_boost, &mut self.game) {
+            tracing::warn!(code = %self.code, player = id, ?b, "dev boost applied");
+            g.boost(id, b);
+        }
+    }
 
     /// Run an engine operation; a crash restores the last snapshot.
     fn engine(&mut self, f: impl FnOnce(&mut Game) -> Result<Events, Fault>) -> Result<Events, Fault> {
@@ -438,7 +452,7 @@ impl Room {
 
     // --------------------------------------------------------------- messages
 
-    fn join(&mut self, seat: Seat) -> Result<(), Refusal> {
+    fn join(&mut self, seat: Seat, cfg: &Config) -> Result<(), Refusal> {
         let id = seat.id;
         if self.seat(id).is_some() {
             if let Some(out) = seat.out {
@@ -457,6 +471,7 @@ impl Room {
         if self.game.is_some() {
             match self.engine(|g| g.add_player(id, &name, class)) {
                 Ok(ev) => {
+                    self.boost(id, cfg);
                     self.presence(id, &name, "joined");
                     let ev = self.sync_connected(ev);
                     self.changed(ev);
@@ -497,7 +512,7 @@ impl Room {
         }
     }
 
-    fn gone(&mut self, id: PlayerId, conn: u64) {
+    fn gone(&mut self, id: PlayerId, conn: u64, cfg: &Config) {
         let Some(s) = self.seat_mut(id) else { return };
         if s.out.as_ref().is_none_or(|o| o.conn != conn) {
             return;
@@ -516,7 +531,7 @@ impl Room {
             self.changed(ev);
         } else {
             self.lobby_changed();
-            self.start_if_ready();
+            self.start_if_ready(cfg);
         }
     }
 
@@ -537,7 +552,7 @@ impl Room {
             self.changed(ev);
         } else {
             self.lobby_changed();
-            self.start_if_ready();
+            self.start_if_ready(&hub.cfg);
         }
     }
 
@@ -589,13 +604,14 @@ impl Room {
                     s.ready = ready;
                 }
                 self.lobby_changed();
-                self.start_if_ready();
+                self.start_if_ready(cfg);
             }
             ClientMsg::SetExtinction { .. } | ClientMsg::SetPublic { .. } if !is_host => self.refuse(id, "not_host", "Only the host can change that."),
             ClientMsg::SetExtinction { level } if in_lobby => {
                 self.opts.extinction = level.clamp(0, MAX_EXTINCTION);
                 self.lobby_changed();
             }
+            ClientMsg::SetPublic { public: true } if self.boosted => self.refuse(id, "dev_boost", "Boosted test runs stay private."),
             // Works mid-run too: open the door to strangers, or close it.
             ClientMsg::SetPublic { public } => {
                 self.opts.public = public;
@@ -609,6 +625,7 @@ impl Room {
                 self.game = None;
                 self.snapshot = None;
                 self.over = false;
+                self.boosted = false;
                 self.holdups.clear();
                 (self.act, self.floor) = (0, 0);
                 // A fixed seed has been played; the next run rolls a new one.
@@ -655,6 +672,7 @@ impl Room {
             floor: self.floor,
             over: self.over,
             started: self.game.is_some(),
+            boosted: self.boosted,
             seats: self.seats.iter().map(|s| SavedSeat { id: s.id, name: s.name.clone(), class: s.class, token_hash: s.token_hash.clone() }).collect(),
         }
     }
@@ -690,10 +708,10 @@ pub async fn run(mut room: Room, hub: Arc<Hub>, mut rx: mpsc::Receiver<RoomMsg>)
             m = rx.recv() => {
                 match m {
                     None => break,
-                    Some(RoomMsg::Join { seat, reply }) => { let r = room.join(seat); let _ = reply.send(r); }
+                    Some(RoomMsg::Join { seat, reply }) => { let r = room.join(seat, &hub.cfg); let _ = reply.send(r); }
                     Some(RoomMsg::Resume { id, out }) => room.resume(id, out),
                     Some(RoomMsg::Leave { id }) => room.leave(id, &hub),
-                    Some(RoomMsg::Gone { id, conn }) => room.gone(id, conn),
+                    Some(RoomMsg::Gone { id, conn }) => room.gone(id, conn, &hub.cfg),
                     Some(RoomMsg::Client { id, msg }) => room.client(id, msg, &hub.cfg),
                 }
                 room.publish_meta();

@@ -93,6 +93,10 @@ func refresh() -> void:
 func any_playable() -> bool:
 	return _views.any(func(v: CardView) -> bool: return v.card.playable)
 
+## The server has seen this play, so from now on its hand is right about the card (it may have come straight back).
+func answered(uid: int) -> void:
+	_pending.erase(uid)
+
 ## The server said no: allow the cards to come back.
 func forgive() -> void:
 	_pending.clear()
@@ -167,7 +171,10 @@ func _needs_target(v: CardView) -> bool:
 	return v.card.targeting != "None"
 
 func _target_now() -> int:
-	return _key_target if _keyboard else fight.unit_at(pointer, held.card.targeting)
+	if _keyboard:
+		return _key_target
+	var t := fight.unit_at(pointer, held.card.targeting)
+	return t if t >= 0 or pointer.y > PLAY_LINE else fight.unit_near(pointer, held.card.targeting)
 
 # ------------------------------------------------------------------ hover
 

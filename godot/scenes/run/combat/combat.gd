@@ -257,6 +257,8 @@ func peek(events: Array, view: Dictionary) -> void:
 		return
 	_latest = view.room.combat
 	for e: Dictionary in events:
+		if e.e == "card_played" and Game.is_me(e.player):
+			_hand.answered(e.card.uid)
 		if e.e == "turn_started":
 			_deferred += 1
 			_hand.set_locked(true)
@@ -398,6 +400,15 @@ func unit_at(p: Vector2, kind: String) -> int:
 			near = d
 			best = id
 	return best
+
+## Aiming next to a target still counts, and with a single target there is nothing to aim at.
+func unit_near(p: Vector2, kind: String) -> int:
+	var ids := targets(kind)
+	if ids.size() == 1:
+		return ids[0]
+	ids = ids.filter(func(id: int) -> bool: return absf(units[id].rect().get_center().x - p.x) < 44.0)
+	ids.sort_custom(func(a: int, b: int) -> bool: return absf(units[a].position.x - p.x) < absf(units[b].position.x - p.x))
+	return -1 if ids.is_empty() else ids[0]
 
 func unit_center(id: int) -> Vector2:
 	return units[id].rect().get_center() if units.has(id) else Vector2(320, 150)
@@ -868,7 +879,9 @@ func _word(u: UnitNode, text: String, color: Color) -> Label:
 	var last: Array = u.get_meta("words", [0, 0])
 	var n: int = (int(last[1]) + 1) % 5 if now - int(last[0]) < 800 else 0
 	u.set_meta("words", [now, n])
-	return Fx.float_text(_fx, u.position + u.head() + Vector2(0, 16 - n * 13), text, color, "word", Vector2(0, -16))
+	# Over enemies they stack downwards, clear of the intent.
+	var at := Vector2(0, 16 - n * 13) if u.hero else Vector2(0, 22 + n * 13)
+	return Fx.float_text(_fx, u.position + u.head() + at, text, color, "word", Vector2(0, -16))
 
 func _status(e: Dictionary, u: UnitNode, c: Dictionary) -> void:
 	if u == null:

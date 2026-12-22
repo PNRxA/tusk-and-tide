@@ -1,4 +1,29 @@
-use std::{path::PathBuf, time::Duration};
+use std::{path::PathBuf, str::FromStr, time::Duration};
+
+/// A cheat for testing the late game: every player gets extra max HP and starts fights with extra Might.
+/// Private rooms only; never the default. Written `hp=900,might=6`, or `1` for those numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DevBoost {
+    pub hp: i32,
+    pub might: i32,
+}
+
+impl FromStr for DevBoost {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        let mut b = DevBoost { hp: 900, might: 6 };
+        for part in s.split(',').map(str::trim).filter(|p| !p.is_empty() && *p != "1") {
+            let (k, v) = part.split_once('=').ok_or("expected hp=N,might=N")?;
+            let v = v.parse::<i32>().map_err(|e| e.to_string())?.clamp(0, 9999);
+            match k {
+                "hp" => b.hp = v,
+                "might" => b.might = v,
+                _ => return Err(format!("unknown boost {k:?}")),
+            }
+        }
+        Ok(b)
+    }
+}
 
 /// All server knobs. `Default` suits an internet-facing server.
 #[derive(Clone, Debug)]
@@ -26,6 +51,8 @@ pub struct Config {
     pub messages_per_sec: f64,
     /// Outgoing messages queued per client before it is considered stuck and dropped.
     pub send_queue: usize,
+    /// Strengthen everybody in private rooms, to test the late game.
+    pub dev_boost: Option<DevBoost>,
     /// Test hook: `use_potion` with slot 666 makes the engine call panic.
     #[doc(hidden)]
     pub chaos: bool,
@@ -47,6 +74,7 @@ impl Default for Config {
             max_message: 16 * 1024,
             messages_per_sec: 25.0,
             send_queue: 128,
+            dev_boost: None,
             chaos: false,
         }
     }
@@ -54,7 +82,16 @@ impl Default for Config {
 
 impl Config {
     /// For the server inside the game client: a save lasts until it is finished or abandoned.
+    /// Debug builds honour `TT_DEV_BOOST`; what players get does not.
     pub fn embedded(data_dir: PathBuf) -> Self {
-        Config { data_dir: Some(data_dir), max_connections: 32, max_rooms: 16, room_ttl: Duration::from_secs(10 * 365 * 86_400), ..Config::default() }
+        let dev_boost = if cfg!(debug_assertions) { std::env::var("TT_DEV_BOOST").ok().and_then(|s| s.parse().ok()) } else { None };
+        Config {
+            data_dir: Some(data_dir),
+            max_connections: 32,
+            max_rooms: 16,
+            room_ttl: Duration::from_secs(10 * 365 * 86_400),
+            dev_boost,
+            ..Config::default()
+        }
     }
 }

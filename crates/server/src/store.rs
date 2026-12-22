@@ -39,6 +39,9 @@ pub struct RoomHeader {
     pub over: bool,
     #[serde(default)]
     pub started: bool,
+    /// Played with the dev boost: must stay private.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub boosted: bool,
     pub seats: Vec<SavedSeat>,
 }
 

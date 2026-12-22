@@ -7,6 +7,7 @@ pub mod combat;
 pub mod compendium;
 pub mod content;
 pub mod describe;
+mod dev;
 mod loot;
 pub mod map;
 pub mod model;

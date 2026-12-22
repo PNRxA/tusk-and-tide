@@ -77,6 +77,14 @@ func _exit_tree() -> void:
 # ------------------------------------------------------------------ look
 
 func font(style: String) -> Font: return _fonts[FONT[style][0]]
+## The small font with narrow spaces, for card titles.
+func tight_font() -> Font:
+	if not _fonts.has("tight"):
+		var f := FontVariation.new()
+		f.base_font = font("small")
+		f.spacing_space = -2
+		_fonts.tight = f
+	return _fonts.tight
 func font_size(style: String) -> int: return FONT[style][1]
 
 func label(text: String, style := "text", color := Pal.TEXT, outline := 0) -> Label:

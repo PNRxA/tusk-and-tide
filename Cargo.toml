@@ -22,3 +22,6 @@ debug = "line-tables-only"
 [profile.release]
 strip = true
 lto = "thin"
+# The rules engine plays thousands of fights in its tests.
+[profile.dev.package.tt-core]
+opt-level = 2

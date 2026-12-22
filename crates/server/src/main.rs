@@ -1,6 +1,6 @@
 use clap::Parser;
 use std::{net::SocketAddr, path::PathBuf, time::Duration};
-use tt_server::{Config, DEFAULT_PORT, Server};
+use tt_server::{Config, DEFAULT_PORT, DevBoost, Server};
 
 /// Dedicated server for Tusk & Tide. Speaks WebSocket; GET /health answers on the same port.
 #[derive(Parser)]
@@ -32,6 +32,9 @@ struct Args {
     /// Read client addresses from Fly-Client-IP / X-Forwarded-For (only behind a proxy that sets them)
     #[arg(long, env = "TT_TRUST_PROXY")]
     trust_proxy: bool,
+    /// Testing only: strengthen players in private rooms, for example hp=900,might=6
+    #[arg(long, env = "TT_DEV_BOOST", hide = true)]
+    dev_boost: Option<DevBoost>,
 }
 
 #[tokio::main]
@@ -49,6 +52,7 @@ async fn main() -> anyhow::Result<()> {
         afk_timeout: Duration::from_secs(a.afk_seconds),
         room_ttl: Duration::from_secs(a.room_ttl_hours * 3600),
         trust_proxy: a.trust_proxy,
+        dev_boost: a.dev_boost,
         ..Config::default()
     };
     let server = Server::bind(SocketAddr::new(a.bind, a.port), cfg).await?;

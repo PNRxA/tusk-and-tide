@@ -3,6 +3,7 @@
 /godot/bin
 /dist
 /data
+/godot/data
 __pycache__
 *.pyc
 .env

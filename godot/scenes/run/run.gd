@@ -74,7 +74,8 @@ func _pump() -> void:
 		if leaving:
 			await room.play(events, view)
 		if changed:
-			await _swap(view)
+			var new_act := events.any(func(e: Dictionary) -> bool: return e.e == "act_started") or (kind == "map" and room_type == "event" and int(view.floor) == 0)
+			await _swap(view, new_act)
 		if not is_inside_tree():
 			return
 		_react(events)
@@ -96,7 +97,7 @@ func _pump() -> void:
 			_show_choice(view.me.get("choice"))
 	_pumping = false
 
-func _swap(view: Dictionary) -> void:
+func _swap(view: Dictionary, new_act := false) -> void:
 	var kind: String = view.room.t
 	var first := room == null
 	if not first:
@@ -107,6 +108,10 @@ func _swap(view: Dictionary) -> void:
 			return
 		room.queue_free()
 		_room_layer.remove_child(room)
+		if new_act:
+			await ActCard.show_for(self, view)
+			if not is_inside_tree():
+				return
 	Ui.close_all()
 	room_type = kind
 	# The last screen shows everything itself.
@@ -159,9 +164,6 @@ func _react(events: Array) -> void:
 	for e: Dictionary in events:
 		var mine: bool = e.get("player") != null and Game.is_me(e.player)
 		match e.e:
-			"act_started":
-				if int(e.act) > 0:
-					Ui.toast("Act %d: %s" % [e.act, e.name], "gold")
 			"player_joined":
 				if not mine:
 					Audio.sfx("player_join")

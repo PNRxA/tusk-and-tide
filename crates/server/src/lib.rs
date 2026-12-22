@@ -11,7 +11,7 @@ mod room;
 mod store;
 pub mod util;
 
-pub use config::Config;
+pub use config::{Config, DevBoost};
 pub use embedded::Embedded;
 pub use store::{RoomHeader, SavedSeat, delete_saved_run, saved_runs, write_atomic};
 
@@ -32,6 +32,9 @@ impl Server {
     /// Bind and restore saved rooms.
     pub async fn bind(addr: SocketAddr, cfg: Config) -> std::io::Result<Server> {
         let listener = TcpListener::bind(addr).await?;
+        if let Some(b) = cfg.dev_boost {
+            tracing::warn!("DEV BOOST IS ON: private rooms get +{} max HP and +{} Might per player. Never run a real server like this.", b.hp, b.might);
+        }
         let (hub, drained) = hub::Hub::new(cfg)?;
         Ok(Server { listener, hub, drained })
     }

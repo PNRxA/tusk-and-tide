@@ -1,5 +1,6 @@
 //! The only place that calls the rules engine. Every call is fenced: a panic in the engine becomes
 //! an error for that room, which then rolls back to its last good snapshot.
+use crate::DevBoost;
 use serde::{Deserialize, Serialize};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use tt_core::{
@@ -45,6 +46,9 @@ impl Game {
     }
     pub fn add_player(&mut self, id: PlayerId, name: &str, class: Class) -> Result<Events, Fault> {
         fenced("add_player", || self.0.add_player(id, name, class))
+    }
+    pub fn boost(&mut self, id: PlayerId, b: DevBoost) {
+        let _ = fenced("boost", || self.0.dev_boost(id, b.hp, b.might));
     }
     pub fn set_connected(&mut self, id: PlayerId, on: bool) -> Result<Events, Fault> {
         fenced("set_connected", || self.0.set_connected(id, on))

@@ -136,7 +136,7 @@ impl Writer<'_> {
             Amount::X => " [b]X[/b] times".into(),
             _ => {
                 let (n, t) = self.linear(a);
-                let now = self.live.as_ref().map_or(String::new(), |l| format!(" (now {} times)", b(l.look.amount(a, &l.ctx))));
+                let now = self.live.as_ref().map_or(String::new(), |l| { let n = l.look.amount(a, &l.ctx); format!(" (now {} time{})", b(n), if n == 1 { "" } else { "s" }) });
                 let per: Vec<String> = t.iter().map(|(c, _, s)| if *c == 1 { format!("per {s}") } else { format!("{} times per {s}", b(*c)) }).collect();
                 let per = per.join(" and ");
                 match n { 0 => format!(" {}{now}", per.replace("per ", "once per ")), 1 => format!(", and again {per}{now}"), n => format!(" {} times, and again {per}{now}", b(n)) }
@@ -479,10 +479,15 @@ impl Writer<'_> {
         // Eggs: the same creature comes out whether it hatches or is cracked.
         if let [a, z] = v
             && let (Trigger::InHandTurnEnd, [Effect::TransformSelf { into }], None) = (a.on, a.effects.as_slice(), &a.when)
-            && let (Trigger::ThisExhausted, [Effect::AddCard { card, pile: Pile::Hand, .. }]) = (z.on, z.effects.as_slice()) && into == card {
-            let when = match a.every { Some(n) if n > 1 => format!("after {} turns in hand", b(n)), _ => "at end of turn".into() };
-            let raw = self.db.cards.get(into).map_or("", |c| &c.name);
-            return vec![format!("Hatches into {} {} {when}, or when [kw=exhaust]Exhausted[/kw]", article(raw), self.card(into, 1, false))];
+            && let (Trigger::ThisExhausted, [Effect::AddCard { card, pile: Pile::Hand, .. }]) = (z.on, z.effects.as_slice())
+            // Straight away, or by way of an egg that is already cracking.
+            && let Some(steps) = if into == card { Some(1) } else {
+                let next = self.db.cards.get(into).is_some_and(|c| c.hooks.iter().any(|h| h.on == Trigger::InHandTurnEnd && h.effects == [Effect::TransformSelf { into: card.clone() }]));
+                next.then_some(2)
+            } {
+            let when = match a.every.unwrap_or(1) * steps { n if n > 1 => format!("after {} turns in hand", b(n)), _ => "at end of turn".into() };
+            let raw = self.db.cards.get(card).map_or("", |c| &c.name);
+            return vec![format!("Hatches into {} {} {when}, or when [kw=exhaust]Exhausted[/kw]", article(raw), self.card(card, 1, false))];
         }
         v.iter().map(|h| {
             let mut what = self.phrase(&h.effects);

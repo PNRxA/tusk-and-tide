@@ -2,16 +2,26 @@ extends Node
 ## Plays whole runs through the real interface: clicks buttons, cards and map nodes like a person would.
 ##   xvfb-run -a godot --path godot res://tests/tour.tscn -- --profile=BOT --out=/tmp/dir [--class=Seal] [--runs=1] [--speed=4]
 ##       [--god=0] [--host [--party=2]] [--join=CODE] [--server=localhost:7811] [--codefile=path] [--max=600] [--menus] [--floors=12] [--again]
+##       [--seed=X] [--quick] [--film] [--social] [--each=2] [--until=act2] [--extinction]
+## Cards are played with mouse and keyboard; --quick sends the commands directly instead. --film also saves a
+## strip of small pictures for everything unusual (phases, summons, burning cards...). To see the late game,
+## start with TT_DEV_BOOST=hp=900,might=6 in the environment (debug builds only).
 ## --join=@ waits for the code that a --host copy writes to the code file.
 ## Saves a picture of every kind of screen it meets. Exits 0 when a run ended and the title came back.
 
 const Shot := preload("res://tests/shot.gd")
+const Hands := preload("res://tests/hands.gd")
+const DRAMA := ["phase_changed", "summoned", "player_downed", "fled", "died", "status_changed", "card_moved", "card_added", "act_started", "combat_won"]
 var opt := {}
 var shots := {}
 var started := 0
 var steps := 0
 var last_key := ""
 var stuck := 0
+var hands: Hands
+var _filming := false
+var _film_n := 0
+var _bosses := []
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -19,17 +29,54 @@ func _ready() -> void:
 		opt[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	get_tree().current_scene = null
 	Engine.time_scale = float(opt.get("speed", "4"))
+	hands = Hands.new(self, func(id: String, limit: int) -> void: await shoot(id, limit))
+	hands.social = opt.has("social")
+	if opt.has("film"):
+		Game.updated.connect(_on_drama)
 	_run.call_deferred()
 
 func wait(t: float) -> void:
 	await get_tree().create_timer(t).timeout
 
-func shoot(id: String) -> void:
+func shoot(id: String, limit := 0) -> void:
 	var n := int(shots.get(id, 0))
-	if n >= int(opt.get("each", "2")):
+	if n >= (limit if limit > 0 else int(opt.get("each", "2"))):
 		return
 	shots[id] = n + 1
 	await Shot.save(self, "%s/%s_%d.png" % [opt.get("out", "user://"), id, n])
+
+## Film rare moments: 24 small pictures over three seconds, joined into one file.
+func _on_drama(events: Array, view: Dictionary) -> void:
+	for e: Dictionary in events:
+		if _filming or not e.e in DRAMA:
+			continue
+		var id: String = e.e
+		match id:
+			"status_changed":
+				if not e.status in ["stunned", "high_tide", "burning", "venom"]: continue
+				id += "_" + str(e.status)
+			"card_moved":
+				if e.to != "Exhaust": continue
+				id = "exhaust"
+			"died", "summoned", "phase_changed":
+				id += "_%s" % (view.room.combat.encounter if view.room.t == "combat" else "last")
+		if int(shots.get("film_" + id, 0)) >= 1:
+			continue
+		shots["film_" + id] = 1
+		_film(id.to_lower().replace(" ", "_").replace("'", ""))
+
+func _film(id: String) -> void:
+	_filming = true
+	var sheet := Image.create(320 * 4, 180 * 6, false, Image.FORMAT_RGB8)
+	for i in 24:
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		img.convert(Image.FORMAT_RGB8)
+		img.resize(320, 180, Image.INTERPOLATE_BILINEAR)
+		sheet.blit_rect(img, Rect2i(0, 0, 320, 180), Vector2i(i % 4 * 320, i / 4 * 180))
+		await wait(0.13)
+	sheet.save_png("%s/film_%s.png" % [opt.get("out", "user://"), id])
+	_filming = false
 
 func find_button(root: Node, text: String) -> BaseButton:
 	for c in root.find_children("*", "Button", true, false):
@@ -117,6 +164,8 @@ func _run() -> void:
 	await press_c(get_tree().current_scene._tabs[opt.get("class", "Dino")])
 	await wait(0.6)
 	await shoot("lobby")
+	if opt.has("seed") and is_instance_valid(get_tree().current_scene._seed):
+		get_tree().current_scene._seed.text = opt.seed
 	if opt.has("host"):
 		await wait(1.0)
 		var f := FileAccess.open(str(opt.get("codefile", "/tmp/tt_room_code")), FileAccess.WRITE)
@@ -141,7 +190,8 @@ func _run() -> void:
 				break
 		else:
 			await wait(0.4)
-	print("steps: ", steps, " shots: ", shots)
+	print("steps: %d, cards: %d, turns: %d, misses: %d, answer: %s" % [steps, hands.plays, hands.turns, hands.misses, hands.latency_text()])
+	print("bosses: ", _bosses)
 	await wait(1.0)
 	if Router.current != "title":
 		await fail("ended at %s" % Router.current)
@@ -209,6 +259,9 @@ func _step() -> bool:
 	if run == null or run.get("_pumping") or run.room == null:
 		await wait(0.2)
 		return false
+	if opt.get("until", "") == "act%d" % v.act:
+		await shoot("until")
+		return await _stop_early()
 	# The curtain may still be between two rooms.
 	if run.room_type != str(v.room.t):
 		await wait(0.2)
@@ -253,7 +306,6 @@ func _step() -> bool:
 					await press_c(spots.get(int(want[0])))
 			await wait(0.5)
 		"combat":
-			await shoot("combat")
 			await _fight(v)
 		"rewards":
 			await wait(0.6)
@@ -296,16 +348,15 @@ func _step() -> bool:
 			if part("_writing"):
 				await Shot.click(self, Vector2(320, 300))
 				await wait(0.4)
-			await shoot("blessing" if int(v.floor) == 0 else "event" if not v.room.done else "event_done")
+			await shoot("blessing" if int(v.floor) == 0 else ("event_%s_" % v.room.id) + ("p%d" % v.room.text.hash() if not v.room.done else "done"), 1)
 			if mine.ready:
 				return false
 			if v.room.done:
 				await press_c(part("_done"))
 			else:
-				for i in v.room.options.size():
-					if v.room.options[i].enabled:
-						await press_c(part("_options", i))
-						break
+				var open := range(v.room.options.size()).filter(func(i: int) -> bool: return v.room.options[i].enabled)
+				if not open.is_empty():
+					await press_c(part("_options", open[randi() % open.size()] if int(v.floor) > 0 else open[0]))
 			await wait(0.4)
 		"treasure":
 			await wait(0.8)
@@ -331,6 +382,13 @@ func _step() -> bool:
 			return true
 	return false
 
+func _stop_early() -> bool:
+	Client.disconnect_from_server()
+	Game.view = {}
+	Router.go("title")
+	await wait(1.5)
+	return true
+
 func _taste(v: Dictionary, id: int) -> int:
 	for n in v.map.nodes:
 		if int(n.id) == id:
@@ -347,6 +405,15 @@ func _fight(v: Dictionary) -> void:
 	for a: Dictionary in c.allies:
 		if int(a.id) == int(c.me):
 			mine = a
+	var tag: String = {"Boss": "boss_", "Elite": "elite_"}.get(c.tier, "fight_") + str(c.encounter).to_lower().replace(" ", "_").replace("'", "")
+	if c.tier == "Boss" and not _bosses.has(c.encounter):
+		_bosses.append(c.encounter)
+		print("boss: ", c.encounter, " hp ", mine.get("hp"))
+		await wait(1.0)
+	if int(c.turn) == 1:
+		await shoot(tag, 1)
+	elif int(c.turn) == 3:
+		await shoot(tag + "_later", 1)
 	if mine.is_empty() or not mine.alive or foes.is_empty() or mine.ready:
 		await wait(0.3)
 		return
@@ -354,6 +421,9 @@ func _fight(v: Dictionary) -> void:
 	if int(v.floor) > int(opt.get("floors", "99")):
 		Client.end_turn()
 		await wait(0.4)
+		return
+	if not opt.has("quick"):
+		await hands.act(get_tree().current_scene)
 		return
 	foes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.hp + a.block < b.hp + b.block)
 	var threat := 0
