@@ -75,6 +75,7 @@ def shadowed(dst, layer, k=1):
 def art(d, idx=0, w=66, h=40):
     m, bg, fx, pool = d["motif"], d.get("bg") or "plain", d.get("fx") or "none", d["pool"]
     if m not in motifs.M: print("  unknown motif", m, "in", d["id"], file=sys.stderr); m = "star"
+    if d.get("file") == "duo": return duo(d, w, h)
     seed = zlib.crc32(d["id"].encode()); rng = random.Random(seed); s = backdrop(bg, seed, w, h); k = h / 40
     s.vignette(70, (CLASS[pool], 1)); fx_back(s, fx, rng, pool)
     r = ramp_for(m, pool, idx); v = idx % 5; flip = rng.random() < .5 if m not in ("scroll", "whistle") else False; tilt = 0 if m in GROUNDED else rng.uniform(-9, 9)
@@ -93,6 +94,27 @@ def art(d, idx=0, w=66, h=40):
         L = Cv(w, h, x, yy, sc * k, t, f); motifs.draw(L, m, r); shadowed(s, L, k)
     fx_front(s, fx, rng, pool); s.a[..., 3] = 255
     return s.img()
+
+
+FACE = dict(dino=(38, 17), seal=(42, 27), hyrax=(26, 23), ptero=(46, 36), mammoth=(50, 36))  # middle of the face in the trimmed idle picture
+SPR = {}
+
+
+def bust(name, anim, flip):
+    """A hero at the size they have in fights, and where their face is."""
+    if not SPR: SPR.update(json.loads((ASSETS / "sprites/sprites.json").read_text()))
+    j = SPR[name]; a = j["anims"][anim]; f = 1 if anim == "cast" else 0; im = Image.open(ASSETS / f"sprites/{name}.png").convert("RGBA").crop((j["w"] * f, j["h"] * a["row"], j["w"] * (f + 1), j["h"] * (a["row"] + 1))); b = j["anims"]["idle"]; i0 = Image.open(ASSETS / f"sprites/{name}.png").convert("RGBA").crop((0, j["h"] * b["row"], j["w"], j["h"] * (b["row"] + 1))).getbbox()
+    fx, fy = i0[0] + FACE[name][0], i0[1] + FACE[name][1]; return (im.transpose(Image.FLIP_LEFT_RIGHT), j["w"] - 1 - fx, fy) if flip else (im, fx, fy)
+
+
+def duo(d, w=66, h=40):
+    """Two heroes and the thing between them. Whoever owns the card stands on the left; the upper right stays calm for the duo mark."""
+    seed = zlib.crc32(d["id"].encode()); rng = random.Random(seed); s = backdrop(d.get("bg") or "plain", seed, w, h); fx = d.get("fx") or "none"; _, me, you = d["id"].split("_")
+    s.vignette(70, (CLASS[d["pool"]], 1)); fx_back(s, fx if fx in ("glow", "sparkle", "rays") else "none", rng, d["pool"])
+    for name, x, y, flip in ((you, 52, 22, True), (me, 14, 19, False)):
+        im, fx_, fy = bust(name, "blink" if d["kind"] == "Skill" and rng.random() < .4 else "attack" if d["kind"] == "Attack" else "idle", flip); L = Cv(w, h, 0, 0, 1); q = Image.new("RGBA", (w, h)); q.paste(im, (round(x - fx_), round(y - fy))); L.a[:] = np.array(q); shadowed(s, L, 1)
+    m = "paw" if d["motif"] == "duo_paws" else d["motif"]; L = Cv(w, h, 33, 30, .44, rng.uniform(-8, 8)); motifs.draw(L, m if m in motifs.M else "star", ramp_for(m, d["pool"], 0)); shadowed(s, L, 1)
+    s.a[..., 3] = 255; return s.img()
 
 
 # ------------------------------------------------------------------ frames
