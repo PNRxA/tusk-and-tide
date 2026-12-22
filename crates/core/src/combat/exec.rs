@@ -719,7 +719,7 @@ impl Fight<'_> {
 
     // ------------------------------------------------------------ statuses
 
-    fn apply(&mut self, from: Option<UnitId>, to: UnitId, id: &str, mut n: i32) {
+    pub(crate) fn apply(&mut self, from: Option<UnitId>, to: UnitId, id: &str, mut n: i32) {
         let db = self.db;
         let Some(d) = db.statuses.get(id) else { return };
         if n == 0 || !self.c.alive(to) { return; }

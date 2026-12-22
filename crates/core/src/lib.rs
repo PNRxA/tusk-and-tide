@@ -16,3 +16,6 @@ pub mod schema;
 pub mod tune;
 pub mod validate;
 pub mod view;
+
+#[cfg(test)]
+mod tests;

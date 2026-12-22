@@ -1,0 +1,120 @@
+//! Whole runs with the shipped content: nothing panics, stalls, leaks state or depends on luck outside the seed.
+use rand::Rng;
+use tt_core::{bot, compendium, content, model::{Rand, stream}, protocol::*, run::*, schema::*, validate};
+
+const CLASSES: [Class; 3] = [Class::Dino, Class::Seal, Class::Hyrax];
+
+fn new_run(seed: &str, party: u32, ext: i32, daily: bool) -> Run {
+    let mut r = Run::new(RunConfig { code: "TEST".into(), seed: seed.into(), extinction: ext, daily });
+    for i in 1..=party { r.add_player(i, "Bot", CLASSES[(i as usize + seed.len()) % 3]); }
+    r
+}
+fn save(r: &Run) -> String { serde_json::to_string(r).unwrap() }
+
+/// Everything a client would be shown has to make sense.
+fn check(r: &Run, why: &str) {
+    for id in r.players() {
+        let v = r.view(id);
+        for p in &v.players { assert!(p.hp >= 0 && p.hp <= p.max_hp && p.gold >= 0, "{why}: {} at {}/{} with {} gold", p.name, p.hp, p.max_hp, p.gold); }
+        if let Some(c) = &v.me.choice { assert!(c.min <= c.max && c.max as usize <= c.options.len() && !c.options.is_empty(), "{why}: impossible choice {:?} {}..{} of {}", c.prompt, c.min, c.max, c.options.len()); }
+        if let RoomView::Combat { combat } = &v.room {
+            assert!(combat.enemies.len() <= 6, "{why}: crowd");
+            assert!(combat.hand.len() <= 10, "{why}: hand of {}", combat.hand.len());
+            for u in combat.enemies.iter().chain(&combat.allies) { assert!(u.hp <= u.max_hp && u.block >= 0, "{why}: {} {}/{} block {}", u.name, u.hp, u.max_hp, u.block); }
+            for c in &combat.hand { assert!(!c.text.contains('{') && (c.playable || c.why.is_some()), "{why}: {c:?}"); }
+        }
+    }
+}
+
+#[test]
+fn content_is_valid() {
+    let (c, errors) = content::Content::parse();
+    assert!(errors.is_empty(), "{errors:#?}");
+    let errors = validate::validate(&c).errors;
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn compendium_is_complete() {
+    let (c, db) = (compendium::compendium(), content::content());
+    assert_eq!(c.cards.len(), db.cards.len());
+    assert_eq!(c.enemies.len(), db.enemies.len());
+    for e in &c.cards {
+        for v in std::iter::once(&e.base).chain(&e.upgraded) { assert!(!v.text.contains('{') && !v.text.contains("  "), "{}: {}", v.id, v.text); }
+    }
+    serde_json::to_string(&c).unwrap();
+}
+
+#[test]
+fn fuzz() {
+    for i in 0..240u32 {
+        let party = i % 4 + 1;
+        let seed = format!("fuzz{i}");
+        let mut rng: Rand = stream(&seed, "fuzz");
+        let mut r = new_run(&seed, party, (i / 4 % 11) as i32, i % 7 == 0);
+        let (mut n, mut next_id) = (0, party + 1);
+        while !r.is_over() {
+            n += 1;
+            assert!(n < 60_000, "{seed} never ends: {:?}", r.fight_info());
+            let why = format!("{seed} step {n}");
+            let ids = r.players();
+            match rng.random_range(0..400) {
+                0 if ids.len() < 4 => { r.add_player(next_id, "Late", CLASSES[next_id as usize % 3]); next_id += 1; }
+                1 if ids.len() > 1 => { r.remove_player(ids[rng.random_range(0..ids.len())]); }
+                2..6 if ids.len() > 1 => { r.set_connected(ids[rng.random_range(0..ids.len())], false); }
+                6..12 => for id in ids { r.set_connected(id, true); },
+                12..15 => { let s = save(&r); let back: Run = serde_json::from_str(&s).unwrap(); assert_eq!(save(&back), s, "{why}"); r = back; }
+                _ => {
+                    let id = ids[rng.random_range(0..ids.len())];
+                    let cmd = bot::random(&r, id, &mut rng);
+                    let before = (n % 5 == 0).then(|| save(&r));
+                    let out = r.apply(id, cmd.clone());
+                    if let (Err(e), Some(b)) = (&out, before) { assert_eq!(save(&r), b, "{why}: refused {cmd:?} ({}) but something changed", e.code); }
+                }
+            }
+            if n % 7 == 0 { check(&r, &why); }
+        }
+        let id = r.players()[0];
+        r.view(id);
+        assert!(r.apply(id, Command::Proceed).is_err());
+    }
+}
+
+#[test]
+fn bots_get_through_every_act() {
+    let mut acts = [0; 5];
+    for i in 0..60u32 {
+        let seed = format!("deep{i}");
+        let mut rng: Rand = stream(&seed, "bot");
+        let mut r = new_run(&seed, i % 3 + 2, 0, false);
+        // Sturdy bots, to see the late game too.
+        for id in r.players() { r.toughen(id, 900); }
+        for step in 0.. {
+            if r.is_over() { break; }
+            assert!(step < 60_000, "{seed} never ends");
+            for id in r.players() { let c = bot::greedy(&r, id, &mut rng); let _ = r.apply(id, c); }
+            if step % 9 == 0 { check(&r, &seed); }
+        }
+        let s = r.summary();
+        assert!(s.floors > 0);
+        acts[s.act as usize] += u32::from(r.victory());
+    }
+    assert!(acts[4] > 20, "won in act 4: {acts:?}");
+}
+
+#[test]
+fn same_seed_same_run_even_through_a_save() {
+    for i in 0..12u32 {
+        let play = |reload: bool| {
+            let seed = format!("same{i}");
+            let mut rng: Rand = stream(&seed, "bot");
+            let mut r = new_run(&seed, i % 3 + 1, 0, i % 2 == 0);
+            for n in 0..3000 {
+                for id in r.players() { let c = bot::random(&r, id, &mut rng); let _ = r.apply(id, c); }
+                if reload && n % 3 == 0 { r = serde_json::from_str(&save(&r)).unwrap(); }
+            }
+            save(&r)
+        };
+        assert_eq!(play(false), play(true));
+    }
+}

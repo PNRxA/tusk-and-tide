@@ -16,10 +16,10 @@ pub struct Content {
     pub events: BTreeMap<Id, EventDef>,
 }
 
-fn load<T: DeserializeOwned>(kind: &str, id: impl Fn(&T) -> Id, errs: &mut Vec<String>) -> BTreeMap<Id, T> {
+fn load<T: DeserializeOwned>(files: &[(&str, &str)], kind: &str, id: impl Fn(&T) -> Id, errs: &mut Vec<String>) -> BTreeMap<Id, T> {
     let opts = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
     let mut out = BTreeMap::new();
-    for (path, text) in FILES.iter().filter(|(p, _)| p.starts_with(&format!("{kind}/"))) {
+    for (path, text) in files.iter().filter(|(p, _)| p.starts_with(&format!("{kind}/"))) {
         match opts.from_str::<Vec<T>>(text) {
             Ok(items) => for it in items {
                 let k = id(&it);
@@ -33,16 +33,18 @@ fn load<T: DeserializeOwned>(kind: &str, id: impl Fn(&T) -> Id, errs: &mut Vec<S
 
 impl Content {
     /// Parse everything, collecting every error rather than stopping at the first.
-    pub fn parse() -> (Content, Vec<String>) {
+    pub fn parse() -> (Content, Vec<String>) { Content::parse_files(FILES) }
+    /// `files` are (path, RON) pairs; the first path component says what is inside.
+    pub fn parse_files(files: &[(&str, &str)]) -> (Content, Vec<String>) {
         let mut e = vec![];
         let c = Content {
-            cards: load("cards", |x: &CardDef| x.id.clone(), &mut e),
-            statuses: load("statuses", |x: &StatusDef| x.id.clone(), &mut e),
-            relics: load("relics", |x: &RelicDef| x.id.clone(), &mut e),
-            potions: load("potions", |x: &PotionDef| x.id.clone(), &mut e),
-            enemies: load("enemies", |x: &EnemyDef| x.id.clone(), &mut e),
-            encounters: load("encounters", |x: &EncounterDef| x.id.clone(), &mut e),
-            events: load("events", |x: &EventDef| x.id.clone(), &mut e),
+            cards: load(files, "cards", |x: &CardDef| x.id.clone(), &mut e),
+            statuses: load(files, "statuses", |x: &StatusDef| x.id.clone(), &mut e),
+            relics: load(files, "relics", |x: &RelicDef| x.id.clone(), &mut e),
+            potions: load(files, "potions", |x: &PotionDef| x.id.clone(), &mut e),
+            enemies: load(files, "enemies", |x: &EnemyDef| x.id.clone(), &mut e),
+            encounters: load(files, "encounters", |x: &EncounterDef| x.id.clone(), &mut e),
+            events: load(files, "events", |x: &EventDef| x.id.clone(), &mut e),
         };
         (c, e)
     }

@@ -2,9 +2,9 @@
 use crate::schema::Tier;
 
 /// Extra enemy HP per player after the first, in percent.
-pub fn coop_hp_pct(tier: Tier) -> i32 { match tier { Tier::Elite | Tier::Boss => 95, _ => 85 } }
+pub fn coop_hp_pct(tier: Tier) -> i32 { match tier { Tier::Elite | Tier::Boss => 115, _ => 105 } }
 /// Extra enemy attack damage per player after the first, in percent.
-pub const COOP_DAMAGE_PCT: i32 = 10;
+pub const COOP_DAMAGE_PCT: i32 = 18;
 /// Extra enemy Block per player after the first, in percent.
 pub const COOP_BLOCK_PCT: i32 = 50;
 

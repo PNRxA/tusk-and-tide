@@ -100,6 +100,9 @@ impl Run {
     }
 
     pub fn victory(&self) -> bool { matches!(self.room, Room::Over { victory: true, .. }) }
+    /// Extra max HP, so test bots see the late game.
+    #[doc(hidden)]
+    pub fn toughen(&mut self, id: PlayerId, hp: i32) { if let Some(p) = self.players.iter_mut().find(|p| p.id == id) { p.max_hp += hp; p.hp += hp; } }
     /// Average HP of the party, for simulations.
     #[doc(hidden)]
     pub fn party_hp(&self) -> i64 { self.players.iter().map(|p| i64::from(p.hp)).sum::<i64>() / self.players.len().max(1) as i64 }
@@ -196,7 +199,8 @@ impl Run {
     }
 
     fn finish_call(&mut self) -> Vec<GameEvent> {
-        self.settle();
+        // An empty party freezes the run; the next player to join picks it up.
+        if !self.players.is_empty() { self.settle(); }
         std::mem::take(&mut self.ev)
     }
 
@@ -210,6 +214,11 @@ impl Run {
             if let (Some(u), Some(p)) = (c.unit(x.unit), self.players.iter_mut().find(|p| p.id == x.player)) { p.hp = u.hp; }
         }
         Some(out)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn command_fight_apply(&mut self, id: PlayerId, status: &str, n: i32) {
+        self.with_fight(|f| if let Some(u) = f.c.fighter(id).map(|x| x.unit) { f.apply(None, u, status, n); });
     }
 
     fn command(&mut self, id: PlayerId, cmd: Command) -> Result<(), CmdError> {
@@ -528,7 +537,7 @@ impl Run {
         Some(id)
     }
 
-    fn fight(&mut self, id: Option<Id>) {
+    pub(crate) fn fight(&mut self, id: Option<Id>) {
         let Some(def) = id.and_then(|id| self.db.encounters.get(&id)) else {
             // Content without a suitable encounter: treat the room as won.
             self.room = Room::Rewards { boss: false };
