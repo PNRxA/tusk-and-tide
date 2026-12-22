@@ -314,7 +314,7 @@ func test_climb_weekly_board() -> void:
 	TtProfile.set_setting("server", "")
 	await title()
 	var s := await to("leaderboard", {"back": "weekly", "board": "Weekly"})
-	check(s._weekly and s.date() == str(TtProfile.weekly().week), "this week: %s, %s" % [s.date(), TtProfile.weekly().week])
+	check(s._weekly and s._kinds[1].button_pressed and "This week" in labels(s) and s.date() == str(TtProfile.weekly().week), "this week: %s, %s" % [s.date(), TtProfile.weekly().week])
 	var one := {"rank": 1, "score": 500, "floors": 20, "victory": false, "players": [{"name": "Ann", "class": "Mammoth"}]}
 	s.show_board({"date": "2026-01-01", "solo": [one], "party": [], "mine": null})
 	check(not "Ann" in labels(s), "a daily does not land here")

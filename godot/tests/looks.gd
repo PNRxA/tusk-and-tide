@@ -19,7 +19,7 @@ func _run() -> void:
 	TtProfile.set_setting("seen_howto", true)
 	TtProfile.set_player_name("Looker")
 	for m in ["lobby", "profile", "compendium", "join", "board", "bond", "acts", "map", "party", "tips", "hints", "dive", "names",
-			"modes", "rules", "story", "council", "heroes", "toll", "ending", "journal", "acts2", "hilda", "duo", "morning", "rooms", "weekly", "strip"]:
+			"modes", "rules", "story", "council", "heroes", "toll", "ending", "journal", "acts2", "hilda", "duo", "morning", "rooms", "weekly", "strip", "pages"]:
 		if only.is_empty() or m in only:
 			await call("_" + m)
 	Audio.quit_game()
@@ -541,3 +541,18 @@ func _strip() -> void:
 	f.merge({"twists": TWISTS.slice(0, 4), "mode": "Custom", "endless": true, "loop": 2, "score_pct": 145}, true)
 	await _show(f)
 	await snap("strip_fight", 2.0)
+
+## The longest pages of the real stories.
+func _pages() -> void:
+	var all := []
+	for f: Array in [["story_mammoth_1", 1], ["story_seal_2", 2], ["story_dino_4", 4]]:
+		var e := Game.content("events", f[0])
+		var at := {"text": "You offer to go round. It would take about a fortnight. They say that it is quite all right.\n\n\"You are flat in the third line,\" says the oldest goose. \"Otherwise, very nice. Where did you get it?\"\n\nYou open your mouth to tell her, because you always know. You remember everybody who ever passed you a cup, and what the weather was, and whether they had one themselves. It is only polite. You go back along the song, to see who is at the other end. You go right back, to where there is nothing but wool and a smell of snow. The song is there already, and somebody is humming it, who is not you."}
+		var n: int = f[1]
+		var opts := []
+		for i in (n if n < 4 else 1):
+			opts.append({"label": "\"Do you know?\" you say.", "hint": "Geese keep things.", "enabled": true})
+		var v := _event(["Looker"], {"id": f[0], "name": e.get("name", "The Third Line"), "text": at.text, "options": opts, "done": false, "chapter": n})
+		await _show(v)
+		get_tree().current_scene.room._finish()
+		await snap("page_%d" % n, 0.8)

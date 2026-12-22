@@ -97,7 +97,8 @@ func _build_story() -> void:
 	v.position = Vector2(2, 0)
 	v.size = _book.right.size - Vector2(2, 0)
 	_book.right.add_child(v)
-	_page(v, v.size.x - 8)
+	v.name = "Words"
+	_page(v, v.size.x - 12)
 	_text.quiet = true
 	_options = MenuKit.vbox(2)
 	_options.position = Vector2(x, 251)
@@ -106,7 +107,7 @@ func _build_story() -> void:
 	_done = done_button("Close the book")
 	add_child(_done)
 	if coop:
-		var note := chip(Vector2(x + 266, 254))
+		var note := chip(Vector2(x + 266, 284))
 		note.name = "Apart"
 	Audio.sfx("page_turn")
 
@@ -118,6 +119,13 @@ func _page(into: VBoxContainer, width: float) -> void:
 	_text = Teller.make(width)
 	_text.size_flags_horizontal = SIZE_EXPAND_FILL
 	_scroll.add_child(_text)
+
+## As tall as the options leave room for: most pages of a story are long, and most have one answer.
+func _fit_book() -> void:
+	var tall := StoryBook.SIZE.y + (28 if room.options.size() < 3 else 0)
+	_book.resize(tall)
+	(_book.right.get_node("Words") as Control).size.y = _book.right.size.y
+	_options.position.y = _book.position.y + tall + 4
 
 ## Warm light around the book.
 func _candle(at: Vector2) -> TextureRect:
@@ -153,6 +161,8 @@ func _refresh() -> void:
 		_options.add_child(_option(i, room.options[i]))
 	if _table:
 		_table.update_view(view)
+	if _book:
+		_fit_book()
 	var first: Control = _done if room.done else (_options.get_child(maxi(focused, 0)) if _options.get_child_count() > maxi(focused, 0) else null)
 	set_meta("first_focus", first)
 	if focused >= 0 and first and first.is_inside_tree():
@@ -244,6 +254,18 @@ func _input(e: InputEvent) -> void:
 		_finish()
 		# This press was for the text, not for the option under it.
 		get_viewport().set_input_as_handled()
+
+## A page longer than the book: arrows go on reading where there is no other option to go to, Page Up and Down anywhere.
+func _shortcut_input(e: InputEvent) -> void:
+	if Ui.has_popup() or _writing or not e.is_pressed():
+		return
+	var at := get_viewport().gui_get_focus_owner()
+	var last := _options.get_child_count() - 1
+	var on: int = at.get_index() if at and at.get_parent() == _options else -1
+	if e.is_action_pressed("ui_page_down", true) or (e.is_action_pressed("ui_down", true) and (on == last or on < 0)):
+		_scroll.scroll_vertical += 30
+	elif e.is_action_pressed("ui_page_up", true) or (e.is_action_pressed("ui_up", true) and on <= 0):
+		_scroll.scroll_vertical -= 30
 
 func on_events(events: Array) -> void:
 	for e: Dictionary in events:

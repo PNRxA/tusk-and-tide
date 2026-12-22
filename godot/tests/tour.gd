@@ -4,6 +4,8 @@ extends Node
 ##       [--god=0] [--host [--party=2]] [--join=CODE] [--server=localhost:7811] [--codefile=path] [--max=600] [--menus] [--floors=12] [--again]
 ##       [--board]   after a daily run: look myself up on the leaderboard
 ##       [--nearby=NAME]   with --join: pick that host's game from the games nearby instead of typing a code
+##       [--mode=Daily|Weekly|Custom|Endless] [--rules=big_game,haunted] [--endless] [--loops=2]   rest at the gate after so many loops
+##       [--loadout=1] [--story]   go for every meeting
 ##       [--seed=X] [--quick] [--film] [--social] [--each=2] [--until=act2] [--extinction]
 ##       [--cut=FILE --cuts=3]   break the line (see flaky.py) while a choice is open, answer into the void, and expect to be asked again
 ## Cards are played with mouse and keyboard; --quick sends the commands directly instead. --film also saves a
@@ -14,7 +16,7 @@ extends Node
 
 const Shot := preload("res://tests/shot.gd")
 const Hands := preload("res://tests/hands.gd")
-const DRAMA := ["phase_changed", "summoned", "player_downed", "fled", "died", "status_changed", "card_moved", "card_added", "act_started", "combat_won", "player_joined"]
+const DRAMA := ["phase_changed", "summoned", "player_downed", "fled", "died", "status_changed", "card_moved", "card_added", "act_started", "council_decided", "story_advanced", "loop_started", "combat_won", "player_joined"]
 var opt := {}
 var shots := {}
 var started := 0
@@ -171,6 +173,11 @@ func _run() -> void:
 				await press("Same network")
 			if opt.has("public"):
 				await press("Show in the public")
+			if opt.has("mode"):
+				await press("Climb")
+				await wait(0.4)
+				await _way(str(opt.mode))
+				await wait(0.4)
 			await shoot("host_dialog_set")
 			await press("Open the room")
 		else:
@@ -209,7 +216,15 @@ func _run() -> void:
 				await shoot("join_dialog")
 				await press("Next")
 	else:
-		await press("Daily Climb" if opt.has("daily") else "Play Solo")
+		if opt.has("daily"):
+			opt.mode = "Daily"
+		if opt.has("mode"):
+			await press("Other Climbs")
+			await wait(0.6)
+			await shoot("mode_picker")
+			await _way(str(opt.mode))
+		else:
+			await press("Play Solo")
 	await wait(0.5)
 	if Ui.has_popup() and Ui.modals.back() is SeatDialog:
 		await shoot("seat_dialog")
@@ -220,6 +235,23 @@ func _run() -> void:
 		return
 	await press_c(get_tree().current_scene._tabs[opt.get("class", "Dino")])
 	await wait(0.6)
+	if opt.has("loadout"):
+		await press("Loadout")
+		await wait(0.5)
+		var d := Ui.modals.back() as LoadoutPicker
+		if d == null:
+			await fail("no loadouts")
+			return
+		await press_c(d._tabs[int(opt.loadout)])
+		await wait(0.4)
+		await shoot("loadouts")
+		if d._pick.disabled:
+			await press("Back")
+		else:
+			await press_c(d._pick)
+		await wait(0.4)
+	if opt.get("mode", "") == "Custom" and not opt.has("join") and not await _rules():
+		return
 	await shoot("lobby")
 	if opt.has("seed") and is_instance_valid(get_tree().current_scene._seed):
 		get_tree().current_scene._seed.text = opt.seed
@@ -241,6 +273,41 @@ func _run() -> void:
 			await press("Ready!")
 	await wait(1.0)
 	await _climb()
+
+## One card of the mode picker.
+func _way(id: String) -> void:
+	var d := Ui.modals.back() as ModePicker
+	if d == null or not ModePicker.open(id):
+		await fail("no way to climb " + id)
+		return
+	await press_c(d._cards[id])
+
+## Pick the rules of a Custom climb, by clicking on them.
+func _rules() -> bool:
+	if not await press("Choose the rules"):
+		await fail("no rules to choose")
+		return false
+	await wait(0.5)
+	var d := Ui.modals.back() as RulePicker
+	d._scroll.follow_focus = true
+	for id in str(opt.get("rules", "")).split(",", false):
+		if not d._items.has(id):
+			await fail("no rule " + id)
+			return false
+		if id in d._picked:
+			continue
+		d._scroll.ensure_control_visible(d._items[id])
+		await wait(0.15)
+		await press_c(d._items[id])
+	if opt.has("endless") and not d._loop.button_pressed:
+		await press_c(d._loop)
+	if opt.has("seed"):
+		d._seed.text = opt.seed
+	await wait(0.3)
+	await shoot("rules")
+	await press("Done")
+	await wait(0.8)
+	return true
 
 ## Wait until somebody's game (--nearby=NAME) turns up in the list, and click it.
 func _nearby() -> void:
@@ -271,7 +338,9 @@ func _climb() -> void:
 		return
 	await shoot("title_after")
 	if opt.has("board"):
-		await press("Daily Climb")
+		await press("Other Climbs")
+		await wait(0.6)
+		await _way(str(opt.get("mode", "Daily")))
 		await wait(1.5)
 		await press("Leaderboard")
 		await wait(2.5)
@@ -303,8 +372,8 @@ func _menus() -> void:
 		await shoot("settings_" + t.to_lower())
 	await press("Done")
 	await wait(0.6)
-	for e in [["Compendium", ["Relics", "Potions", "Bestiary", "Glossary", "Cards", "Marlow", "Pip", "Kite", "Neutral", "All", "Upgraded"]],
-			["Profile", ["Runs", "Achievements", "Climbers"]], ["Credits", []], ["Daily Climb", ["Leaderboard"]]]:
+	for e in [["Compendium", ["Relics", "Potions", "Bestiary", "Glossary", "Cards", "Marlow", "Pip", "Kite", "Hilda", "Duo", "Neutral", "All", "Upgraded"]],
+			["Profile", ["Runs", "Achievements", "Climbers"]], ["Credits", []]]:
 		if not await press(e[0]):
 			await fail("no way to " + e[0])
 			return
@@ -321,6 +390,26 @@ func _menus() -> void:
 		await wait(1.5)
 		if Router.current != "title":
 			await fail("no way back from " + e[0])
+			return
+	for id: String in MenuKit.MODES:
+		if not ModePicker.open(id):
+			continue
+		await press("Other Climbs")
+		await wait(0.8)
+		await shoot("mode_picker")
+		await _way(id)
+		await wait(1.5)
+		await shoot("select_" + id.to_lower())
+		if id in ["Daily", "Weekly"]:
+			await press("Leaderboard")
+			await wait(1.5)
+			await shoot("board_" + id.to_lower())
+			await press("Back")
+			await wait(1.5)
+		await press("Back")
+		await wait(1.5)
+		if Router.current != "title":
+			await fail("no way back from " + id)
 			return
 	await press("Play Together")
 	await wait(0.5)
@@ -398,6 +487,9 @@ func _step() -> bool:
 		if breaking:
 			return await _broken_line(v)
 		return false
+	if Ui.has_popup() and Ui.modals.back() is EndingScreen:
+		await _ending(Ui.modals.back())
+		return false
 	if Ui.has_popup():
 		await shoot("popup")
 		Ui.close_all()
@@ -461,8 +553,15 @@ func _step() -> bool:
 		"event":
 			await wait(0.5)
 			if part("_writing"):
+				await wait(1.0 if v.room.get("chapter") != null else 0.0)
+				if v.room.get("chapter") != null:
+					await shoot("chapter_telling")
 				await Shot.click(self, Vector2(320, 300))
 				await wait(0.4)
+			if v.room.get("council") != null:
+				await shoot("council_%s_%s" % [v.room.council.kind, "done" if v.room.done else ("mine" if v.room.council.mine != null else "open")])
+				if v.room.council.mine != null and not v.room.done:
+					return false
 			await shoot("blessing" if int(v.floor) == 0 else ("event_%s_" % v.room.id) + ("p%d" % v.room.text.hash() if not v.room.done else "done"), 1)
 			if mine.ready:
 				return false
@@ -480,8 +579,28 @@ func _step() -> bool:
 				return false
 			await press_c(part("_chest") if not v.room.opened else part("_done"))
 			await wait(1.5)
+		"toll":
+			await wait(1.2)
+			await shoot("toll", 3)
+			print("gate to loop ", v.room.next)
+			if int(v.room.next) > int(opt.get("loops", "1")):
+				if v.room.rest.any(func(id: Variant) -> bool: return Game.is_me(int(id))):
+					return false
+				await press_c(part("_rest"))
+				await wait(0.6)
+				if Ui.has_popup():
+					await press("Rest")
+			elif not v.room.votes.any(func(e: Array) -> bool: return Game.is_me(int(e[0]))):
+				await press_c(part("_row", 0))
+			await wait(0.8)
 		"over":
-			await wait(5.0)
+			for i in 20:
+				await wait(0.5)
+				if Ui.has_popup() and Ui.modals.back() is EndingScreen:
+					break
+			while Ui.has_popup() and Ui.modals.back() is EndingScreen:
+				await _ending(Ui.modals.back())
+				await wait(3.0)
 			await shoot("over")
 			# The Bond dialog comes after the bar has run, and takes its time.
 			var quiet := 0
@@ -510,6 +629,20 @@ func _step() -> bool:
 			await wait(1.0)
 			return true
 	return false
+
+## Read an ending to its last page.
+func _ending(d: EndingScreen) -> void:
+	print("ENDING ", d._after.get("name"))
+	for i in 40:
+		if not is_instance_valid(d) or not Ui.modals.has(d):
+			break
+		if d._at >= 0 and not d._text.writing and not d._done:
+			await shoot("ending_%s_%d" % [d._after.id, d._at], 1)
+		if d._at >= 0 and not d._done:
+			await Shot.click(self, Vector2(320, 300))
+		elif d._done:
+			await shoot("ending_title", 1)
+		await wait(0.5)
 
 func _line(mode: String) -> void:
 	var f := FileAccess.open(opt.cut, FileAccess.WRITE)
@@ -553,6 +686,10 @@ func _stop_early() -> bool:
 	return true
 
 func _taste(v: Dictionary, id: int) -> int:
+	if opt.has("story"):
+		for n in v.map.nodes:
+			if int(n.id) == id:
+				return int({"event": 9, "rest": 5, "treasure": 4, "shop": 3, "combat": 2}.get(n.kind, 0))
 	for n in v.map.nodes:
 		if int(n.id) == id:
 			return int({"shop": 5, "rest": 4, "event": 3, "treasure": 6, "combat": 1, "elite": 0, "boss": 0}[n.kind]) - 4 * int(shots.get({"rest": "rest_done"}.get(n.kind, n.kind), 0)) / 2

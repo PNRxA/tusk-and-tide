@@ -17,6 +17,13 @@ static func make(at: Vector2, size_ := SIZE) -> StoryBook:
 	b.right = b._page(Rect2(size_.x / 2 + 10, 10, size_.x / 2 - 20, size_.y - 20))
 	return b
 
+func resize(tall: float) -> void:
+	size.y = tall
+	custom_minimum_size.y = tall
+	left.size.y = tall - 20
+	right.size.y = tall - 20
+	queue_redraw()
+
 func _page(r: Rect2) -> Control:
 	var c := Control.new()
 	c.position = r.position

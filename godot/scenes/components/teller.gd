@@ -27,7 +27,8 @@ static func make(width: float, color := Color("35203a")) -> Teller:
 	return t
 
 func tell(what: String) -> void:
-	text = Ui.bb(what)
+	# Between paragraphs half a line is enough; books are small.
+	text = Ui.bb(what).replace("\n\n", "\n[font_size=3]\n[/font_size]")
 	_plain = get_parsed_text()
 	_at = 0.0
 	_hold = 0.0
