@@ -12,6 +12,8 @@ var _party: PartyPanel
 var _chat: ChatBox
 var _queue := []
 var _pumping := false
+## Between two rooms: the old one hears nothing more, the new one everything in order.
+var _swapping := false
 var _choice: Modal
 var _choice_key := ""
 
@@ -55,8 +57,9 @@ func _exit_tree() -> void:
 # ------------------------------------------------------------------ updates
 
 func _on_update(events: Array, view: Dictionary) -> void:
-	_queue.append([events, view])
-	if room is CombatScreen:
+	var now := room is CombatScreen and not _swapping
+	_queue.append([events, view, now])
+	if now:
 		room.backlog = _queue.size() - 1
 		room.peek(events, view)
 	if not _pumping:
@@ -77,15 +80,19 @@ func _pump() -> void:
 			await room.play(events, view)
 		if changed:
 			var new_act := events.any(func(e: Dictionary) -> bool: return e.e == "act_started") or (kind == "map" and room_type == "event" and int(view.floor) == 0)
+			_swapping = true
 			await _swap(view, new_act)
 		if not is_inside_tree():
 			return
 		_react(events)
 		if room is CombatScreen:
-			if changed:
+			# It came while the fight was still opening.
+			if changed or not _queue[0][2]:
 				room.peek(events, view)
+			_swapping = false
 			await room.play(events, view)
 		else:
+			_swapping = false
 			if room.has_method("on_events"):
 				room.on_events(events)
 			if room.has_method("update_view"):

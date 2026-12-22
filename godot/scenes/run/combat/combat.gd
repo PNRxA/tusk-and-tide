@@ -257,16 +257,21 @@ func peek(events: Array, view: Dictionary) -> void:
 		_end.disabled = true
 		return
 	_latest = view.room.combat
+	# The first hand is there from the start: do not take it away again while the fight opens.
+	var opening := _opens(events)
 	for e: Dictionary in events:
 		if e.e == "card_played" and Game.is_me(e.player):
 			_hand.answered(e.card.uid)
-		if e.e == "turn_started":
+		if e.e == "turn_started" and not opening:
 			_deferred += 1
 			_hand.set_locked(true)
 			_refresh_buttons()
 			return
 	if _deferred == 0:
 		_sync_mine()
+
+func _opens(events: Array) -> bool:
+	return events.any(func(e: Dictionary) -> bool: return e.e == "combat_started")
 
 func _sync_mine() -> void:
 	var burnt := {}
@@ -608,10 +613,11 @@ func play(events: Array, view: Dictionary) -> void:
 	var target_cv: Dictionary = view.room.combat if ongoing else cv
 	_enemy_moves = 0
 	_turned = false
+	var opening := _opens(events)
 	for i in events.size():
 		if not is_inside_tree():
 			return
-		_turned = _turned or events[i].e == "turn_started"
+		_turned = _turned or (events[i].e == "turn_started" and not opening)
 		await _event(events[i], events[i + 1] if i + 1 < events.size() else {}, target_cv, view)
 	if not is_inside_tree():
 		return
@@ -674,7 +680,8 @@ func _event(e: Dictionary, next: Dictionary, c: Dictionary, view: Dictionary) ->
 					var v: CardView = _flying[e.card]
 					_flying.erase(e.card)
 					send_off(v, e.to)
-				elif e.to != "Hand":
+				elif e.to != "Hand" and _deferred > 0:
+					# Outside a turn change the hand is already the newest, and may hold this card again.
 					_hand.remove(e.card, e.to == "Exhaust")
 					await _wait(0.03)
 		"card_added":

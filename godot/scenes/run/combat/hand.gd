@@ -24,6 +24,7 @@ var _zoom: CardView
 var _hover: CardView
 var _press_at := Vector2.ZERO
 var _pressed := false
+var _held_at := 0
 var _dragging := false
 var _keyboard := false
 var _key_target := -1
@@ -122,7 +123,8 @@ func drop_all_but(kept: Dictionary) -> void:
 	cancel()
 	_set_hover(null)
 	for v: CardView in _views.duplicate():
-		if is_instance_valid(v) and not kept.has(v.card.uid):
+		# The same card may have been drawn again by now: that one stays.
+		if is_instance_valid(v) and not kept.has(v.card.uid) and _by_uid.get(v.card.uid) == v:
 			remove(v.card.uid)
 			if not is_inside_tree():
 				return
@@ -185,11 +187,12 @@ func _target_now() -> int:
 func _card_at(p: Vector2) -> CardView:
 	if p.y < TOP - 2.0:
 		return null
+	# Where cards belong counts, not where they fly: while the hand is dealt a click takes the card that lands there.
 	# The zoomed card keeps the pointer for a while.
-	if _hover and absf(p.x - (_hover.position.x + 39.0)) < 30.0:
+	if _hover and absf(p.x - _slot(_views.find(_hover)).x) < 30.0:
 		return _hover
 	for i in range(_views.size() - 1, -1, -1):
-		if Rect2(_views[i].position, CARD).grow_individual(1, 1, 1, 12).has_point(p):
+		if Rect2(_slot(i) - CARD / 2, CARD).grow_individual(1, 1, 1, 12).has_point(p):
 			return _views[i]
 	return null
 
@@ -278,6 +281,8 @@ func _hold(v: CardView) -> bool:
 		return false
 	_set_hover(null)
 	held = v
+	_held_at = Time.get_ticks_msec()
+	v.set_meta("wait", 0.0)
 	v.z_index = 25
 	Audio.sfx("card_hover", 4.0)
 	fight.mark_targets(v.card.targeting, -1)
@@ -297,10 +302,14 @@ func _try_play(clicked: bool) -> void:
 			_go(t)
 		elif not clicked or pointer.y > TOP:
 			cancel()
-	elif pointer.y < PLAY_LINE or (clicked and Rect2(held.position, CARD).has_point(pointer)):
+	elif pointer.y < PLAY_LINE or (clicked and (Rect2(held.position, CARD).has_point(pointer) or _double_click())):
 		_go(-1)
 	else:
 		cancel()
+
+## Two quick clicks on a card play it, though it has left its place by the second one.
+func _double_click() -> bool:
+	return Time.get_ticks_msec() - _held_at < 400 and pointer.distance_to(_press_at) < 6.0
 
 func _go(target: int) -> void:
 	var v := held
