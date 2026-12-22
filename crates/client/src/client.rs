@@ -63,6 +63,8 @@ pub struct TtClient {
     giving_up: bool,
     /// `leave_room` was called and not answered yet.
     leaving: bool,
+    /// Class and Bond the server last heard from us.
+    told: Option<(Class, i32)>,
     since_save: f64,
     /// Tells the network about our game, while it is open to it.
     announcer: Option<Announcer>,
@@ -182,6 +184,13 @@ impl TtClient {
                 self.lobby = dict(&json["lobby"]);
                 self.code = json["lobby"]["code"].as_str().unwrap_or("").into();
                 if let Some(ServerMsg::Lobby { lobby }) = typed {
+                    let seat = lobby.players.iter().find(|p| i64::from(p.id) == self.player).map(|p| p.class);
+                    if let Some(class) = seat {
+                        let bond = bond_with(class);
+                        if must_tell_bond(self.told, class, bond) {
+                            self.send(ClientMsg::SetClass { class, bond });
+                        }
+                    }
                     self.announce(Some(Notice {
                         port: self.lan_port(),
                         host: lobby.players.iter().find(|p| p.id == lobby.host).map(|p| p.name.clone()).unwrap_or_default(),
@@ -217,6 +226,8 @@ impl TtClient {
                         started: true,
                         daily: view.seed.starts_with("DAILY-"),
                     });
+                    // Nothing about our class is on its way during a run, so what it shows is what the server has.
+                    self.told = self.told.filter(|(c, _)| me.is_some_and(|me| me.class == *c));
                     // Nobody can join a run that is over.
                     self.announce(notice.filter(|_| !matches!(view.room, RoomView::Over { .. })));
                     let runs = profile::with(|p| p.lifetime.runs);
@@ -265,7 +276,10 @@ impl TtClient {
 
     fn send(&mut self, m: ClientMsg) {
         match (self.state, &self.link) {
-            (State::Online, Some(l)) => l.send(m),
+            (State::Online, Some(l)) => {
+                self.told = class_and_bond(&m).or(self.told);
+                l.send(m);
+            }
             (State::Connecting, Some(_)) if !matches!(m, ClientMsg::Cmd { .. }) => self.queued.push(m),
             _ => self.fail("offline", "Not connected to a server."),
         }
@@ -277,7 +291,7 @@ impl TtClient {
 
     fn with_class(&mut self, class: &GString, f: impl FnOnce(Class, i32) -> ClientMsg) {
         match parse_class(&class.to_string()) {
-            Some(c) => self.send(f(c, profile::with(|p| p.bond(crate::profile::class_key(c)).0))),
+            Some(c) => self.send(f(c, bond_with(c))),
             None => self.fail("bad_class", "Choose Dino, Seal, Hyrax or Ptero."),
         }
     }
@@ -291,6 +305,7 @@ impl TtClient {
         self.queued.clear();
         (self.giving_up, self.leaving) = (false, false);
         self.latency = 0;
+        self.told = None;
         self.player = 0;
         self.forget_room();
     }
@@ -311,6 +326,24 @@ impl TtClient {
             }
         }
     }
+}
+
+fn bond_with(class: Class) -> i32 {
+    profile::with(|p| p.bond(crate::profile::class_key(class)).0)
+}
+fn class_and_bond(m: &ClientMsg) -> Option<(Class, i32)> {
+    match m {
+        ClientMsg::CreateRoom { class, bond, .. }
+        | ClientMsg::JoinRoom { class, bond, .. }
+        | ClientMsg::QuickPlay { class, bond }
+        | ClientMsg::SetClass { class, bond } => Some((*class, *bond)),
+        _ => None,
+    }
+}
+/// Back in the lobby after a run the Bond may have grown, and the next run should offer what was just unlocked.
+/// When the seat still shows another class than the one last asked for, the answer to that is on its way: leave it alone.
+fn must_tell_bond(told: Option<(Class, i32)>, seat: Class, bond: i32) -> bool {
+    told.is_none_or(|(class, known)| class == seat && known != bond)
 }
 
 fn dict(v: &Value) -> VarDictionary {
@@ -814,4 +847,26 @@ fn lan_ips() -> Vec<IpAddr> {
         }
     }
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_grown_bond_is_told_once() {
+        use Class::{Dino, Seal};
+        let mut told = class_and_bond(&ClientMsg::CreateRoom { class: Dino, extinction: 0, seed: None, public: false, daily: false, bond: 0 });
+        assert_eq!(told, Some((Dino, 0)));
+        assert!(!must_tell_bond(told, Dino, 0));
+        // Back in the lobby after a good run.
+        assert!(must_tell_bond(told, Dino, 1));
+        told = class_and_bond(&ClientMsg::SetClass { class: Dino, bond: 1 });
+        assert!(!must_tell_bond(told, Dino, 1), "the lobby that answers it asks for nothing more");
+        // The player has just picked another class; a lobby from before that must not undo it.
+        told = class_and_bond(&ClientMsg::SetClass { class: Seal, bond: 3 });
+        assert!(!must_tell_bond(told, Dino, 1));
+        // After a restart of the game nothing is known to have been said.
+        assert!(must_tell_bond(None, Dino, 0));
+    }
 }

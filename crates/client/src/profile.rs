@@ -295,7 +295,12 @@ impl Profile {
             // Still the moment we left.
             (Some(then), Some(now)) if then.0 == now.0 && then.1 == now.1 && now.2 >= then.2 => {}
             // The same fight, but some of it went unseen.
-            (Some(then), Some(now)) if then.0 == now.0 => t.hp_lost = t.hp_lost.max(1),
+            (Some(then), Some(now)) if then.0 == now.0 => {
+                t.hp_lost = t.hp_lost.max(1);
+                if then.1 != now.1 {
+                    (t.cards_this_turn, t.drawn_this_turn) = (0, 0);
+                }
+            }
             // Another fight, treated like one joined half-way.
             (_, Some(_)) => t.in_fight = false,
             // It ended without us, or is ending in this very update.
@@ -338,6 +343,8 @@ impl Profile {
                 hp_lost: i32::from(combat.turn > 1),
                 cards_this_turn: 0,
                 potions: 0,
+                drawn_this_turn: 0,
+                shinies: 0,
                 downed: BTreeSet::new(),
                 ..self.current.clone()
             };
@@ -430,6 +437,10 @@ impl Profile {
         if party >= 4 {
             self.unlock("full_party", won);
         }
+        if t.tier == Some(Tier::Boss) && view.region == "trench" {
+            self.unlock("trench_boss", won);
+        }
+        // The rest is for those still standing.
         if t.downed.contains(&view.me.id) {
             return;
         }
@@ -438,9 +449,6 @@ impl Profile {
             if t.downed.len() + 1 >= party {
                 self.unlock("last_one_up", won);
             }
-        }
-        if t.tier == Some(Tier::Boss) && view.region == "trench" {
-            self.unlock("trench_boss", won);
         }
         if t.hp_lost == 0 && t.tier == Some(Tier::Elite) {
             self.unlock("clean_elite", won);
@@ -895,41 +903,42 @@ mod tests {
         assert_eq!(p.lifetime.runs, 2);
     }
 
+    fn fight(floor: i32, turn: i32, hp: i32, tier: Tier) -> GameView {
+        let unit = UnitView {
+            id: 1,
+            name: "Pip".into(),
+            sprite: "hyrax".into(),
+            player: Some(7),
+            hp,
+            max_hp: 66,
+            block: 0,
+            alive: true,
+            statuses: vec![],
+            intent: None,
+            ready: false,
+            energy: 3,
+            hand_size: 0,
+        };
+        let combat = CombatView {
+            turn,
+            side: "players".into(),
+            tier,
+            encounter: "x".into(),
+            me: 1,
+            energy: 3,
+            max_energy: 3,
+            hand: vec![],
+            draw: vec![],
+            discard: vec![],
+            exhaust: vec![],
+            allies: vec![unit],
+            enemies: vec![],
+        };
+        GameView { floor, ..view(RoomView::Combat { combat: Box::new(combat) }, 1) }
+    }
+
     #[test]
     fn a_fight_partly_missed_is_not_a_clean_one() {
-        let fight = |floor: i32, turn: i32, hp: i32, tier: Tier| {
-            let unit = UnitView {
-                id: 1,
-                name: "Pip".into(),
-                sprite: "hyrax".into(),
-                player: Some(7),
-                hp,
-                max_hp: 66,
-                block: 0,
-                alive: true,
-                statuses: vec![],
-                intent: None,
-                ready: false,
-                energy: 3,
-                hand_size: 0,
-            };
-            let combat = CombatView {
-                turn,
-                side: "players".into(),
-                tier,
-                encounter: "x".into(),
-                me: 1,
-                energy: 3,
-                max_energy: 3,
-                hand: vec![],
-                draw: vec![],
-                discard: vec![],
-                exhaust: vec![],
-                allies: vec![unit],
-                enemies: vec![],
-            };
-            GameView { floor, ..view(RoomView::Combat { combat: Box::new(combat) }, 1) }
-        };
         let start = |tier| [GameEvent::CombatStarted { encounter: "x".into(), tier }];
         // Away during an elite fight; then `back` is what the first view shows, and the fight is won.
         let after = |back: &GameView| {
@@ -1022,5 +1031,37 @@ mod tests {
             p.observe(&[], &at(id));
         }
         assert!(p.achievements.contains_key("regions"));
+    }
+
+    /// "Beat the boss" asks for no more than that; "without losing HP" does.
+    #[test]
+    fn the_fallen_beat_the_boss_too() {
+        let trench = GameView { region: "trench".into(), ..view(RoomView::Map, 2) };
+        let mut p = Profile::default();
+        p.observe(&[GameEvent::CombatStarted { encounter: "x".into(), tier: Tier::Boss }, GameEvent::PlayerDowned { player: 7 }], &trench);
+        p.observe(&[GameEvent::CombatWon, GameEvent::PlayerRevived { player: 7 }], &trench);
+        assert!(p.achievements.contains_key("trench_boss"));
+        assert!(!p.achievements.contains_key("clean_boss") && !p.achievements.contains_key("close_call"));
+    }
+
+    #[test]
+    fn counts_do_not_carry_over_to_a_fight_or_turn_joined_later() {
+        let shiny = tt_core::content::content().cards.values().find(|c| c.tags.iter().any(|t| t == "shiny")).unwrap().id.clone();
+        let card = tt_core::compendium::compendium().cards.into_iter().find(|c| c.base.id == shiny).unwrap().base;
+        let play = GameEvent::CardPlayed { player: 7, unit: 1, card: Box::new(card), target: None };
+        let draw = |n: u32| GameEvent::CardsDrawn { player: 7, cards: (0..n).collect() };
+        // Four shinies and ten cards, then the line drops; `back` is where we find the others.
+        let after = |back: &GameView| {
+            let mut p = Profile::default();
+            p.observe(&[GameEvent::CombatStarted { encounter: "x".into(), tier: Tier::Normal }], &fight(5, 1, 40, Tier::Normal));
+            p.observe(&[play.clone(), play.clone(), play.clone(), play.clone(), draw(10)], &fight(5, 1, 40, Tier::Normal));
+            p.missed_updates();
+            p.observe(&[], back);
+            p.observe(&[play.clone(), draw(5)], back);
+            (p.achievements.contains_key("shiny_5"), p.achievements.contains_key("draw_15"))
+        };
+        assert_eq!(after(&fight(5, 1, 40, Tier::Normal)), (true, true), "nothing was missed");
+        assert_eq!(after(&fight(5, 2, 40, Tier::Normal)), (true, false), "the same fight, another turn");
+        assert_eq!(after(&fight(6, 1, 40, Tier::Normal)), (false, false), "another fight");
     }
 }

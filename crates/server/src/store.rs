@@ -29,6 +29,16 @@ pub struct SavedSeat {
     pub connected: bool,
 }
 
+/// A climber who has left a daily run.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Departed {
+    #[serde(flatten)]
+    pub player: DailyPlayer,
+    /// To know them if they come back. Empty in older saves.
+    #[serde(default)]
+    pub token_hash: String,
+}
+
 /// Everything about a saved room except the run itself; cheap to read for a "Continue" button.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RoomHeader {
@@ -53,7 +63,7 @@ pub struct RoomHeader {
     pub boosted: bool,
     /// Climbers of a daily run who have left it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub departed: Vec<DailyPlayer>,
+    pub departed: Vec<Departed>,
     pub seats: Vec<SavedSeat>,
 }
 impl RoomHeader {

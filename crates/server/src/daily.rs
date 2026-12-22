@@ -3,7 +3,7 @@
 use crate::{hub::lock, store::write_atomic, util};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashSet},
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
     sync::Mutex,
@@ -66,13 +66,6 @@ struct State {
     days: BTreeMap<String, Day>,
     /// Days not written yet.
     dirty: BTreeSet<String>,
-    /// Everybody on any board.
-    known: HashSet<String>,
-}
-impl State {
-    fn index(&mut self) {
-        self.known = self.days.values().flat_map(Day::entries).flat_map(|e| e.owners.iter().cloned()).collect();
-    }
 }
 
 pub struct Boards {
@@ -121,13 +114,7 @@ impl Boards {
                 }
             }
         }
-        state.index();
         Ok(Boards { dir, state: Mutex::new(state), writing: Mutex::new(()) })
-    }
-
-    /// Is this token hash on any board? Then its owner should stay the same person.
-    pub fn knows(&self, identity: &str) -> bool {
-        lock(&self.state).known.contains(identity)
     }
 
     /// Enter a result. False if it does not count: too old, or none of the players did this for the first time.
@@ -145,7 +132,7 @@ impl Boards {
             return false;
         }
         let players = r.players.into_iter().take(MAX_PLAYERS).map(|p| DailyPlayer { name: util::clean_name(&p.name), class: p.class }).collect::<Vec<_>>();
-        let e = Entry { score: r.score, floors: r.floors, victory: r.victory, players, owners: owners.clone() };
+        let e = Entry { score: r.score, floors: r.floors, victory: r.victory, players, owners };
         let board = if e.players.len() > 1 { &mut day.party } else { &mut day.solo };
         let at = board.partition_point(|x| x.worth() >= e.worth());
         board.insert(at, e);
@@ -156,9 +143,6 @@ impl Boards {
             for d in std::mem::replace(&mut st.days, recent).into_keys() {
                 st.dirty.insert(d); // written = removed
             }
-            st.index();
-        } else {
-            st.known.extend(owners);
         }
         true
     }
@@ -185,11 +169,12 @@ impl Boards {
         Some(ServerMsg::Daily { date: date.into(), solo, party, mine })
     }
 
-    /// Write what has changed. Blocks on the disk.
-    pub fn write(&self) {
-        let Some(dir) = &self.dir else { return };
+    /// Write what has changed. Blocks on the disk. False if some of it could not be written: call again later.
+    pub fn write(&self) -> bool {
+        let Some(dir) = &self.dir else { return true };
         let _one = lock(&self.writing);
         let dirty = std::mem::take(&mut lock(&self.state).dirty); // apart, or the loop would hold the lock
+        let mut all = true;
         for date in dirty {
             let path = dir.join(format!("{date}.json"));
             let bytes = lock(&self.state).days.get(&date).map(serde_json::to_vec);
@@ -200,8 +185,10 @@ impl Boards {
             if let Err(error) = done {
                 tracing::error!(date, %error, "could not write the daily board; will try again");
                 lock(&self.state).dirty.insert(date);
+                all = false;
             }
         }
+        all
     }
 }
 
@@ -239,7 +226,6 @@ mod tests {
         assert!(b.record(today, result(500, &["ann", "dan"]), NOW));
         assert_eq!(shown(&b, today, "dan", NOW).unwrap().2, Some((1, 500)));
         assert_eq!(shown(&b, "", "ann", NOW).unwrap(), (vec![(1, 300), (2, 300), (3, 100)], vec![(1, 500)], Some((3, 100))));
-        assert!(b.knows("dan") && !b.knows("eve"));
         assert!(b.record("2026-12-30", result(1, &["ann"]), NOW), "another day");
         let ServerMsg::Daily { solo, .. } = b.show(today, "", NOW).unwrap() else { unreachable!() };
         assert_eq!(solo[0].players[0].name, "bob", "names are cleaned");
@@ -275,19 +261,19 @@ mod tests {
         let b = open(NOW);
         b.record("2026-12-30", result(1, &["ann"]), NOW);
         b.record("2026-12-31", result(2, &["ann"]), NOW);
-        b.write();
+        assert!(b.write());
         fs::write(file("2026-12-29"), "{ nope").unwrap();
         let b = open(NOW);
         assert!(file("2026-12-29").with_extension("json.bad").exists());
         assert_eq!(shown(&b, "2026-12-31", "ann", NOW).unwrap().2, Some((1, 2)));
-        assert!(b.knows("ann") && !b.record("2026-12-31", result(9, &["ann"]), NOW));
+        assert!(!b.record("2026-12-31", result(9, &["ann"]), NOW));
         // Sixty days on: the older one goes while the server runs...
         let later = NOW + 59 * DAY;
         assert!(b.record("2027-02-28", result(3, &["bob"]), later));
-        b.write();
+        assert!(b.write());
         assert!(!file("2026-12-30").exists() && file("2026-12-31").exists() && file("2027-02-28").exists());
         // ...or when it starts.
-        let b = open(later + DAY);
-        assert!(!file("2026-12-31").exists() && !b.knows("ann") && b.knows("bob"));
+        open(later + DAY);
+        assert!(!file("2026-12-31").exists() && file("2027-02-28").exists());
     }
 }

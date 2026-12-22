@@ -13,6 +13,7 @@ play() { # script, profile, last words
 }
 play smoke.gd SMOKE "SMOKE OK"
 play net_api.gd NETAPI "NET API OK"
+timeout 60 "$godot" --headless --path godot -s tests/lan_api.gd -- --profile=LANGUEST --prepare
 timeout 60 "$godot" --headless --path godot -s tests/lan_api.gd -- --profile=LANHOST --host &
 play lan_api.gd LANGUEST "GUEST OK"
 wait $!

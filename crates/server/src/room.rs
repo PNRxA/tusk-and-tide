@@ -4,7 +4,7 @@ use crate::{
     daily,
     engine::{Events, Fault, Game, auto_command},
     hub::{Hub, lock},
-    store::{RoomHeader, SAVE_FORMAT, SavedSeat},
+    store::{Departed, RoomHeader, SAVE_FORMAT, SavedSeat},
     util,
 };
 use std::{
@@ -155,7 +155,7 @@ pub struct Room {
     /// A finished run has been offered to the leaderboard.
     recorded: bool,
     /// Climbers of this daily run who have left it.
-    departed: Vec<DailyPlayer>,
+    departed: Vec<Departed>,
     /// Connected players the party is waiting for.
     holdups: Vec<PlayerId>,
     holdup_since: Instant,
@@ -523,12 +523,13 @@ impl Room {
         if self.over {
             return Err(("run_over", "That run is already over.".into()));
         }
-        let (name, class, bond) = (seat.name.clone(), seat.class, seat.bond);
+        let (name, class, bond, hash) = (seat.name.clone(), seat.class, seat.bond, seat.token_hash.clone());
         self.seats.push(seat);
         self.deserted = false;
         if self.game.is_some() {
             match self.engine(|g| g.add_player(id, &name, class, bond)) {
                 Ok(ev) => {
+                    self.departed.retain(|d| d.token_hash != hash); // back again
                     self.boost(id, cfg);
                     self.presence(id, &name, "joined");
                     let ev = self.sync_connected(ev);
@@ -602,7 +603,8 @@ impl Room {
         let seat = self.seats.remove(i);
         hub.unseat(id, &self.code);
         if self.opts.daily && self.game.is_some() && !self.over && self.departed.len() < MAX_PLAYERS {
-            self.departed.push(DailyPlayer { name: seat.name.clone(), class: seat.class });
+            let player = DailyPlayer { name: seat.name.clone(), class: seat.class };
+            self.departed.push(Departed { player, token_hash: seat.token_hash.clone() });
         }
         self.broadcast(&ServerMsg::Presence { player: id, name: seat.name, what: "left".into() });
         self.move_host();
@@ -723,7 +725,8 @@ impl Room {
         let Some(date) = daily::day_of_seed(&s.seed).filter(|_| s.daily) else { return };
         let identities = s.players.iter().filter_map(|p| self.seat(p.id)).map(|s| s.token_hash.clone()).collect();
         // Somebody who helped and left makes it a party's result all the same.
-        let players = s.players.iter().map(|p| DailyPlayer { name: p.name.clone(), class: p.class }).chain(self.departed.iter().cloned()).collect();
+        let players =
+            s.players.iter().map(|p| DailyPlayer { name: p.name.clone(), class: p.class }).chain(self.departed.iter().map(|d| d.player.clone())).collect();
         hub.record_daily(date, daily::Result { score: s.score, floors: s.floors, victory, players, identities });
     }
 
@@ -885,5 +888,30 @@ mod tests {
         r.over = true;
         r.client(1, ClientMsg::ReturnToLobby, &cfg);
         assert!(!r.lobby_view().daily);
+    }
+
+    /// What a run unlocked is told in the lobby, and the next run in the same room goes by it.
+    #[test]
+    fn a_grown_bond_counts_for_the_next_run() {
+        let (mut first, _rx) = seat(1);
+        first.bond = 0;
+        let mut r = Room::new("ABCDE".into(), RoomOptions { extinction: 0, seed: None, public: false, daily: false }, first);
+        let cfg = Config::default();
+        let bond = |r: &Room| serde_json::from_str::<serde_json::Value>(r.snapshot.as_ref().unwrap()).unwrap()["players"][0]["bond"].clone();
+        r.client(1, ClientMsg::SetReady { ready: true }, &cfg);
+        assert_eq!(bond(&r), 0);
+        r.over = true;
+        r.client(1, ClientMsg::ReturnToLobby, &cfg);
+        r.client(1, ClientMsg::SetClass { class: Class::Dino, bond: 1 }, &cfg);
+        r.client(1, ClientMsg::SetReady { ready: true }, &cfg);
+        assert_eq!(bond(&r), 1);
+    }
+
+    #[test]
+    fn climbers_who_left_load_from_older_saves() {
+        let old: Vec<Departed> = serde_json::from_str(r#"[{"name":"Cat","class":"Hyrax"}]"#).unwrap();
+        assert_eq!((old[0].player.name.as_str(), old[0].token_hash.as_str()), ("Cat", ""));
+        let new = Departed { token_hash: "h".into(), ..old[0].clone() };
+        assert_eq!(serde_json::to_string(&new).unwrap(), r#"{"name":"Cat","class":"Hyrax","token_hash":"h"}"#);
     }
 }

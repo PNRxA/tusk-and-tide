@@ -14,7 +14,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
 };
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{Notify, mpsc, watch};
 use tt_core::protocol::{PlayerId, RoomInfo};
 
 #[derive(Clone)]
@@ -72,6 +72,8 @@ pub struct Hub {
     pub store: Store,
     /// `None` = not offered.
     pub daily: Option<Boards>,
+    /// The leaderboard has something to write.
+    daily_news: Notify,
     state: Mutex<State>,
     conn_ids: AtomicU64,
     pub shutdown: watch::Sender<bool>,
@@ -101,11 +103,15 @@ impl Hub {
             cfg,
             store,
             daily,
+            daily_news: Notify::new(),
             state: Default::default(),
             conn_ids: AtomicU64::new(1),
             shutdown: watch::channel(false).0,
             alive: Mutex::new(Some(alive)),
         });
+        if hub.daily.is_some() {
+            tokio::spawn(hub.clone().keep_daily());
+        }
         hub.restore();
         Ok((hub, drained))
     }
@@ -217,12 +223,12 @@ impl Hub {
         self.conn_ids.fetch_add(1, Ordering::Relaxed)
     }
 
-    /// Resume the identity behind `token`, or make a new one.
+    /// Resume the identity behind `token`, or make a new one. Idle identities are forgotten, but whoever comes back with a
+    /// token stays the same person: a run and a daily board can tell.
     pub fn sign_in(&self, token: Option<String>, out: &Out) -> Welcome {
         let mut st = lock(&self.state);
-        let mut known = None;
-        if let Some(token) = token {
-            let token_hash = util::hash_token(&token);
+        if let Some(token) = &token {
+            let token_hash = util::hash_token(token);
             if let Some(&id) = st.by_token.get(&token_hash) {
                 let room_code = st.players.get_mut(&id).and_then(|p| {
                     if let Some(old) = p.out.replace(out.clone()) {
@@ -231,12 +237,10 @@ impl Hub {
                     p.room.clone()
                 });
                 let room = room_code.and_then(|c| st.rooms.get(&c).cloned());
-                return Welcome { id, token, token_hash, room };
+                return Welcome { id, token: token.clone(), token_hash, room };
             }
-            // Idle identities are forgotten, but whoever is on a daily board stays the same person.
-            known = self.daily.as_ref().is_some_and(|d| d.knows(&token_hash)).then_some(token);
         }
-        let token = known.unwrap_or_else(util::new_token);
+        let token = token.filter(|t| util::is_token(t)).unwrap_or_else(util::new_token);
         let token_hash = util::hash_token(&token);
         st.last_id += 1;
         let id = st.last_id;
@@ -360,12 +364,32 @@ impl Hub {
     }
 
     /// A Daily Climb is over: enter it on its board.
-    pub fn record_daily(self: &Arc<Self>, date: &str, r: daily::Result) {
+    pub fn record_daily(&self, date: &str, r: daily::Result) {
         let score = r.score;
         if self.daily.as_ref().is_some_and(|d| d.record(date, r, util::unix_now())) {
             tracing::info!(date, score, "daily result recorded");
-            let hub = self.clone();
-            tokio::task::spawn_blocking(move || hub.daily.as_ref().map(Boards::write));
+            self.daily_news.notify_one();
+        }
+    }
+
+    /// Writes the leaderboard whenever there is news, again and again if the disk refuses. `Server::run` does it once more at the end.
+    async fn keep_daily(self: Arc<Self>) {
+        let mut shutdown = self.shutdown.subscribe();
+        let work = async {
+            loop {
+                self.daily_news.notified().await;
+                loop {
+                    let hub = self.clone();
+                    if tokio::task::spawn_blocking(move || hub.daily.as_ref().is_none_or(Boards::write)).await.unwrap_or(false) {
+                        break;
+                    }
+                    tokio::time::sleep(self.cfg.daily_retry).await;
+                }
+            }
+        };
+        tokio::select! {
+            () = work => {}
+            _ = shutdown.wait_for(|s| *s) => {}
         }
     }
 

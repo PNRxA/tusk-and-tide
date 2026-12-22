@@ -90,6 +90,8 @@ pub struct Config {
     pub send_queue: usize,
     /// Keep a leaderboard of the Daily Climb.
     pub daily_board: bool,
+    /// Try again after this long when the leaderboard could not be written.
+    pub daily_retry: Duration,
     /// Strengthen everybody in private rooms, to test the late game.
     pub dev_boost: Option<DevBoost>,
     /// Test hook: `use_potion` with slot 666 makes the engine call panic.
@@ -120,6 +122,7 @@ impl Default for Config {
             messages_per_sec: 25.0,
             send_queue: 128,
             daily_board: true,
+            daily_retry: Duration::from_secs(30),
             dev_boost: None,
             chaos: false,
         }

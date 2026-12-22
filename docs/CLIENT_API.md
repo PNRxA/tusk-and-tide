@@ -103,7 +103,7 @@ Useful error codes: `offline`, `local_server`, `bad_address`, `no_such_room`, `r
 State: `state()` ("offline", "connecting", "online", "reconnecting"), `is_online()`, `is_local()`, `is_lan()`, `lan_address()`, `lan_info()`, `latency_ms()`, `player_id()`, `room_code()`, `view()`, `lobby()`.
 
 Lobby: `create_room(class, extinction := 0, seed := "", public := false, daily := false)`, `join_room`, `quick_play`, `list_rooms`, `leave_room`, `return_to_lobby`,
-`set_class(class)` (the client sends your Bond with that class along), `set_ready(bool)`, and for the host `set_extinction(level)`, `set_public(bool)` (also during a run). The run starts when every connected player is ready.
+`set_class(class)` (the client sends your Bond with that class along, and again by itself when it has grown and the party is back in the lobby), `set_ready(bool)`, and for the host `set_extinction(level)`, `set_public(bool)` (also during a run). The run starts when every connected player is ready.
 
 LAN and daily: `start_lan_search()` (false if the system does not allow it, with `error("lan_search", ...)`), `stop_lan_search()`, `is_lan_searching()`, `request_daily(date := "")`.
 

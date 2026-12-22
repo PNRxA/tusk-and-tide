@@ -68,6 +68,11 @@ pub fn new_token() -> String {
     hex(&random::<32>())
 }
 
+/// Does this look like one of our tokens?
+pub fn is_token(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 /// Tokens are 256 random bits, so one plain hash is enough to make a leaked save useless for logging in.
 pub fn hash_token(token: &str) -> String {
     hex(&Sha256::digest(token.as_bytes()))

@@ -1,8 +1,9 @@
 extends SceneTree
 ## Headless check of LAN discovery, Bond and the daily board as scripts see them. Two copies are needed, as a game does not find itself:
+##   godot --headless --path godot -s tests/lan_api.gd -- --profile=LANGUEST --prepare
 ##   godot --headless --path godot -s tests/lan_api.gd -- --profile=LANHOST --host &
 ##   godot --headless --path godot -s tests/lan_api.gd -- --profile=LANGUEST [--server=ws://127.0.0.1:7777]
-## Both exit 0 on success. With `--server` the guest also plays a daily run there and looks it up on the leaderboard.
+## All exit 0 on success. With `--server` the guest also plays a daily run there and looks it up on the leaderboard.
 
 const SEED := "LANAPI"
 var c: TtClient
@@ -21,10 +22,20 @@ func _initialize() -> void:
 	c.daily_board.connect(func(b: Dictionary) -> void: boards.append(b))
 	c.bond_gained.connect(func(g: Dictionary) -> void: gains.append(g))
 	c.error.connect(func(code: String, _m: String) -> void: errors.append(code))
-	if "--host" in OS.get_cmdline_user_args():
+	if "--prepare" in OS.get_cmdline_user_args():
+		_prepare.call_deferred()
+	elif "--host" in OS.get_cmdline_user_args():
 		_host.call_deferred()
 	else:
 		_guest.call_deferred()
+
+## A profile one point short of a Bond with Rexa. In a process of its own, as a profile is read only once.
+func _prepare() -> void:
+	TtProfile.reset_progress()	# saved now, so that nothing is written on the way out
+	var f := FileAccess.open(TtProfile.data_path().path_join("profile.json"), FileAccess.WRITE)
+	f.store_string(JSON.stringify({"classes": {"Dino": {"total_score": 149}}}))
+	f.close()
+	_done("PREPARED")
 
 func _host() -> void:
 	TtProfile.set_player_name("Hosty")
@@ -44,7 +55,6 @@ func _host() -> void:
 	_done("HOST OK")
 
 func _guest() -> void:
-	TtProfile.reset_progress()
 	_check(c.start_lan_search() and c.is_lan_searching(), "listening")
 	await _until(func() -> bool: return games.any(_is_host), "the host's game")
 	var g: Dictionary = games.filter(_is_host)[0]
@@ -63,10 +73,29 @@ func _guest() -> void:
 	_check(first.size() > 0 and not TtContent.find(first[0].kind, first[0].id).is_empty() and not TtProfile.is_unlocked(first[0].kind, first[0].id), "Bond 1 adds %s" % [first])
 	_check(TtProfile.is_unlocked("cards", "peck"), "starters are always there")
 
+	await _again()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--server="):
 			await _daily(a.trim_prefix("--server="))
 	_done("GUEST OK")
+
+## The run after the one that raised the Bond offers what was unlocked.
+func _again() -> void:
+	c.play_solo("Dino")
+	await _until(func() -> bool: return not c.view().is_empty(), "a run of my own")
+	await _until(func() -> bool: return TtClient.local_save().get("seats", []).size() == 1, "a saved run")
+	_check(TtProfile.bond("Dino").level == 0 and TtClient.local_save().seats[0].bond == 0, "played at Bond 0")
+	while c.view().room.t != "over":
+		await _step()
+	_check(TtProfile.bond("Dino").level == 1 and gains.size() == 1 and gains[0].unlocked.size() > 0, "Bond 1 reached %s" % [gains])
+	c.return_to_lobby()
+	await _until(func() -> bool: return not c.lobby().is_empty(), "climb again")
+	c.set_ready(true)
+	# The save may still be the one of the last run for a moment.
+	await _until(func() -> bool: return not c.view().is_empty() and TtClient.local_save().get("seats", [{"bond": 0}])[0].bond == 1, "the next run, at Bond 1")
+	c.leave_room()
+	await _until(func() -> bool: return c.room_code() == "", "its end")
+	gains.clear()
 
 func _daily(url: String) -> void:
 	c.connect_to(url, "Guesty")

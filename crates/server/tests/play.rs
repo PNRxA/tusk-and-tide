@@ -1020,13 +1020,9 @@ async fn a_daily_climb_is_ranked_once_and_remembered() {
     assert_eq!(his.as_ref(), Some(&party[0]));
     assert_eq!(c.board(&date).await.2, None, "leaving is not finishing");
 
-    // Not a day, and not too often.
+    // Not a day.
     c.send(ClientMsg::GetDaily { date: "../rooms/ABCDE".into() }).await;
     c.error("bad_date").await;
-    for _ in 0..10 {
-        c.send(ClientMsg::GetDaily { date: date.clone() }).await;
-    }
-    c.error("rate_limited").await;
 
     // On disk without tokens, and back after a restart.
     stop(s).await;
@@ -1035,6 +1031,85 @@ async fn a_daily_climb_is_ranked_once_and_remembered() {
     let s = server(fast(on_disk(dir.path())));
     let mut a = Bot::with_token(&s, "Ann", Some(token)).await;
     assert_eq!(a.board(&date).await, (solo, party, mine));
+}
+
+/// Somebody who leaves a daily run and comes back is one climber, even after closing the game in between.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_climber_who_came_back_is_listed_once() {
+    let s = server(fast(Config::default()));
+    let mut a = Bot::new(&s, "Ann").await;
+    let (code, date) = a.daily(Class::Dino).await;
+    let mut b = Bot::join(&s, "Ben", Class::Seal, &code).await;
+    for restart in [false, true] {
+        b.send(ClientMsg::LeaveRoom).await;
+        b.until("left", |_, m| matches!(m, ServerMsg::Left)).await;
+        a.until("Ben to go", |b, _| b.view.as_ref().is_some_and(|v| v.players.len() == 1)).await;
+        if restart {
+            let token = b.token.clone();
+            b.ws.close(None).await.unwrap();
+            while b.recv().await.is_some() {}
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            b = Bot::with_token(&s, "Ben", Some(token.clone())).await;
+            assert_eq!(b.token, token);
+        }
+        b.view = None;
+        b.send(ClientMsg::JoinRoom { code: code.clone(), class: Class::Seal, bond: 5 }).await;
+        b.in_run().await;
+        a.wait_for("Ben again", |v| v.players.len() == 2).await;
+    }
+    // A real helper still counts.
+    let mut c = Bot::join(&s, "Cat", Class::Hyrax, &code).await;
+    c.send(ClientMsg::LeaveRoom).await;
+    c.until("left", |_, m| matches!(m, ServerMsg::Left)).await;
+    let ben = tokio::spawn(async move { b.play(|_| false).await });
+    a.play(|_| false).await;
+    ben.await.unwrap();
+    let (_, party, _) = a.board(&date).await;
+    assert_eq!(party[0].players.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Ann", "Ben", "Cat"]);
+    // Tokens are ours to make: a made-up one is not taken over.
+    assert_ne!(Bot::with_token(&s, "Eve", Some("1234".into())).await.token, "1234");
+}
+
+/// A leaderboard screen waits for its answer, so there is always one, however fast it asks.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_question_about_the_board_is_answered() {
+    let s = server(Config::default());
+    let mut a = Bot::new(&s, "Ann").await;
+    for _ in 0..80 {
+        a.send(ClientMsg::GetDaily { date: String::new() }).await;
+    }
+    let (mut boards, mut refusals) = (0, 0);
+    while boards + refusals < 80 {
+        match a.recv().await.expect("still connected") {
+            ServerMsg::Daily { .. } => boards += 1,
+            ServerMsg::Error { code, .. } if code == "rate_limited" => refusals += 1,
+            m => panic!("{m:?}"),
+        }
+    }
+    println!("{boards} boards, {refusals} refusals");
+    assert!(boards >= 15 && refusals > 0, "two weeks of paging are fine, more is not");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_board_the_disk_refused_is_written_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(fast(Config { daily_retry: Duration::from_millis(200), ..on_disk(dir.path()) }));
+    let daily = dir.path().join("daily");
+    std::fs::remove_dir(&daily).unwrap();
+    std::fs::write(&daily, "in the way").unwrap();
+    let mut a = Bot::new(&s, "Ann").await;
+    let (_, date) = a.daily(Class::Dino).await;
+    a.lose().await;
+    assert_eq!(a.board(&date).await.0.len(), 1);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    std::fs::remove_file(&daily).unwrap();
+    std::fs::create_dir(&daily).unwrap();
+    // Without another result and without a shutdown.
+    let end = Instant::now() + Duration::from_secs(10);
+    while !daily.join(format!("{date}.json")).exists() {
+        assert!(Instant::now() < end, "never written");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

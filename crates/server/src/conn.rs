@@ -249,7 +249,7 @@ impl Session {
     async fn pump(&self, stream: &mut futures_util::stream::SplitStream<Ws>) {
         let rate = self.hub.cfg.messages_per_sec;
         let (mut all, mut chat) = (Bucket::new(rate, rate * 2.0), Bucket::new(1.0, 5.0));
-        let (mut rooms, mut boards) = (Bucket::new(0.5, 6.0), Bucket::new(0.5, 8.0));
+        let (mut rooms, mut boards) = (Bucket::new(0.5, 6.0), Bucket::new(2.0, 20.0));
         let mut strikes = 0.0f32;
         let mut last_scold: Option<Instant> = None;
         let mut shutdown = self.hub.shutdown.subscribe();
@@ -305,6 +305,8 @@ impl Session {
                     }
                 }
             };
+            // Its screen waits for an answer to every one of these.
+            let waiting = problem.is_some() && text.contains("\"get_daily\"");
             if let Some((code, message)) = problem {
                 strikes += 1.0;
                 if strikes > 100.0 {
@@ -319,6 +321,8 @@ impl Session {
                     if let Some(room) = self.hub.room_of(self.id) {
                         let _ = room.tx.send(RoomMsg::Show { id: self.id }).await;
                     }
+                } else if waiting {
+                    self.out.error(code, message);
                 }
             }
         }
