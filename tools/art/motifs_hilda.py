@@ -137,7 +137,7 @@ def _(c, r):
 @motif("avalanche", "white")
 def _(c, r):
     if not c.small:
-        q = c.P([(-34, -24), (-6, -24), (34, 12), (34, 26), (-34, 26)]); c.flat(q, tone("blue", 2)); c.flat(c.P([(-34, -24), (-6, -24), (34, 12), (34, 17), (-10, -16), (-34, -13)]), tone("blue", 4))
+        q = c.P([(-70, -58), (-6, -24), (34, 12), (70, 34), (70, 60), (-70, 60)]); c.flat(q, tone("steel", 3)); c.flat(c.P([(-70, -58), (-6, -24), (34, 12), (70, 34), (70, 40), (34, 17), (-10, -16), (-70, -46)]), tone("white", 5)); [c.flat(c.L(p, 2, 1) & q, tone("steel", 4)) for p in ([(-60, -30), (-44, -16), (-34, 4)], [(-52, -6), (-40, 8), (-34, 24)], [(-66, 4), (-50, 20), (-46, 34)])]
     cl = lambda pts, l: cloud(c, pts, r, light=l)
     if not c.small: cl([(-25, -15, 6), (-15, -14, 7), (-5, -9, 6.6), (-20, -6, 8)], -.16)
     cl([(-18, 0, 9), (-6, -3, 9), (4, 1, 8), (-14, 10, 9), (0, 10, 10)], -.06); cl([(8, 8, 8), (16, 12, 7), (-22, 16, 7), (-9, 17, 8), (6, 18, 8), (20, 19, 7)], .06)
@@ -227,3 +227,96 @@ def _(c, r):
     c.paint(c.P(star_pts(4, 6.4, 2, cy=-20)), "gold", light=.25)
     if not c.small:
         for a in (-150, -120, -60, -30): t = math.radians(a); c.flat(c.L([(9 * math.cos(t), -20 + 7 * math.sin(t)), (14 * math.cos(t), -20 + 11 * math.sin(t))], 1.6, .9), tone("ember", 5))
+
+
+# ------------------------------------------------------------------ Hilda's own version of things the others also have (cards.MINE)
+@motif("mammoth_foot", "russet")
+def _(c, r):
+    if not c.small:
+        for sx in (-1, 1): cloud(c, [(sx * 21, 16, 5), (sx * 28, 14, 4), (sx * 26, 19, 5)], "white", lo=3, hi=5)
+    c.paint(c.P(smooth([(-12, -40), (-11, -12), (-14, 4), (-16, 15)]) + smooth([(-16, 15), (0, 19), (16, 15)]) + smooth([(16, 15), (13, 3), (11, -12), (12, -40)])), r)
+    if not c.small: c.paint(c.P(shag([(-14, 2), (0, 7), (14, 2)], 6, 6, 3) + [(12, -14), (-12, -14)]), r, out=False, light=.05); locks(c, ((-8, -24, 0, 12), (-2, -20, 1, 14), (4, -26, 1, 13), (8, -18, 1, 12)), tone(r, 2), 1.6); locks(c, ((-6, -12, 0, 10), (2, -8, 1, 10)), tone(r, 5), 1.6)
+    for x, w in ((-10.4, 4), (0, 4.6), (10.4, 4)): c.paint(c.B([(x - w, 17), (x - w * .7, 11), (x + w * .7, 11), (x + w, 17), (x, 18.6)]), "ivory", light=.1)
+
+
+@motif("mammoth_prints", "blue")
+def _(c, r):
+    for x, y, s in ((-22, 13, 1.1), (-7, 1, .86), (9, -8, .68), (22, -15, .5)):
+        with c.sub(x, y, s): c.flat(c.E(.6, 1.6, 9.4, 6.4), tone("white", 5)); c.flat(c.E(0, 0, 8.6, 5.6), tone(r, 1)); c.flat(c.E(.8, 1.4, 6.6, 3.8), tone(r, 2)); [c.flat(c.E(q, -5.4 + abs(q) * .16, 2, 1.5), tone(r, 1)) for q in (-5, 0, 5)]
+
+
+@motif("mammoth_eye", "russet")
+def _(c, r):
+    c.paint(c.B([(-31, 0), (-24, -18), (0, -25), (24, -18), (31, 0), (24, 18), (0, 24), (-24, 18)]), r, rr=9)
+    c.edge(c.P(smooth([(-19, 3), (-8, -9), (8, -9), (20, 3)]) + smooth([(20, 3), (8, 11), (-8, 11), (-19, 3)])), tone(r, 0)); m = c.P(smooth([(-19, 3), (-8, -9), (8, -9), (20, 3)]) + smooth([(20, 3), (8, 11), (-8, 11), (-19, 3)])); c.flat(m, tone("bone", 5)); c.flat(c.E(1, 1, 10, 10.4) & m, tone("gold", 1)); c.flat(c.E(1, 1.4, 8, 8.6) & m, tone("bone", 0)); c.flat(c.E(-2, -3, 3, 3.2) & m, tone("bone", 5)); c.flat(c.E(4.6, 5.6, 1.8) & m, tone("gold", 4))
+    if not c.small:  # what she sees in it: somebody small, waving
+        for x, y, x2, y2 in ((-17, -4, -23, -10), (-10, -9, -14, -17), (0, -11.4, 0, -20), (10, -9.6, 14, -17), (18, -3, 24, -9)): c.flat(c.L([(x, y), ((x + x2) / 2 + 1, (y + y2) / 2), (x2, y2)], 2.4, 1), tone(r, 0))
+        locks(c, ((-26, -2, 2, 12), (-20, 8, 3, 9), (24, 4, -2, 11), (14, 15, -1, 7), (-6, 15, 0, 7)), tone(r, 2), 1.6); locks(c, ((-22, 3, 2, 9), (20, 10, -1, 9), (4, 16, 0, 6)), tone(r, 5), 1.6); c.flat(c.E(-16, 14, 5, 3), tone("pink", 4))
+
+
+@motif("jumper", "teal")
+def _(c, r):
+    for sx in (-1, 1):
+        m = c.P(smooth([(sx * 8, -15), (sx * 19, -11), (sx * 26, 6)]) + [(sx * 18, 11)] + smooth([(sx * 18, 11), (sx * 14, 2), (sx * 10, -1)])); c.paint(m, r, light=-.04 if sx > 0 else .04); c.paint(c.L([(sx * 26.4, 6), (sx * 18, 11)], 4.4), r, light=.12)
+    m = c.P([(-13, -14), (13, -14), (14.6, 17), (-14.6, 17)]); c.paint(m, r, rr=4); c.edge(c.E(0, -15, 7, 4), tone(r, 0)); c.flat(c.E(0, -15.4, 6.4, 3), tone(r, 1)); c.paint(c.arc(0, -15, 7, 0, 180, 3, ry=4.6), r, light=.15); c.paint(c.L([(-14.6, 17), (14.6, 17)], 4.6), r, light=.12)
+    c.flat(c.R(-15, -4, 15, 7) & m, tone(r, 4)); [c.flat(c.P([(x, -3), (x + 3.6, 1.4), (x, 5.8), (x - 3.6, 1.4)]) & m, tone("bone", 5)) for x in (-9, 0, 9)]
+    if not c.small:
+        for y in (-5, 7.6): c.flat(c.L([(-15, y), (15, y)], 1.4) & m, tone("bone", 5))
+        [c.flat(c.P([(x, -.4), (x + 1.4, 1.4), (x, 3.2), (x - 1.4, 1.4)]), tone("red", 3)) for x in (-9, 0, 9)]; knit(c, m & c.R(-15, 9, 15, 14.6), -14, 9, 14, 14, r, 4.6); rib(c, c.L([(-14.6, 17), (14.6, 17)], 4.6), -13, 15, 15, 20, tone(r, 2), 3.4)
+
+
+@motif("jumpers", "teal")
+def _(c, r):
+    if not c.small: c.flat(c.L([(-70, -15), (0, -11), (70, -15)], 1.4), tone("bone", 5))
+    for x, y, s, k in ((13, 3, .62, "red"), (-13, 5, .84, r)):
+        with c.sub(x, y, s): M["jumper"][0](c, k) if isinstance(M["jumper"], tuple) else draw(c, "jumper", k)
+        if not c.small: c.paint(c.R(x - 8, -15, x - 5.6, -8), "fur", rr=1); c.paint(c.R(x + 5.6, -15, x + 8, -8), "fur", rr=1)
+
+
+@motif("wool_spark", "gold")
+def _(c, r):
+    draw(c, "wool", "gold")
+    for p in ([(-13, -13), (-20, -17), (-18, -22), (-27, -25)], [(15, -9), (21, -15), (23, -11), (30, -20)], [(-15, 7), (-23, 8), (-21, 13), (-30, 14)], [(14, 11), (21, 12), (20, 17), (29, 18)], [(1, -14), (4, -20), (-1, -21), (3, -28)]): c.edge(c.L(p, 2.2, 1, curve=False), tone("blue", 1)); c.flat(c.L(p, 2.2, 1, curve=False), tone("blue", 5))
+
+
+@motif("drift", "white")
+def _(c, r):  # somebody is in there
+    draw_ = c.B([(-70, 40), (-60, 10), (-34, 0), (-8, 6), (14, -2), (40, 8), (70, 4), (70, 60)])
+    with c.sub(1, 2, 1.1, rot=8): hilda_hat(c)
+    c.paint(draw_, r, light=-.02); snow_lumps(c, draw_, ((-24, 9, 5), (-4, 14, 4), (18, 8, 5), (30, 16, 4), (-38, 14, 4)))
+    c.paint(c.L([(24, 14), (27, 2), (24, -7), (29, -11)], 6, 4.6, 3.6), "russet", light=.08)
+
+
+@motif("overhang", "white")
+def _(c, r):  # it has been thinking about it all winter
+    cliff = c.P([(-70, -8), (4, -8), (8, 4), (0, 16), (4, 60), (-70, 60)]); c.paint(cliff, "steel", rr=8, light=-.15)
+    if not c.small: [c.flat(c.L(p, 1.4, curve=False) & cliff, tone("steel", 1)) for p in ([(-24, -6), (-18, 8), (-26, 20)], [(-6, 0), (-10, 12), (-4, 24)])]
+    m = c.P(smooth([(-70, -16), (-20, -20), (8, -17), (25, -8), (27, 3), (20, 5)]) + smooth([(20, 5), (16, -2), (4, -4), (-20, -5), (-70, -2)])); c.paint(m, r, rr=6)
+    if not c.small:
+        for x, L in ((20, 5), (14, 7), (8, 4), (0, 6), (-10, 5)): c.paint(c.P([(x - 1.8, -3), (x + 1.8, -3), (x, -3 + L + 3)]), "ice", light=.1)
+        for x, y, q in ((25, 12, 2.4), (22, 19, 1.8), (29, 22, 1.6)): c.paint(c.E(x, y, q), r)
+
+
+@motif("mountain", "steel")
+def _(c, r):  # all of it at once
+    m = c.P([(-46, 40), (-14, -12), (-8, -9), (3, -27), (12, -13), (17, -15), (48, 40)]); c.paint(m, r, rr=9, light=-.1); c.flat(c.P([(3, -27), (12, -13), (17, -15), (48, 40), (14, 40), (8, 4), (2, -8)]) & m, tone(r, 2))
+    c.paint(c.P([(-13, -11), (-8, -9), (3, -27), (12, -13), (15, -6), (9, -10), (6, -2), (1, -9), (-4, 0), (-7, -5), (-14, 1)]), "white", rr=3)
+    cloud(c, [(-26, 13, 8), (-12, 8, 9), (4, 10, 9), (19, 9, 8), (30, 15, 8), (-20, 21, 10), (0, 20, 11), (20, 21, 10)], "white", light=.02)
+    if not c.small: [c.paint(c.E(x, y, q), "stone", light=.1) for x, y, q in ((-19, 3, 3), (-3, -1, 2.4), (14, 0, 3), (28, 5, 2.4), (6, 14, 3))]
+
+
+@motif("pebble", "stone")
+def _(c, r):
+    c.paint(c.B([(-30, 26), (-22, 12), (-6, 9), (18, 11), (32, 26)]), "russet", light=.05); [c.paint(c.L([(x, 24), (x + 1, 11), (x + d, 4)], 6, 5, 4), "russet", light=.1) for x, d in ((-19, 4), (19, -4))]
+    c.paint(c.B([(-12, 3), (-7, -8), (4, -9), (12, -2), (10, 8), (-5, 9)]), r, light=.18); c.flat(c.L([(-8, 0), (0, -3), (9, 1)], 1.6), tone("bone", 5)); c.flat(c.L([(-7, 4), (1, 1), (9, 4)], 1.2), tone("bone", 4))
+
+
+@motif("mammoth_sleep", "russet")
+def _(c, r):
+    c.paint(c.B([(-31, 16), (-26, -1), (-8, -10), (12, -7), (24, 4), (26, 17), (0, 21)]), "teal", rr=8)
+    if not c.small: [c.flat(c.P([(x, y - 3), (x + 2.6, y), (x, y + 3), (x - 2.6, y)]), tone("bone", 5)) for x, y in ((-22, 7), (-14, 3), (-5, 0), (4, 0))]; c.flat(c.L([(-29, 13), (-14, 9), (4, 7)], 1.3), tone("bone", 5))
+    c.paint(c.B([(-2, 14), (0, 2), (9, -4), (20, -2), (27, 6), (26, 15), (14, 19), (3, 19)]), r, light=.04); c.paint(c.L([(24, 9), (30, 15), (24, 20), (13, 21), (8, 18)], 8, 6, 4), r, light=.06); c.paint(c.B([(-3, 6), (3, 1), (8, 6), (7, 14), (1, 17), (-3, 13)]), r, light=.16)
+    c.flat(c.arc(16, 6, 3.4, 20, 160, 1.6), tone("bone", 0)); c.flat(c.E(13, 11.6, 2.8, 1.7), tone("pink", 4)); c.paint(c.P(smooth([(20, 13), (16, 20), (6, 21)]) + smooth([(6, 21), (14, 17), (17, 12)])), "ivory", light=.1)
+    with c.sub(12, -3, .86, rot=20): hilda_hat(c)
+    if not c.small:
+        for x, y, s in ((-8, -17, 1), (-17, -22, .7)): c.flat(c.L([(x - 3 * s, y - 3 * s), (x + 3 * s, y - 3 * s), (x - 3 * s, y + 3 * s), (x + 3 * s, y + 3 * s)], 1.5, curve=False), tone("bone", 5))
