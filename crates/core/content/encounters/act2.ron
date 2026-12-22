@@ -17,8 +17,8 @@
     (id: "a2_seal_skua", name: "Known Associates", act: 2, tier: Normal, enemies: ["ice_skua", "leopard_seal"]),
     (id: "a2_golem_wisps", name: "Cold Snap", act: 2, tier: Normal, enemies: ["ice_wisp", "ice_wisp", "snow_golem"]),
     (id: "a2_deacon_calf", name: "Animal Blessing", act: 2, tier: Normal, enemies: ["penguin_deacon", "frozen_mammoth_calf"], weight: 6),
-    (id: "a2_angler_spider", name: "Below the Shelf", act: 2, tier: Normal, enemies: ["anglerfish", "sea_spider"], weight: 6),
-    (id: "a2_leopards", name: "Two of Them", act: 2, tier: Normal, enemies: ["leopard_seal", "leopard_seal"], weight: 4),
+    (id: "a2_low_lights", name: "Below the Shelf", act: 2, tier: Normal, enemies: ["ice_wisp", "anglerfish"], weight: 6),
+    (id: "a2_racket", name: "Protection Racket", act: 2, tier: Normal, enemies: ["penguin_zealot", "leopard_seal"]),
     // Elite
     (id: "a2_walrus", name: "The Walrus Warlord", act: 2, tier: Elite, enemies: ["walrus_warlord"]),
     (id: "a2_crab", name: "Eleven Shells and a Lighthouse", act: 2, tier: Elite, enemies: ["frost_giant_crab"]),

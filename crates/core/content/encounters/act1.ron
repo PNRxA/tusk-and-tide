@@ -17,7 +17,7 @@
     (id: "a1_mother", name: "Do Not Pet", act: 1, tier: Normal, enemies: ["lost_cub", "mother_beardog"], weight: 6),
     (id: "a1_puffs", name: "Fairy Ring", act: 1, tier: Normal, enemies: ["spore_puff", "spore_puff", "thornling"]),
     (id: "a1_spitter_compies", name: "Spit and Polish", act: 1, tier: Normal, enemies: ["compy", "compy", "spitter"]),
-    (id: "a1_dragonflies", name: "Low Flying", act: 1, tier: Normal, enemies: ["dragonfly", "dragonfly"]),
+    (id: "a1_low_flying", name: "Low Flying", act: 1, tier: Normal, enemies: ["compy", "dragonfly", "compy"]),
     (id: "a1_crab_moss", name: "Slow Siege", act: 1, tier: Normal, enemies: ["mud_crab", "mossback"], weight: 6),
     (id: "a1_stalker_spitter", name: "Eyes Front, Claws Behind", act: 1, tier: Normal, enemies: ["spitter", "fern_stalker"], weight: 6),
     (id: "a1_hedge", name: "The Hedge Advances", act: 1, tier: Normal, enemies: ["thornling", "thornling", "thornling"]),

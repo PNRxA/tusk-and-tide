@@ -16,13 +16,13 @@
     (
         id: "ash_vulture",
         name: "Ash Vulture",
-        hp: (60, 66),
-        start: [("flighty", 1), ("dodge", 1)],
+        hp: (58, 64),
+        start: [("dodge", 2)],
         moves: [
-            (id: "ash_cloud", name: "Ash Cloud", intent: AttackDebuff, effects: [Damage(amount: N(10)), AddCard(card: "cinder", pile: Discard, count: N(1), to: AllFoes), Apply(status: "weary", amount: N(1), to: AllFoes)]),
+            (id: "ash_cloud", name: "Ash Cloud", intent: AttackDebuff, effects: [Damage(amount: N(8)), AddCard(card: "cinder", pile: Discard, count: N(1), to: AllFoes), Apply(status: "weary", amount: N(1), to: AllFoes)]),
             (id: "talon", name: "Talon", intent: Attack, effects: [Damage(amount: N(8), times: N(2))]),
             (id: "circle", name: "Circle Overhead", intent: AttackDebuff, effects: [Damage(amount: N(12)), Apply(status: "exposed", amount: N(2), to: AllFoes)]),
-            (id: "the_end", name: "It Is Time", intent: Attack, effects: [Damage(amount: N(24), to: LowestHpFoe)]),
+            (id: "the_end", name: "It Is Time", intent: Attack, effects: [Damage(amount: N(21), to: LowestHpFoe)]),
         ],
         ai: Switch([(HpBelowPct(LowestHpFoe, 40), Cycle(["the_end", "talon"]))], Cycle(["ash_cloud", "talon", "circle"])),
         lore: "Has already picked which bit. Is being patient about it.",
@@ -31,9 +31,9 @@
         id: "obsidian_beetle",
         name: "Obsidian Beetle",
         hp: (72, 80),
-        start: [("thorns", 3), ("plating", 8)],
+        start: [("thorns", 2), ("plating", 7)],
         moves: [
-            (id: "gore", name: "Gore", intent: Attack, effects: [Damage(amount: N(17))]),
+            (id: "gore", name: "Gore", intent: Attack, effects: [Damage(amount: N(15))]),
             (id: "polish", name: "Polish", intent: DefendBuff, effects: [Block(amount: N(12)), Apply(status: "ward", amount: N(1), to: Me), Apply(status: "might", amount: N(2), to: Me)]),
             (id: "glass_edge", name: "Glass Edge", intent: Attack, effects: [Damage(amount: N(6), times: N(3))]),
         ],
@@ -147,7 +147,7 @@
     (
         id: "basalt_hound",
         name: "Basalt Hound",
-        hp: (52, 58),
+        hp: (48, 54),
         moves: [
             (id: "bite", name: "Stone Bite", intent: Attack, effects: [Damage(amount: N(13))]),
             (id: "molten_breath", name: "Molten Breath", intent: AttackDebuff, effects: [Damage(amount: N(8)), Apply(status: "burning", amount: N(4), to: AllFoes)]),
