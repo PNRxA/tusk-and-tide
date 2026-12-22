@@ -21,6 +21,32 @@ fn on_disk(dir: &Path) -> Config {
     Config { data_dir: Some(dir.into()), ..Config::default() }
 }
 
+/// What a host may choose.
+#[derive(Default)]
+struct Rules {
+    extinction: i32,
+    seed: Option<String>,
+    public: bool,
+    mode: Mode,
+    modifiers: Vec<Id>,
+    endless: bool,
+}
+fn create(class: Class, bond: i32, f: impl FnOnce(&mut Rules)) -> ClientMsg {
+    let mut r = Rules::default();
+    f(&mut r);
+    let Rules { extinction, seed, public, mode, modifiers, endless } = r;
+    ClientMsg::CreateRoom { class, extinction, seed, public, mode, modifiers, endless, bond, loadout: String::new(), story: StoryProgress::default() }
+}
+fn join_room(code: String, class: Class, bond: i32) -> ClientMsg {
+    ClientMsg::JoinRoom { code, class, bond, loadout: String::new(), story: StoryProgress::default() }
+}
+fn quick_play(class: Class, bond: i32) -> ClientMsg {
+    ClientMsg::QuickPlay { class, bond, loadout: String::new(), story: StoryProgress::default() }
+}
+fn set_class(class: Class, bond: i32) -> ClientMsg {
+    ClientMsg::SetClass { class, bond, loadout: String::new(), story: StoryProgress::default() }
+}
+
 struct Bot {
     ws: WebSocketStream<MaybeTlsStream<TcpStream>>,
     id: PlayerId,
@@ -92,7 +118,7 @@ impl Bot {
         self.until(code, |_, m| matches!(m, ServerMsg::Error { code: c, .. } if c == code)).await;
     }
     async fn create(&mut self, class: Class, seed: &str, public: bool) -> String {
-        self.send(ClientMsg::CreateRoom { class, extinction: 0, seed: Some(seed.into()), public, daily: false, bond: 5 }).await;
+        self.send(create(class, 5, |r| (r.extinction, r.seed, r.public, r.mode) = (0, Some(seed.into()), public, Mode::Standard))).await;
         self.until("lobby", |_, m| matches!(m, ServerMsg::Lobby { .. })).await;
         self.lobby.as_ref().unwrap().code.clone()
     }
@@ -111,7 +137,7 @@ impl Bot {
     }
     async fn join(s: &Embedded, name: &str, class: Class, code: &str) -> Bot {
         let mut b = Bot::new(s, name).await;
-        b.send(ClientMsg::JoinRoom { code: code.to_lowercase(), class, bond: 5 }).await;
+        b.send(join_room(code.to_lowercase(), class, 5)).await;
         b.until("the room", |b, _| b.view.is_some() || b.lobby.is_some()).await;
         b
     }
@@ -160,6 +186,8 @@ impl Bot {
                 Command::PickEventOption { index: options.iter().rposition(|o| o.enabled).unwrap() as u32 }
             }
             RoomView::Treasure { opened: false, .. } => Command::OpenChest,
+            // Nobody rests before the end, or a run would stop at the first crossroads.
+            RoomView::Toll { .. } => Command::VoteToll { index: 0 },
             RoomView::Over { .. } => return None,
             _ => Command::Proceed,
         })
@@ -184,7 +212,7 @@ impl Bot {
                 self.cmd(c.clone()).await;
                 // Friends' updates look like answers too. A request that is always refused marks the place
                 // where the server is done with our command, and everything before it has been seen.
-                self.send(ClientMsg::SetClass { class: Class::Dino, bond: 5 }).await;
+                self.send(set_class(Class::Dino, 5)).await;
                 refused += 1;
                 let mut scolded = false;
                 loop {
@@ -250,7 +278,7 @@ async fn four_bots_play_to_the_end_and_go_again() {
     }
     // Room for four, not five.
     let mut fifth = Bot::new(&s, "Fifth").await;
-    fifth.send(ClientMsg::JoinRoom { code: code.clone(), class: Class::Dino, bond: 5 }).await;
+    fifth.send(join_room(code.clone(), Class::Dino, 5)).await;
     fifth.error("room_full").await;
 
     for b in &mut bots {
@@ -271,7 +299,7 @@ async fn four_bots_play_to_the_end_and_go_again() {
     for g in games {
         bots.push(g.await.unwrap());
     }
-    let RoomView::Over { summary, victory } = &bots[0].v().room else { panic!("not over") };
+    let RoomView::Over { summary, victory, .. } = &bots[0].v().room else { panic!("not over") };
     println!("four bots: victory={victory}, floors={}, score={}", summary.floors, summary.score);
     assert_eq!(summary.players.len(), 4);
     assert!(summary.floors >= 1);
@@ -387,7 +415,7 @@ async fn quick_play_finds_public_rooms_and_the_list_shows_them() {
     let mut hidden = Bot::new(&s, "Hidden").await;
     hidden.create(Class::Dino, "x", false).await;
     let mut a = Bot::new(&s, "A").await;
-    a.send(ClientMsg::QuickPlay { class: Class::Dino, bond: 5 }).await;
+    a.send(quick_play(Class::Dino, 5)).await;
     a.until("lobby", |b, _| b.lobby.is_some()).await;
     let code = a.lobby.as_ref().unwrap().code.clone();
     let mut b = Bot::new(&s, "B").await;
@@ -395,7 +423,7 @@ async fn quick_play_finds_public_rooms_and_the_list_shows_them() {
     b.until("rooms", |_, m| matches!(m, ServerMsg::Rooms { .. })).await;
     let ServerMsg::Rooms { rooms } = b.log.last().unwrap() else { unreachable!() };
     assert_eq!(rooms.iter().map(|r| (r.code.as_str(), r.host.as_str(), r.players)).collect::<Vec<_>>(), [(code.as_str(), "A", 1)]);
-    b.send(ClientMsg::QuickPlay { class: Class::Seal, bond: 5 }).await;
+    b.send(quick_play(Class::Seal, 5)).await;
     b.until("lobby", |b, _| b.lobby.is_some()).await;
     assert_eq!(b.lobby.as_ref().unwrap().code, code);
 
@@ -468,7 +496,7 @@ async fn bad_input_is_survived() {
     let mut a = Bot::new(&s, "Mallory").await;
     a.cmd(Command::Proceed).await;
     a.error("not_in_room").await;
-    a.send(ClientMsg::JoinRoom { code: "../..".into(), class: Class::Dino, bond: 5 }).await;
+    a.send(join_room("../..".into(), Class::Dino, 5)).await;
     a.error("no_such_room").await;
     a.create(Class::Dino, "x", false).await;
     a.cmd(Command::Proceed).await;
@@ -599,14 +627,14 @@ async fn left_is_the_last_word_of_the_old_room() {
     for _ in 0..20 {
         a = Bot::with_token(&s, "Pip", Some(a.token.clone())).await;
         a.send(ClientMsg::LeaveRoom).await;
-        a.send(ClientMsg::JoinRoom { code: code.clone(), class: Class::Hyrax, bond: 5 }).await;
+        a.send(join_room(code.clone(), Class::Hyrax, 5)).await;
         a.until("left", |_, m| matches!(m, ServerMsg::Left)).await;
         a.until("the new room", |_, m| {
             assert!(!matches!(m, ServerMsg::Update { .. }), "the old room spoke after Left");
             matches!(m, ServerMsg::Lobby { .. })
         })
         .await;
-        a.send(ClientMsg::JoinRoom { code: old.clone(), class: Class::Hyrax, bond: 5 }).await;
+        a.send(join_room(old.clone(), Class::Hyrax, 5)).await;
         a.in_run().await;
     }
 }
@@ -672,7 +700,7 @@ async fn one_address_only_crowds_out_itself_and_rooms_in_use_stay() {
         bots.push(Bot::run_with(&s, "Busy", Class::Seal, "busy").await.0);
     }
     let mut late = Bot::new(&s, "Late").await;
-    late.send(ClientMsg::CreateRoom { class: Class::Dino, extinction: 0, seed: None, public: false, daily: false, bond: 5 }).await;
+    late.send(create(Class::Dino, 5, |r| (r.extinction, r.seed, r.public, r.mode) = (0, None, false, Mode::Standard))).await;
     late.error("server_full").await;
 }
 
@@ -914,7 +942,7 @@ fn an_accepted_card_is_always_reported() {
             std::thread::spawn(move || {
                 let (mut plays, mut refused) = (0, 0);
                 for seed in 0..4 {
-                    let mut run = Run::new(RunConfig { code: "ABCDE".into(), seed: format!("PLAYS{seed}"), extinction: 0, daily: false });
+                    let mut run = Run::new(RunConfig::new("ABCDE", &format!("PLAYS{seed}"), 0, Mode::Standard));
                     let mut rng = SeedableRng::seed_from_u64(seed);
                     run.add_player(1, "One", class);
                     run.dev_boost(1, 300, 2);
@@ -954,7 +982,7 @@ impl Bot {
     /// Start today's climb; returns its room and date.
     async fn daily(&mut self, class: Class) -> (String, String) {
         self.lobby = None;
-        self.send(ClientMsg::CreateRoom { class, extinction: 7, seed: None, public: false, daily: true, bond: 0 }).await;
+        self.send(create(class, 0, |r| (r.extinction, r.seed, r.public, r.mode) = (7, None, false, Mode::Daily))).await;
         self.until("lobby", |b, _| b.lobby.is_some()).await;
         self.ready().await;
         self.in_run().await;
@@ -1053,7 +1081,7 @@ async fn a_climber_who_came_back_is_listed_once() {
             assert_eq!(b.token, token);
         }
         b.view = None;
-        b.send(ClientMsg::JoinRoom { code: code.clone(), class: Class::Seal, bond: 5 }).await;
+        b.send(join_room(code.clone(), Class::Seal, 5)).await;
         b.in_run().await;
         a.wait_for("Ben again", |v| v.players.len() == 2).await;
     }
@@ -1136,13 +1164,13 @@ async fn bond_reaches_the_run() {
     let dir = tempfile::tempdir().unwrap();
     let s = server(fast(on_disk(dir.path())));
     let mut a = Bot::new(&s, "Ann").await;
-    a.send(ClientMsg::CreateRoom { class: Class::Dino, extinction: 0, seed: None, public: true, daily: false, bond: 4 }).await;
+    a.send(create(Class::Dino, 4, |r| (r.extinction, r.seed, r.public, r.mode) = (0, None, true, Mode::Standard))).await;
     a.until("lobby", |b, _| b.lobby.is_some()).await;
     let code = a.lobby.as_ref().unwrap().code.clone();
-    a.send(ClientMsg::SetClass { class: Class::Ptero, bond: -3 }).await;
+    a.send(set_class(Class::Ptero, -3)).await;
     a.until("the class", |b, _| b.lobby.as_ref().is_some_and(|l| l.players[0].class == Class::Ptero)).await;
     let mut b = Bot::new(&s, "Ben").await;
-    b.send(ClientMsg::QuickPlay { class: Class::Seal, bond: 2 }).await;
+    b.send(quick_play(Class::Seal, 2)).await;
     b.until("lobby", |b, _| b.lobby.is_some()).await;
     // An older kind of message without a Bond means everything.
     let mut c = Bot::new(&s, "Cat").await;
@@ -1153,10 +1181,507 @@ async fn bond_reaches_the_run() {
     }
     a.in_run().await;
     let mut d = Bot::new(&s, "Dan").await;
-    d.send(ClientMsg::JoinRoom { code: code.clone(), class: Class::Hyrax, bond: 99 }).await;
+    d.send(join_room(code.clone(), Class::Hyrax, 99)).await;
     d.in_run().await;
     stop(s).await;
     let file: Value = serde_json::from_slice(&std::fs::read(dir.path().join(format!("rooms/{code}.json"))).unwrap()).unwrap();
     let bonds = |v: &Value| v.as_array().unwrap().iter().map(|p| p["bond"].as_i64().unwrap()).collect::<Vec<_>>();
     assert_eq!((bonds(&file["run"]["players"]), bonds(&file["header"]["seats"])), (vec![0, 2, 5, 5], vec![0, 2, 5, 5]));
+}
+
+// --------------------------------------------------------------- ways to play
+
+impl Bot {
+    fn l(&self) -> &LobbyView {
+        self.lobby.as_ref().expect("in a lobby")
+    }
+    async fn lobby(&mut self, what: &str, f: impl Fn(&LobbyView) -> bool) {
+        if self.view.is_none() && self.lobby.as_ref().is_some_and(&f) {
+            return;
+        }
+        self.until(what, |b, _| b.view.is_none() && b.lobby.as_ref().is_some_and(&f)).await;
+    }
+    async fn raw(&mut self, json: Value) {
+        self.ws.send(Message::text(json.to_string())).await.unwrap();
+    }
+    fn my_seat(&self) -> &LobbyPlayer {
+        self.l().players.iter().find(|p| p.id == self.id).unwrap()
+    }
+    fn my_summary(&self) -> &PlayerSummary {
+        self.v().players.iter().find(|p| p.id == self.id).unwrap()
+    }
+}
+
+/// Modifiers that go together, and one of the tolls.
+fn some_modifiers() -> (Vec<Id>, Id) {
+    let db = tt_core::content::content();
+    let ids: Vec<Id> = db.modifiers.keys().cloned().collect();
+    let legal = tt_core::modes::legal(db, &ids);
+    (legal.into_iter().take(3).collect(), db.modifiers.values().find(|m| m.toll).expect("a toll").id.clone())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_rules_of_a_custom_climb_are_agreed_on() {
+    let s = server(fast(Config::default()));
+    let (ids, toll) = some_modifiers();
+    let mut host = Bot::new(&s, "Host").await;
+    host.send(create(Class::Dino, 5, |r| (r.mode, r.modifiers) = (Mode::Custom, vec![ids[0].clone()]))).await;
+    host.lobby("a lobby", |l| l.mode == Mode::Custom && l.modifiers.len() == 1).await;
+    let code = host.l().code.clone();
+    let mut guest = Bot::join(&s, "Guest", Class::Seal, &code).await;
+    assert_eq!(guest.l().modifiers[0].id, ids[0], "a guest sees them at once");
+
+    // Whatever a host sends, what the lobby says is sane and is what will be played.
+    guest.ready().await;
+    host.lobby("a ready guest", |l| l.players.iter().any(|p| p.ready)).await;
+    let mut asked = vec!["nonsense".to_string(), toll.clone(), "x".repeat(2000)];
+    asked.extend(ids.iter().chain(&ids).cloned());
+    host.send(ClientMsg::SetRules { modifiers: asked, endless: true, seed: Some("[b] my seed".into()) }).await;
+    host.lobby("the rules", |l| l.modifiers.len() == ids.len()).await;
+    let l = host.l().clone();
+    assert_eq!(l.modifiers.iter().map(|m| &m.id).collect::<Vec<_>>(), ids.iter().collect::<Vec<_>>());
+    assert!(l.endless && l.seed.as_deref() == Some("BMYSEED") && l.score_pct == tt_core::modes::score_pct(tt_core::content::content(), &ids));
+    assert!(l.players.iter().all(|p| !p.ready), "everybody has to agree again");
+
+    // Pressed before the new rules can have been read.
+    guest.lobby("the rules", |l| l.modifiers.len() == ids.len()).await;
+    guest.ready().await;
+    guest.error("rules_changed").await;
+    host.ready().await;
+    host.lobby("a ready host", |l| l.players.iter().any(|p| p.ready)).await;
+    assert!(host.view.is_none());
+    // The same rules once more change nothing, so nobody has to agree again.
+    host.send(ClientMsg::SetRules { modifiers: ids.clone(), endless: true, seed: Some("BMYSEED".into()) }).await;
+    host.until("an answer", |_, m| matches!(m, ServerMsg::Lobby { .. })).await;
+    assert!(host.my_seat().ready);
+    host.send(ClientMsg::SetExtinction { level: 99 }).await;
+    host.lobby("Extinction", |l| l.extinction == 15 && l.players.iter().all(|p| !p.ready)).await;
+
+    guest.send(ClientMsg::SetRules { modifiers: vec![], endless: false, seed: None }).await;
+    guest.error("not_host").await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    for b in [&mut host, &mut guest] {
+        b.ready().await;
+    }
+    for b in [&mut host, &mut guest] {
+        b.in_run().await;
+        assert_eq!((b.v().mode, b.v().extinction, b.v().endless, b.v().seed.as_str(), &b.v().twists), (Mode::Custom, 15, true, "BMYSEED", &l.modifiers));
+    }
+    // Too late now.
+    host.send(ClientMsg::SetRules { modifiers: vec![], endless: false, seed: None }).await;
+    host.error("already_started").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_custom_has_rules_and_shared_climbs_fix_everything() {
+    let s = server(fast(Config::default()));
+    let (ids, _) = some_modifiers();
+    let ask = |mode| create(Class::Seal, 5, |r| (r.mode, r.modifiers, r.endless, r.extinction, r.seed) = (mode, ids.clone(), true, 4, Some("MINE".into())));
+    for mode in [Mode::Standard, Mode::Endless, Mode::Daily, Mode::Weekly] {
+        let mut b = Bot::new(&s, "Ann").await;
+        b.send(ask(mode)).await;
+        b.lobby("the lobby", |l| l.mode == mode).await;
+        let l = b.l().clone();
+        assert_eq!((l.endless, l.daily), (mode == Mode::Endless, mode == Mode::Daily));
+        b.send(ClientMsg::SetRules { modifiers: ids.clone(), endless: true, seed: None }).await;
+        b.error("not_custom").await;
+        if mode.shared() {
+            assert!(l.seed.is_none() && !l.modifiers.is_empty());
+            b.send(ClientMsg::SetExtinction { level: 2 }).await;
+            b.error("fixed_rules").await;
+        } else {
+            assert_eq!((l.extinction, l.seed.as_deref(), l.modifiers.len(), l.score_pct), (4, Some("MINE"), 0, 100));
+        }
+        b.ready().await;
+        b.in_run().await;
+        let v = b.v();
+        assert_eq!((v.mode, v.extinction, v.endless, &v.twists), (mode, l.extinction, l.endless, &l.modifiers), "played as shown");
+    }
+}
+
+/// Quick play is for people who have not read any rules.
+#[tokio::test(flavor = "multi_thread")]
+async fn quick_play_does_not_end_in_a_custom_room() {
+    let s = server(Config::default());
+    let mut host = Bot::new(&s, "Host").await;
+    host.send(create(Class::Dino, 5, |r| (r.mode, r.public) = (Mode::Custom, true))).await;
+    host.lobby("a lobby", |_| true).await;
+    let mut b = Bot::new(&s, "Hasty").await;
+    b.send(ClientMsg::ListRooms).await;
+    b.until("rooms", |_, m| matches!(m, ServerMsg::Rooms { rooms } if rooms.len() == 1 && rooms[0].mode == Mode::Custom)).await;
+    b.send(quick_play(Class::Seal, 5)).await;
+    b.lobby("another room", |_| true).await;
+    assert!(b.l().code != host.l().code && b.l().mode == Mode::Standard);
+}
+
+/// Ill-formed and oversized wishes: refused or trimmed, and the server lives on.
+#[tokio::test(flavor = "multi_thread")]
+async fn hostile_wishes_are_trimmed() {
+    use serde_json::json;
+    let s = server(fast(Config::default()));
+    let mut b = Bot::new(&s, "Mallory").await;
+    for bad in [
+        json!({ "t": "create_room", "class": "Dino", "public": false, "mode": "Chess" }),
+        json!({ "t": "create_room", "class": "Dino", "public": false, "modifiers": "all" }),
+        json!({ "t": "create_room", "class": "Dino", "public": false, "modifiers": [1, 2] }),
+        json!({ "t": "create_room", "class": "Dino", "public": false, "story": 5 }),
+        json!({ "t": "create_room", "class": "Dino", "public": false, "story": { "chapter": 1e99 } }),
+        json!({ "t": "create_room", "class": "Unicorn", "public": false }),
+    ] {
+        b.raw(bad).await;
+        b.error("bad_message").await;
+        tokio::time::sleep(Duration::from_millis(510)).await; // it scolds no more than twice a second
+    }
+    let flags: Vec<String> = (0..900).map(|i| format!("flag{i}")).chain(["[b]".into(), "x".repeat(500)]).collect();
+    let story = json!({ "chapter": 2_000_000_000, "flags": flags, "keepsake": true, "alt": true });
+    b.raw(json!({ "t": "create_room", "class": "Mammoth", "public": false, "mode": "Custom", "extinction": -5, "bond": -9, "loadout": "z".repeat(300), "story": story })).await;
+    b.lobby("a lobby all the same", |_| true).await;
+    assert_eq!((b.l().extinction, b.my_seat().loadout.as_str(), b.my_seat().class), (0, "mammoth_classic", Class::Mammoth));
+    b.send(ClientMsg::SetRules { modifiers: vec!["a".into(); 3000], endless: false, seed: Some("?".repeat(500)) }).await;
+    b.until("an answer", |_, m| matches!(m, ServerMsg::Lobby { .. })).await;
+    assert!(b.l().modifiers.is_empty() && b.l().seed.is_none());
+    b.ready().await;
+    b.in_run().await;
+    let story = &b.v().me.story;
+    assert!(story.chapter == 5 && story.flags.len() <= 48 && story.flags.iter().all(|f| f.starts_with("flag")), "{story:?}");
+    for c in [Command::VoteToll { index: 0 }, Command::VoteRest, Command::VoteToll { index: u32::MAX }] {
+        b.cmd(c).await;
+        b.error("not_now").await;
+    }
+}
+
+/// What the next run in the same room should know has changed with the last one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rematch_goes_by_what_is_brought_now() {
+    let s = server(fast(Config::default()));
+    let db = tt_core::content::content();
+    let other = db.loadouts_of(Class::Dino).into_iter().next_back().unwrap().clone();
+    let mut b = Bot::new(&s, "Ann").await;
+    let bring = |loadout: &str, chapter: i32| ClientMsg::SetClass {
+        class: Class::Dino,
+        bond: 5,
+        loadout: loadout.into(),
+        story: StoryProgress { chapter, flags: vec![format!("seen_{chapter}")], ..StoryProgress::default() },
+    };
+    b.send(create(Class::Dino, 0, |r| r.mode = Mode::Endless)).await;
+    b.lobby("a lobby", |_| true).await;
+    b.ready().await;
+    b.in_run().await;
+    assert_eq!((b.my_summary().loadout.as_str(), b.v().me.story.chapter), ("dino_classic", 0));
+    b.lose().await;
+    b.send(ClientMsg::ReturnToLobby).await;
+    b.lobby("the lobby", |l| l.mode == Mode::Endless && l.endless).await;
+    b.send(bring(&other.id, 2)).await;
+    b.lobby("the loadout", |l| l.players[0].loadout == other.id).await;
+    b.ready().await;
+    b.in_run().await;
+    assert_eq!((b.my_summary().loadout.as_str(), b.v().me.story.chapter, b.v().me.story.flags.clone()), (other.id.as_str(), 2, vec!["seen_2".to_string()]));
+}
+
+impl Bot {
+    async fn weekly(&mut self, class: Class) -> String {
+        self.lobby = None;
+        self.send(create(class, 0, |r| r.mode = Mode::Weekly)).await;
+        self.lobby("lobby", |l| l.mode == Mode::Weekly).await;
+        self.ready().await;
+        self.in_run().await;
+        self.v().seed.strip_prefix("WEEKLY-").unwrap().to_string()
+    }
+    async fn week(&mut self, week: &str) -> Board {
+        self.send(ClientMsg::GetWeekly { week: week.into() }).await;
+        self.until("the board", |_, m| matches!(m, ServerMsg::Weekly { .. })).await;
+        let Some(ServerMsg::Weekly { solo, party, mine, .. }) = self.log.pop() else { unreachable!() };
+        (solo, party, mine)
+    }
+    fn score(&self) -> i32 {
+        let RoomView::Over { summary, .. } = &self.v().room else { panic!("not over") };
+        summary.score
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_best_weekly_climb_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(fast(on_disk(dir.path())));
+    let mut a = Bot::new(&s, "Ann").await;
+    let week = a.weekly(Class::Dino).await;
+    assert_eq!(a.week("").await, (vec![], vec![], None));
+    a.lose().await;
+    let mut best = a.score();
+    assert_eq!(a.week(&week).await.2.unwrap().score, best);
+    // Again in the same room, trying harder; the week stays what it was.
+    for _ in 0..2 {
+        a.send(ClientMsg::ReturnToLobby).await;
+        a.lobby("the lobby", |l| l.mode == Mode::Weekly && !l.modifiers.is_empty()).await;
+        a.ready().await;
+        a.in_run().await;
+        a.play(|_| false).await;
+        best = best.max(a.score());
+        let (solo, party, mine) = a.week(&week).await;
+        assert_eq!((solo.len(), party.len(), solo[0].score, mine.unwrap().score), (1, 0, best, best));
+    }
+    // With a friend it is another board.
+    let mut b = Bot::new(&s, "Ben").await;
+    b.weekly(Class::Seal).await;
+    let code = b.v().code.clone();
+    let mut c = Bot::join(&s, "Cat", Class::Hyrax, &code).await;
+    c.send(ClientMsg::LeaveRoom).await;
+    b.wait_for("Cat to go", |v| v.players.len() == 1).await;
+    b.lose().await;
+    let (solo, party, mine) = b.week("").await;
+    assert_eq!((solo.len(), party.len(), mine.unwrap().players.len()), (1, 1, 2));
+    assert_eq!(b.board("").await, (vec![], vec![], None), "nothing to do with the day");
+
+    for bad in ["../rooms/ABCDE", "2020-W01", "2026-12-31", "2999-W01"] {
+        b.send(ClientMsg::GetWeekly { week: bad.into() }).await;
+        b.error("bad_week").await;
+    }
+    let token = a.token.clone();
+    stop(s).await;
+    let file = std::fs::read_to_string(dir.path().join(format!("weekly/{week}.json"))).unwrap();
+    assert!(!file.contains(&token));
+    let s = server(fast(on_disk(dir.path())));
+    let mut a = Bot::with_token(&s, "Ann", Some(token)).await;
+    assert_eq!(a.week(&week).await.2.unwrap().score, best);
+
+    let home = tempfile::tempdir().unwrap();
+    let h = server(fast(Config::embedded(home.path().into())));
+    let mut b = Bot::new(&h, "Home").await;
+    b.weekly(Class::Dino).await;
+    b.lose().await;
+    b.send(ClientMsg::GetWeekly { week: String::new() }).await;
+    b.error("not_offered").await;
+    assert!(!home.path().join("weekly").exists());
+}
+
+/// Rewrite a saved room while no server runs.
+fn doctor(dir: &Path, code: &str, f: impl FnOnce(&mut Value)) {
+    let path = dir.join(format!("rooms/{code}.json"));
+    let mut file: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    f(&mut file);
+    std::fs::write(&path, file.to_string()).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn rooms_of_every_kind_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(fast(on_disk(dir.path())));
+    let (ids, _) = some_modifiers();
+    let mut host = Bot::new(&s, "Host").await;
+    host.send(create(Class::Dino, 3, |r| (r.mode, r.modifiers, r.endless, r.extinction) = (Mode::Custom, ids.clone(), true, 2))).await;
+    host.lobby("a lobby", |_| true).await;
+    let story = StoryProgress { chapter: 2, flags: vec!["kind".into()], keepsake: false, alt: false };
+    host.send(ClientMsg::SetClass { class: Class::Ptero, bond: 3, loadout: String::new(), story: story.clone() }).await;
+    host.lobby("the class", |l| l.players[0].class == Class::Ptero).await;
+    let before = host.l().clone();
+    let token = host.token.clone();
+    stop(s).await;
+    let s = server(fast(on_disk(dir.path())));
+    let mut host = Bot::with_token(&s, "Host", Some(token.clone())).await;
+    host.lobby("the lobby", |_| true).await;
+    assert_eq!(host.l(), &before);
+    host.ready().await;
+    host.in_run().await;
+    assert_eq!((host.v().twists.len(), &host.v().me.story), (ids.len(), &story));
+    let before = host.v().clone();
+    stop(s).await;
+    let h = saved_runs(dir.path()).remove(0);
+    assert_eq!((h.mode, h.daily, h.modifiers, h.endless, h.loop_), (Mode::Custom, false, ids, true, 0));
+    let s = server(fast(on_disk(dir.path())));
+    let mut host = Bot::with_token(&s, "Host", Some(token.clone())).await;
+    host.in_run().await;
+    assert_eq!(host.v(), &before);
+    stop(s).await;
+
+    // As a server from before all this wrote it.
+    doctor(dir.path(), &h.code, |file| {
+        let header = file["header"].as_object_mut().unwrap();
+        for k in ["mode", "modifiers", "endless", "loop"] {
+            header.remove(k);
+        }
+        header.insert("daily".into(), true.into());
+        let seat = header["seats"][0].as_object_mut().unwrap();
+        seat.remove("loadout");
+        seat.remove("story");
+        file["run"] = Value::Null;
+    });
+    let s = server(fast(on_disk(dir.path())));
+    let mut host = Bot::with_token(&s, "Host", Some(token)).await;
+    host.lobby("an old lobby", |l| l.daily && l.mode == Mode::Daily && !l.endless).await;
+}
+
+/// Three in a room of this kind, put there by way of the save. The first two are back, the third is not yet.
+async fn gathered(dir: &Path, mode: Mode, cfg: impl Fn() -> Config, room: Value, page: Option<&str>) -> (Embedded, Bot, Bot, String) {
+    let s = server(cfg());
+    let mut a = Bot::new(&s, "Ann").await;
+    a.send(create(Class::Dino, 5, |r| (r.mode, r.seed) = (mode, Some("COUNCIL".into())))).await;
+    a.lobby("a lobby", |_| true).await;
+    let code = a.l().code.clone();
+    let mut b = Bot::join(&s, "Ben", Class::Seal, &code).await;
+    let mut c = Bot::join(&s, "Cat", Class::Hyrax, &code).await;
+    for x in [&mut a, &mut b, &mut c] {
+        x.ready().await;
+    }
+    a.in_run().await;
+    let tokens = [a, b, c].map(|x| x.token.clone());
+    stop(s).await;
+    doctor(dir, &code, |file| {
+        let run = &mut file["run"];
+        run["room"] = room;
+        run["floor"] = 3.into();
+        if run["room"].get("Toll").is_some() {
+            run["act"] = 4.into();
+        }
+        for p in run["players"].as_array_mut().unwrap() {
+            p["choices"] = Value::Array(vec![]);
+            p["here"]["page"] = page.into();
+            p["here"]["vote"] = Value::Null;
+            p["here"]["done"] = false.into();
+        }
+    });
+    let s = server(cfg());
+    let [ta, tb, tc] = tokens;
+    let mut a = Bot::with_token(&s, "Ann", Some(ta)).await;
+    let mut b = Bot::with_token(&s, "Ben", Some(tb)).await;
+    a.in_run().await;
+    b.in_run().await;
+    (s, a, b, tc)
+}
+fn council(v: &GameView) -> Option<&CouncilView> {
+    match &v.room {
+        RoomView::Event { council, .. } => council.as_ref(),
+        _ => None,
+    }
+}
+fn some_council(vote: bool) -> (Value, String) {
+    let db = tt_core::content::content();
+    let e = db
+        .events
+        .values()
+        .find(|e| matches!(&e.council, Some(Council::Vote { .. }) if vote) || matches!(&e.council, Some(Council::Secret { .. }) if !vote))
+        .expect("a council");
+    (serde_json::json!({ "Event": e.id }), e.pages[0].id.clone())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_council_outlasts_a_lost_line() {
+    for vote in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let (room, page) = some_council(vote);
+        let cfg = || fast(on_disk(dir.path()));
+        let (s, mut a, mut b, cat) = gathered(dir.path(), Mode::Standard, cfg, room, Some(&page)).await;
+        let mut c = Bot::with_token(&s, "Cat", Some(cat.clone())).await;
+        c.in_run().await;
+        assert_eq!(council(a.v()).unwrap().kind, if vote { "vote" } else { "secret" });
+
+        a.cmd(Command::PickEventOption { index: 99 }).await;
+        a.error("bad_pick").await;
+        a.cmd(Command::PickEventOption { index: 0 }).await;
+        b.wait_for("Ann's vote", |v| council(v).is_some_and(|c| c.voted.len() == 1)).await;
+        let seen = council(b.v()).unwrap();
+        assert!(seen.reveal.is_empty() && seen.mine.is_none() && seen.winner.is_none(), "nobody is told what others chose");
+        // Changing one's mind.
+        a.cmd(Command::PickEventOption { index: 1 }).await;
+        a.wait_for("the new vote", |v| council(v).is_some_and(|c| c.mine == Some(1))).await;
+        // Ann's line drops after voting: her vote is still there when she is back.
+        let token = a.token.clone();
+        drop(a);
+        b.wait_for("the drop", |v| v.players.iter().any(|p| !p.connected)).await;
+        let mut a = Bot::with_token(&s, "Ann", Some(token)).await;
+        a.in_run().await;
+        assert_eq!(council(a.v()).unwrap().mine, Some(1));
+        // Cat's drops before voting: nobody waits.
+        drop(c);
+        b.wait_for("the drop", |v| v.players.iter().any(|p| !p.connected)).await;
+        b.cmd(Command::PickEventOption { index: 1 }).await;
+        for x in [&mut a, &mut b] {
+            x.wait_for("the decision", |v| council(v).is_some_and(|c| !c.reveal.is_empty())).await;
+            let c = council(x.v()).unwrap();
+            assert_eq!((c.reveal.len(), c.winner), (2, vote.then_some(1)));
+        }
+        assert!(b.events.iter().any(|e| matches!(e, GameEvent::CouncilDecided { .. })));
+        // Cat finds it decided, and is not asked any more.
+        let mut c = Bot::with_token(&s, "Cat", Some(cat)).await;
+        c.in_run().await;
+        assert_eq!(council(c.v()).unwrap().reveal.len(), 2);
+        c.cmd(Command::PickEventOption { index: 0 }).await;
+        c.until("a refusal", |_, m| matches!(m, ServerMsg::Error { code, .. } if code != "internal")).await;
+        let games = [a, b, c].map(|mut x| {
+            tokio::spawn(async move {
+                x.play(|b| !matches!(b.v().room, RoomView::Event { .. })).await;
+            })
+        });
+        for g in games {
+            g.await.unwrap();
+        }
+    }
+}
+
+/// Somebody who fell asleep votes in the end, and nobody else is hurried.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_idle_councillor_is_voted_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let (room, page) = some_council(true);
+    let cfg = || fast(Config { afk_timeout: Duration::from_millis(1500), restart_grace: Duration::ZERO, ..on_disk(dir.path()) });
+    let (_s, mut a, mut b, _) = gathered(dir.path(), Mode::Standard, cfg, room, Some(&page)).await;
+    a.cmd(Command::PickEventOption { index: 0 }).await;
+    let ben = b.id;
+    a.until("a warning", |_, m| matches!(m, ServerMsg::TurnTimer { waiting_for, .. } if *waiting_for == [ben])).await;
+    b.wait_for("the decision", |v| council(v).is_some_and(|c| c.reveal.len() == 2)).await;
+}
+
+fn tolls() -> Value {
+    let ids: Vec<Id> = tt_core::content::content().modifiers.values().filter(|m| m.toll && !m.party_only).map(|m| m.id.clone()).take(3).collect();
+    serde_json::json!({ "Toll": ids })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_party_pays_a_toll_or_rests() {
+    for rest in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let (s, mut a, mut b, cat) = gathered(dir.path(), Mode::Endless, || fast(on_disk(dir.path())), tolls(), None).await;
+        let mut c = Bot::with_token(&s, "Cat", Some(cat.clone())).await;
+        c.in_run().await;
+        assert!(matches!(&a.v().room, RoomView::Toll { next: 1, options, votes, rest } if !options.is_empty() && votes.is_empty() && rest.is_empty()));
+        a.cmd(Command::VoteToll { index: 77 }).await;
+        a.error("bad_pick").await;
+        a.cmd(Command::VoteRest).await;
+        b.wait_for("Ann's wish", |v| matches!(&v.room, RoomView::Toll { rest, .. } if rest.len() == 1)).await;
+        b.cmd(if rest { Command::VoteRest } else { Command::VoteToll { index: 0 } }).await;
+        // Cat has a say only while she is here.
+        a.wait_for("Ben's vote", |v| matches!(&v.room, RoomView::Toll { rest, votes, .. } if rest.len() + votes.len() == 2)).await;
+        drop(c);
+        for x in [&mut a, &mut b] {
+            if rest {
+                x.wait_for("the end", |v| matches!(v.room, RoomView::Over { victory: true, .. })).await;
+            } else {
+                x.wait_for("the next loop", |v| v.loop_ == 1 && matches!(v.room, RoomView::Map)).await;
+                assert_eq!(x.v().twists.iter().filter(|t| t.toll).count(), 1);
+            }
+        }
+        let mut c = Bot::with_token(&s, "Cat", Some(cat)).await;
+        c.in_run().await;
+        assert_eq!((c.v().loop_, matches!(c.v().room, RoomView::Over { .. })), (i32::from(!rest), rest));
+        if !rest {
+            stop(s).await;
+            assert_eq!(saved_runs(dir.path())[0].loop_, 1);
+        }
+    }
+}
+
+/// An idle player goes along with the others; alone against a wish to climb on, sleep is not a wish to stop.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_idle_player_follows_at_the_crossroads() {
+    for rest in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = || fast(Config { afk_timeout: Duration::from_millis(1000), restart_grace: Duration::ZERO, ..on_disk(dir.path()) });
+        let (_s, mut a, mut b, _) = gathered(dir.path(), Mode::Endless, cfg, tolls(), None).await;
+        a.cmd(if rest { Command::VoteRest } else { Command::VoteToll { index: 1 } }).await;
+        let wanted = tolls()["Toll"][1].clone();
+        b.wait_for("the party to go on", |v| !matches!(v.room, RoomView::Toll { .. })).await;
+        match rest {
+            true => assert!(matches!(b.v().room, RoomView::Over { victory: true, .. })),
+            false => assert!(b.v().twists.iter().any(|t| wanted == t.id.as_str())),
+        }
+    }
 }

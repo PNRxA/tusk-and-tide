@@ -6,7 +6,6 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use tt_core::{
     protocol::*,
     run::{Run, RunConfig},
-    schema::Class,
 };
 
 pub type Events = Vec<GameEvent>;
@@ -33,19 +32,18 @@ fn fenced<T>(what: &str, f: impl FnOnce() -> T) -> Result<T, Fault> {
 }
 
 impl Game {
-    pub fn start(code: &str, seed: &str, extinction: i32, daily: bool, players: &[(PlayerId, String, Class, i32)]) -> Result<(Game, Events), Fault> {
+    pub fn start(cfg: RunConfig, players: &[(PlayerId, String, Climber)]) -> Result<(Game, Events), Fault> {
         fenced("start", || {
-            let cfg = RunConfig { code: code.into(), seed: seed.into(), extinction, daily };
             let mut run = Run::new(cfg);
             let mut ev = vec![];
-            for (id, name, class, bond) in players {
-                ev.extend(run.add_player_with(*id, name, *class, *bond));
+            for (id, name, climber) in players {
+                ev.extend(run.add_climber(*id, name, climber));
             }
             (Game(run), ev)
         })
     }
-    pub fn add_player(&mut self, id: PlayerId, name: &str, class: Class, bond: i32) -> Result<Events, Fault> {
-        fenced("add_player", || self.0.add_player_with(id, name, class, bond))
+    pub fn add_player(&mut self, id: PlayerId, name: &str, climber: &Climber) -> Result<Events, Fault> {
+        fenced("add_player", || self.0.add_climber(id, name, climber))
     }
     pub fn boost(&mut self, id: PlayerId, b: DevBoost) {
         let _ = fenced("boost", || self.0.dev_boost(id, b.hp, b.might));
@@ -104,6 +102,15 @@ pub fn auto_command(v: &GameView, leave: usize) -> Option<Command> {
         // The last option is by convention the polite refusal.
         RoomView::Event { options, done: false, .. } if !options.is_empty() => {
             options.iter().rposition(|o| o.enabled).map(|i| Command::PickEventOption { index: i as u32 })
+        }
+        // Where the others are going; nobody's climb ends because somebody else fell asleep.
+        RoomView::Toll { options, votes, rest, .. } => {
+            let others = v.players.iter().filter(|p| p.connected && p.id != v.me.id);
+            if !rest.is_empty() && others.clone().count() > 0 && others.clone().all(|p| rest.contains(&p.id)) {
+                return Some(Command::VoteRest);
+            }
+            let wanted = |i: u32| votes.iter().filter(|(_, x)| *x == i).count();
+            (0..options.len() as u32).rev().max_by_key(|i| wanted(*i)).map(|index| Command::VoteToll { index })
         }
         // Going on forfeits what is left. Which card to add is a matter of taste, so that one is.
         RoomView::Rewards { rewards, .. } => {

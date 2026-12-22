@@ -1,9 +1,10 @@
 //! One actor task per room: lobby, then run. It owns the engine; nothing else touches it.
 use crate::{
+    boards,
     config::Config,
-    daily,
     engine::{Events, Fault, Game, auto_command},
     hub::{Hub, lock},
+    rules::{self, RoomOptions},
     store::{Departed, RoomHeader, SAVE_FORMAT, SavedSeat},
     util,
 };
@@ -14,7 +15,7 @@ use std::{
 };
 use tokio::sync::{Notify, mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Utf8Bytes;
-use tt_core::{protocol::*, schema::Class};
+use tt_core::{protocol::*, schema::Id};
 
 /// A client's outgoing queue. Never blocks: a client that cannot keep up is dropped and may reconnect.
 #[derive(Clone)]
@@ -84,9 +85,8 @@ pub enum RoomMsg {
 pub struct Seat {
     pub id: PlayerId,
     pub name: String,
-    pub class: Class,
-    /// Bond with that class, as the client says.
-    pub bond: i32,
+    /// Class, Bond, loadout and story, as the client says, within bounds.
+    pub climber: Climber,
     pub token_hash: String,
     pub out: Option<Out>,
     pub ready: bool,
@@ -96,12 +96,11 @@ pub struct Seat {
     expected: Option<Instant>,
 }
 impl Seat {
-    pub fn new(id: PlayerId, name: String, class: Class, bond: i32, token_hash: String, out: Option<Out>) -> Seat {
+    pub fn new(id: PlayerId, name: String, climber: Climber, token_hash: String, out: Option<Out>) -> Seat {
         Seat {
             id,
             name,
-            class,
-            bond: bond.clamp(0, tt_core::bond::MAX),
+            climber: rules::clean_climber(climber),
             token_hash,
             out,
             ready: false,
@@ -131,30 +130,30 @@ impl Meta {
     }
 }
 
-pub struct RoomOptions {
-    pub extinction: i32,
-    pub seed: Option<String>,
-    pub public: bool,
-    pub daily: bool,
-}
-
 pub struct Room {
     pub code: String,
     pub meta: Arc<Mutex<Meta>>,
     opts: RoomOptions,
+    /// Seed of the day or week whose rules the lobby shows; what is played is what was shown.
+    period: Option<String>,
+    /// When the host last changed what is about to be played.
+    rules_changed: Option<Instant>,
     host: PlayerId,
     seats: Vec<Seat>,
     game: Option<Game>,
+    /// Set once the room runs. Results are entered there.
+    hub: Option<Arc<Hub>>,
     /// Last good serialised run: what gets saved, and what a crash rolls back to.
     snapshot: Option<String>,
     seq: u64,
     act: i32,
     floor: i32,
+    loop_: i32,
     over: bool,
     boosted: bool,
     /// A finished run has been offered to the leaderboard.
     recorded: bool,
-    /// Climbers of this daily run who have left it.
+    /// Climbers of this daily or weekly run who have left it.
     departed: Vec<Departed>,
     /// Connected players the party is waiting for.
     holdups: Vec<PlayerId>,
@@ -167,7 +166,8 @@ pub struct Room {
     dirty: bool,
 }
 
-const MAX_EXTINCTION: i32 = 15;
+/// Somebody who says "ready" this soon after the host has changed the rules cannot have read them.
+const RULES_READ: Duration = Duration::from_millis(500);
 
 /// How long an unfinished run is kept with nobody here. One that has barely begun is no great loss.
 pub fn unfinished_ttl(cfg: &Config, act: i32, floor: i32) -> Duration {
@@ -179,10 +179,18 @@ pub fn restore(h: RoomHeader, run: Option<String>, cfg: &Config) -> Result<Room,
     let recent = util::unix_now().saturating_sub(h.saved_at) < 600;
     let expected = |s: &SavedSeat| (recent && s.connected).then(|| Instant::now() + cfg.restart_grace);
     let game = run.as_deref().map(Game::load).transpose()?;
-    let seats: Vec<Seat> =
-        h.seats.into_iter().map(|s| Seat { expected: expected(&s), ..Seat::new(s.id, s.name, s.class, s.bond, s.token_hash, None) }).collect();
-    let mut r = Room::with_seats(h.code, RoomOptions { extinction: h.extinction, seed: h.seed, public: h.public, daily: h.daily }, h.host, seats);
-    (r.act, r.floor) = (h.act, h.floor);
+    let seats: Vec<Seat> = h
+        .seats
+        .into_iter()
+        .map(|s| Seat {
+            expected: expected(&s),
+            ..Seat::new(s.id, s.name, Climber { class: s.class, bond: s.bond, loadout: s.loadout, story: s.story }, s.token_hash, None)
+        })
+        .collect();
+    let mode = if h.daily { Mode::Daily } else { h.mode };
+    let opts = RoomOptions { extinction: h.extinction, seed: h.seed, public: h.public, mode, modifiers: h.modifiers, endless: h.endless };
+    let mut r = Room::with_seats(h.code, opts.cleaned(), h.host, seats);
+    (r.act, r.floor, r.loop_) = (h.act, h.floor, h.loop_);
     r.over = game.as_ref().is_some_and(Game::is_over);
     r.game = game;
     r.boosted = h.boosted;
@@ -194,20 +202,29 @@ pub fn restore(h: RoomHeader, run: Option<String>, cfg: &Config) -> Result<Room,
 }
 
 impl Room {
-    pub fn new(code: String, mut opts: RoomOptions, first: Seat) -> Room {
-        opts.extinction = opts.extinction.clamp(0, MAX_EXTINCTION);
-        opts.seed = opts.seed.as_deref().and_then(util::clean_seed);
+    pub fn new(code: String, opts: RoomOptions, first: Seat) -> Room {
         let host = first.id;
-        Room::with_seats(code, opts, host, vec![first])
+        Room::with_seats(code, opts.cleaned(), host, vec![first])
     }
 
     fn with_seats(code: String, opts: RoomOptions, host: PlayerId, seats: Vec<Seat>) -> Room {
-        let info =
-            RoomInfo { code: code.clone(), host: String::new(), players: 0, max_players: MAX_PLAYERS as u32, act: 0, floor: 0, extinction: 0, started: false };
+        let info = RoomInfo {
+            code: code.clone(),
+            host: String::new(),
+            players: 0,
+            max_players: MAX_PLAYERS as u32,
+            act: 0,
+            floor: 0,
+            extinction: 0,
+            started: false,
+            mode: opts.mode,
+        };
         let now = Instant::now();
         let r = Room {
             code,
             meta: Arc::new(Mutex::new(Meta { info, public: false, connected: 0, over: false, owner: None, empty_since: now, closing: false })),
+            period: opts.period(util::unix_now()),
+            rules_changed: None,
             opts,
             host,
             seats,
@@ -216,9 +233,11 @@ impl Room {
             seq: 0,
             act: 0,
             floor: 0,
+            loop_: 0,
             over: false,
             boosted: false,
             recorded: false,
+            hub: None,
             departed: vec![],
             holdups: vec![],
             holdup_since: now,
@@ -242,7 +261,8 @@ impl Room {
         m.info.players = self.seats.len() as u32;
         m.info.act = self.act;
         m.info.floor = self.floor;
-        m.info.extinction = self.opts.extinction;
+        m.info.extinction = self.rules().0;
+        m.info.mode = self.opts.mode;
         m.info.started = self.game.is_some();
     }
 
@@ -280,20 +300,37 @@ impl Room {
 
     // ------------------------------------------------------------------ lobby
 
+    /// Extinction and modifiers of the run to come.
+    fn rules(&self) -> (i32, Vec<Id>) {
+        let c = self.opts.run(&self.code, self.period.as_deref().unwrap_or(""));
+        (c.extinction, c.modifiers)
+    }
+
     fn lobby_view(&self) -> LobbyView {
+        let (extinction, modifiers) = self.rules();
+        let shared = self.opts.mode.shared();
         LobbyView {
             code: self.code.clone(),
             host: self.host,
-            players: self
-                .seats
-                .iter()
-                .map(|s| LobbyPlayer { id: s.id, name: s.name.clone(), class: s.class, ready: s.ready, connected: s.out.is_some() })
-                .collect(),
-            extinction: self.opts.extinction,
+            players: self.seats.iter().map(|s| rules::lobby_player(s.id, &s.name, &s.climber, shared, s.ready, s.out.is_some())).collect(),
+            extinction,
             public: self.opts.public,
-            daily: self.opts.daily,
+            daily: self.opts.mode == Mode::Daily,
             seed: self.opts.seed.clone(),
+            mode: self.opts.mode,
+            score_pct: rules::score_pct(&modifiers),
+            modifiers: rules::views(&modifiers),
+            endless: self.opts.endless,
         }
+    }
+
+    /// The host has changed what will be played, so everybody has to agree again.
+    fn rules_changed(&mut self) {
+        self.rules_changed = Some(Instant::now());
+        for s in &mut self.seats {
+            s.ready = false;
+        }
+        self.lobby_changed();
     }
 
     fn lobby_changed(&mut self) {
@@ -306,12 +343,13 @@ impl Room {
         if self.game.is_some() || here.peek().is_none() || !here.all(|s| s.ready) {
             return;
         }
-        let seed = if self.opts.daily { util::daily_seed(util::unix_now()) } else { self.opts.seed.clone().unwrap_or_else(|| util::random_letters(8)) };
-        let extinction = if self.opts.daily { 0 } else { self.opts.extinction };
-        let players: Vec<_> = self.seats.iter().map(|s| (s.id, s.name.clone(), s.class, s.bond)).collect();
-        match Game::start(&self.code, &seed, extinction, self.opts.daily, &players) {
+        let seed = self.period.clone().unwrap_or_else(|| util::random_letters(8));
+        let run = self.opts.run(&self.code, &seed);
+        let seed = run.seed.clone();
+        let players: Vec<_> = self.seats.iter().map(|s| (s.id, s.name.clone(), s.climber.clone())).collect();
+        match Game::start(run, &players) {
             Ok((g, ev)) => {
-                tracing::info!(code = %self.code, %seed, players = players.len(), extinction, "run started");
+                tracing::info!(code = %self.code, %seed, players = players.len(), mode = ?self.opts.mode, "run started");
                 self.game = Some(g);
                 self.over = false;
                 self.recorded = false;
@@ -383,6 +421,9 @@ impl Room {
             self.snapshot = Some(s);
             self.dirty = true;
         }
+        // Before anybody hears of the end, and asks for the board.
+        self.record();
+        let Some(g) = &self.game else { return };
         self.seq += 1;
         let mut seen: Option<Box<GameView>> = None;
         for s in &self.seats {
@@ -399,7 +440,7 @@ impl Room {
             }
         }
         if let Some(v) = seen {
-            (self.act, self.floor) = (v.act, v.floor);
+            (self.act, self.floor, self.loop_) = (v.act, v.floor, v.loop_);
             self.note_holdups();
         }
     }
@@ -493,7 +534,12 @@ impl Room {
             let floor = v.floor;
             let Some(cmd) = auto_command(&v, leave) else { break };
             let taking = if let Command::TakeReward { index } = cmd { Some(index as usize) } else { None };
-            let done = matches!(cmd, Command::EndTurn { .. } | Command::Proceed | Command::VoteNode { .. });
+            let council = matches!(v.room, RoomView::Event { council: Some(_), .. });
+            let done = match cmd {
+                Command::EndTurn { .. } | Command::Proceed | Command::VoteNode { .. } | Command::VoteToll { .. } | Command::VoteRest => true,
+                Command::PickEventOption { .. } => council,
+                _ => false,
+            };
             match self.engine(|g| g.apply(id, cmd)) {
                 Ok(ev) => all.extend(ev),
                 Err(Fault::Refused { .. }) if taking.is_some() => leave = taking.map_or(leave, |i| i + 1),
@@ -523,11 +569,11 @@ impl Room {
         if self.over {
             return Err(("run_over", "That run is already over.".into()));
         }
-        let (name, class, bond, hash) = (seat.name.clone(), seat.class, seat.bond, seat.token_hash.clone());
+        let (name, climber, hash) = (seat.name.clone(), seat.climber.clone(), seat.token_hash.clone());
         self.seats.push(seat);
         self.deserted = false;
         if self.game.is_some() {
-            match self.engine(|g| g.add_player(id, &name, class, bond)) {
+            match self.engine(|g| g.add_player(id, &name, &climber)) {
                 Ok(ev) => {
                     self.departed.retain(|d| d.token_hash != hash); // back again
                     self.boost(id, cfg);
@@ -602,8 +648,8 @@ impl Room {
         let Some(i) = self.seats.iter().position(|s| s.id == id) else { return };
         let seat = self.seats.remove(i);
         hub.unseat(id, &self.code);
-        if self.opts.daily && self.game.is_some() && !self.over && self.departed.len() < MAX_PLAYERS {
-            let player = DailyPlayer { name: seat.name.clone(), class: seat.class };
+        if self.opts.mode.shared() && self.game.is_some() && !self.over && self.departed.len() < MAX_PLAYERS {
+            let player = DailyPlayer { name: seat.name.clone(), class: seat.climber.class };
             self.departed.push(Departed { player, token_hash: seat.token_hash.clone() });
         }
         self.broadcast(&ServerMsg::Presence { player: id, name: seat.name, what: "left".into() });
@@ -667,11 +713,15 @@ impl Room {
             ClientMsg::Emote { emote } if util::EMOTES.contains(&emote.as_str()) => self.broadcast(&ServerMsg::Emote { from: id, emote }),
             ClientMsg::Emote { .. } => self.refuse(id, "unknown_emote", "There is no such emote."),
             ClientMsg::Ping { unit, node } => self.broadcast(&ServerMsg::Ping { from: id, unit, node }),
-            ClientMsg::SetClass { class, bond } if in_lobby => {
+            ClientMsg::SetClass { class, bond, loadout, story } if in_lobby => {
                 if let Some(s) = self.seat_mut(id) {
-                    (s.class, s.bond) = (class, bond.clamp(0, tt_core::bond::MAX));
+                    s.climber = rules::clean_climber(Climber { class, bond, loadout, story });
                 }
                 self.lobby_changed();
+            }
+            ClientMsg::SetReady { ready: true } if in_lobby && !is_host && self.rules_changed.is_some_and(|t| t.elapsed() < RULES_READ) => {
+                self.refuse(id, "rules_changed", "The host has just changed the rules. Have a look first.");
+                self.tell(id, &ServerMsg::Lobby { lobby: self.lobby_view() });
             }
             ClientMsg::SetReady { ready } if in_lobby => {
                 if let Some(s) = self.seat_mut(id) {
@@ -680,11 +730,17 @@ impl Room {
                 self.lobby_changed();
                 self.start_if_ready(cfg);
             }
-            ClientMsg::SetExtinction { .. } | ClientMsg::SetPublic { .. } if !is_host => self.refuse(id, "not_host", "Only the host can change that."),
-            ClientMsg::SetExtinction { level } if in_lobby => {
-                self.opts.extinction = level.clamp(0, MAX_EXTINCTION);
-                self.lobby_changed();
+            ClientMsg::SetExtinction { .. } | ClientMsg::SetPublic { .. } | ClientMsg::SetRules { .. } if !is_host => {
+                self.refuse(id, "not_host", "Only the host can change that.")
             }
+            ClientMsg::SetExtinction { .. } if in_lobby && self.opts.mode.shared() => {
+                self.refuse(id, "fixed_rules", "Everybody climbs this one at the same Extinction.");
+            }
+            ClientMsg::SetRules { .. } if in_lobby && self.opts.mode != Mode::Custom => {
+                self.refuse(id, "not_custom", "Only a Custom climb has rules to choose.");
+            }
+            ClientMsg::SetExtinction { level } if in_lobby => self.set_options(RoomOptions { extinction: level, ..self.opts.clone() }),
+            ClientMsg::SetRules { modifiers, endless, seed } if in_lobby => self.set_options(RoomOptions { modifiers, endless, seed, ..self.opts.clone() }),
             ClientMsg::SetPublic { public: true } if self.boosted => self.refuse(id, "dev_boost", "Boosted test runs stay private."),
             // Works mid-run too: open the door to strangers, or close it.
             ClientMsg::SetPublic { public } => {
@@ -701,10 +757,14 @@ impl Room {
                 self.over = false;
                 self.boosted = false;
                 self.holdups.clear();
-                (self.act, self.floor) = (0, 0);
-                // A fixed seed or the daily has been played; the next run rolls a new one.
+                (self.act, self.floor, self.loop_) = (0, 0, 0);
+                // A fixed seed or the daily has been played; the next run rolls a new one. The week can be tried again.
                 self.opts.seed = None;
-                self.opts.daily = false;
+                if self.opts.mode == Mode::Daily {
+                    self.opts.mode = Mode::Standard;
+                }
+                self.period = self.opts.period(util::unix_now());
+                self.rules_changed = None;
                 for s in &mut self.seats {
                     s.ready = false;
                 }
@@ -715,19 +775,29 @@ impl Room {
         }
     }
 
-    /// Once a Daily Climb is over, enter it on the leaderboard. Doing so again after a restart changes nothing.
-    fn record_daily(&mut self, hub: &Arc<Hub>) {
-        if !self.over || std::mem::replace(&mut self.recorded, true) || self.boosted || hub.daily.is_none() {
+    fn set_options(&mut self, opts: RoomOptions) {
+        let opts = opts.cleaned();
+        if opts == self.opts {
+            return self.lobby_changed(); // an answer all the same
+        }
+        self.opts = opts;
+        self.rules_changed();
+    }
+
+    /// Once a Daily or Weekly Climb is over, enter it on the leaderboard. Doing so again after a restart changes nothing.
+    fn record(&mut self) {
+        let Some(hub) = self.hub.clone() else { return };
+        if !self.over || std::mem::replace(&mut self.recorded, true) || self.boosted || hub.boards(self.opts.mode).is_none() {
             return;
         }
         let Some(Ok(v)) = self.game.as_ref().zip(self.seats.first()).map(|(g, s)| g.view(s.id)) else { return };
-        let RoomView::Over { victory, summary: s } = v.room else { return };
-        let Some(date) = daily::day_of_seed(&s.seed).filter(|_| s.daily) else { return };
+        let RoomView::Over { victory, summary: s, .. } = v.room else { return };
+        let Some(period) = util::period_of_seed(&s.seed).filter(|_| s.mode == self.opts.mode) else { return };
         let identities = s.players.iter().filter_map(|p| self.seat(p.id)).map(|s| s.token_hash.clone()).collect();
         // Somebody who helped and left makes it a party's result all the same.
         let players =
             s.players.iter().map(|p| DailyPlayer { name: p.name.clone(), class: p.class }).chain(self.departed.iter().map(|d| d.player.clone())).collect();
-        hub.record_daily(date, daily::Result { score: s.score, floors: s.floors, victory, players, identities });
+        hub.record(s.mode, period, boards::Result { score: s.score, floors: s.floors, victory, players, identities });
     }
 
     /// Once a second. Returns false when the room should close.
@@ -737,6 +807,12 @@ impl Room {
             let expired: Vec<PlayerId> = self.seats.iter().filter(|s| s.out.is_none() && s.gone_since.elapsed() >= cfg.lobby_grace).map(|s| s.id).collect();
             for id in expired {
                 self.leave(id, hub);
+            }
+            // Midnight: another day, other rules.
+            let period = self.opts.period(util::unix_now());
+            if period != self.period && !self.seats.is_empty() {
+                self.period = period;
+                self.rules_changed();
             }
         } else if !self.anyone_here() {
             let ttl = match self.over {
@@ -774,12 +850,16 @@ impl Room {
             code: self.code.clone(),
             host: self.host,
             public: self.opts.public,
-            daily: self.opts.daily,
+            daily: self.opts.mode == Mode::Daily,
+            mode: self.opts.mode,
+            modifiers: self.opts.modifiers.clone(),
+            endless: self.opts.endless,
             extinction: self.opts.extinction,
             seed: self.opts.seed.clone(),
             saved_at: util::unix_now(),
             act: self.act,
             floor: self.floor,
+            loop_: self.loop_,
             over: self.over,
             started: self.game.is_some(),
             boosted: self.boosted,
@@ -790,8 +870,10 @@ impl Room {
                 .map(|s| SavedSeat {
                     id: s.id,
                     name: s.name.clone(),
-                    class: s.class,
-                    bond: s.bond,
+                    class: s.climber.class,
+                    bond: s.climber.bond,
+                    loadout: s.climber.loadout.clone(),
+                    story: s.climber.story.clone(),
                     token_hash: s.token_hash.clone(),
                     connected: s.out.is_some(),
                 })
@@ -825,8 +907,9 @@ pub async fn run(mut room: Room, hub: Arc<Hub>, mut rx: mpsc::Receiver<RoomMsg>)
     if room.game.is_none() && room.anyone_here() {
         room.lobby_changed();
     }
+    room.hub = Some(hub.clone());
+    room.record();
     loop {
-        room.record_daily(&hub);
         tokio::select! {
             biased; // or the goodbyes of a shutdown would be taken for people walking out of a fight
             () = async { drop(shutdown.wait_for(|s| *s).await) } => {
@@ -859,7 +942,6 @@ pub async fn run(mut room: Room, hub: Arc<Hub>, mut rx: mpsc::Receiver<RoomMsg>)
                     Some(RoomMsg::Gone { id, conn }) => room.gone(id, conn, &hub.cfg),
                     Some(RoomMsg::Client { id, msg }) => room.client(id, msg, &hub.cfg),
                 }
-                room.record_daily(&hub); // before the room may close
                 room.publish_meta();
                 if room.seats.is_empty() {
                     return hub.close_room(&room.code, true);
@@ -872,16 +954,17 @@ pub async fn run(mut room: Room, hub: Arc<Hub>, mut rx: mpsc::Receiver<RoomMsg>)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tt_core::schema::Class;
 
     fn seat(id: PlayerId) -> (Seat, mpsc::Receiver<Utf8Bytes>) {
         let (tx, rx) = mpsc::channel(64);
-        (Seat::new(id, format!("P{id}"), Class::Dino, 5, format!("hash{id}"), Some(Out { conn: id.into(), tx, kill: Default::default() })), rx)
+        (Seat::new(id, format!("P{id}"), Climber::new(Class::Dino), format!("hash{id}"), Some(Out { conn: id.into(), tx, kill: Default::default() })), rx)
     }
 
     #[test]
     fn the_run_after_a_daily_is_an_ordinary_one() {
         let (first, _rx) = seat(1);
-        let mut r = Room::new("ABCDE".into(), RoomOptions { extinction: 0, seed: None, public: false, daily: true }, first);
+        let mut r = Room::new("ABCDE".into(), RoomOptions { mode: Mode::Daily, ..RoomOptions::default() }, first);
         let cfg = Config::default();
         r.client(1, ClientMsg::SetReady { ready: true }, &cfg);
         assert!(r.game.is_some());
@@ -894,15 +977,15 @@ mod tests {
     #[test]
     fn a_grown_bond_counts_for_the_next_run() {
         let (mut first, _rx) = seat(1);
-        first.bond = 0;
-        let mut r = Room::new("ABCDE".into(), RoomOptions { extinction: 0, seed: None, public: false, daily: false }, first);
+        first.climber.bond = 0;
+        let mut r = Room::new("ABCDE".into(), RoomOptions::default(), first);
         let cfg = Config::default();
         let bond = |r: &Room| serde_json::from_str::<serde_json::Value>(r.snapshot.as_ref().unwrap()).unwrap()["players"][0]["bond"].clone();
         r.client(1, ClientMsg::SetReady { ready: true }, &cfg);
         assert_eq!(bond(&r), 0);
         r.over = true;
         r.client(1, ClientMsg::ReturnToLobby, &cfg);
-        r.client(1, ClientMsg::SetClass { class: Class::Dino, bond: 1 }, &cfg);
+        r.client(1, ClientMsg::SetClass { class: Class::Dino, bond: 1, loadout: String::new(), story: StoryProgress::default() }, &cfg);
         r.client(1, ClientMsg::SetReady { ready: true }, &cfg);
         assert_eq!(bond(&r), 1);
     }

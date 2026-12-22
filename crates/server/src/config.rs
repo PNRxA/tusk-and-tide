@@ -88,9 +88,9 @@ pub struct Config {
     pub messages_per_sec: f64,
     /// Outgoing messages queued per client before it is considered stuck and dropped.
     pub send_queue: usize,
-    /// Keep a leaderboard of the Daily Climb.
+    /// Keep leaderboards of the Daily and Weekly Climbs.
     pub daily_board: bool,
-    /// Try again after this long when the leaderboard could not be written.
+    /// Try again after this long when a leaderboard could not be written.
     pub daily_retry: Duration,
     /// Strengthen everybody in private rooms, to test the late game.
     pub dev_boost: Option<DevBoost>,

@@ -8,8 +8,8 @@ use std::{
     sync::Arc,
 };
 use tt_core::{
-    protocol::{DailyPlayer, PlayerId},
-    schema::Class,
+    protocol::{DailyPlayer, Mode, PlayerId, StoryProgress},
+    schema::{Class, Id},
 };
 
 pub const SAVE_FORMAT: u32 = 1;
@@ -24,12 +24,17 @@ pub struct SavedSeat {
     /// Bond with the class, for what a run offers.
     #[serde(default = "tt_core::bond::everything")]
     pub bond: i32,
+    /// Loadout id; empty = the classic.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub loadout: Id,
+    #[serde(default)]
+    pub story: StoryProgress,
     /// Was here when the room was saved.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub connected: bool,
 }
 
-/// A climber who has left a daily run.
+/// A climber who has left a daily or weekly run.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Departed {
     #[serde(flatten)]
@@ -46,7 +51,15 @@ pub struct RoomHeader {
     pub code: String,
     pub host: PlayerId,
     pub public: bool,
+    /// `mode` is Daily. All that older saves say about the mode.
     pub daily: bool,
+    #[serde(default)]
+    pub mode: Mode,
+    /// Modifier ids of a Custom room.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modifiers: Vec<Id>,
+    #[serde(default)]
+    pub endless: bool,
     pub extinction: i32,
     pub seed: Option<String>,
     pub saved_at: u64,
@@ -54,6 +67,8 @@ pub struct RoomHeader {
     pub act: i32,
     #[serde(default)]
     pub floor: i32,
+    #[serde(default, rename = "loop")]
+    pub loop_: i32,
     #[serde(default)]
     pub over: bool,
     #[serde(default)]
@@ -61,7 +76,7 @@ pub struct RoomHeader {
     /// Played with the dev boost: must stay private.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub boosted: bool,
-    /// Climbers of a daily run who have left it.
+    /// Climbers of a daily or weekly run who have left it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub departed: Vec<Departed>,
     pub seats: Vec<SavedSeat>,

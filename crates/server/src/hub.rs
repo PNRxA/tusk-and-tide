@@ -1,8 +1,9 @@
 //! Shared registry: who is connected, which rooms exist. Locks are short and never held across awaits.
 use crate::{
+    boards::{self, Boards, Kind},
     config::{Config, TrustProxy},
-    daily::{self, Boards},
     room::{self, Meta, Out, RoomMsg, Seat},
+    rules::RoomOptions,
     store::Store,
     util,
 };
@@ -15,7 +16,7 @@ use std::{
     },
 };
 use tokio::sync::{Notify, mpsc, watch};
-use tt_core::protocol::{PlayerId, RoomInfo};
+use tt_core::protocol::{Mode, PlayerId, RoomInfo};
 
 #[derive(Clone)]
 pub struct RoomHandle {
@@ -72,8 +73,9 @@ pub struct Hub {
     pub store: Store,
     /// `None` = not offered.
     pub daily: Option<Boards>,
-    /// The leaderboard has something to write.
-    daily_news: Notify,
+    pub weekly: Option<Boards>,
+    /// A leaderboard has something to write.
+    board_news: Notify,
     state: Mutex<State>,
     conn_ids: AtomicU64,
     pub shutdown: watch::Sender<bool>,
@@ -97,20 +99,22 @@ impl Hub {
     /// Returns the hub and a receiver that closes once everything has shut down.
     pub fn new(cfg: Config) -> std::io::Result<(Arc<Hub>, mpsc::Receiver<()>)> {
         let store = Store::open(cfg.data_dir.as_deref())?;
-        let daily = cfg.daily_board.then(|| Boards::open(cfg.data_dir.as_deref(), util::unix_now())).transpose()?;
+        let board = |kind| cfg.daily_board.then(|| Boards::open(kind, cfg.data_dir.as_deref(), util::unix_now())).transpose();
+        let (daily, weekly) = (board(Kind::Daily)?, board(Kind::Weekly)?);
         let (alive, drained) = mpsc::channel(1);
         let hub = Arc::new(Hub {
             cfg,
             store,
             daily,
-            daily_news: Notify::new(),
+            weekly,
+            board_news: Notify::new(),
             state: Default::default(),
             conn_ids: AtomicU64::new(1),
             shutdown: watch::channel(false).0,
             alive: Mutex::new(Some(alive)),
         });
         if hub.daily.is_some() {
-            tokio::spawn(hub.clone().keep_daily());
+            tokio::spawn(hub.clone().keep_boards());
         }
         hub.restore();
         Ok((hub, drained))
@@ -317,7 +321,7 @@ impl Hub {
     }
 
     /// Returns the new room and the one the player was in before (send it a `Leave`).
-    pub fn create_room(self: &Arc<Self>, opts: room::RoomOptions, first: Seat, ip: IpAddr) -> Result<(RoomHandle, Option<RoomHandle>), &'static str> {
+    pub fn create_room(self: &Arc<Self>, opts: RoomOptions, first: Seat, ip: IpAddr) -> Result<(RoomHandle, Option<RoomHandle>), &'static str> {
         let id = first.id;
         let mut st = lock(&self.state);
         let owner = Some(util::ip_key(ip));
@@ -363,24 +367,39 @@ impl Hub {
         tracing::info!(%code, delete, "room closed");
     }
 
-    /// A Daily Climb is over: enter it on its board.
-    pub fn record_daily(&self, date: &str, r: daily::Result) {
-        let score = r.score;
-        if self.daily.as_ref().is_some_and(|d| d.record(date, r, util::unix_now())) {
-            tracing::info!(date, score, "daily result recorded");
-            self.daily_news.notify_one();
+    pub fn boards(&self, mode: Mode) -> Option<&Boards> {
+        match mode {
+            Mode::Daily => self.daily.as_ref(),
+            Mode::Weekly => self.weekly.as_ref(),
+            _ => None,
         }
     }
 
-    /// Writes the leaderboard whenever there is news, again and again if the disk refuses. `Server::run` does it once more at the end.
-    async fn keep_daily(self: Arc<Self>) {
+    /// A Daily or Weekly Climb is over: enter it on its board.
+    pub fn record(&self, mode: Mode, period: &str, r: boards::Result) {
+        let score = r.score;
+        if self.boards(mode).is_some_and(|b| b.record(period, r, util::unix_now())) {
+            tracing::info!(period, score, "result recorded");
+            self.board_news.notify_one();
+        }
+    }
+
+    /// Blocks on the disk. False if something could not be written.
+    pub fn write_boards(&self) -> bool {
+        // Both, even when the first one fails.
+        let done = [&self.daily, &self.weekly].map(|b| b.as_ref().is_none_or(Boards::write));
+        done == [true, true]
+    }
+
+    /// Writes the leaderboards whenever there is news, again and again if the disk refuses. `Server::run` does it once more at the end.
+    async fn keep_boards(self: Arc<Self>) {
         let mut shutdown = self.shutdown.subscribe();
         let work = async {
             loop {
-                self.daily_news.notified().await;
+                self.board_news.notified().await;
                 loop {
                     let hub = self.clone();
-                    if tokio::task::spawn_blocking(move || hub.daily.as_ref().is_none_or(Boards::write)).await.unwrap_or(false) {
+                    if tokio::task::spawn_blocking(move || hub.write_boards()).await.unwrap_or(false) {
                         break;
                     }
                     tokio::time::sleep(self.cfg.daily_retry).await;

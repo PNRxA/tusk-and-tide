@@ -2,7 +2,8 @@
 use crate::{
     config::TrustProxy,
     hub::{Hub, RoomHandle, Slot},
-    room::{Out, RoomMsg, RoomOptions, Seat},
+    room::{Out, RoomMsg, Seat},
+    rules::RoomOptions,
     util::{self, Bucket},
 };
 use futures_util::{SinkExt, StreamExt, stream::SplitSink};
@@ -24,7 +25,7 @@ use tokio_tungstenite::{
         protocol::{CloseFrame, WebSocketConfig, frame::coding::CloseCode},
     },
 };
-use tt_core::{protocol::*, schema::Class};
+use tt_core::protocol::*;
 
 /// For each step before a client is signed in.
 const HANDSHAKE: Duration = Duration::from_secs(5);
@@ -292,7 +293,7 @@ impl Session {
                         let bucket = match &m {
                             ClientMsg::Chat { .. } | ClientMsg::Emote { .. } | ClientMsg::Ping { .. } => Some(&mut chat),
                             ClientMsg::CreateRoom { .. } | ClientMsg::JoinRoom { .. } | ClientMsg::QuickPlay { .. } | ClientMsg::ListRooms => Some(&mut rooms),
-                            ClientMsg::GetDaily { .. } => Some(&mut boards),
+                            ClientMsg::GetDaily { .. } | ClientMsg::GetWeekly { .. } => Some(&mut boards),
                             _ => None,
                         };
                         if bucket.is_none_or(Bucket::take) {
@@ -306,7 +307,7 @@ impl Session {
                 }
             };
             // Its screen waits for an answer to every one of these.
-            let waiting = problem.is_some() && text.contains("\"get_daily\"");
+            let waiting = problem.is_some() && (text.contains("\"get_daily\"") || text.contains("\"get_weekly\""));
             if let Some((code, message)) = problem {
                 strikes += 1.0;
                 if strikes > 100.0 {
@@ -328,38 +329,37 @@ impl Session {
         }
     }
 
-    fn seat(&self, class: Class, bond: i32) -> Seat {
-        Seat::new(self.id, self.name.clone(), class, bond, self.token_hash.clone(), Some(self.out.clone()))
+    fn seat(&self, climber: Climber) -> Seat {
+        Seat::new(self.id, self.name.clone(), climber, self.token_hash.clone(), Some(self.out.clone()))
     }
 
     async fn message(&self, m: ClientMsg) {
         match m {
             ClientMsg::Heartbeat | ClientMsg::Hello { .. } => {}
             ClientMsg::ListRooms => self.out.send_msg(&ServerMsg::Rooms { rooms: self.hub.public_rooms() }),
-            ClientMsg::CreateRoom { class, extinction, seed, public, daily, bond } => {
-                self.create(self.seat(class, bond), RoomOptions { extinction, seed, public, daily }).await;
+            ClientMsg::CreateRoom { class, extinction, seed, public, mode, modifiers, endless, bond, loadout, story } => {
+                let climber = Climber { class, bond, loadout, story };
+                self.create(self.seat(climber), RoomOptions { extinction, seed, public, mode, modifiers, endless }).await;
             }
-            ClientMsg::JoinRoom { code, class, bond } => {
-                if let Err((code, message)) = self.join(&util::clean_code(&code), self.seat(class, bond)).await {
+            ClientMsg::JoinRoom { code, class, bond, loadout, story } => {
+                let climber = Climber { class, bond, loadout, story };
+                if let Err((code, message)) = self.join(&util::clean_code(&code), self.seat(climber)).await {
                     self.out.error(code, message);
                 }
             }
-            ClientMsg::QuickPlay { class, bond } => {
+            ClientMsg::QuickPlay { class, bond, loadout, story } => {
+                let climber = Climber { class, bond, loadout, story };
                 let current = self.hub.room_of(self.id).map(|r| crate::hub::lock(&r.meta).info.code.clone());
-                for r in self.hub.public_rooms().into_iter().filter(|r| Some(&r.code) != current.as_ref()).take(10) {
-                    if self.join(&r.code, self.seat(class, bond)).await.is_ok() {
+                // Strange rules are for those who have seen them: Custom rooms are only on the list.
+                for r in self.hub.public_rooms().into_iter().filter(|r| r.mode != Mode::Custom && Some(&r.code) != current.as_ref()).take(10) {
+                    if self.join(&r.code, self.seat(climber.clone())).await.is_ok() {
                         return;
                     }
                 }
-                self.create(self.seat(class, bond), RoomOptions { extinction: 0, seed: None, public: true, daily: false }).await;
+                self.create(self.seat(climber), RoomOptions { public: true, ..RoomOptions::default() }).await;
             }
-            ClientMsg::GetDaily { date } => match &self.hub.daily {
-                None => self.out.error("not_offered", "Only online servers keep a daily leaderboard."),
-                Some(d) => match d.show(&date, &self.token_hash, util::unix_now()) {
-                    Some(m) => self.out.send_msg(&m),
-                    None => self.out.error("bad_date", "There is no leaderboard for that day."),
-                },
-            },
+            ClientMsg::GetDaily { date } => self.board(Mode::Daily, &date, ("bad_date", "There is no leaderboard for that day.")),
+            ClientMsg::GetWeekly { week } => self.board(Mode::Weekly, &week, ("bad_week", "There is no leaderboard for that week.")),
             ClientMsg::LeaveRoom => {
                 // `Left` is the last word on the old room, so wait until it has fallen silent.
                 self.leave_behind(self.hub.room_of(self.id)).await;
@@ -371,6 +371,14 @@ impl Session {
                 }
                 None => self.out.error("not_in_room", "You are not in a room."),
             },
+        }
+    }
+
+    fn board(&self, mode: Mode, period: &str, unknown: (&str, &str)) {
+        match self.hub.boards(mode).map(|b| b.show(period, &self.token_hash, util::unix_now())) {
+            None => self.out.error("not_offered", "Only online servers keep a leaderboard."),
+            Some(Some(m)) => self.out.send_msg(&m),
+            Some(None) => self.out.error(unknown.0, unknown.1),
         }
     }
 

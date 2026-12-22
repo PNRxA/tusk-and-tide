@@ -4,6 +4,7 @@ use std::{
     net::{IpAddr, Ipv6Addr},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
+use tt_core::modes;
 
 pub const NAME_MAX: usize = 20;
 pub const CHAT_MAX: usize = 240;
@@ -86,10 +87,27 @@ pub fn unix_now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+/// The UTC date, "2026-12-31".
+pub fn daily_date(unix: u64) -> String {
+    let (y, m, d) = civil(unix / 86_400);
+    format!("{y:04}-{m:02}-{d:02}")
+}
 /// Everyone in the world gets the same seed until midnight UTC.
 pub fn daily_seed(unix: u64) -> String {
-    let (y, m, d) = civil(unix / 86_400);
-    format!("DAILY-{y:04}-{m:02}-{d:02}")
+    format!("{}{}", modes::DAILY, daily_date(unix))
+}
+/// The same until Sunday midnight UTC.
+pub fn weekly_seed(unix: u64) -> String {
+    modes::weekly_seed(&iso_week(unix))
+}
+/// The day or week in a seed the server wrote.
+pub fn period_of_seed(seed: &str) -> Option<&str> {
+    seed.strip_prefix(modes::DAILY).or_else(|| seed.strip_prefix(modes::WEEKLY))
+}
+
+/// The ISO week, "2026-W52": Monday to Sunday, UTC.
+pub fn iso_week(unix: u64) -> String {
+    modes::week_of((unix / 86_400) as i64)
 }
 
 /// Days since 1970-01-01 to a calendar date (Howard Hinnant's algorithm).
@@ -162,6 +180,24 @@ mod tests {
         assert_eq!(daily_seed(951_782_400), "DAILY-2000-02-29");
         assert_eq!(daily_seed(1_798_675_199), "DAILY-2026-12-30");
         assert_eq!(daily_seed(1_798_675_200), "DAILY-2026-12-31");
+    }
+
+    #[test]
+    fn weeks() {
+        let day = 86_400;
+        let sunday = 1_798_675_200 + 3 * day; // 2027-01-03
+        for (unix, week) in [
+            (0, "1970-W01"),
+            (4 * day - 1, "1970-W01"),
+            (4 * day, "1970-W02"),
+            (951_782_400, "2000-W09"),
+            (sunday - 7 * day, "2026-W52"),
+            (sunday, "2026-W53"),
+            (sunday + day - 1, "2026-W53"),
+            (sunday + day, "2027-W01"),
+        ] {
+            assert_eq!(iso_week(unix), week);
+        }
     }
 
     #[test]
