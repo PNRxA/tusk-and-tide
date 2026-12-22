@@ -8,7 +8,7 @@ signal play(card: Dictionary, target: int)
 const TOP := 256.0
 const PLAY_LINE := 236.0
 const CENTER := 304.0
-const WIDTH := 488.0
+const WIDTH := 500.0
 const CARD := Vector2(78, 108)
 
 ## The combat screen.
@@ -114,8 +114,10 @@ func drop_all_but(kept: Dictionary) -> void:
 	cancel()
 	_set_hover(null)
 	for v: CardView in _views.duplicate():
-		if not kept.has(v.card.uid):
+		if is_instance_valid(v) and not kept.has(v.card.uid):
 			remove(v.card.uid)
+			if not is_inside_tree():
+				return
 			await get_tree().create_timer(0.03).timeout
 
 ## Played without my hands (or on another copy of the game): hand it over like a normal play.
@@ -212,7 +214,10 @@ func _input(e: InputEvent) -> void:
 	if Ui.has_popup() or fight.aiming_potion():
 		_set_hover(null)
 		return
-	if e is InputEventMouseMotion:
+	if e is InputEventKey and held:
+		# While a card is up, Enter and Esc belong to it.
+		_key(e)
+	elif e is InputEventMouseMotion:
 		pointer = e.position
 		_keyboard = false
 		if held:
@@ -308,7 +313,11 @@ func cancel() -> void:
 	_keyboard = false
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if Ui.has_popup() or not e.is_pressed() or e.is_echo() or fight.aiming_potion():
+	if held == null and not Ui.has_popup() and not fight.aiming_potion():
+		_key(e)
+
+func _key(e: InputEvent) -> void:
+	if not e.is_pressed() or e.is_echo():
 		return
 	for i in 10:
 		if e.is_action_pressed("card_%d" % (i + 1)):

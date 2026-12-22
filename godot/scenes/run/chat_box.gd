@@ -4,6 +4,10 @@ extends Control
 
 const EMOTES := ["wave", "thanks", "wow", "laugh", "sad", "help", "attack", "defend"]
 
+## Top right, above most enemies.
+const W_LEFT := 420
+const WIDTH := 214
+
 var _lines: VBoxContainer
 var _input_line: LineEdit
 var _wheel: Control
@@ -12,15 +16,14 @@ func _ready() -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_lines = VBoxContainer.new()
-	_lines.position = Vector2(6, 124)
-	_lines.size = Vector2(210, 90)
-	_lines.alignment = BoxContainer.ALIGNMENT_END
+	_lines.position = Vector2(W_LEFT, 46)
+	_lines.size = Vector2(WIDTH, 10)
 	_lines.add_theme_constant_override("separation", 0)
 	_lines.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_lines)
 	_input_line = LineEdit.new()
-	_input_line.position = Vector2(6, 218)
-	_input_line.size = Vector2(210, 18)
+	_input_line.position = Vector2(W_LEFT, 26)
+	_input_line.size = Vector2(WIDTH, 18)
 	_input_line.max_length = 200
 	_input_line.placeholder_text = "Say something..."
 	_input_line.visible = false
@@ -46,11 +49,16 @@ func add_line(player: int, from: String, text: String) -> void:
 			seat = i
 	var r := Ui.rich("")
 	r.text = "[color=#%s]%s[/color] %s" % [Pal.PLAYER[seat % 4].lightened(0.25).to_html(false), TtClient.escape_bbcode(from), TtClient.escape_bbcode(text)]
-	r.custom_minimum_size.x = 210
+	r.custom_minimum_size.x = WIDTH
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(Pal.INK, 0.72)
+	back.set_content_margin_all(2)
+	back.content_margin_left = 5
+	r.add_theme_stylebox_override("normal", back)
 	r.add_theme_constant_override("outline_size", 3)
 	r.add_theme_color_override("font_outline_color", Pal.INK)
 	_lines.add_child(r)
-	while _lines.get_child_count() > 5:
+	while _lines.get_child_count() > 4:
 		_lines.get_child(0).free()
 	if not Game.is_me(player):
 		Audio.sfx("ui_hover", 8.0)

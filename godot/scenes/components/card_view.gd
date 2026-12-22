@@ -16,9 +16,8 @@ var hovered := false
 ## Halo colour; transparent for none.
 var glow := Color.TRANSPARENT: set = set_glow
 
-var _glow: TextureRect
+var _glow: NinePatchRect
 var _root: Control
-var _shade: ColorRect
 
 static func make(c: Dictionary, scale_ := 1, compact_ := false) -> CardView:
 	var v := CardView.new()
@@ -58,8 +57,13 @@ func set_glow(c: Color) -> void:
 	if _glow == null:
 		if c.a == 0.0:
 			return
-		_glow = Ui.icon(Assets.tex("cards/frames/glow.png"), Vector2(90, 120) * k)
-		_glow.stretch_mode = TextureRect.STRETCH_SCALE
+		_glow = NinePatchRect.new()
+		_glow.texture = Assets.tex("cards/frames/glow.png")
+		for m in ["left", "top", "right", "bottom"]:
+			_glow.set("patch_margin_" + m, 12)
+		_glow.size = base_size() / k + Vector2(12, 12)
+		_glow.scale = Vector2(k, k)
+		_glow.mouse_filter = MOUSE_FILTER_IGNORE
 		_glow.position = Vector2(-6, -6) * k
 		add_child(_glow)
 		move_child(_glow, 0)
@@ -116,14 +120,13 @@ func _build() -> void:
 	if pool in ["status", "curse"]:
 		kind = pool
 	_add(Assets.card(card.get("id", "")), Vector2(6, 17), Vector2(66, 40))
-	var fr := _add(Assets.frame(pool, kind), Vector2.ZERO, Vector2(78, 108))
+	var fr := Assets.frame(pool, kind)
 	if compact:
 		var at := AtlasTexture.new()
-		at.atlas = fr.texture
+		at.atlas = fr
 		at.region = Rect2(0, 0, 78, 61)
-		fr.texture = at
-		fr.custom_minimum_size = Vector2(78, 61) * k
-		fr.size = fr.custom_minimum_size
+		fr = at
+	_add(fr, Vector2.ZERO, base_size() / k)
 	var up := int(card.get("upgrades", 0)) > 0
 	var cost := int(card.get("cost", -2))
 	var name_color := Pal.GREEN if up else Pal.WHITE

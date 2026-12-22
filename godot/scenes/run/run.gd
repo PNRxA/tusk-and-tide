@@ -123,7 +123,10 @@ func _swap(view: Dictionary) -> void:
 	_party.update_view(view)
 	_music(view)
 	if not first:
-		Router.uncover()
+		if room is CombatScreen:
+			await Router.uncover()
+		else:
+			Router.uncover()
 
 func _make_room(kind: String) -> Control:
 	var path := "res://scenes/run/combat/combat.tscn" if kind == "combat" else "res://scenes/run/rooms/%s.tscn" % kind

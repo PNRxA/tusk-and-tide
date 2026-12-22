@@ -167,6 +167,10 @@ func _fight() -> void:
 		if Game.view.room.t == "combat" and room and room._i_am_ready() and room._deferred == 0:
 			await _snap("waiting")
 		return
+	if card.position.y < 250 or card.scale.x < 1.0 or not card.visible:
+		await Shot.move(self, Vector2(320, 100))
+		await _sleep(0.05)
+		return
 	plays += 1
 	var uid: int = card.card.uid
 	var targeted: bool = card.card.targeting != "None"

@@ -12,6 +12,7 @@ var lobby := {}
 ## Keep the run screen from replacing the current screen (tests with recorded views).
 var offline_view := false
 var _names := {}
+var _was_lost := false
 
 func _ready() -> void:
 	client = Client
@@ -21,9 +22,13 @@ func _ready() -> void:
 	client.error.connect(_on_error)
 	client.disconnected.connect(_on_disconnected)
 	client.reconnecting.connect(func(attempt: int, _delay: float, _why: String) -> void:
-		if attempt == 1: Ui.toast("Connection lost. Reconnecting...", "bad"))
+		if attempt == 1:
+			_was_lost = true
+			Ui.toast("Connection lost. Reconnecting...", "bad"))
 	client.connected.connect(func(_id: int, resumed: bool) -> void:
-		if resumed: Ui.toast("Welcome back.", "good"))
+		if resumed and _was_lost:
+			Ui.toast("Welcome back.", "good")
+		_was_lost = false)
 	client.achievement_unlocked.connect(func(a: Dictionary) -> void:
 		Audio.sfx("reward")
 		Ui.toast("Achievement: %s" % a.name, "gold"))

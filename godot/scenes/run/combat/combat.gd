@@ -40,6 +40,7 @@ var _latest := {}
 ## Batches with a turn change that are not played yet: until then my hand stays as it is.
 var _deferred := 0
 var _turned := false
+var _enemy_phase := false
 var _potion := {}
 var _enemy_moves := 0
 var _hover: UnitNode
@@ -304,7 +305,7 @@ func _refresh_buttons() -> void:
 	_end.texture_normal = Assets.tex("ui/end_turn_ready.png" if ready_ else "ui/end_turn_normal.png")
 	var text := "End Turn"
 	if not players_turn:
-		text = "Enemy Turn" if not _fresh else "End Turn"
+		text = "Enemy Turn" if _enemy_phase else "End Turn"
 	elif int(_latest.me) == 0:
 		text = "Watching"
 	elif _i_am_down():
@@ -327,6 +328,7 @@ func _toggle_ready() -> void:
 	if _end.disabled:
 		return
 	_hand.cancel()
+	Ui.hide_tip(_end)
 	Game.client.end_turn(not _i_am_ready())
 
 func _on_error(_code: String, _message: String) -> void:
@@ -590,7 +592,9 @@ func _event(e: Dictionary, next: Dictionary, c: Dictionary, view: Dictionary) ->
 				_banner(e.encounter, Pal.GOLD if c.tier == "Elite" else Pal.WHITE)
 				await _wait(0.7)
 		"turn_started":
-			if e.side == "players":
+			_enemy_phase = e.side != "players"
+			_refresh_buttons()
+			if not _enemy_phase:
 				await _wait(0.25)
 				for a: Dictionary in c.allies:
 					if units.has(a.id):
@@ -678,7 +682,7 @@ func _event(e: Dictionary, next: Dictionary, c: Dictionary, view: Dictionary) ->
 		"status_changed": await _status(e, u, c)
 		"popup":
 			if u:
-				Fx.float_text(_fx, u.position + u.head() + Vector2(0, -6), e.text, Pal.GOLD, "word")
+				_word(u, e.text, Pal.GOLD)
 				if e.text in ["Stunned", "Frozen"]:
 					Audio.sfx("stun")
 				await _wait(0.2)
@@ -725,6 +729,7 @@ func _event(e: Dictionary, next: Dictionary, c: Dictionary, view: Dictionary) ->
 					Fx.float_text(_fx, h.position + h.head(), "%+d gold" % e.delta, Pal.GOLD, "word")
 		"combat_won":
 			_hand.set_locked(true)
+			_hand.drop_all_but({})
 			await _wait(0.45)
 			_banner("Victory", Pal.GOLD)
 			await _wait(0.8)
@@ -828,7 +833,7 @@ func _damage(e: Dictionary, next: Dictionary) -> void:
 		Audio.sfx("hit_blocked")
 		u.sprite.flash(Pal.BLUE_LIGHT)
 		Fx.shake(1.5)
-		Fx.float_text(_fx, at + Vector2(0, -10), "Blocked", Pal.BLUE_LIGHT, "word")
+		_word(u, "Blocked", Pal.BLUE_LIGHT)
 		Fx.burst(_fx, at, [Pal.WHITE, Pal.BLUE_LIGHT, Pal.BLUE], {"count": 14, "speed": 110.0})
 	else:
 		Fx.float_text(_fx, at + Vector2(0, -10), "0", Pal.DIM)
@@ -840,6 +845,14 @@ func _damage(e: Dictionary, next: Dictionary) -> void:
 		pass
 	else:
 		await _wait(0.2)
+
+## A word over a unit. Words that come close together stack instead of covering each other.
+func _word(u: UnitNode, text: String, color: Color) -> Label:
+	var now := Time.get_ticks_msec()
+	var last: Array = u.get_meta("words", [0, 0])
+	var n: int = (int(last[1]) + 1) % 5 if now - int(last[0]) < 800 else 0
+	u.set_meta("words", [now, n])
+	return Fx.float_text(_fx, u.position + u.head() + Vector2(0, 16 - n * 13), text, color, "word", Vector2(0, -16))
 
 func _status(e: Dictionary, u: UnitNode, c: Dictionary) -> void:
 	if u == null:
@@ -862,7 +875,7 @@ func _status(e: Dictionary, u: UnitNode, c: Dictionary) -> void:
 		return
 	Audio.sfx(STATUS_SFX.get(e.status, "buff" if good else "debuff"))
 	var color := Pal.GREEN if good else Pal.VIOLET
-	var l := Fx.float_text(_fx, u.position + u.head() + Vector2(0, 8), ("%+d %s" % [e.delta, s.name]) if s.get("show_amount", true) else str(s.name), color, "word", Vector2(0, -24))
+	var l := _word(u, ("%+d %s" % [e.delta, s.name]) if s.get("show_amount", true) else str(s.name), color)
 	var i := Ui.icon(Assets.status(e.status), Vector2(12, 12))
 	i.position = Vector2(-14, 0)
 	l.add_child(i)

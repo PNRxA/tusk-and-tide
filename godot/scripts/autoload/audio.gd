@@ -85,3 +85,8 @@ func sfx(id: String, gain := 0.0, pitch := 1.0) -> void:
 	v.volume_db = float(GAIN.get(id, 0.0)) + gain
 	v.pitch_scale = pitch * randf_range(0.95, 1.06)
 	v.play()
+
+func _exit_tree() -> void:
+	for p: AudioStreamPlayer in _players + _voices:
+		p.stop()
+		p.stream = null
