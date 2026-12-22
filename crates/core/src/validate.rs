@@ -207,6 +207,7 @@ impl V<'_> {
             self.hooks(&s.hooks, false, false);
             if s.text.is_empty() { self.err("text is empty"); }
             if s.hooks.iter().any(|h| heals(&h.effects)) && !s.text.contains("{heal:") { self.err("heals: write the number as {heal:10} or {heal:n}, it is bigger on enemies in co-op"); }
+            if s.hooks.iter().any(|h| h.on.by_foes() && h.every.is_some()) && !s.text.contains("{every:") { self.err("counts hits: write the number as {every:8}, it is bigger on enemies in co-op"); }
         }
     }
 

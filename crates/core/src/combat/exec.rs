@@ -432,6 +432,8 @@ impl Fight<'_> {
         if h.when.as_ref().is_some_and(|w| !self.cond(w, &ctx)) { return; }
         let mut go = true;
         if let Some(every) = h.every {
+            // Four players land four times the hits: enemies that count them count to four times as much.
+            let every = if h.on.by_foes() { every.saturating_mul(self.look().crowd(unit)) } else { every };
             st.count += 1;
             if st.count >= every { st.count = 0; } else { go = false; }
         }

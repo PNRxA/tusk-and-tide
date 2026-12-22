@@ -541,7 +541,7 @@ impl Run {
         if let Some(p) = self.p(id) { p.here.chest_gold = p.rng.random_range(25..=50); p.here.chest_relic = relic; }
     }
 
-    fn draw_encounter(&mut self, tier: Tier) -> Option<Id> {
+    pub(crate) fn draw_encounter(&mut self, tier: Tier) -> Option<Id> {
         let act = self.act;
         let all: Vec<&EncounterDef> = self.db.encounters.values().filter(|e| e.act == act && e.region() == self.region() && e.tier == tier).collect();
         let fresh: Vec<&EncounterDef> = all.iter().filter(|e| !self.seen_fights.contains(&e.id)).copied().collect();
@@ -552,7 +552,7 @@ impl Run {
         Some(e.id.clone())
     }
 
-    fn draw_event(&mut self) -> Option<Id> {
+    pub(crate) fn draw_event(&mut self) -> Option<Id> {
         let act = self.act;
         let ok = |e: &&EventDef, seen: bool| {
             (e.acts.is_empty() || e.acts.contains(&act)) && e.region.as_deref().is_none_or(|r| r == self.region()) && !e.acts.contains(&0) && (seen || !self.seen_events.contains(&e.id))
@@ -640,7 +640,7 @@ impl Run {
         }
     }
 
-    fn next_act(&mut self) {
+    pub(crate) fn next_act(&mut self) {
         self.act += 1;
         self.fights = 0;
         self.seen_fights.clear();

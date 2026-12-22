@@ -217,6 +217,9 @@ impl<'a> Look<'a> {
     }
     pub fn heal_pct(self, unit: UnitId) -> i32 { if self.unit(unit).is_some_and(|u| u.player.is_none()) { self.c.hp_pct } else { 100 } }
 
+    /// Party size for enemies, 1 for players.
+    pub fn crowd(self, unit: UnitId) -> i32 { if self.unit(unit).is_some_and(|u| u.player.is_none()) { self.c.party.max(1) } else { 1 } }
+
     pub fn max_energy(self, unit: UnitId) -> i32 { (3 + self.sum(unit, |m| match m { Modifier::EnergyPerTurn(v) => Some(*v), _ => None })).clamp(0, 99) }
 
     /// None = X or unplayable.

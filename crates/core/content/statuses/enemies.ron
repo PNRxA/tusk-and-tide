@@ -308,7 +308,7 @@
         hooks: [
             (on: HpLost, every: 8, effects: [Apply(status: "might", amount: Stacks, to: Me)]),
         ],
-        text: "Every 8th time it loses HP, it gains {n} Might.",
+        text: "Every {every:8} times it loses HP, it gains {n} Might.",
         icon: "scar red",
     ),
     (

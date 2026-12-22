@@ -1087,3 +1087,213 @@ fn the_validator_knows_these_mistakes() {
     let e = crate::validate::validate(&c).errors;
     assert!(e.iter().any(|e| e.starts_with("card x") && e.contains("CostSelf")) && e.iter().any(|e| e.starts_with("status y") && e.contains("{heal:")));
 }
+
+// ---------------------------------------------------------------- the first expansion
+
+const MORE_STATUSES: &str = r#"[
+  (id: "altitude", name: "Altitude", kind: Buff, max: 10, modifiers: [BlockGained(1)], hooks: [(on: Attacked, when: AtLeast(Trigger, 1), effects: [Apply(status: "altitude", amount: N(-2), to: Me)])], text: "{n} of {max}", icon: "x"),
+  (id: "gust", name: "Gust", kind: Buff, decay: ClearTurnEnd, modifiers: [DrawnCost(-1)], text: "x", icon: "x"),
+  (id: "grudge", name: "Grudge", kind: Buff, hooks: [(on: HpLost, every: 2, effects: [Apply(status: "might", amount: Stacks, to: Me)])], text: "Every {every:2} times", icon: "x"),
+]"#;
+const MORE_CARDS: &str = r#"[
+  (id: "peck", name: "Peck", pool: Ptero, kind: Attack, rarity: Starter, cost: E(1), targeting: Enemy, effects: [Damage(amount: N(5))], upgrade: (cost: E(0)), art: (motif: "x")),
+  (id: "tuck_wings", name: "Tuck Wings", pool: Ptero, kind: Skill, rarity: Starter, cost: E(1), effects: [Block(amount: N(5))], upgrade: (cost: E(0)), art: (motif: "x")),
+  (id: "plain", name: "Plain", pool: Ptero, kind: Skill, rarity: Common, cost: E(1), effects: [Block(amount: N(1))], upgrade: (cost: E(0)), art: (motif: "x")),
+  (id: "fancy", name: "Fancy", pool: Ptero, kind: Skill, rarity: Common, unlock: 3, cost: E(1), effects: [Block(amount: N(1))], upgrade: (cost: E(0)), art: (motif: "x")),
+  (id: "shiny_spoon", name: "Spoon", pool: Ptero, kind: Skill, rarity: Special, cost: E(0), tags: ["shiny"], keywords: [Exhaust], effects: [Block(amount: N(1))], upgrade: (cost: E(0)), art: (motif: "x")),
+  (id: "shiny_tooth", name: "Tooth", pool: Ptero, kind: Skill, rarity: Special, cost: E(0), tags: ["shiny"], keywords: [Exhaust], effects: [Block(amount: N(1))], upgrade: (cost: E(0)), art: (motif: "x")),
+  (id: "hoard", name: "Hoard", pool: Ptero, kind: Skill, rarity: Rare, cost: E(0), effects: [AddRandom(from: Tag("shiny"), pile: Hand, count: N(3))], upgrade: (cost: E(0)), art: (motif: "x")),
+  (id: "whirl", name: "Whirl", pool: Ptero, kind: Skill, rarity: Rare, cost: E(0), effects: [Apply(status: "gust", amount: N(1), to: Me), Draw(amount: N(2)), Block(amount: CardsDrawnThisTurn)], upgrade: (cost: E(0)), art: (motif: "x")),
+  (id: "drop", name: "Drop", pool: Ptero, kind: Skill, rarity: Rare, cost: E(0), effects: [Discard(pick: Random(2)), Block(amount: Mul(CardsDiscardedThisTurn, 3))], upgrade: (cost: E(0)), art: (motif: "x")),
+  (id: "peek", name: "Peek", pool: Ptero, kind: Skill, rarity: Rare, cost: E(0), effects: [Discover(pool: Ptero, options: 10)], upgrade: (cost: E(0)), art: (motif: "x")),
+]"#;
+const MORE_ENEMIES: &str = r#"[
+  (id: "gull", name: "Gull", hp: (50, 50), moves: [(id: "rob", name: "Rob", intent: Unknown, effects: [StealCards(count: N(2))])], ai: Cycle(["rob"]), lore: ""),
+  (id: "bully", name: "Bully", hp: (100, 100), start: [("grudge", 1)], moves: [(id: "wait", name: "Wait", intent: Unknown, effects: [])], ai: Cycle(["wait"]), lore: ""),
+]"#;
+const MORE_RELICS: &str = r#"[
+  (id: "late_relic", name: "Late", pool: Neutral, rarity: Rare, unlock: 2, modifiers: [EnergyPerTurn(1)], text: "x", flavor: "", icon: ""),
+]"#;
+
+/// The fixture world with regions, a fourth hero and things to unlock.
+fn new_world() -> &'static Content {
+    static W: OnceLock<Content> = OnceLock::new();
+    W.get_or_init(|| {
+        let core = include_str!("../content/statuses/core.ron");
+        let mut fights = String::from("[");
+        for (act, home, away) in [(1, "fernwild", "saltmarsh"), (2, "frostbite", "trench"), (3, "emberpeak", "boneyard")] {
+            for (region, enemy) in [(home, "dummy"), (away, "gull")] { for tier in ["Easy", "Normal", "Elite", "Boss"] {
+                let place = if region == home { String::new() } else { format!("region: \"{region}\", ") };
+                fights += &format!("(id: \"{region}_{tier}\", name: \"x\", act: {act}, tier: {tier}, {place}enemies: [\"{enemy}\"]),");
+            } }
+        }
+        fights += "(id: \"bully\", name: \"x\", act: 1, tier: Event, enemies: [\"bully\"]), (id: \"gull\", name: \"x\", act: 1, tier: Event, enemies: [\"gull\"])]";
+        let events = r#"[ (id: "hello", name: "x", acts: [0], art: "x", pages: []), (id: "all", name: "x", art: "x", pages: []), (id: "marsh", name: "x", acts: [1], region: "saltmarsh", art: "x", pages: []) ]"#;
+        let (c, e) = Content::parse_files(&[("cards/x", CARDS), ("cards/y", MORE_CARDS), ("statuses/core", core), ("statuses/x", STATUSES), ("statuses/y", MORE_STATUSES), ("enemies/x", ENEMIES), ("enemies/y", MORE_ENEMIES),
+            ("relics/x", RELICS), ("relics/y", MORE_RELICS), ("encounters/x", &fights), ("potions/x", POTIONS), ("events/x", events)]);
+        assert!(e.is_empty(), "{e:?}");
+        c
+    })
+}
+fn new_start(seed: &str, party: u32, bond: i32, daily: bool) -> Run {
+    let mut r = Run::with_content(RunConfig { code: "T".into(), seed: seed.into(), extinction: 0, daily }, new_world());
+    for i in 1..=party { r.add_player_with(i, "Kite", Class::Ptero, bond); }
+    r
+}
+fn new_fight(party: u32, encounter: &str) -> Run { let mut r = new_start("s", party, 5, false); r.fight(Some(encounter.into())); r }
+
+#[test]
+fn acts_pick_a_region_and_stay_in_it() {
+    let mut seen = std::collections::BTreeMap::<String, i32>::new();
+    for i in 0..200 {
+        let mut r = new_start(&format!("r{i}"), 1, 5, false);
+        for act in 1..=3 {
+            let region = r.region().to_string();
+            *seen.entry(region.clone()).or_default() += 1;
+            assert_eq!(r.view(1).region, region);
+            assert_eq!(r.view(1).act_name, region_name(&region));
+            assert_eq!(r.boss, format!("{region}_Boss"));
+            for tier in [Tier::Easy, Tier::Normal, Tier::Elite] { assert_eq!(r.draw_encounter(tier).unwrap(), format!("{region}_{tier:?}")); }
+            r.seen_events.clear();
+            let events: Vec<Option<Id>> = (0..2).map(|_| r.draw_event()).collect();
+            assert_eq!(events.contains(&Some("marsh".into())), region == "saltmarsh", "act {act}: {events:?}");
+            r.next_act();
+        }
+    }
+    assert_eq!(seen.len(), 6);
+    assert!(seen.values().all(|n| (70..=130).contains(n)), "{seen:?}");
+}
+
+#[test]
+fn saves_from_before_the_expansion_load() {
+    let r = fight(2, "brute");
+    let mut old = serde_json::to_value(&r).unwrap();
+    old.as_object_mut().unwrap().remove("region");
+    for p in old["players"].as_array_mut().unwrap() { p.as_object_mut().unwrap().remove("bond"); }
+    let c = &mut old["room"]["Combat"];
+    for u in c["units"].as_array_mut().unwrap() { assert!(u.as_object_mut().unwrap().remove("loot").is_some()); }
+    for f in c["fighters"].as_array_mut().unwrap() { assert!(f.as_object_mut().unwrap().remove("drawn").is_some() && f.as_object_mut().unwrap().remove("dropped").is_some()); }
+    let back: Run = serde_json::from_value(old).unwrap();
+    assert_eq!((back.region(), back.view(1).act_name.as_str()), ("fernwild", "Fernwild"));
+    assert!(back.players.iter().all(|p| p.bond == crate::bond::MAX));
+    let old_msg = r#"{"t":"join_room","code":"ABCDE","class":"Seal"}"#;
+    assert_eq!(serde_json::from_str::<ClientMsg>(old_msg).unwrap(), ClientMsg::JoinRoom { code: "ABCDE".into(), class: Class::Seal, bond: 5 });
+}
+
+#[test]
+fn bond_decides_what_is_offered() {
+    // (sees the locked card, sees the locked relic)
+    let offers = |bond: i32, daily: bool| {
+        let mut r = new_start("bond", 1, bond, daily);
+        let (mut card, mut relic) = (false, false);
+        for _ in 0..60 {
+            card |= r.roll_cards(1, None, Some(Rarity::Common), false, 0).iter().any(|c| c.id == "fancy");
+            relic |= r.roll_relic(1, Some(Rarity::Rare), &[]).as_deref() == Some("late_relic");
+            r.stock_shop(1);
+            for s in &r.players[0].here.stock { match &s.goods { Goods::Card(c) => card |= c.id == "fancy", Goods::Relic(x) => relic |= x == "late_relic", Goods::Potion(_) => {} } }
+        }
+        r.fight(Some("fernwild_Easy".into()));
+        let c = hand(&mut r, 1, &["peek"])[0];
+        play(&mut r, 1, c, None);
+        let found = fighter(&mut r, 1).pending.as_ref().unwrap().ask.options.iter().any(|c| c.id == "fancy");
+        assert_eq!(found, card, "Discover agrees with rewards");
+        (card, relic)
+    };
+    assert_eq!(offers(0, false), (false, false));
+    assert_eq!(offers(2, false), (false, true));
+    assert_eq!(offers(3, false), (true, true));
+    assert_eq!(offers(0, true), (true, true), "a Daily Climb is the same for everyone");
+}
+
+#[test]
+fn everyone_is_offered_by_their_own_bond() {
+    let mut r = new_start("two", 1, 5, false);
+    r.add_player_with(2, "New", Class::Ptero, 0);
+    let mut seen = [false; 2];
+    for _ in 0..40 { for i in [0, 1] { seen[i] |= r.roll_cards(i as u32 + 1, None, Some(Rarity::Common), false, 0).iter().any(|c| c.id == "fancy"); } }
+    assert_eq!(seen, [true, false]);
+}
+
+#[test]
+fn bond_levels() {
+    use crate::bond::*;
+    assert_eq!([0, 149, 150, 399, 400, 2199, 2200, i32::MAX].map(level_for), [0, 0, 1, 1, 2, 4, 5, 5]);
+    assert_eq!((progress(0), progress(200), progress(-5), progress(9000)), ((0, 0, 150), (1, 50, 250), (0, 0, 150), (5, 0, 0)));
+    for class in CLASSES {
+        assert_eq!(unlocked_at(class, 0), Unlocks::default());
+        for level in 1..=MAX { let u = unlocked_at(class, level); assert!(u.cards.len() + u.relics.len() + u.potions.len() >= 4, "{class:?} {level}: {u:?}"); }
+    }
+}
+
+#[test]
+fn altitude_is_capped_adds_block_and_drops_when_hit() {
+    let mut r = new_fight(1, "fernwild_Easy");
+    let me = hero(&mut r, 1).id;
+    for _ in 0..3 { r.command_fight_apply(1, "altitude", 4); }
+    assert_eq!(hero(&mut r, 1).status("altitude"), 10);
+    let text = r.view(1);
+    let RoomView::Combat { combat: c } = text.room else { panic!() };
+    assert_eq!(c.allies[0].statuses[0].text, "10 of 10");
+    let c = hand(&mut r, 1, &["tuck_wings"])[0];
+    play(&mut r, 1, c, None);
+    assert_eq!(hero(&mut r, 1).block, 15);
+    let _ = me;
+}
+
+#[test]
+fn gust_makes_drawn_cards_cheaper_for_the_turn() {
+    let mut r = new_fight(1, "fernwild_Easy");
+    let c = hand(&mut r, 1, &["whirl"])[0];
+    play(&mut r, 1, c, None);
+    let f = fighter(&mut r, 1);
+    assert_eq!(f.hand.iter().map(|c| c.cost_turn).collect::<Vec<_>>(), [-1, 0], "one gust, one cheaper card");
+    assert_eq!((f.drawn, hero(&mut r, 1).block), (2, 2), "the opening hand does not count as drawn");
+    assert_eq!(hero(&mut r, 1).status("gust"), 0);
+    end(&mut r, 1);
+    let f = fighter(&mut r, 1);
+    assert_eq!(f.drawn, 0);
+    assert!(f.hand.iter().chain(&f.draw).chain(&f.discard).all(|c| c.cost_turn == 0));
+}
+
+#[test]
+fn discards_of_the_turn_count_and_shinies_come_at_random() {
+    let mut r = new_fight(1, "fernwild_Easy");
+    let c = hand(&mut r, 1, &["drop", "plain", "plain", "plain"])[0];
+    play(&mut r, 1, c, None);
+    assert_eq!(hero(&mut r, 1).block, 6);
+    let c = hand(&mut r, 1, &["hoard"])[0];
+    play(&mut r, 1, c, None);
+    let f = fighter(&mut r, 1);
+    assert!(f.hand.len() == 3 && f.hand.iter().all(|c| c.id.starts_with("shiny_")));
+}
+
+#[test]
+fn stolen_cards_come_back_when_the_thief_dies() {
+    let mut r = new_fight(1, "gull");
+    let count = |r: &mut Run| { let f = fighter(r, 1); f.hand.len() + f.draw.len() + f.discard.len() + f.exhaust.len() };
+    let all = count(&mut r);
+    end(&mut r, 1);
+    assert_eq!((count(&mut r), foe(&mut r, 0).loot.len()), (all - 2, 2));
+    // A second gull keeps the fight going.
+    let mut other = foe(&mut r, 0).clone();
+    (other.id, other.loot) = (99, vec![]);
+    combat(&mut r).units.push(other);
+    foe(&mut r, 0).hp = 1;
+    let it = foe(&mut r, 0).id;
+    let c = hand(&mut r, 1, &["peck"])[0];
+    let kept = count(&mut r);
+    play(&mut r, 1, c, Some(it));
+    assert_eq!((count(&mut r), fighter(&mut r, 1).hand.len()), (kept + 2, 2));
+}
+
+#[test]
+fn enemies_that_count_hits_count_per_player() {
+    // The Tyrant used to gain Might four times as fast against four players, and hit all four with it.
+    for party in [1, 2, 4] {
+        let mut r = new_fight(party, "bully");
+        let text = |r: &Run| { let RoomView::Combat { combat } = r.view(1).room else { panic!() }; combat.enemies[0].statuses[0].text.clone() };
+        assert_eq!(text(&r), format!("Every {} times", 2 * party));
+        for p in 1..=party { for _ in 0..4 { let c = hand(&mut r, p, &["peck"])[0]; play(&mut r, p, c, None); } }
+        assert_eq!(foe(&mut r, 0).status("might"), 2, "party of {party}");
+    }
+}

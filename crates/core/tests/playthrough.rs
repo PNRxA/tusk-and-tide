@@ -1,13 +1,11 @@
 //! Whole runs with the shipped content: nothing panics, stalls, leaks state or depends on luck outside the seed.
 use rand::Rng;
 use std::sync::atomic::{AtomicU32, Ordering};
-use tt_core::{bot, compendium, content, model::{Rand, stream}, protocol::*, run::*, schema::*, validate};
-
-const CLASSES: [Class; 3] = [Class::Dino, Class::Seal, Class::Hyrax];
+use tt_core::{bot, compendium, content, model::{CLASSES, Rand, stream}, protocol::*, run::*, validate};
 
 fn new_run(seed: &str, party: u32, ext: i32, daily: bool) -> Run {
     let mut r = Run::new(RunConfig { code: "TEST".into(), seed: seed.into(), extinction: ext, daily });
-    for i in 1..=party { r.add_player(i, "Bot", CLASSES[(i as usize + seed.len()) % 3]); }
+    for i in 1..=party { r.add_player(i, "Bot", CLASSES[(i as usize + seed.len()) % 4]); }
     r
 }
 fn save(r: &Run) -> String { serde_json::to_string(r).unwrap() }
@@ -70,7 +68,7 @@ fn fuzz() {
             let why = format!("{seed} step {n}");
             let ids = r.players();
             match rng.random_range(0..400) {
-                0 if ids.len() < 4 => { r.add_player(next_id, "Late", CLASSES[next_id as usize % 3]); next_id += 1; }
+                0 if ids.len() < 4 => { r.add_player(next_id, "Late", CLASSES[next_id as usize % 4]); next_id += 1; }
                 1 if ids.len() > 1 => { r.remove_player(ids[rng.random_range(0..ids.len())]); }
                 2..6 if ids.len() > 1 => { r.set_connected(ids[rng.random_range(0..ids.len())], false); }
                 6..12 => for id in ids { r.set_connected(id, true); },

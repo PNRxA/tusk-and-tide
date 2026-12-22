@@ -617,27 +617,29 @@ fn enemy_effects(db: &'static Content, v: &[Effect], live: Option<(Look, &Unit, 
 }
 
 /// Status tooltip with its numbers filled in. `{heal:10}` and `{heal:n}` are HP healed, which grow
-/// by `heal_pct` on enemies.
-pub fn status_text(d: &StatusDef, n: i32, chill_limit: i32, heal_pct: i32) -> String {
-    let mut out = String::new();
-    let mut rest = d.text.as_str();
-    while let Some((before, (what, after))) = rest.split_once("{heal:").and_then(|(a, b)| Some((a, b.split_once('}')?))) {
-        out += before;
-        out += &scale(what.parse().unwrap_or(n), heal_pct).to_string();
-        rest = after;
-    }
-    fill(&(out + rest).replace("{max}", &d.max.unwrap_or(0).to_string()), &n.to_string(), chill_limit)
+/// by `heal_pct` on enemies; `{every:8}` is a count that grows with the `crowd` hitting it.
+pub fn status_text(d: &StatusDef, n: i32, chill_limit: i32, heal_pct: i32, crowd: i32) -> String {
+    let text = tokens(&d.text, "{heal:", &|x| scale(x.parse().unwrap_or(n), heal_pct).to_string());
+    let text = tokens(&text, "{every:", &|x| (x.parse().unwrap_or(1) * crowd).to_string());
+    fill(&text.replace("{max}", &d.max.unwrap_or(0).to_string()), &n.to_string(), chill_limit)
 }
 /// The same text without a unit to scale for.
 pub fn plain_heals(text: &str) -> String {
-    let mut out = text.replace("{heal:n}", "{n}");
-    while let Some((before, (what, after))) = out.split_once("{heal:").and_then(|(a, b)| Some((a, b.split_once('}')?))) { out = format!("{before}{what}{after}"); }
-    out
+    tokens(&tokens(text, "{heal:", &|x| if x == "n" { "{n}".into() } else { x.into() }), "{every:", &|x| x.into())
+}
+fn tokens(text: &str, open: &str, f: &dyn Fn(&str) -> String) -> String {
+    let (mut out, mut rest) = (String::new(), text);
+    while let Some((before, (what, after))) = rest.split_once(open).and_then(|(a, b)| Some((a, b.split_once('}')?))) {
+        out += before;
+        out += &f(what);
+        rest = after;
+    }
+    out + rest
 }
 
 /// Put a number into a status text and drop the bits that only make sense for more than one.
 fn fill(text: &str, n: &str, chill_limit: i32) -> String {
     let t = plain_heals(text).replace("{n}", n).replace("{limit}", &chill_limit.to_string());
-    if n != "1" && n != "[b]1[/b]" { return t.replace("time(s)", "times"); }
+    if n != "1" && n != "[b]1[/b]" { return t.replace("time(s)", "times").replace("random Shiny ", "random Shinies "); }
     t.replace(&format!(", {n} times"), "").replace(&format!(" Happens {n} time(s)."), "").replace(&format!("{n} turns"), &format!("{n} turn")).replace(&format!("{n} more cards"), &format!("{n} more card"))
 }

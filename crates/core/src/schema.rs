@@ -238,7 +238,8 @@ data! {
     pub struct Hook {
         pub on: Trigger,
         #[serde(default)] pub when: Option<Cond>,
-        /// Fire only every n-th time (counter shown on the icon).
+        /// Fire only every n-th time (counter shown on the icon). On enemies, HpLost, Attacked and BlockBroken
+        /// count to n per player: write it as `{every:n}` in the text.
         #[serde(default)] pub every: Option<i32>,
         #[serde(default)] pub once_per_turn: bool,
         #[serde(default)] pub once_per_combat: bool,
@@ -484,6 +485,11 @@ data! {
         /// Scene art hint: "bg subject", see DESIGN.md.
         pub art: String,
     }
+}
+
+impl Trigger {
+    /// Set off by the other side: happens more often the more of them there are.
+    pub fn by_foes(self) -> bool { matches!(self, Trigger::HpLost | Trigger::Attacked | Trigger::BlockBroken) }
 }
 
 impl Amount {
