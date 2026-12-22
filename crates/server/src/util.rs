@@ -1,0 +1,151 @@
+//! Small pure helpers: text sanitising, codes, tokens, dates, rate limiting.
+use sha2::{Digest, Sha256};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+pub const NAME_MAX: usize = 20;
+pub const CHAT_MAX: usize = 240;
+pub const EMOTES: [&str; 8] = ["wave", "thanks", "help", "wow", "sad", "laugh", "attack", "defend"];
+/// No I, L, O (confusable) and no U/V pair: codes are read aloud.
+const CODE_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTWXYZ";
+
+fn invisible(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{00AD}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}' | '\u{3164}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}' | '\u{FFA0}' | '\u{FFF0}'..='\u{FFFB}' | '\u{E0000}'..='\u{E0FFF}')
+}
+
+/// Strip invisible/control characters, collapse whitespace, limit length.
+fn clean(s: &str, max: usize) -> String {
+    let visible: String = s.chars().take(max * 8).map(|c| if c.is_whitespace() { ' ' } else { c }).filter(|c| !invisible(*c)).collect();
+    let joined = visible.split_whitespace().collect::<Vec<_>>().join(" ");
+    joined.chars().take(max).collect::<String>().trim_end().to_string()
+}
+
+/// Names additionally lose square brackets so they can never inject BBCode.
+pub fn clean_name(s: &str) -> String {
+    let n = clean(&s.replace(['[', ']'], ""), NAME_MAX);
+    if n.is_empty() { "Traveller".into() } else { n }
+}
+
+pub fn clean_chat(s: &str) -> String {
+    clean(s, CHAT_MAX)
+}
+
+/// Seeds are case-insensitive letters, digits and dashes.
+pub fn clean_seed(s: &str) -> Option<String> {
+    let s: String = s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(24).collect::<String>().to_ascii_uppercase();
+    (!s.is_empty()).then_some(s)
+}
+
+pub fn clean_code(s: &str) -> String {
+    s.chars().filter(|c| c.is_ascii_alphanumeric()).take(8).collect::<String>().to_ascii_uppercase()
+}
+
+fn random<const N: usize>() -> [u8; N] {
+    let mut b = [0u8; N];
+    getrandom::fill(&mut b).expect("the operating system has no randomness");
+    b
+}
+
+pub fn random_letters(n: usize) -> String {
+    // Rejection sampling keeps every letter equally likely.
+    let limit = 256 - 256 % CODE_ALPHABET.len();
+    let mut out = String::with_capacity(n);
+    while out.len() < n {
+        for b in random::<16>() {
+            if (b as usize) < limit && out.len() < n {
+                out.push(CODE_ALPHABET[b as usize % CODE_ALPHABET.len()] as char);
+            }
+        }
+    }
+    out
+}
+
+pub fn new_token() -> String {
+    hex(&random::<32>())
+}
+
+/// Tokens are 256 random bits, so one plain hash is enough to make a leaked save useless for logging in.
+pub fn hash_token(token: &str) -> String {
+    hex(&Sha256::digest(token.as_bytes()))
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+pub fn unix_now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Everyone in the world gets the same seed until midnight UTC.
+pub fn daily_seed(unix: u64) -> String {
+    let (y, m, d) = civil(unix / 86_400);
+    format!("DAILY-{y:04}-{m:02}-{d:02}")
+}
+
+/// Days since 1970-01-01 to a calendar date (Howard Hinnant's algorithm).
+fn civil(days: u64) -> (u64, u64, u64) {
+    let z = days + 719_468;
+    let (era, doe) = (z / 146_097, z % 146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + u64::from(m <= 2), m, doy - (153 * mp + 2) / 5 + 1)
+}
+
+/// Token bucket.
+pub struct Bucket {
+    tokens: f64,
+    burst: f64,
+    per_sec: f64,
+    last: Instant,
+}
+impl Bucket {
+    pub fn new(per_sec: f64, burst: f64) -> Self {
+        Bucket { tokens: burst, burst, per_sec, last: Instant::now() }
+    }
+    pub fn take(&mut self) -> bool {
+        let now = Instant::now();
+        self.tokens = (self.tokens + (now - self.last).as_secs_f64() * self.per_sec).min(self.burst);
+        self.last = now;
+        let ok = self.tokens >= 1.0;
+        if ok {
+            self.tokens -= 1.0;
+        }
+        ok
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_and_chat_are_sanitised() {
+        assert_eq!(clean_name("  Pip\n\u{202E}the   [b]Great[/b] "), "Pip the bGreat/b");
+        assert_eq!(clean_name("\u{200B}\t"), "Traveller");
+        assert_eq!(clean_name(&"é".repeat(99)).chars().count(), NAME_MAX);
+        assert_eq!(clean_chat("a\0b\r\nc"), "ab c");
+        assert_eq!(clean_chat(&"x".repeat(100_000)).len(), CHAT_MAX);
+        assert_eq!(clean_seed(" my seed! "), Some("MYSEED".into()));
+        assert_eq!(clean_seed("!!"), None);
+    }
+
+    #[test]
+    fn dates() {
+        assert_eq!(daily_seed(0), "DAILY-1970-01-01");
+        assert_eq!(daily_seed(951_782_400), "DAILY-2000-02-29");
+        assert_eq!(daily_seed(1_798_675_199), "DAILY-2026-12-30");
+        assert_eq!(daily_seed(1_798_675_200), "DAILY-2026-12-31");
+    }
+
+    #[test]
+    fn codes_and_buckets() {
+        let c = random_letters(5);
+        assert!(c.len() == 5 && c.bytes().all(|b| CODE_ALPHABET.contains(&b)));
+        let mut b = Bucket::new(0.001, 2.0);
+        assert!(b.take() && b.take() && !b.take());
+    }
+}

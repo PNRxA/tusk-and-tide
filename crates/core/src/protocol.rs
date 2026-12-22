@@ -166,6 +166,8 @@ wire! {
         pub flavor: Option<String>,
         /// Hint: condition bonus currently active -> gold glow.
         pub glow: bool,
+        /// Card families shown on the type line: "bite", "egg", "fish"...
+        #[serde(default)] pub tags: Vec<String>,
     }
 
     pub struct RelicView { pub id: Id, pub name: String, pub text: String, pub flavor: String, pub rarity: Rarity, pub counter: Option<i32>, pub used_up: bool }

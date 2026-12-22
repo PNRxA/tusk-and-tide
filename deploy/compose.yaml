@@ -1,0 +1,21 @@
+# Any machine with Docker and a domain:
+#   DOMAIN=play.example.com docker compose -f deploy/compose.yaml up -d --build
+# Caddy gets the certificate; players type "play.example.com" in the game.
+services:
+  server:
+    build: ..
+    restart: unless-stopped
+    environment:
+      TT_TRUST_PROXY: "true"
+    volumes: ["tt-data:/data"]
+    stop_grace_period: 15s
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:?set DOMAIN} --to server:7777
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy-data:/data"]
+    depends_on: [server]
+volumes:
+  tt-data:
+  caddy-data:

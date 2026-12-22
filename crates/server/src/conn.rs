@@ -1,0 +1,370 @@
+//! One task per client connection: HTTP health check or WebSocket, hello, then pumping messages.
+use crate::{
+    hub::{Hub, RoomHandle},
+    room::{Out, RoomMsg, RoomOptions, Seat},
+    util::{self, Bucket},
+};
+use futures_util::{SinkExt, StreamExt, stream::SplitSink};
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use tokio::{
+    io::AsyncWriteExt,
+    net::TcpStream,
+    sync::{Notify, mpsc, oneshot},
+    time::timeout,
+};
+use tokio_tungstenite::{
+    WebSocketStream,
+    tungstenite::{
+        Message, Utf8Bytes,
+        protocol::{CloseFrame, WebSocketConfig, frame::coding::CloseCode},
+    },
+};
+use tt_core::{protocol::*, schema::Class};
+
+const HANDSHAKE: Duration = Duration::from_secs(10);
+const WRITE_STALL: Duration = Duration::from_secs(10);
+
+pub async fn handle(hub: Arc<Hub>, mut tcp: TcpStream, peer: SocketAddr) {
+    let _alive = hub.alive_guard();
+    let _ = tcp.set_nodelay(true);
+    let Ok(Some(head)) = timeout(HANDSHAKE, peek_head(&tcp)).await else { return };
+    if !header(&head, "upgrade").is_some_and(|v| v.eq_ignore_ascii_case("websocket")) {
+        let _ = timeout(HANDSHAKE, plain_http(&hub, &mut tcp, &head)).await;
+        return;
+    }
+    let ip = client_ip(&hub, &head, peer.ip());
+    if let Err(why) = hub.admit(ip) {
+        tracing::warn!(%ip, why, "connection refused");
+        let _ = timeout(HANDSHAKE, respond(&mut tcp, &head, "503 Service Unavailable", "text/plain", why)).await;
+        return;
+    }
+    let _slot = Slot { hub: hub.clone(), ip };
+    let max = hub.cfg.max_message;
+    let ws_cfg = WebSocketConfig::default().max_message_size(Some(max)).max_frame_size(Some(max)).read_buffer_size(8 * 1024);
+    match timeout(HANDSHAKE, tokio_tungstenite::accept_async_with_config(tcp, Some(ws_cfg))).await {
+        Ok(Ok(ws)) => session(hub, ws, ip).await,
+        Ok(Err(error)) => tracing::debug!(%ip, %error, "bad websocket handshake"),
+        Err(_) => {}
+    }
+}
+
+struct Slot {
+    hub: Arc<Hub>,
+    ip: IpAddr,
+}
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.hub.release(self.ip);
+    }
+}
+
+// ------------------------------------------------------------------------ http
+
+/// Look at the request head without consuming it.
+async fn peek_head(tcp: &TcpStream) -> Option<String> {
+    let mut buf = vec![0u8; 8192];
+    loop {
+        let n = tcp.peek(&mut buf).await.ok()?;
+        if n == 0 {
+            return None;
+        }
+        if buf[..n].windows(4).any(|w| w == b"\r\n\r\n") {
+            return Some(String::from_utf8_lossy(&buf[..n]).into_owned());
+        }
+        if n == buf.len() {
+            return None;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
+    head.lines().skip(1).take_while(|l| !l.is_empty()).find_map(|l| {
+        let (k, v) = l.split_once(':')?;
+        k.trim().eq_ignore_ascii_case(name).then(|| v.trim())
+    })
+}
+
+fn client_ip(hub: &Hub, head: &str, peer: IpAddr) -> IpAddr {
+    if !hub.cfg.trust_proxy {
+        return peer;
+    }
+    // The last X-Forwarded-For entry is the one our own proxy added.
+    let fwd = header(head, "fly-client-ip").or_else(|| header(head, "x-forwarded-for").and_then(|v| v.rsplit(',').next()));
+    fwd.and_then(|v| v.trim().parse().ok()).unwrap_or(peer)
+}
+
+async fn plain_http(hub: &Hub, tcp: &mut TcpStream, head: &str) -> std::io::Result<()> {
+    let path = head.split_whitespace().nth(1).unwrap_or("/");
+    match path.split('?').next().unwrap_or("/") {
+        "/health" => {
+            let (connections, rooms) = hub.counts();
+            let body = serde_json::json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION"), "protocol": PROTOCOL_VERSION, "connections": connections, "rooms": rooms });
+            respond(tcp, head, "200 OK", "application/json", &body.to_string()).await
+        }
+        "/" => respond(tcp, head, "200 OK", "text/plain", "Tusk & Tide server. Point the game at this address to play.\n").await,
+        _ => respond(tcp, head, "404 Not Found", "text/plain", "Not found\n").await,
+    }
+}
+
+async fn respond(tcp: &mut TcpStream, head: &str, status: &str, kind: &str, body: &str) -> std::io::Result<()> {
+    // Consume what was peeked, so closing the socket does not reset the connection.
+    let mut sink = vec![0u8; head.len()];
+    let _ = tcp.try_read(&mut sink);
+    let r = format!("HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    tcp.write_all(r.as_bytes()).await?;
+    tcp.shutdown().await
+}
+
+// --------------------------------------------------------------------- session
+
+type Ws = WebSocketStream<TcpStream>;
+
+/// Drain the queue to the socket; pings keep the connection and its proxies awake.
+async fn writer(mut sink: SplitSink<Ws, Message>, mut rx: mpsc::Receiver<Utf8Bytes>, every: Duration, dead: Arc<Notify>) {
+    let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
+    loop {
+        let m = tokio::select! {
+            m = rx.recv() => match m { Some(t) => Message::Text(t), None => break },
+            _ = ping.tick() => Message::Ping(Default::default()),
+        };
+        // An empty text frame is the internal signal to finish.
+        if matches!(&m, Message::Text(t) if t.is_empty()) {
+            break;
+        }
+        if !matches!(timeout(WRITE_STALL, sink.send(m)).await, Ok(Ok(()))) {
+            dead.notify_one();
+            return;
+        }
+    }
+    let bye = CloseFrame { code: CloseCode::Away, reason: "bye".into() };
+    let _ = timeout(Duration::from_secs(2), sink.send(Message::Close(Some(bye)))).await;
+}
+
+struct Session {
+    hub: Arc<Hub>,
+    out: Out,
+    id: PlayerId,
+    name: String,
+    token_hash: String,
+}
+
+async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr) {
+    let (sink, mut stream) = ws.split();
+    let (tx, rx) = mpsc::channel(hub.cfg.send_queue.max(8));
+    let out = Out { conn: hub.next_conn_id(), tx, kill: Arc::new(Notify::new()) };
+    let writer = tokio::spawn(writer(sink, rx, hub.cfg.heartbeat, out.kill.clone()));
+
+    let hello = timeout(HANDSHAKE, async {
+        while let Some(Ok(m)) = stream.next().await {
+            match m {
+                Message::Text(t) => return Some(t),
+                Message::Ping(_) | Message::Pong(_) => {}
+                _ => return None,
+            }
+        }
+        None
+    })
+    .await
+    .ok()
+    .flatten();
+
+    let me = match hello.as_deref().map(check_hello) {
+        None => None,
+        Some(Err((code, message))) => {
+            out.error(code, message);
+            None
+        }
+        Some(Ok((name, token))) => {
+            let w = hub.sign_in(token, &out);
+            out.send_msg(&ServerMsg::Welcome { player: w.id, token: w.token, version: PROTOCOL_VERSION, resumed: w.room.is_some() });
+            tracing::info!(%ip, player = w.id, %name, resumed = w.room.is_some(), "signed in");
+            if let Some(room) = &w.room {
+                let _ = room.tx.send(RoomMsg::Resume { id: w.id, out: out.clone() }).await;
+            }
+            Some(Session { hub: hub.clone(), out: out.clone(), id: w.id, name, token_hash: w.token_hash })
+        }
+    };
+
+    if let Some(me) = me {
+        me.pump(&mut stream).await;
+        if let Some(room) = hub.sign_out(me.id, out.conn) {
+            let _ = room.tx.send(RoomMsg::Gone { id: me.id, conn: out.conn }).await;
+        }
+        tracing::info!(player = me.id, "signed out");
+    }
+    // Let queued words (such as the reason for a kick) out before closing.
+    let abort = writer.abort_handle();
+    let _ = out.tx.try_send(Utf8Bytes::default());
+    if timeout(Duration::from_secs(3), writer).await.is_err() {
+        abort.abort();
+    }
+}
+
+/// The version is checked before the rest of the message is understood, so that an old client gets
+/// a useful answer whatever else has changed.
+fn check_hello(text: &str) -> Result<(String, Option<String>), (&'static str, String)> {
+    let bad = || ("bad_hello", "The first message must be a hello.".to_string());
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|_| bad())?;
+    if v["t"] != "hello" {
+        return Err(bad());
+    }
+    let theirs = v["version"].as_u64().ok_or_else(bad)?;
+    if theirs != u64::from(PROTOCOL_VERSION) {
+        let who = if theirs < u64::from(PROTOCOL_VERSION) {
+            "Your game is older than this server. Please update the game."
+        } else {
+            "Your game is newer than this server. The server needs an update."
+        };
+        return Err(("version_mismatch", format!("{who} (game protocol {theirs}, server {PROTOCOL_VERSION})")));
+    }
+    match serde_json::from_value(v) {
+        Ok(ClientMsg::Hello { name, token, .. }) => Ok((util::clean_name(&name), token.filter(|t| t.len() <= 128))),
+        _ => Err(bad()),
+    }
+}
+
+impl Session {
+    async fn pump(&self, stream: &mut futures_util::stream::SplitStream<Ws>) {
+        let rate = self.hub.cfg.messages_per_sec;
+        let (mut all, mut chat, mut rooms) = (Bucket::new(rate, rate * 2.0), Bucket::new(1.0, 5.0), Bucket::new(0.5, 6.0));
+        let mut strikes = 0.0f32;
+        let mut last_scold: Option<Instant> = None;
+        let mut shutdown = self.hub.shutdown.subscribe();
+        let silence = self.hub.cfg.heartbeat * 3;
+        loop {
+            let m = tokio::select! {
+                m = timeout(silence, stream.next()) => m,
+                _ = self.out.kill.notified() => return,
+                () = async { drop(shutdown.wait_for(|s| *s).await) } => {
+                    self.out.error("server_restarting", "The server is restarting. You will be reconnected.");
+                    return;
+                }
+            };
+            let text = match m {
+                Ok(Some(Ok(Message::Text(t)))) => t,
+                Ok(Some(Ok(Message::Ping(_) | Message::Pong(_)))) => {
+                    if all.take() {
+                        continue;
+                    } else {
+                        strikes += 1.0;
+                        if strikes > 100.0 { return } else { continue }
+                    }
+                }
+                Ok(Some(Ok(Message::Binary(_)))) => Utf8Bytes::from_static("binary"),
+                Ok(Some(Err(error))) => {
+                    tracing::debug!(player = self.id, %error, "connection error");
+                    return;
+                }
+                Ok(Some(Ok(_)) | None) | Err(_) => return,
+            };
+            let problem = if !all.take() {
+                Some(("rate_limited", "Slow down a little."))
+            } else {
+                match serde_json::from_str::<ClientMsg>(&text) {
+                    Err(_) => {
+                        strikes += 9.0; // eleven unreadable messages and you are out
+                        Some(("bad_message", "The server did not understand that."))
+                    }
+                    Ok(m) => {
+                        let bucket = match &m {
+                            ClientMsg::Chat { .. } | ClientMsg::Emote { .. } | ClientMsg::Ping { .. } => Some(&mut chat),
+                            ClientMsg::CreateRoom { .. } | ClientMsg::JoinRoom { .. } | ClientMsg::QuickPlay { .. } | ClientMsg::ListRooms => Some(&mut rooms),
+                            _ => None,
+                        };
+                        if bucket.is_none_or(Bucket::take) {
+                            strikes = (strikes - 0.2).max(0.0);
+                            self.message(m).await;
+                            None
+                        } else {
+                            Some(("rate_limited", "Slow down a little."))
+                        }
+                    }
+                }
+            };
+            if let Some((code, message)) = problem {
+                strikes += 1.0;
+                if strikes > 100.0 {
+                    tracing::warn!(player = self.id, "too many bad messages; disconnecting");
+                    self.out.error("kicked", "Too many bad messages.");
+                    return;
+                }
+                if last_scold.is_none_or(|t| t.elapsed() > Duration::from_millis(500)) {
+                    last_scold = Some(Instant::now());
+                    self.out.error(code, message);
+                }
+            }
+        }
+    }
+
+    fn seat(&self, class: Class) -> Seat {
+        Seat::new(self.id, self.name.clone(), class, self.token_hash.clone(), Some(self.out.clone()))
+    }
+
+    async fn message(&self, m: ClientMsg) {
+        match m {
+            ClientMsg::Heartbeat | ClientMsg::Hello { .. } => {}
+            ClientMsg::ListRooms => self.out.send_msg(&ServerMsg::Rooms { rooms: self.hub.public_rooms() }),
+            ClientMsg::CreateRoom { class, extinction, seed, public, daily } => {
+                self.create(class, RoomOptions { extinction, seed, public, daily }).await;
+            }
+            ClientMsg::JoinRoom { code, class } => {
+                if let Err((code, message)) = self.join(&util::clean_code(&code), class).await {
+                    self.out.error(code, message);
+                }
+            }
+            ClientMsg::QuickPlay { class } => {
+                let current = self.hub.room_of(self.id).map(|r| crate::hub::lock(&r.meta).info.code.clone());
+                for r in self.hub.public_rooms().into_iter().filter(|r| Some(&r.code) != current.as_ref()).take(10) {
+                    if self.join(&r.code, class).await.is_ok() {
+                        return;
+                    }
+                }
+                self.create(class, RoomOptions { extinction: 0, seed: None, public: true, daily: false }).await;
+            }
+            ClientMsg::LeaveRoom => {
+                if let Some(room) = self.hub.room_of(self.id) {
+                    let _ = room.tx.send(RoomMsg::Leave { id: self.id }).await;
+                    // Reflect it at once, so that a message right behind this one sees no room.
+                    let code = crate::hub::lock(&room.meta).info.code.clone();
+                    self.hub.unseat(self.id, &code);
+                }
+                self.out.send_msg(&ServerMsg::Left);
+            }
+            m => match self.hub.room_of(self.id) {
+                Some(room) => {
+                    let _ = room.tx.send(RoomMsg::Client { id: self.id, msg: m }).await;
+                }
+                None => self.out.error("not_in_room", "You are not in a room."),
+            },
+        }
+    }
+
+    async fn create(&self, class: Class, opts: RoomOptions) {
+        match self.hub.create_room(opts, self.seat(class)) {
+            Ok((_, old)) => self.leave_behind(old).await,
+            Err(m) => self.out.error("server_full", m),
+        }
+    }
+
+    async fn join(&self, code: &str, class: Class) -> Result<(), (&'static str, String)> {
+        let gone = || ("no_such_room", format!("There is no room {code}."));
+        let room = self.hub.room(code).ok_or_else(gone)?;
+        let (reply, answer) = oneshot::channel();
+        room.tx.send(RoomMsg::Join { seat: self.seat(class), reply }).await.map_err(|_| gone())?;
+        answer.await.map_err(|_| gone())??;
+        let old = self.hub.seat(self.id, code);
+        self.leave_behind(old).await;
+        Ok(())
+    }
+
+    async fn leave_behind(&self, old: Option<RoomHandle>) {
+        if let Some(old) = old {
+            let _ = old.tx.send(RoomMsg::Leave { id: self.id }).await;
+        }
+    }
+}

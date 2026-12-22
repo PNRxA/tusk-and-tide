@@ -1,0 +1,533 @@
+//! Real servers, real sockets, bots that know only the public protocol.
+use futures_util::{SinkExt, StreamExt};
+use serde_json::Value;
+use std::{path::Path, time::Duration};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+    time::{Instant, timeout},
+};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
+use tt_core::{protocol::*, schema::*};
+use tt_server::{Config, Embedded, saved_runs};
+
+fn server(cfg: Config) -> Embedded {
+    Embedded::start_with("127.0.0.1:0".parse().unwrap(), cfg).unwrap()
+}
+fn on_disk(dir: &Path) -> Config {
+    Config { data_dir: Some(dir.into()), ..Config::default() }
+}
+
+struct Bot {
+    ws: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    id: PlayerId,
+    token: String,
+    resumed: bool,
+    lobby: Option<LobbyView>,
+    view: Option<GameView>,
+    events: Vec<GameEvent>,
+    /// Every message other than lobbies and updates.
+    log: Vec<ServerMsg>,
+}
+
+impl Bot {
+    async fn new(s: &Embedded, name: &str) -> Bot {
+        Bot::with_token(s, name, None).await
+    }
+    async fn with_token(s: &Embedded, name: &str, token: Option<String>) -> Bot {
+        let (ws, _) = connect_async(format!("ws://{}", s.addr())).await.unwrap();
+        let mut b = Bot { ws, id: 0, token: String::new(), resumed: false, lobby: None, view: None, events: vec![], log: vec![] };
+        b.send(ClientMsg::Hello { version: PROTOCOL_VERSION, name: name.into(), token }).await;
+        match b.recv().await {
+            Some(ServerMsg::Welcome { player, token, resumed, version }) => {
+                assert_eq!(version, PROTOCOL_VERSION);
+                (b.id, b.token, b.resumed) = (player, token, resumed);
+            }
+            m => panic!("expected a welcome, got {m:?}"),
+        }
+        b
+    }
+    async fn send(&mut self, m: ClientMsg) {
+        self.ws.send(Message::text(serde_json::to_string(&m).unwrap())).await.unwrap();
+    }
+    async fn cmd(&mut self, cmd: Command) {
+        self.send(ClientMsg::Cmd { cmd }).await;
+    }
+    /// Next protocol message; `None` once the connection is closed.
+    async fn recv(&mut self) -> Option<ServerMsg> {
+        loop {
+            match timeout(Duration::from_secs(20), self.ws.next()).await.expect("the server went quiet") {
+                Some(Ok(Message::Text(t))) => {
+                    let m: ServerMsg = serde_json::from_str(&t).unwrap_or_else(|e| panic!("{e}: {t}"));
+                    match &m {
+                        ServerMsg::Lobby { lobby } => (self.lobby, self.view) = (Some(lobby.clone()), None),
+                        ServerMsg::Update { events, view, .. } => {
+                            self.view = Some(*view.clone());
+                            self.events.extend(events.iter().cloned());
+                        }
+                        _ => self.log.push(m.clone()),
+                    }
+                    return Some(m);
+                }
+                Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+                Some(Ok(Message::Close(_)) | Err(_)) | None => return None,
+                Some(Ok(m)) => panic!("unexpected frame {m:?}"),
+            }
+        }
+    }
+    async fn until(&mut self, what: &str, mut f: impl FnMut(&Bot, &ServerMsg) -> bool) {
+        let end = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < end {
+            let m = self.recv().await.unwrap_or_else(|| panic!("closed while waiting for {what}; log: {:?}", self.log));
+            if f(self, &m) {
+                return;
+            }
+        }
+        panic!("timed out waiting for {what}");
+    }
+    async fn error(&mut self, code: &str) {
+        self.until(code, |_, m| matches!(m, ServerMsg::Error { code: c, .. } if c == code)).await;
+    }
+    async fn create(&mut self, class: Class, seed: &str, public: bool) -> String {
+        self.send(ClientMsg::CreateRoom { class, extinction: 0, seed: Some(seed.into()), public, daily: false }).await;
+        self.until("lobby", |_, m| matches!(m, ServerMsg::Lobby { .. })).await;
+        self.lobby.as_ref().unwrap().code.clone()
+    }
+    async fn ready(&mut self) {
+        self.send(ClientMsg::SetReady { ready: true }).await;
+    }
+    async fn in_run(&mut self) {
+        self.until("the run", |b, _| b.view.is_some()).await;
+    }
+    async fn run_with(s: &Embedded, name: &str, class: Class, seed: &str) -> (Bot, String) {
+        let mut b = Bot::new(s, name).await;
+        let code = b.create(class, seed, false).await;
+        b.ready().await;
+        b.in_run().await;
+        (b, code)
+    }
+    async fn join(s: &Embedded, name: &str, class: Class, code: &str) -> Bot {
+        let mut b = Bot::new(s, name).await;
+        b.send(ClientMsg::JoinRoom { code: code.to_lowercase(), class }).await;
+        b.until("the room", |b, _| b.view.is_some() || b.lobby.is_some()).await;
+        b
+    }
+    fn v(&self) -> &GameView {
+        self.view.as_ref().expect("in a run")
+    }
+    fn i_am_ready(&self) -> bool {
+        self.v().players.iter().any(|p| p.id == self.id && p.ready)
+    }
+
+    /// A simple but sincere player. `None` = nothing to do but wait.
+    fn think(&self) -> Option<Command> {
+        let v = self.v();
+        if let Some(c) = &v.me.choice {
+            return Some(Command::Choose { picks: (0..c.max.min(c.options.len() as i32).max(c.min) as u32).collect() });
+        }
+        if self.i_am_ready() {
+            return None;
+        }
+        Some(match &v.room {
+            RoomView::Map => Command::VoteNode { node: v.map.options[self.id as usize % v.map.options.len()] },
+            RoomView::Combat { combat } => {
+                let foe = combat.enemies.iter().filter(|e| e.alive).min_by_key(|e| e.hp).map(|e| e.id);
+                let friend = combat.allies.iter().find(|a| a.alive && a.id != combat.me).map(|a| a.id);
+                combat
+                    .hand
+                    .iter()
+                    .filter(|c| c.playable)
+                    .find_map(|c| {
+                        let target = match c.targeting {
+                            Targeting::None => None,
+                            Targeting::Enemy => Some(foe?),
+                            Targeting::Ally => Some(friend?),
+                            Targeting::Player => Some(combat.me),
+                        };
+                        Some(Command::PlayCard { card: c.uid, target })
+                    })
+                    .unwrap_or(Command::EndTurn { ready: true })
+            }
+            RoomView::Rewards { rewards, .. } if !rewards.is_empty() && !matches!(&rewards[0], RewardView::Potion { .. }) => Command::TakeReward { index: 0 },
+            RoomView::Rest { actions, taken: false } if actions.iter().any(|a| a.enabled) => Command::Rest { action: actions.iter().find(|a| a.enabled).unwrap().action.clone() },
+            RoomView::Event { options, done: false, .. } if options.iter().any(|o| o.enabled) => {
+                Command::PickEventOption { index: options.iter().rposition(|o| o.enabled).unwrap() as u32 }
+            }
+            RoomView::Treasure { opened: false, .. } => Command::OpenChest,
+            RoomView::Over { .. } => return None,
+            _ => Command::Proceed,
+        })
+    }
+
+    /// Play until the condition holds, the run is over, or the time is up.
+    async fn play(&mut self, mut enough: impl FnMut(&Bot) -> bool) {
+        let end = Instant::now() + Duration::from_secs(60);
+        let mut refused = 0;
+        loop {
+            if enough(self) || matches!(self.v().room, RoomView::Over { .. }) {
+                return;
+            }
+            assert!(Instant::now() < end, "play timed out on floor {} in {:?}", self.v().floor, std::mem::discriminant(&self.v().room));
+            if let Some(c) = self.think() {
+                let c = if refused > 3 { if matches!(self.v().room, RoomView::Combat { .. }) { Command::EndTurn { ready: true } } else { Command::Proceed } } else { c };
+                self.cmd(c.clone()).await;
+                // Our own answer is the next update or error.
+                loop {
+                    match self.recv().await.expect("still connected") {
+                        ServerMsg::Update { .. } => {
+                            refused = 0;
+                            break;
+                        }
+                        ServerMsg::Error { code, message } => {
+                            refused += 1;
+                            assert!(refused < 8, "stuck: {code} {message} after {c:?}");
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+            } else {
+                self.until("an update", |_, m| matches!(m, ServerMsg::Update { .. })).await;
+            }
+        }
+    }
+    async fn wait_for(&mut self, what: &str, f: impl Fn(&GameView) -> bool) {
+        if self.view.as_ref().is_some_and(&f) {
+            return;
+        }
+        self.until(what, |b, _| b.view.as_ref().is_some_and(&f)).await;
+    }
+}
+
+/// Fast bots need a looser speed limit.
+fn fast(mut c: Config) -> Config {
+    c.messages_per_sec = 100_000.0;
+    c
+}
+
+fn connected(v: &GameView, id: PlayerId) -> Option<bool> {
+    v.players.iter().find(|p| p.id == id).map(|p| p.connected)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_solo_run_can_be_played() {
+    let s = server(fast(Config::default()));
+    let (mut b, code) = Bot::run_with(&s, "Pip", Class::Hyrax, "solo").await;
+    assert_eq!((b.v().code.as_str(), b.v().seed.as_str()), (code.as_str(), "SOLO"));
+    b.play(|b| b.v().floor >= 5).await;
+    println!("floor {}, {} events", b.v().floor, b.events.len());
+    assert!(b.events.iter().any(|e| matches!(e, GameEvent::CardPlayed { .. })));
+    assert!(b.v().floor >= 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn four_bots_play_to_the_end_and_go_again() {
+    let s = server(fast(Config::default()));
+    let mut host = Bot::new(&s, "Rexa").await;
+    let code = host.create(Class::Dino, "party", true).await;
+    let mut bots = vec![host];
+    for (n, c) in [("Marlow", Class::Seal), ("Pip", Class::Hyrax), ("Pop", Class::Hyrax)] {
+        bots.push(Bot::join(&s, n, c, &code).await);
+    }
+    // Room for four, not five.
+    let mut fifth = Bot::new(&s, "Fifth").await;
+    fifth.send(ClientMsg::JoinRoom { code: code.clone(), class: Class::Dino }).await;
+    fifth.error("room_full").await;
+
+    for b in &mut bots {
+        b.ready().await;
+    }
+    let games: Vec<_> = bots
+        .into_iter()
+        .map(|mut b| {
+            tokio::spawn(async move {
+                b.in_run().await;
+                assert_eq!(b.v().players.len(), 4);
+                b.play(|_| false).await;
+                b
+            })
+        })
+        .collect();
+    let mut bots = vec![];
+    for g in games {
+        bots.push(g.await.unwrap());
+    }
+    let RoomView::Over { summary, victory } = &bots[0].v().room else { panic!("not over") };
+    println!("four bots: victory={victory}, floors={}, score={}", summary.floors, summary.score);
+    assert_eq!(summary.players.len(), 4);
+    assert!(summary.floors >= 1);
+
+    bots[1].send(ClientMsg::ReturnToLobby).await;
+    for b in &mut bots {
+        b.until("the lobby", |b, _| b.lobby.is_some() && b.view.is_none()).await;
+        assert_eq!(b.lobby.as_ref().unwrap().players.len(), 4);
+        b.ready().await;
+    }
+    for b in &mut bots {
+        b.wait_for("a second run", |v| v.floor == 0).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn joining_in_the_middle_of_a_fight() {
+    let s = server(fast(Config::default()));
+    let (mut a, code) = Bot::run_with(&s, "Rexa", Class::Dino, "dropin").await;
+    a.play(|b| matches!(b.v().room, RoomView::Combat { .. })).await;
+    let mut b = Bot::join(&s, "Marlow", Class::Seal, &code).await;
+    assert_eq!(b.v().players.len(), 2);
+    let floor = a.v().floor;
+    a.wait_for("the friend", |v| v.players.len() == 2).await;
+    assert!(a.log.iter().any(|m| matches!(m, ServerMsg::Presence { what, name, .. } if what == "joined" && name == "Marlow")));
+    // Both play on, and both get somewhere.
+    let t = tokio::spawn(async move {
+        b.play(|b| b.v().floor > floor + 1).await;
+        b
+    });
+    a.play(|b| b.v().floor > floor + 1).await;
+    let b = t.await.unwrap();
+    assert!(b.events.iter().any(|e| matches!(e, GameEvent::CardPlayed { player, .. } if *player == b.id)), "the joiner played cards");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reconnecting_resumes_the_seat_and_nobody_waits() {
+    let s = server(fast(Config::default()));
+    let (mut a, code) = Bot::run_with(&s, "Rexa", Class::Dino, "drop").await;
+    let mut b = Bot::join(&s, "Marlow", Class::Seal, &code).await;
+    a.wait_for("both", |v| v.players.len() == 2).await;
+    let (id, token) = (b.id, b.token.clone());
+    let floor = a.v().floor;
+    b.ws.close(None).await.unwrap();
+    drop(b);
+    a.wait_for("the drop", |v| connected(v, id) == Some(false)).await;
+    a.play(|b| b.v().floor > floor + 1).await; // the empty seat holds nobody up
+
+    let mut b = Bot::with_token(&s, "Marlow", Some(token.clone())).await;
+    assert!(b.resumed && b.id == id);
+    b.in_run().await;
+    assert_eq!(connected(b.v(), id), Some(true));
+    a.wait_for("the return", |v| connected(v, id) == Some(true)).await;
+
+    // The same token twice: the newer connection wins.
+    let mut b2 = Bot::with_token(&s, "Marlow", Some(token)).await;
+    b.error("replaced").await;
+    assert!(b.recv().await.is_none());
+    b2.in_run().await;
+
+    // Leaving gives the seat up.
+    b2.send(ClientMsg::LeaveRoom).await;
+    b2.until("left", |_, m| matches!(m, ServerMsg::Left)).await;
+    a.wait_for("the empty seat to go", |v| v.players.len() == 1).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn runs_survive_a_server_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(fast(on_disk(dir.path())));
+    let (mut a, code) = Bot::run_with(&s, "Pip", Class::Hyrax, "restart").await;
+    a.play(|b| matches!(b.v().room, RoomView::Combat { .. })).await;
+    let b = Bot::join(&s, "Rexa", Class::Dino, &code).await;
+    a.wait_for("both", |v| v.players.len() == 2).await;
+    let (ta, tb) = (a.token.clone(), b.token.clone());
+    assert!(tokio::task::spawn_blocking({ let d = dir.path().to_owned(); move || Embedded::start_with("127.0.0.1:0".parse().unwrap(), on_disk(&d)).is_err() }).await.unwrap(), "the data dir is locked");
+    tokio::task::spawn_blocking(move || s.stop()).await.unwrap();
+    a.error("server_restarting").await;
+    let before = a.v().clone();
+
+    let saves = saved_runs(dir.path());
+    assert_eq!((saves.len(), saves[0].code.as_str(), saves[0].floor), (1, code.as_str(), before.floor));
+    assert_eq!(saves[0].seats.len(), 2);
+    let raw = std::fs::read_to_string(dir.path().join(format!("rooms/{code}.json"))).unwrap();
+    assert!(!raw.contains(&ta), "tokens are not stored in the clear");
+
+    // A broken neighbour does not stop the rest from loading.
+    std::fs::write(dir.path().join("rooms/WRONG.json"), "{ nope").unwrap();
+    let s = server(fast(on_disk(dir.path())));
+    assert!(dir.path().join("rooms/WRONG.json.bad").exists());
+    let mut a = Bot::with_token(&s, "Pip", Some(ta)).await;
+    assert!(a.resumed);
+    a.in_run().await;
+    assert_eq!((a.v().floor, &a.v().seed, &a.v().map, &a.v().me.deck), (before.floor, &before.seed, &before.map, &before.me.deck));
+    let mut b = Bot::with_token(&s, "Rexa", Some(tb)).await;
+    b.in_run().await;
+    a.wait_for("both back", |v| v.players.iter().all(|p| p.connected)).await;
+    // New players never get an old player's id.
+    assert!(Bot::new(&s, "New").await.id > a.id.max(b.id));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn quick_play_finds_public_rooms_and_the_list_shows_them() {
+    let s = server(Config::default());
+    let mut hidden = Bot::new(&s, "Hidden").await;
+    hidden.create(Class::Dino, "x", false).await;
+    let mut a = Bot::new(&s, "A").await;
+    a.send(ClientMsg::QuickPlay { class: Class::Dino }).await;
+    a.until("lobby", |b, _| b.lobby.is_some()).await;
+    let code = a.lobby.as_ref().unwrap().code.clone();
+    let mut b = Bot::new(&s, "B").await;
+    b.send(ClientMsg::ListRooms).await;
+    b.until("rooms", |_, m| matches!(m, ServerMsg::Rooms { .. })).await;
+    let ServerMsg::Rooms { rooms } = b.log.last().unwrap() else { unreachable!() };
+    assert_eq!(rooms.iter().map(|r| (r.code.as_str(), r.host.as_str(), r.players)).collect::<Vec<_>>(), [(code.as_str(), "A", 1)]);
+    b.send(ClientMsg::QuickPlay { class: Class::Seal }).await;
+    b.until("lobby", |b, _| b.lobby.is_some()).await;
+    assert_eq!(b.lobby.as_ref().unwrap().code, code);
+
+    // Lobby rules: only the host sets the level, chat is cleaned, the host role moves on.
+    b.send(ClientMsg::SetExtinction { level: 3 }).await;
+    b.error("not_host").await;
+    b.send(ClientMsg::Chat { text: "hi\u{202e}\n there".into() }).await;
+    a.until("chat", |_, m| matches!(m, ServerMsg::Chat { text, name, .. } if text == "hi there" && name == "B")).await;
+    a.send(ClientMsg::SetExtinction { level: 99 }).await;
+    b.until("level", |b, _| b.lobby.as_ref().is_some_and(|l| l.extinction == 15)).await;
+    a.send(ClientMsg::LeaveRoom).await;
+    let me = b.id;
+    b.until("host", |b, _| b.lobby.as_ref().is_some_and(|l| l.host == me && l.players.len() == 1)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_idle_player_does_not_stall_the_party() {
+    let s = server(fast(Config { afk_timeout: Duration::from_millis(600), ..Config::default() }));
+    let (mut a, code) = Bot::run_with(&s, "Awake", Class::Dino, "afk").await;
+    let mut b = Bot::join(&s, "Asleep", Class::Seal, &code).await;
+    a.wait_for("both", |v| v.players.len() == 2).await;
+    let sleeper = tokio::spawn(async move { while b.recv().await.is_some() {} });
+    let floor = a.v().floor;
+    a.play(|b| b.v().floor > floor + 1).await;
+    assert!(a.log.iter().any(|m| matches!(m, ServerMsg::TurnTimer { waiting_for, .. } if !waiting_for.is_empty())), "there was a warning");
+    sleeper.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_engine_crash_is_undone() {
+    let s = server(fast(Config { chaos: true, ..Config::default() }));
+    let (mut a, _) = Bot::run_with(&s, "Chaos", Class::Dino, "chaos").await;
+    a.play(|b| b.v().floor >= 1).await;
+    let before = a.v().clone();
+    for _ in 0..3 {
+        a.cmd(Command::UsePotion { slot: 666, target: None }).await;
+        a.error("internal").await;
+        a.until("the undone state", |_, m| matches!(m, ServerMsg::Update { .. })).await;
+        assert_eq!(a.v(), &before);
+    }
+    a.play(|b| b.v().floor > before.floor).await;
+}
+
+async fn raw(s: &Embedded, first: &str) -> (Option<Value>, bool) {
+    let (mut ws, _) = connect_async(format!("ws://{}", s.addr())).await.unwrap();
+    ws.send(Message::text(first)).await.unwrap();
+    let mut got = None;
+    loop {
+        match timeout(Duration::from_secs(5), ws.next()).await {
+            Ok(Some(Ok(Message::Text(t)))) => got = serde_json::from_str(&t).ok(),
+            Ok(Some(Ok(Message::Ping(_)))) => {}
+            Ok(_) => return (got, true),
+            Err(_) => return (got, false),
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn bad_input_is_survived() {
+    let s = server(Config::default());
+    let (e, closed) = raw(&s, r#"{"t":"hello","version":999,"shiny":true}"#).await;
+    let e = e.unwrap();
+    assert!(closed && e["code"] == "version_mismatch" && e["message"].as_str().unwrap().contains("999"), "{e}");
+    for junk in ["", "{", "[]", "null", r#"{"t":"leave_room"}"#, r#"{"t":"hello","version":1,"name":5}"#] {
+        let (e, closed) = raw(&s, junk).await;
+        assert!(closed && e.unwrap()["code"] == "bad_hello", "{junk}");
+    }
+
+    let mut a = Bot::new(&s, "Mallory").await;
+    a.cmd(Command::Proceed).await;
+    a.error("not_in_room").await;
+    a.send(ClientMsg::JoinRoom { code: "../..".into(), class: Class::Dino }).await;
+    a.error("no_such_room").await;
+    a.create(Class::Dino, "x", false).await;
+    a.cmd(Command::Proceed).await;
+    a.error("not_started").await;
+    a.ready().await;
+    a.in_run().await;
+    for c in [
+        Command::PlayCard { card: u32::MAX, target: Some(u32::MAX) },
+        Command::Choose { picks: vec![u32::MAX; 1000] },
+        Command::VoteNode { node: u32::MAX },
+        Command::TakeReward { index: u32::MAX },
+        Command::BuyItem { index: u32::MAX },
+        Command::GivePotion { slot: u32::MAX, to: u32::MAX },
+        Command::DiscardPotion { slot: u32::MAX },
+        Command::PickEventOption { index: u32::MAX },
+        Command::Rest { action: RestAction::Mend { to: u32::MAX } },
+    ] {
+        a.cmd(c.clone()).await;
+        a.until("a refusal", |_, m| {
+            assert!(!matches!(m, ServerMsg::Update { .. }), "{c:?} was accepted");
+            matches!(m, ServerMsg::Error { code, .. } if code != "internal")
+        })
+        .await;
+    }
+    // Garbage earns a scolding, then the door.
+    a.ws.send(Message::text("{{{")).await.unwrap();
+    a.error("bad_message").await;
+    a.ws.send(Message::binary(vec![0u8; 64])).await.unwrap();
+    for _ in 0..20 {
+        let _ = a.ws.send(Message::text("[".repeat(5000))).await;
+    }
+    a.error("kicked").await;
+
+    // Oversized frames end the connection, not the server.
+    let mut b = Bot::new(&s, "Big").await;
+    let _ = b.ws.send(Message::text("x".repeat(1 << 20))).await;
+    while b.recv().await.is_some() {}
+
+    // Floods are limited.
+    let mut c = Bot::new(&s, "Flood").await;
+    for _ in 0..20 {
+        c.send(ClientMsg::ListRooms).await;
+    }
+    c.error("rate_limited").await;
+    assert!(Bot::new(&s, "Fine").await.id > 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn health_and_connection_caps() {
+    let s = server(Config { max_connections_per_ip: 2, ..Config::default() });
+    let get = |path: &'static str| {
+        let addr = s.addr();
+        async move {
+            let mut t = TcpStream::connect(addr).await.unwrap();
+            t.write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").as_bytes()).await.unwrap();
+            let mut out = String::new();
+            t.read_to_string(&mut out).await.unwrap();
+            out
+        }
+    };
+    let _a = Bot::new(&s, "A").await;
+    let b = Bot::new(&s, "B").await;
+    assert!(connect_async(format!("ws://{}", s.addr())).await.is_err(), "third connection refused");
+    let h = get("/health").await;
+    assert!(h.starts_with("HTTP/1.1 200") && h.contains(r#""status":"ok""#) && h.contains(r#""connections":2"#), "{h}");
+    assert!(get("/nope").await.starts_with("HTTP/1.1 404"));
+    drop(b);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    Bot::new(&s, "C").await;
+}
+
+/// A client that never reads must not hold up its room.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stuck_client_is_dropped() {
+    let s = server(fast(Config { send_queue: 8, ..Config::default() }));
+    let (mut a, code) = Bot::run_with(&s, "Lively", Class::Dino, "stuck").await;
+    let stuck = Bot::join(&s, "Stuck", Class::Seal, &code).await;
+    let id = stuck.id;
+    a.wait_for("both", |v| v.players.len() == 2).await;
+    let end = Instant::now() + Duration::from_secs(60);
+    // Every refused-or-not vote makes updates that `stuck` never reads.
+    while connected(a.v(), id) == Some(true) {
+        assert!(Instant::now() < end, "never dropped");
+        a.send(ClientMsg::SetPublic { public: true }).await;
+        let cmd = a.think().unwrap_or(Command::EndTurn { ready: false });
+        a.cmd(cmd).await;
+        a.until("an answer", |_, m| matches!(m, ServerMsg::Update { .. } | ServerMsg::Error { .. })).await;
+    }
+    drop(stuck);
+}

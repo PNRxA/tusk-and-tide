@@ -1,0 +1,14 @@
+[configuration]
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.6
+reloadable = true
+
+[libraries]
+linux.debug.x86_64 = "res://bin/linux/libtt_client.debug.x86_64.so"
+linux.release.x86_64 = "res://bin/linux/libtt_client.release.x86_64.so"
+linux.debug.arm64 = "res://bin/linux/libtt_client.debug.arm64.so"
+linux.release.arm64 = "res://bin/linux/libtt_client.release.arm64.so"
+windows.debug.x86_64 = "res://bin/windows/tt_client.debug.x86_64.dll"
+windows.release.x86_64 = "res://bin/windows/tt_client.release.x86_64.dll"
+macos.debug = "res://bin/macos/libtt_client.debug.dylib"
+macos.release = "res://bin/macos/libtt_client.release.dylib"

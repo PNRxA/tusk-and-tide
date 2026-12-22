@@ -4,10 +4,23 @@ version.workspace = true
 edition.workspace = true
 
 [lib]
+name = "tt_client"
 crate-type = ["cdylib"]
 
 [dependencies]
 godot = { version = "0.5.6", features = ["api-4-6"] }
 tt-core.workspace = true
 tt-server.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+tokio = { version = "1", features = ["rt", "macros", "net", "sync", "time"] }
+tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util"] }
+tempfile = "3"
+rcgen = "0.14"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }

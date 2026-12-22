@@ -1,0 +1,666 @@
+//! The local player profile: name, settings, statistics, discoveries and achievements.
+//! Pure Rust (no Godot), fed with the same updates the screen gets.
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use tt_core::{
+    protocol::*,
+    schema::{Class, Tier},
+};
+
+pub const MAX_EXTINCTION: i32 = 15;
+const RUNS_KEPT: usize = 200;
+
+macro_rules! saved { ($($i:item)*) => { $(#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)] #[serde(default)] $i)* } }
+
+saved! {
+    pub struct Profile {
+        pub name: String,
+        pub settings: Map<String, Value>,
+        pub classes: BTreeMap<String, ClassStats>,
+        pub lifetime: Lifetime,
+        /// Newest first.
+        pub runs: Vec<RunRecord>,
+        pub seen: Seen,
+        /// Achievement id -> unix time.
+        pub achievements: BTreeMap<String, u64>,
+        /// Facts gathered about the run in progress.
+        pub current: Tracker,
+        /// The last run written to the history, so that looking at its summary twice counts once.
+        pub last_recorded: String,
+    }
+
+    pub struct ClassStats {
+        pub runs: i32,
+        pub wins: i32,
+        pub best_score: i32,
+        pub best_floor: i32,
+        /// Highest level that may be chosen.
+        pub max_extinction: i32,
+        /// Highest level won, -1 for none.
+        #[serde(default = "minus_one")]
+        pub best_win: i32,
+    }
+
+    pub struct Lifetime {
+        pub runs: i32, pub wins: i32, pub floors: i32,
+        pub enemies: i32, pub elites: i32, pub bosses: i32,
+        pub damage: i64, pub block: i64, pub cards_played: i64, pub healing: i64,
+        pub coop_runs: i32, pub coop_wins: i32, pub dailies: i32,
+    }
+
+    pub struct RunRecord {
+        pub time: u64,
+        pub class: String,
+        pub victory: bool,
+        pub score: i32, pub floors: i32, pub act: i32, pub extinction: i32,
+        pub killed_by: Option<String>,
+        pub daily: bool,
+        pub seed: String,
+        pub party: Vec<PartyMember>,
+        pub deck: Vec<DeckCard>,
+        pub relics: Vec<String>,
+        pub damage_dealt: i32, pub damage_taken: i32, pub block_gained: i32, pub cards_played: i32, pub healing: i32,
+    }
+    pub struct PartyMember { pub name: String, pub class: String }
+    pub struct DeckCard { pub id: String, pub upgrades: i32 }
+
+    pub struct Seen {
+        pub cards: BTreeSet<String>,
+        pub relics: BTreeSet<String>,
+        pub potions: BTreeSet<String>,
+        pub enemies: BTreeSet<String>,
+        pub events: BTreeSet<String>,
+    }
+
+    pub struct Tracker {
+        pub key: String,
+        pub unit: Option<UnitId>,
+        pub tier: Option<Tier>,
+        pub in_fight: bool,
+        pub hp_lost: i32,
+        pub cards_this_turn: i32,
+        pub potions: i32,
+        pub act: i32,
+        pub fights_won: i32,
+        /// Units downed in this fight, by player.
+        pub downed: BTreeSet<PlayerId>,
+    }
+}
+fn minus_one() -> i32 {
+    -1
+}
+
+impl Seen {
+    pub fn kind(&self, kind: &str) -> Option<&BTreeSet<String>> {
+        Some(match kind {
+            "cards" => &self.cards,
+            "relics" => &self.relics,
+            "potions" => &self.potions,
+            "enemies" => &self.enemies,
+            "events" => &self.events,
+            _ => return None,
+        })
+    }
+}
+
+// --------------------------------------------------------------- achievements
+
+/// How to read a lifetime total off the profile.
+type Count = fn(&Profile) -> i32;
+
+pub struct Achievement {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub description: &'static str,
+    /// Lifetime goals show progress: (total so far, target).
+    pub goal: Option<(Count, i32)>,
+}
+
+const fn feat(id: &'static str, name: &'static str, description: &'static str) -> Achievement {
+    Achievement { id, name, description, goal: None }
+}
+const fn goal(id: &'static str, name: &'static str, description: &'static str, count: Count, target: i32) -> Achievement {
+    Achievement { id, name, description, goal: Some((count, target)) }
+}
+
+pub static ACHIEVEMENTS: &[Achievement] = &[
+    feat("first_fight", "Off the Beach", "Win a fight."),
+    feat("act_2", "Out of the Woods", "Leave the Fernwild behind."),
+    feat("act_3", "Sea Legs, Ice Legs", "Cross the Frostbite Shelf."),
+    feat("act_4", "Thin Air", "Climb past Emberpeak."),
+    feat("dawn", "Dawn", "End the Long Night."),
+    feat("dino_win", "Last Rex Standing", "Win a run as Rexa."),
+    feat("seal_win", "Honour. Duty. Herring.", "Win a run as Marlow."),
+    feat("hyrax_win", "Technically, a Champion", "Win a run as Pip."),
+    goal("all_classes", "Strange Family", "Win a run with each of the three climbers.", |p| p.classes.values().filter(|c| c.wins > 0).count() as i32, 3),
+    feat("coop_win", "Better Together", "Win a run with at least one friend."),
+    feat("full_party", "Four on the Spine", "Win a fight with a party of four."),
+    feat("nobody_left", "Nobody Left Behind", "Win a fight while a team-mate is down."),
+    feat("last_one_up", "Somebody Has To", "Win a co-op fight as the only one still standing."),
+    feat("extinction_1", "It Gets Worse", "Win at Extinction 1 or higher."),
+    feat("extinction_5", "Hard Winter", "Win at Extinction 5 or higher."),
+    feat("extinction_10", "Mass Extinction", "Win at Extinction 10 or higher."),
+    feat("extinction_15", "Sixty-Six Million Years", "Win at Extinction 15."),
+    goal("daily", "Daily Constitutional", "Finish a daily run.", |p| p.lifetime.dailies, 1),
+    goal("daily_7", "Regular Habits", "Finish 7 daily runs.", |p| p.lifetime.dailies, 7),
+    feat("hit_50", "Small Arms, Big Plans", "Deal 50 damage with one hit."),
+    feat("hit_100", "Impact Event", "Deal 100 damage with one hit."),
+    feat("block_60", "Blubber Fortress", "Have 60 Block at once."),
+    feat("clean_elite", "Untouchable", "Beat an elite without losing HP."),
+    feat("clean_boss", "Not a Scratch", "Beat a boss without losing HP."),
+    feat("cards_15", "Busy Paws", "Play 15 cards in one turn."),
+    feat("venom_30", "Slow Acting", "Get 30 Venom on one enemy."),
+    feat("colony_15", "Cousins, Everywhere", "Have a Colony of 15."),
+    feat("might_12", "Apex Predator", "Have 12 Might."),
+    feat("potions_3", "Drink Your Greens", "Use 3 potions in one fight."),
+    feat("close_call", "By a Whisker", "Win a fight with 3 HP or less."),
+    feat("relics_20", "Magpie", "Hold 20 relics at once."),
+    feat("rich", "Dragon-ish", "Hold 500 gold at once."),
+    feat("small_deck", "Travelling Light", "Win with 15 cards or fewer."),
+    feat("big_deck", "Prepared for Anything", "Win with 40 cards or more."),
+    goal("runs_25", "Old Hand", "Finish 25 runs.", |p| p.lifetime.runs, 25),
+    goal("enemies_500", "Food Chain", "Defeat 500 enemies.", |p| p.lifetime.enemies, 500),
+    goal("bosses_25", "Giant Problems", "Defeat 25 bosses.", |p| p.lifetime.bosses, 25),
+    goal("cards_150", "Card Shark", "Discover 150 cards.", |p| p.seen.cards.len() as i32, 150),
+    goal("enemies_50", "Naturalist", "Meet 50 kinds of enemy.", |p| p.seen.enemies.len() as i32, 50),
+    goal("events_25", "Wanderer", "Come across 25 different events.", |p| p.seen.events.len() as i32, 25),
+];
+
+// -------------------------------------------------------------------- updates
+
+pub fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+pub fn class_key(c: Class) -> &'static str {
+    match c {
+        Class::Dino => "Dino",
+        Class::Seal => "Seal",
+        Class::Hyrax => "Hyrax",
+    }
+}
+
+fn stacks(u: &UnitView, id: &str) -> i32 {
+    u.statuses.iter().filter(|s| s.id == id).map(|s| s.amount).sum()
+}
+
+impl Profile {
+    pub fn class(&self, class: &str) -> ClassStats {
+        self.classes.get(class).cloned().unwrap_or(ClassStats { best_win: -1, ..Default::default() })
+    }
+
+    fn unlock(&mut self, id: &str, out: &mut Vec<&'static Achievement>) {
+        if self.achievements.contains_key(id) {
+            return;
+        }
+        let Some(a) = ACHIEVEMENTS.iter().find(|a| a.id == id) else { return debug_assert!(false, "no achievement {id}") };
+        self.achievements.insert(id.into(), now());
+        out.push(a);
+    }
+
+    /// Learn from one server update. Returns achievements earned just now.
+    pub fn observe(&mut self, events: &[GameEvent], view: &GameView) -> Vec<&'static Achievement> {
+        let mut won = vec![];
+        let key = format!("{}/{}", view.code, view.seed);
+        if self.current.key != key || view.floor == 0 && self.current.fights_won > 0 {
+            self.current = Tracker { key, act: view.act, ..Default::default() };
+        }
+        self.discover(view);
+
+        let my_unit = match &view.room {
+            RoomView::Combat { combat } => Some(combat.me),
+            _ => self.current.unit,
+        };
+        self.current.unit = my_unit;
+        // Joined or resumed in the middle of a fight.
+        if let RoomView::Combat { combat } = &view.room
+            && !self.current.in_fight
+        {
+            self.current = Tracker {
+                in_fight: true,
+                tier: Some(combat.tier),
+                hp_lost: i32::from(combat.turn > 1),
+                cards_this_turn: 0,
+                potions: 0,
+                downed: BTreeSet::new(),
+                ..self.current.clone()
+            };
+        }
+        for e in events {
+            self.event(e, view, my_unit, &mut won);
+        }
+        self.state(view, &mut won);
+        if let RoomView::Over { victory, summary } = &view.room {
+            self.finish(*victory, summary, view, &mut won);
+        }
+        for a in ACHIEVEMENTS {
+            if a.goal.is_some_and(|(count, target)| count(self) >= target) {
+                self.unlock(a.id, &mut won);
+            }
+        }
+        won
+    }
+
+    fn event(&mut self, e: &GameEvent, view: &GameView, my_unit: Option<UnitId>, won: &mut Vec<&'static Achievement>) {
+        let me = view.me.id;
+        match e {
+            GameEvent::CombatStarted { tier, .. } => {
+                let t = &mut self.current;
+                (t.in_fight, t.tier, t.hp_lost, t.cards_this_turn, t.potions) = (true, Some(*tier), 0, 0, 0);
+                t.downed.clear();
+            }
+            GameEvent::TurnStarted { side, .. } if side == "players" => self.current.cards_this_turn = 0,
+            GameEvent::CardPlayed { player, .. } if *player == me => {
+                self.current.cards_this_turn += 1;
+                if self.current.cards_this_turn >= 15 {
+                    self.unlock("cards_15", won);
+                }
+            }
+            GameEvent::Damage { from, to, amount, .. } => {
+                if my_unit == Some(*to) {
+                    self.current.hp_lost += amount.max(&0);
+                } else if my_unit.is_some() && *from == my_unit {
+                    if *amount >= 50 {
+                        self.unlock("hit_50", won);
+                    }
+                    if *amount >= 100 {
+                        self.unlock("hit_100", won);
+                    }
+                }
+            }
+            GameEvent::PotionUsed { player, .. } if *player == me => {
+                self.current.potions += 1;
+                if self.current.in_fight && self.current.potions >= 3 {
+                    self.unlock("potions_3", won);
+                }
+            }
+            GameEvent::PlayerDowned { player } => {
+                self.current.downed.insert(*player);
+            }
+            GameEvent::PlayerRevived { player } if self.current.in_fight => {
+                self.current.downed.remove(player);
+            }
+            GameEvent::CombatWon => self.fight_won(view, won),
+            _ => {}
+        }
+    }
+
+    fn fight_won(&mut self, view: &GameView, won: &mut Vec<&'static Achievement>) {
+        let t = self.current.clone();
+        self.current.in_fight = false;
+        self.current.fights_won += 1;
+        self.unlock("first_fight", won);
+        let party = view.players.len();
+        if party >= 4 {
+            self.unlock("full_party", won);
+        }
+        if t.downed.contains(&view.me.id) {
+            return;
+        }
+        if !t.downed.is_empty() {
+            self.unlock("nobody_left", won);
+            if t.downed.len() + 1 >= party {
+                self.unlock("last_one_up", won);
+            }
+        }
+        if t.hp_lost == 0 && t.tier == Some(Tier::Elite) {
+            self.unlock("clean_elite", won);
+        }
+        if t.hp_lost == 0 && t.tier == Some(Tier::Boss) {
+            self.unlock("clean_boss", won);
+        }
+        if view.players.iter().any(|p| p.id == view.me.id && (1..=3).contains(&p.hp)) {
+            self.unlock("close_call", won);
+        }
+    }
+
+    /// Things that can be read straight off the current state.
+    fn state(&mut self, view: &GameView, won: &mut Vec<&'static Achievement>) {
+        for (act, id) in [(2, "act_2"), (3, "act_3"), (4, "act_4")] {
+            // A friend's run joined half-way does not count as climbing there.
+            if view.act >= act && self.current.act < act {
+                self.unlock(id, won);
+            }
+        }
+        if let Some(p) = view.players.iter().find(|p| p.id == view.me.id) {
+            if p.relics.len() >= 20 {
+                self.unlock("relics_20", won);
+            }
+            if p.gold >= 500 {
+                self.unlock("rich", won);
+            }
+        }
+        if let RoomView::Combat { combat } = &view.room {
+            if let Some(u) = combat.allies.iter().find(|u| u.id == combat.me) {
+                if u.block >= 60 {
+                    self.unlock("block_60", won);
+                }
+                if stacks(u, "colony") >= 15 {
+                    self.unlock("colony_15", won);
+                }
+                if stacks(u, "might") >= 12 {
+                    self.unlock("might_12", won);
+                }
+            }
+            if combat.enemies.iter().any(|u| stacks(u, "venom") >= 30) {
+                self.unlock("venom_30", won);
+            }
+        }
+    }
+
+    fn discover(&mut self, v: &GameView) {
+        fn add(set: &mut BTreeSet<String>, id: &str) {
+            if !set.contains(id) {
+                set.insert(id.into());
+            }
+        }
+        let s = &mut self.seen;
+        let option = |s: &mut Seen, o: &ChoiceOption| match o {
+            ChoiceOption::Card { card } => add(&mut s.cards, &card.id),
+            ChoiceOption::Relic { relic } => add(&mut s.relics, &relic.id),
+            ChoiceOption::Potion { potion } => add(&mut s.potions, &potion.id),
+            ChoiceOption::Text { .. } => {}
+        };
+        v.me.deck.iter().for_each(|c| add(&mut s.cards, &c.id));
+        v.me.potions.iter().flatten().for_each(|p| add(&mut s.potions, &p.id));
+        for r in v.players.iter().filter(|p| p.id == v.me.id).flat_map(|p| &p.relics) {
+            add(&mut s.relics, &r.id);
+        }
+        v.me.choice.iter().flat_map(|c| &c.options).for_each(|o| option(s, o));
+        match &v.room {
+            RoomView::Combat { combat } => {
+                combat.enemies.iter().for_each(|e| add(&mut s.enemies, &e.sprite));
+                combat.hand.iter().for_each(|c| add(&mut s.cards, &c.id));
+            }
+            RoomView::Shop { items, .. } => items.iter().for_each(|i| option(s, &i.item)),
+            RoomView::Event { id, .. } => add(&mut s.events, id),
+            RoomView::Treasure { relic: Some(r), .. } => add(&mut s.relics, &r.id),
+            RoomView::Rewards { rewards, .. } => {
+                for r in rewards {
+                    match r {
+                        RewardView::Relic { relic } => add(&mut s.relics, &relic.id),
+                        RewardView::Potion { potion } => add(&mut s.potions, &potion.id),
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn finish(&mut self, victory: bool, s: &RunSummary, view: &GameView, won: &mut Vec<&'static Achievement>) {
+        let Some(mine) = s.players.iter().find(|p| p.id == view.me.id) else { return };
+        let key = format!("{}/{}/{}/{}", view.code, s.seed, s.floors, mine.cards_played);
+        if self.last_recorded == key {
+            return;
+        }
+        self.last_recorded = key;
+        self.current.in_fight = false;
+        let party = s.players.len();
+        let class = class_key(mine.class).to_string();
+
+        let l = &mut self.lifetime;
+        l.runs += 1;
+        l.wins += i32::from(victory);
+        l.floors += s.floors;
+        l.enemies += s.enemies_slain;
+        l.elites += s.elites_slain;
+        l.bosses += s.bosses_slain;
+        l.damage += i64::from(mine.damage_dealt);
+        l.block += i64::from(mine.block_gained);
+        l.cards_played += i64::from(mine.cards_played);
+        l.healing += i64::from(mine.healing);
+        l.dailies += i32::from(s.daily);
+        l.coop_runs += i32::from(party > 1);
+        l.coop_wins += i32::from(party > 1 && victory);
+
+        let mut c = self.class(&class);
+        c.runs += 1;
+        c.best_score = c.best_score.max(s.score);
+        c.best_floor = c.best_floor.max(s.floors);
+        if victory {
+            c.wins += 1;
+            c.best_win = c.best_win.max(s.extinction);
+            if !s.daily {
+                c.max_extinction = c.max_extinction.max((s.extinction + 1).min(MAX_EXTINCTION));
+            }
+        }
+        self.classes.insert(class.clone(), c);
+
+        self.runs.insert(
+            0,
+            RunRecord {
+                time: now(),
+                class,
+                victory,
+                score: s.score,
+                floors: s.floors,
+                act: s.act,
+                extinction: s.extinction,
+                killed_by: s.killed_by.clone(),
+                daily: s.daily,
+                seed: s.seed.clone(),
+                party: s.players.iter().map(|p| PartyMember { name: p.name.clone(), class: class_key(p.class).into() }).collect(),
+                deck: mine.deck.iter().map(|c| DeckCard { id: c.id.clone(), upgrades: c.upgrades }).collect(),
+                relics: mine.relics.iter().map(|r| r.id.clone()).collect(),
+                damage_dealt: mine.damage_dealt,
+                damage_taken: mine.damage_taken,
+                block_gained: mine.block_gained,
+                cards_played: mine.cards_played,
+                healing: mine.healing,
+            },
+        );
+        self.runs.truncate(RUNS_KEPT);
+
+        if victory {
+            self.unlock("dawn", won);
+            self.unlock(["dino_win", "seal_win", "hyrax_win"][mine.class as usize], won);
+            if party > 1 {
+                self.unlock("coop_win", won);
+            }
+            for (level, id) in [(1, "extinction_1"), (5, "extinction_5"), (10, "extinction_10"), (15, "extinction_15")] {
+                if s.extinction >= level {
+                    self.unlock(id, won);
+                }
+            }
+            if mine.deck.len() <= 15 {
+                self.unlock("small_deck", won);
+            }
+            if mine.deck.len() >= 40 {
+                self.unlock("big_deck", won);
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------ disk
+
+/// The profile and the file it lives in.
+pub struct ProfileFile {
+    pub profile: Profile,
+    path: PathBuf,
+    saved: Option<Profile>,
+}
+
+impl ProfileFile {
+    /// Never fails: a damaged file is set aside, the backup is tried, and whatever fields can be read are kept.
+    pub fn open(path: PathBuf) -> ProfileFile {
+        let backup = path.with_extension("json.bak");
+        let profile = match read(&path) {
+            Read::Good(p) => *p,
+            Read::Missing => match read(&backup) {
+                Read::Good(p) | Read::Partial(p) => *p,
+                _ => Profile::default(),
+            },
+            damaged => {
+                let _ = fs::copy(&path, path.with_extension("json.damaged"));
+                match (read(&backup), damaged) {
+                    (Read::Good(p), _) | (_, Read::Partial(p)) | (Read::Partial(p), _) => *p,
+                    _ => Profile::default(),
+                }
+            }
+        };
+        ProfileFile { profile, path, saved: None }
+    }
+
+    /// Write if anything changed since the last save.
+    pub fn save(&mut self) -> std::io::Result<()> {
+        if self.saved.as_ref() == Some(&self.profile) {
+            return Ok(());
+        }
+        if let Some(d) = self.path.parent() {
+            fs::create_dir_all(d)?;
+        }
+        // Only a file that reads back cleanly may replace the backup.
+        if matches!(read(&self.path), Read::Good(_)) {
+            let _ = fs::copy(&self.path, self.path.with_extension("json.bak"));
+        }
+        tt_server::write_atomic(&self.path, &serde_json::to_vec_pretty(&self.profile)?)?;
+        self.saved = Some(self.profile.clone());
+        Ok(())
+    }
+}
+
+enum Read {
+    Missing,
+    Good(Box<Profile>),
+    /// Some fields had to be dropped.
+    Partial(Box<Profile>),
+    Damaged,
+}
+
+fn read(path: &Path) -> Read {
+    let bytes = match fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Read::Missing,
+        Err(_) => return Read::Damaged,
+    };
+    if let Ok(p) = serde_json::from_slice(&bytes) {
+        return Read::Good(p);
+    }
+    let Ok(Value::Object(fields)) = serde_json::from_slice(&bytes) else { return Read::Damaged };
+    let mut good = Map::new();
+    for (k, v) in fields {
+        let one = Map::from_iter([(k.clone(), v.clone())]);
+        if serde_json::from_value::<Profile>(Value::Object(one)).is_ok() {
+            good.insert(k, v);
+        }
+    }
+    serde_json::from_value(Value::Object(good)).map_or(Read::Damaged, |p| Read::Partial(Box::new(p)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn survives_damage() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sub/profile.json");
+        let mut f = ProfileFile::open(path.clone());
+        f.profile.name = "Pip".into();
+        f.save().unwrap();
+        f.profile.lifetime.runs = 3;
+        f.save().unwrap();
+        // One wrong field: the backup is used, being whole.
+        fs::write(&path, r#"{"name":"Rexa","lifetime":"nonsense"}"#).unwrap();
+        assert_eq!(ProfileFile::open(path.clone()).profile.name, "Pip");
+        // Without a backup the rest of the fields survive.
+        fs::remove_file(path.with_extension("json.bak")).unwrap();
+        assert_eq!(ProfileFile::open(path.clone()).profile.name, "Rexa");
+        // Garbage gives a fresh profile and keeps the evidence.
+        fs::write(&path, [0xff, 0x00, b'{']).unwrap();
+        let mut f = ProfileFile::open(path.clone());
+        assert_eq!(f.profile, Profile::default());
+        assert!(path.with_extension("json.damaged").exists());
+        f.save().unwrap();
+        assert!(matches!(read(&path), Read::Good(_)));
+        // Unknown fields from a newer game are not an error.
+        fs::write(&path, r#"{"name":"New","from_the_future":1}"#).unwrap();
+        assert_eq!(ProfileFile::open(path).profile.name, "New");
+    }
+
+    #[test]
+    fn achievements_are_well_formed() {
+        let ids: BTreeSet<_> = ACHIEVEMENTS.iter().map(|a| a.id).collect();
+        assert_eq!(ids.len(), ACHIEVEMENTS.len());
+        assert!(ACHIEVEMENTS.len() >= 30);
+    }
+
+    fn view(room: RoomView, act: i32) -> GameView {
+        let me = PlayerSummary {
+            id: 7,
+            name: "Pip".into(),
+            class: Class::Hyrax,
+            hp: 2,
+            max_hp: 66,
+            gold: 10,
+            connected: true,
+            ready: false,
+            relics: vec![],
+            potions: vec![],
+            deck_size: 0,
+            deck: vec![],
+        };
+        GameView {
+            code: "ABCDE".into(),
+            seed: "S".into(),
+            act,
+            act_name: String::new(),
+            floor: 1,
+            extinction: 2,
+            boss: String::new(),
+            me: PlayerView { id: 7, deck: vec![], potions: vec![], choice: None, removal_cost: 0 },
+            players: vec![me],
+            map: MapView { nodes: vec![], at: None, visited: vec![], options: vec![], votes: vec![] },
+            room,
+        }
+    }
+
+    #[test]
+    fn a_run_is_recorded_once_and_unlocks_the_next_level() {
+        let mut p = Profile::default();
+        let ids = |v: Vec<&'static Achievement>| v.iter().map(|a| a.id).collect::<Vec<_>>();
+        let start = [GameEvent::CombatStarted { encounter: "x".into(), tier: Tier::Boss }, GameEvent::CombatWon];
+        assert_eq!(ids(p.observe(&start, &view(RoomView::Map, 1))), ["first_fight", "clean_boss", "close_call"]);
+        assert_eq!(ids(p.observe(&[], &view(RoomView::Map, 2))), ["act_2"]);
+
+        let mine = PlayerStats {
+            id: 7,
+            name: "Pip".into(),
+            class: Class::Hyrax,
+            damage_dealt: 9,
+            damage_taken: 0,
+            block_gained: 0,
+            cards_played: 3,
+            healing: 0,
+            deck: vec![],
+            relics: vec![],
+        };
+        let summary = RunSummary {
+            score: 10,
+            floors: 48,
+            act: 4,
+            enemies_slain: 30,
+            elites_slain: 3,
+            bosses_slain: 4,
+            extinction: 2,
+            killed_by: None,
+            daily: false,
+            seed: "S".into(),
+            players: vec![mine],
+        };
+        let over = view(RoomView::Over { victory: true, summary }, 2);
+        assert_eq!(ids(p.observe(&[], &over)), ["dawn", "hyrax_win", "extinction_1", "small_deck"]);
+        assert!(p.observe(&[], &over).is_empty());
+        assert_eq!((p.runs.len(), p.lifetime.enemies), (1, 30));
+        assert_eq!((p.class("Hyrax").max_extinction, p.class("Hyrax").best_win), (3, 2));
+        assert_eq!((p.class("Dino").max_extinction, p.class("Dino").best_win), (0, -1));
+    }
+}

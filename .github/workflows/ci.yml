@@ -1,0 +1,133 @@
+name: CI
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  GODOT_VERSION: 4.6.2-stable
+
+jobs:
+  check:
+    name: Format, lint, test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  server:
+    name: Server
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p tt-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tt-server-linux-x86_64
+          path: target/release/tt-server
+          if-no-files-found: error
+
+  extension:
+    name: Extension (${{ matrix.name }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-22.04 } # old glibc, so it runs on more machines
+          - { name: windows, os: windows-latest }
+          - { name: macos, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.name == 'macos' && 'x86_64-apple-darwin,aarch64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+      - if: matrix.name != 'macos'
+        run: scripts/build-extension.sh release
+      - if: matrix.name == 'macos'
+        name: Build a universal library
+        run: |
+          for t in x86_64-apple-darwin aarch64-apple-darwin; do cargo build --release --locked -p tt-client --target $t; done
+          mkdir -p godot/bin/macos
+          lipo -create -output godot/bin/macos/libtt_client.release.dylib target/{x86_64,aarch64}-apple-darwin/release/libtt_client.dylib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-${{ matrix.name }}
+          path: godot/bin
+          if-no-files-found: error
+
+  game:
+    name: Game
+    needs: extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: extension-*
+          path: godot/bin
+          merge-multiple: true
+      - name: Cache Godot
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}
+      - name: Install Godot and export templates
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/Godot_v$GODOT_VERSION
+          mkdir -p ~/godot ~/.local/share/godot/export_templates
+          curl -fsSLo /tmp/godot.zip "${base}_linux.x86_64.zip"
+          curl -fsSLo /tmp/templates.tpz "${base}_export_templates.tpz"
+          unzip -q /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v* ~/godot/godot
+          unzip -q /tmp/templates.tpz -d /tmp
+          mv /tmp/templates ~/.local/share/godot/export_templates/${GODOT_VERSION/-/.}
+      - run: echo "$HOME/godot" >> "$GITHUB_PATH"
+      - name: Smoke test in headless Godot
+        # The editor binary loads debug libraries; the release one will do.
+        run: |
+          cp godot/bin/linux/libtt_client.release.x86_64.so godot/bin/linux/libtt_client.debug.x86_64.so
+          scripts/smoke.sh
+          rm godot/bin/linux/libtt_client.debug.x86_64.so
+      - name: Export
+        run: for p in linux windows macos; do scripts/export.sh $p; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tusk-and-tide-linux
+          path: dist/linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tusk-and-tide-windows
+          path: dist/windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tusk-and-tide-macos
+          path: dist/macos

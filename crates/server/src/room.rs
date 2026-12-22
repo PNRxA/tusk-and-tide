@@ -1,0 +1,713 @@
+//! One actor task per room: lobby, then run. It owns the engine; nothing else touches it.
+use crate::{
+    config::Config,
+    engine::{Events, Fault, Game, auto_command},
+    hub::{Hub, lock},
+    store::{RoomHeader, SAVE_FORMAT, SavedSeat},
+    util,
+};
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+use tokio::sync::{Notify, mpsc, oneshot};
+use tokio_tungstenite::tungstenite::Utf8Bytes;
+use tt_core::{protocol::*, schema::Class};
+
+/// A client's outgoing queue. Never blocks: a client that cannot keep up is dropped and may reconnect.
+#[derive(Clone)]
+pub struct Out {
+    pub conn: u64,
+    pub tx: mpsc::Sender<Utf8Bytes>,
+    pub kill: Arc<Notify>,
+}
+impl Out {
+    pub fn send(&self, frame: Utf8Bytes) {
+        if let Err(mpsc::error::TrySendError::Full(_)) = self.tx.try_send(frame) {
+            tracing::info!(conn = self.conn, "client too slow; dropping it");
+            self.kill.notify_one();
+        }
+    }
+    pub fn send_msg(&self, m: &ServerMsg) {
+        self.send(encode(m));
+    }
+    pub fn error(&self, code: &str, message: impl Into<String>) {
+        self.send_msg(&ServerMsg::Error { code: code.into(), message: message.into() });
+    }
+    /// Say why, then close.
+    pub fn kick(&self, code: &str, message: &str) {
+        self.error(code, message);
+        self.kill.notify_one();
+    }
+}
+
+pub fn encode(m: &ServerMsg) -> Utf8Bytes {
+    serde_json::to_string(m).expect("protocol messages always serialise").into()
+}
+
+type Refusal = (&'static str, String);
+
+pub enum RoomMsg {
+    /// Take a seat, or take one's old seat again.
+    Join {
+        seat: Seat,
+        reply: oneshot::Sender<Result<(), Refusal>>,
+    },
+    Resume {
+        id: PlayerId,
+        out: Out,
+    },
+    Leave {
+        id: PlayerId,
+    },
+    /// A connection ended.
+    Gone {
+        id: PlayerId,
+        conn: u64,
+    },
+    Client {
+        id: PlayerId,
+        msg: ClientMsg,
+    },
+}
+
+pub struct Seat {
+    pub id: PlayerId,
+    pub name: String,
+    pub class: Class,
+    pub token_hash: String,
+    pub out: Option<Out>,
+    pub ready: bool,
+    pub last_action: Instant,
+    pub gone_since: Instant,
+}
+impl Seat {
+    pub fn new(id: PlayerId, name: String, class: Class, token_hash: String, out: Option<Out>) -> Seat {
+        Seat { id, name, class, token_hash, out, ready: false, last_action: Instant::now(), gone_since: Instant::now() }
+    }
+}
+
+/// What the hub may read without asking the room.
+pub struct Meta {
+    pub info: RoomInfo,
+    pub public: bool,
+    pub connected: u32,
+    pub over: bool,
+}
+impl Meta {
+    /// The entry for the public list; `None` = not listed.
+    pub fn listing(&self) -> Option<RoomInfo> {
+        (self.public && self.connected > 0 && !self.over && self.info.players < self.info.max_players).then(|| self.info.clone())
+    }
+}
+
+pub struct RoomOptions {
+    pub extinction: i32,
+    pub seed: Option<String>,
+    pub public: bool,
+    pub daily: bool,
+}
+
+pub struct Room {
+    pub code: String,
+    pub meta: Arc<Mutex<Meta>>,
+    opts: RoomOptions,
+    host: PlayerId,
+    seats: Vec<Seat>,
+    game: Option<Game>,
+    /// Last good serialised run: what gets saved, and what a crash rolls back to.
+    snapshot: Option<String>,
+    seq: u64,
+    act: i32,
+    floor: i32,
+    over: bool,
+    /// Connected players the party is waiting for, when somebody else is ready.
+    holdups: Vec<PlayerId>,
+    holdup_since: Instant,
+    warned: Vec<PlayerId>,
+    empty_since: Instant,
+    dirty: bool,
+}
+
+const MAX_EXTINCTION: i32 = 15;
+
+pub fn restore(h: RoomHeader, run: Option<String>) -> Result<Room, String> {
+    let game = run.as_deref().map(Game::load).transpose()?;
+    let seats: Vec<Seat> = h.seats.into_iter().map(|s| Seat::new(s.id, s.name, s.class, s.token_hash, None)).collect();
+    let mut r = Room::with_seats(h.code, RoomOptions { extinction: h.extinction, seed: h.seed, public: h.public, daily: h.daily }, h.host, seats);
+    (r.act, r.floor) = (h.act, h.floor);
+    r.over = game.as_ref().is_some_and(Game::is_over);
+    r.game = game;
+    r.snapshot = run;
+    r.dirty = false;
+    r.publish_meta();
+    Ok(r)
+}
+
+impl Room {
+    pub fn new(code: String, mut opts: RoomOptions, first: Seat) -> Room {
+        opts.extinction = opts.extinction.clamp(0, MAX_EXTINCTION);
+        opts.seed = opts.seed.as_deref().and_then(util::clean_seed);
+        let host = first.id;
+        Room::with_seats(code, opts, host, vec![first])
+    }
+
+    fn with_seats(code: String, opts: RoomOptions, host: PlayerId, seats: Vec<Seat>) -> Room {
+        let info =
+            RoomInfo { code: code.clone(), host: String::new(), players: 0, max_players: MAX_PLAYERS as u32, act: 0, floor: 0, extinction: 0, started: false };
+        let now = Instant::now();
+        let r = Room {
+            code,
+            meta: Arc::new(Mutex::new(Meta { info, public: false, connected: 0, over: false })),
+            opts,
+            host,
+            seats,
+            game: None,
+            snapshot: None,
+            seq: 0,
+            act: 0,
+            floor: 0,
+            over: false,
+            holdups: vec![],
+            holdup_since: now,
+            warned: vec![],
+            empty_since: now,
+            dirty: true,
+        };
+        r.publish_meta();
+        r
+    }
+
+    fn publish_meta(&self) {
+        let mut m = lock(&self.meta);
+        m.public = self.opts.public;
+        m.over = self.over;
+        m.connected = self.seats.iter().filter(|s| s.out.is_some()).count() as u32;
+        m.info.host = self.seat(self.host).map(|s| s.name.clone()).unwrap_or_default();
+        m.info.players = self.seats.len() as u32;
+        m.info.act = self.act;
+        m.info.floor = self.floor;
+        m.info.extinction = self.opts.extinction;
+        m.info.started = self.game.is_some();
+    }
+
+    fn seat(&self, id: PlayerId) -> Option<&Seat> {
+        self.seats.iter().find(|s| s.id == id)
+    }
+    fn seat_mut(&mut self, id: PlayerId) -> Option<&mut Seat> {
+        self.seats.iter_mut().find(|s| s.id == id)
+    }
+    fn anyone_here(&self) -> bool {
+        self.seats.iter().any(|s| s.out.is_some())
+    }
+    fn tell(&self, id: PlayerId, m: &ServerMsg) {
+        if let Some(o) = self.seat(id).and_then(|s| s.out.as_ref()) {
+            o.send_msg(m);
+        }
+    }
+    fn refuse(&self, id: PlayerId, code: &str, message: impl Into<String>) {
+        self.tell(id, &ServerMsg::Error { code: code.into(), message: message.into() });
+    }
+    fn broadcast(&self, m: &ServerMsg) {
+        self.broadcast_except(None, m);
+    }
+    fn broadcast_except(&self, skip: Option<PlayerId>, m: &ServerMsg) {
+        let frame = encode(m);
+        for s in self.seats.iter().filter(|s| Some(s.id) != skip) {
+            if let Some(o) = &s.out {
+                o.send(frame.clone());
+            }
+        }
+    }
+    fn presence(&self, id: PlayerId, name: &str, what: &str) {
+        self.broadcast_except(Some(id), &ServerMsg::Presence { player: id, name: name.into(), what: what.into() });
+    }
+
+    // ------------------------------------------------------------------ lobby
+
+    fn lobby_view(&self) -> LobbyView {
+        LobbyView {
+            code: self.code.clone(),
+            host: self.host,
+            players: self
+                .seats
+                .iter()
+                .map(|s| LobbyPlayer { id: s.id, name: s.name.clone(), class: s.class, ready: s.ready, connected: s.out.is_some() })
+                .collect(),
+            extinction: self.opts.extinction,
+            public: self.opts.public,
+            daily: self.opts.daily,
+            seed: self.opts.seed.clone(),
+        }
+    }
+
+    fn lobby_changed(&mut self) {
+        self.dirty = true;
+        self.broadcast(&ServerMsg::Lobby { lobby: self.lobby_view() });
+    }
+
+    fn start_if_ready(&mut self) {
+        let mut here = self.seats.iter().filter(|s| s.out.is_some()).peekable();
+        if self.game.is_some() || here.peek().is_none() || !here.all(|s| s.ready) {
+            return;
+        }
+        let seed = if self.opts.daily { util::daily_seed(util::unix_now()) } else { self.opts.seed.clone().unwrap_or_else(|| util::random_letters(8)) };
+        let extinction = if self.opts.daily { 0 } else { self.opts.extinction };
+        let players: Vec<_> = self.seats.iter().map(|s| (s.id, s.name.clone(), s.class)).collect();
+        match Game::start(&self.code, &seed, extinction, self.opts.daily, &players) {
+            Ok((g, ev)) => {
+                tracing::info!(code = %self.code, %seed, players = players.len(), extinction, "run started");
+                self.game = Some(g);
+                self.over = false;
+                for s in &mut self.seats {
+                    s.last_action = Instant::now();
+                }
+                let ev = self.sync_connected(ev);
+                self.changed(ev);
+            }
+            Err(_) => {
+                for s in &mut self.seats {
+                    s.ready = false;
+                }
+                self.broadcast(&ServerMsg::Error { code: "internal".into(), message: "The run could not be started. Try another seed.".into() });
+                self.lobby_changed();
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------- run
+
+    /// Run an engine operation; a crash restores the last snapshot.
+    fn engine(&mut self, f: impl FnOnce(&mut Game) -> Result<Events, Fault>) -> Result<Events, Fault> {
+        let Some(g) = &mut self.game else { return Ok(vec![]) };
+        let r = f(g);
+        if matches!(r, Err(Fault::Crashed)) {
+            match self.snapshot.as_deref().map(Game::load) {
+                Some(Ok(old)) => {
+                    tracing::warn!(code = %self.code, "rolled the run back to its last good state");
+                    self.game = Some(old);
+                }
+                other => tracing::error!(code = %self.code, loaded = other.is_some(), "no snapshot to roll back to"),
+            }
+        }
+        r
+    }
+
+    /// Make the engine's idea of who is connected match reality. While nobody is here the run is
+    /// simply paused: the engine is only told about absences once somebody is back to notice.
+    fn sync_connected(&mut self, mut ev: Events) -> Events {
+        if !self.anyone_here() {
+            return ev;
+        }
+        let mut states: Vec<(PlayerId, bool)> = self.seats.iter().map(|s| (s.id, s.out.is_some())).collect();
+        states.sort_by_key(|s| !s.1); // arrivals first, so the engine never sees an empty party
+        for (id, on) in states {
+            ev.extend(self.engine(|g| g.set_connected(id, on)).unwrap_or_default());
+        }
+        ev
+    }
+
+    /// The run changed: snapshot it and send everyone their view.
+    fn changed(&mut self, events: Events) {
+        let Some(g) = &self.game else { return };
+        self.over = g.is_over();
+        if let Ok(s) = g.save() {
+            self.snapshot = Some(s);
+            self.dirty = true;
+        }
+        self.seq += 1;
+        let mut seen: Option<Box<GameView>> = None;
+        for s in &self.seats {
+            let Some(out) = &s.out else { continue };
+            match g.view(s.id) {
+                Ok(view) => {
+                    let m = ServerMsg::Update { seq: self.seq, events: events.clone(), view: Box::new(view) };
+                    out.send(encode(&m));
+                    if let ServerMsg::Update { view, .. } = m {
+                        seen = Some(view);
+                    }
+                }
+                Err(_) => out.error("internal", "Something went wrong drawing this room."),
+            }
+        }
+        if let Some(v) = seen {
+            (self.act, self.floor) = (v.act, v.floor);
+            self.note_holdups(&v);
+        }
+    }
+
+    fn send_view(&self, id: PlayerId) {
+        let Some(g) = &self.game else { return };
+        match g.view(id) {
+            Ok(view) => self.tell(id, &ServerMsg::Update { seq: self.seq, events: vec![], view: Box::new(view) }),
+            Err(_) => self.refuse(id, "internal", "Something went wrong drawing this room."),
+        }
+    }
+
+    fn command(&mut self, id: PlayerId, cmd: Command, chaos: bool) {
+        if self.game.is_none() {
+            return self.refuse(id, "not_started", "The run has not started yet.");
+        }
+        let boom = chaos && matches!(cmd, Command::UsePotion { slot: 666, .. });
+        match self.engine(|g| if boom { g.crash() } else { g.apply(id, cmd) }) {
+            Ok(ev) => self.changed(ev),
+            Err(Fault::Refused { code, message }) => self.refuse(id, &code, message),
+            Err(Fault::Crashed) => {
+                self.refuse(id, "internal", "That broke something, so it was undone. Try something else.");
+                self.changed(vec![]);
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------- afk
+
+    fn note_holdups(&mut self, v: &GameView) {
+        let here = |id: PlayerId| self.seat(id).is_some_and(|s| s.out.is_some());
+        let (ready, waiting): (Vec<_>, Vec<_>) = v.players.iter().filter(|p| here(p.id)).partition(|p| p.ready);
+        let now_waiting: Vec<PlayerId> = if ready.is_empty() || self.over { vec![] } else { waiting.iter().map(|p| p.id).collect() };
+        if self.holdups.is_empty() && !now_waiting.is_empty() {
+            self.holdup_since = Instant::now();
+        }
+        self.holdups = now_waiting;
+        self.calm_timer();
+    }
+
+    /// Withdraw warnings for players who are no longer holding anyone up.
+    fn calm_timer(&mut self) {
+        let before = self.warned.len();
+        let holdups = std::mem::take(&mut self.holdups);
+        self.warned.retain(|id| holdups.contains(id));
+        self.holdups = holdups;
+        if before > 0 && self.warned.is_empty() {
+            self.broadcast(&ServerMsg::TurnTimer { waiting_for: vec![], seconds: 0 });
+        }
+    }
+
+    fn idle_for(&self, id: PlayerId) -> Duration {
+        self.seat(id).map_or(Duration::ZERO, |s| s.last_action.max(self.holdup_since).elapsed())
+    }
+
+    fn check_afk(&mut self, cfg: &Config) {
+        if cfg.afk_timeout.is_zero() || self.holdups.is_empty() {
+            return;
+        }
+        let warn_at = cfg.afk_timeout.saturating_sub(Duration::from_secs(30));
+        let late: Vec<PlayerId> = self.holdups.iter().copied().filter(|p| self.idle_for(*p) >= cfg.afk_timeout).collect();
+        let warn: Vec<PlayerId> = self.holdups.iter().copied().filter(|p| self.idle_for(*p) >= warn_at).collect();
+        if late.is_empty() && !warn.is_empty() && warn != self.warned {
+            let left = warn.iter().map(|p| cfg.afk_timeout.saturating_sub(self.idle_for(*p))).min().unwrap_or_default();
+            self.broadcast(&ServerMsg::TurnTimer { waiting_for: warn.clone(), seconds: left.as_secs_f32().ceil() as u32 });
+            self.warned = warn;
+        }
+        for id in late {
+            self.act_for(id);
+            if let Some(s) = self.seat_mut(id) {
+                s.last_action = Instant::now();
+            }
+        }
+    }
+
+    fn act_for(&mut self, id: PlayerId) {
+        tracing::info!(code = %self.code, player = id, "acting for an idle player");
+        let mut all = vec![];
+        for _ in 0..12 {
+            let Some(Ok(v)) = self.game.as_ref().map(|g| g.view(id)) else { break };
+            if v.players.iter().any(|p| p.id == id && p.ready) && v.me.choice.is_none() {
+                break;
+            }
+            let kind = std::mem::discriminant(&v.room);
+            let floor = v.floor;
+            let Some(cmd) = auto_command(&v) else { break };
+            let done = matches!(cmd, Command::EndTurn { .. } | Command::Proceed | Command::VoteNode { .. });
+            match self.engine(|g| g.apply(id, cmd)) {
+                Ok(ev) => all.extend(ev),
+                Err(_) => break,
+            }
+            let moved = self.game.as_ref().and_then(|g| g.view(id).ok()).is_none_or(|v| std::mem::discriminant(&v.room) != kind || v.floor != floor);
+            if done || moved {
+                break;
+            }
+        }
+        self.changed(all);
+    }
+
+    // --------------------------------------------------------------- messages
+
+    fn join(&mut self, seat: Seat) -> Result<(), Refusal> {
+        let id = seat.id;
+        if self.seat(id).is_some() {
+            if let Some(out) = seat.out {
+                self.resume(id, out);
+            }
+            return Ok(());
+        }
+        if self.seats.len() >= MAX_PLAYERS {
+            return Err(("room_full", "That party is full.".into()));
+        }
+        if self.over {
+            return Err(("run_over", "That run is already over.".into()));
+        }
+        let (name, class) = (seat.name.clone(), seat.class);
+        self.seats.push(seat);
+        if self.game.is_some() {
+            match self.engine(|g| g.add_player(id, &name, class)) {
+                Ok(ev) => {
+                    self.presence(id, &name, "joined");
+                    let ev = self.sync_connected(ev);
+                    self.changed(ev);
+                }
+                Err(f) => {
+                    self.seats.retain(|s| s.id != id);
+                    return Err(match f {
+                        Fault::Refused { code: _, message } => ("cannot_join", message),
+                        Fault::Crashed => ("internal", "Joining that run failed.".into()),
+                    });
+                }
+            }
+        } else {
+            self.presence(id, &name, "joined");
+            self.lobby_changed();
+        }
+        Ok(())
+    }
+
+    fn resume(&mut self, id: PlayerId, out: Out) {
+        let Some(s) = self.seat_mut(id) else {
+            // The seat went away in the meantime.
+            return out.send_msg(&ServerMsg::Left);
+        };
+        let was_gone = s.out.replace(out).is_none();
+        s.last_action = Instant::now();
+        let name = s.name.clone();
+        if was_gone {
+            self.presence(id, &name, "reconnected");
+        }
+        if self.game.is_none() {
+            self.lobby_changed();
+        } else if was_gone {
+            let ev = self.sync_connected(vec![]);
+            self.changed(ev);
+        } else {
+            self.send_view(id);
+        }
+    }
+
+    fn gone(&mut self, id: PlayerId, conn: u64) {
+        let Some(s) = self.seat_mut(id) else { return };
+        if s.out.as_ref().is_none_or(|o| o.conn != conn) {
+            return;
+        }
+        s.out = None;
+        s.gone_since = Instant::now();
+        let name = s.name.clone();
+        self.presence(id, &name, "disconnected");
+        self.move_host();
+        if !self.anyone_here() {
+            self.empty_since = Instant::now();
+            self.holdups.clear();
+            self.warned.clear();
+        } else if self.game.is_some() {
+            let ev = self.sync_connected(vec![]);
+            self.changed(ev);
+        } else {
+            self.lobby_changed();
+            self.start_if_ready();
+        }
+    }
+
+    fn leave(&mut self, id: PlayerId, hub: &Hub) {
+        let Some(i) = self.seats.iter().position(|s| s.id == id) else { return };
+        let seat = self.seats.remove(i);
+        hub.unseat(id, &self.code);
+        self.broadcast(&ServerMsg::Presence { player: id, name: seat.name, what: "left".into() });
+        self.move_host();
+        if self.seats.is_empty() {
+            return; // the actor loop closes the room
+        }
+        if !self.anyone_here() {
+            self.empty_since = Instant::now();
+        }
+        if self.game.is_some() {
+            let ev = self.engine(|g| g.remove_player(id)).unwrap_or_default();
+            self.changed(ev);
+        } else {
+            self.lobby_changed();
+            self.start_if_ready();
+        }
+    }
+
+    /// Keep the host a connected player where possible.
+    fn move_host(&mut self) {
+        if self.seat(self.host).is_some_and(|s| s.out.is_some()) {
+            return;
+        }
+        if let Some(s) = self.seats.iter().find(|s| s.out.is_some()).or(if self.seat(self.host).is_some() { None } else { self.seats.first() }) {
+            self.host = s.id;
+        }
+    }
+
+    fn client(&mut self, id: PlayerId, msg: ClientMsg, cfg: &Config) {
+        let Some(seat) = self.seat_mut(id) else { return };
+        let name = seat.name.clone();
+        let is_host = self.host == id;
+        let in_lobby = self.game.is_none();
+        match msg {
+            ClientMsg::Cmd { cmd } => {
+                if let Some(s) = self.seat_mut(id) {
+                    s.last_action = Instant::now();
+                }
+                if self.warned.contains(&id) {
+                    self.warned.retain(|w| *w != id);
+                    if self.warned.is_empty() {
+                        self.broadcast(&ServerMsg::TurnTimer { waiting_for: vec![], seconds: 0 });
+                    }
+                }
+                self.command(id, cmd, cfg.chaos);
+            }
+            ClientMsg::Chat { text } => {
+                let text = util::clean_chat(&text);
+                if !text.is_empty() {
+                    self.broadcast(&ServerMsg::Chat { from: id, name, text });
+                }
+            }
+            ClientMsg::Emote { emote } if util::EMOTES.contains(&emote.as_str()) => self.broadcast(&ServerMsg::Emote { from: id, emote }),
+            ClientMsg::Emote { .. } => self.refuse(id, "unknown_emote", "There is no such emote."),
+            ClientMsg::Ping { unit, node } => self.broadcast(&ServerMsg::Ping { from: id, unit, node }),
+            ClientMsg::SetClass { class } if in_lobby => {
+                if let Some(s) = self.seat_mut(id) {
+                    s.class = class;
+                }
+                self.lobby_changed();
+            }
+            ClientMsg::SetReady { ready } if in_lobby => {
+                if let Some(s) = self.seat_mut(id) {
+                    s.ready = ready;
+                }
+                self.lobby_changed();
+                self.start_if_ready();
+            }
+            ClientMsg::SetExtinction { .. } | ClientMsg::SetPublic { .. } if !is_host => self.refuse(id, "not_host", "Only the host can change that."),
+            ClientMsg::SetExtinction { level } if in_lobby => {
+                self.opts.extinction = level.clamp(0, MAX_EXTINCTION);
+                self.lobby_changed();
+            }
+            // Works mid-run too: open the door to strangers, or close it.
+            ClientMsg::SetPublic { public } => {
+                self.opts.public = public;
+                self.dirty = true;
+                if in_lobby {
+                    self.lobby_changed();
+                }
+            }
+            ClientMsg::ReturnToLobby if in_lobby => {}
+            ClientMsg::ReturnToLobby if self.over => {
+                self.game = None;
+                self.snapshot = None;
+                self.over = false;
+                self.holdups.clear();
+                (self.act, self.floor) = (0, 0);
+                // A fixed seed has been played; the next run rolls a new one.
+                self.opts.seed = None;
+                for s in &mut self.seats {
+                    s.ready = false;
+                }
+                self.lobby_changed();
+            }
+            ClientMsg::ReturnToLobby => self.refuse(id, "run_not_over", "The run is not over yet."),
+            _ => self.refuse(id, "already_started", "The run has already started."),
+        }
+    }
+
+    /// Once a second. Returns false when the room should close.
+    fn tick(&mut self, hub: &Hub) -> bool {
+        let cfg = &hub.cfg;
+        if self.game.is_none() {
+            let expired: Vec<PlayerId> = self.seats.iter().filter(|s| s.out.is_none() && s.gone_since.elapsed() >= cfg.lobby_grace).map(|s| s.id).collect();
+            for id in expired {
+                self.leave(id, hub);
+            }
+        } else if !self.anyone_here() {
+            let ttl = if self.over { cfg.finished_ttl } else { cfg.room_ttl };
+            if self.empty_since.elapsed() >= ttl {
+                return false;
+            }
+        }
+        self.check_afk(cfg);
+        !self.seats.is_empty()
+    }
+
+    fn header(&self) -> RoomHeader {
+        RoomHeader {
+            format: SAVE_FORMAT,
+            code: self.code.clone(),
+            host: self.host,
+            public: self.opts.public,
+            daily: self.opts.daily,
+            extinction: self.opts.extinction,
+            seed: self.opts.seed.clone(),
+            saved_at: util::unix_now(),
+            act: self.act,
+            floor: self.floor,
+            over: self.over,
+            started: self.game.is_some(),
+            seats: self.seats.iter().map(|s| SavedSeat { id: s.id, name: s.name.clone(), class: s.class, token_hash: s.token_hash.clone() }).collect(),
+        }
+    }
+
+    async fn save(&mut self, hub: &Arc<Hub>) {
+        if !std::mem::take(&mut self.dirty) || hub.cfg.data_dir.is_none() {
+            return;
+        }
+        let (header, run, hub, code) = (self.header(), self.snapshot.clone(), hub.clone(), self.code.clone());
+        let done = tokio::task::spawn_blocking(move || hub.store.save(&header, run.as_deref())).await;
+        match done {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                tracing::error!(%code, %error, "could not save the room");
+                self.dirty = true;
+            }
+            Err(error) => tracing::error!(%code, %error, "save task failed"),
+        }
+    }
+}
+
+pub async fn run(mut room: Room, hub: Arc<Hub>, mut rx: mpsc::Receiver<RoomMsg>) {
+    let afk = hub.cfg.afk_timeout;
+    let period = if afk.is_zero() { Duration::from_secs(1) } else { afk.clamp(Duration::from_millis(100), Duration::from_secs(1)) };
+    let mut tick = tokio::time::interval(period);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut shutdown = hub.shutdown.subscribe();
+    if room.game.is_none() && room.anyone_here() {
+        room.lobby_changed();
+    }
+    loop {
+        tokio::select! {
+            m = rx.recv() => {
+                match m {
+                    None => break,
+                    Some(RoomMsg::Join { seat, reply }) => { let r = room.join(seat); let _ = reply.send(r); }
+                    Some(RoomMsg::Resume { id, out }) => room.resume(id, out),
+                    Some(RoomMsg::Leave { id }) => room.leave(id, &hub),
+                    Some(RoomMsg::Gone { id, conn }) => room.gone(id, conn),
+                    Some(RoomMsg::Client { id, msg }) => room.client(id, msg, &hub.cfg),
+                }
+                room.publish_meta();
+                if room.seats.is_empty() {
+                    return hub.close_room(&room.code, true);
+                }
+            }
+            _ = tick.tick() => {
+                let keep = room.tick(&hub);
+                room.publish_meta();
+                if !keep {
+                    return hub.close_room(&room.code, true);
+                }
+                room.save(&hub).await;
+            }
+            () = async { drop(shutdown.wait_for(|s| *s).await) } => {
+                room.save(&hub).await;
+                return;
+            }
+        }
+    }
+}

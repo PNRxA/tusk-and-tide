@@ -1,0 +1,159 @@
+//! Room files: `<data>/rooms/<CODE>.json`, written atomically (temp file, fsync, rename).
+use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
+use std::{
+    fs, io,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use tt_core::{protocol::PlayerId, schema::Class};
+
+pub const SAVE_FORMAT: u32 = 1;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SavedSeat {
+    pub id: PlayerId,
+    pub name: String,
+    pub class: Class,
+    /// SHA-256 of the player's token. The token itself never touches the disk on the server.
+    pub token_hash: String,
+}
+
+/// Everything about a saved room except the run itself; cheap to read for a "Continue" button.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RoomHeader {
+    pub format: u32,
+    pub code: String,
+    pub host: PlayerId,
+    pub public: bool,
+    pub daily: bool,
+    pub extinction: i32,
+    pub seed: Option<String>,
+    pub saved_at: u64,
+    #[serde(default)]
+    pub act: i32,
+    #[serde(default)]
+    pub floor: i32,
+    #[serde(default)]
+    pub over: bool,
+    #[serde(default)]
+    pub started: bool,
+    pub seats: Vec<SavedSeat>,
+}
+
+#[derive(Serialize)]
+struct RoomFileOut<'a> {
+    header: &'a RoomHeader,
+    run: Option<&'a RawValue>,
+}
+#[derive(Deserialize)]
+struct RoomFileIn {
+    header: RoomHeader,
+    run: Option<Box<RawValue>>,
+}
+#[derive(Deserialize)]
+struct HeaderOnly {
+    header: RoomHeader,
+}
+
+#[derive(Clone, Debug)]
+pub struct Store {
+    /// `None` = nothing is kept (tests, throwaway servers).
+    rooms: Option<PathBuf>,
+    /// Held for the life of the server: two servers on one directory would overwrite each other.
+    _lock: Option<Arc<fs::File>>,
+}
+
+impl Store {
+    pub fn open(dir: Option<&Path>) -> io::Result<Store> {
+        let rooms = dir.map(|d| d.join("rooms"));
+        let Some(r) = &rooms else { return Ok(Store { rooms: None, _lock: None }) };
+        fs::create_dir_all(r)?;
+        let lock = fs::File::create(r.join("server.lock"))?;
+        match lock.try_lock() {
+            Err(fs::TryLockError::WouldBlock) => Err(io::Error::new(io::ErrorKind::ResourceBusy, "these saves are in use by another running game or server")),
+            // Some file systems cannot lock; that is no reason not to play.
+            _ => Ok(Store { rooms, _lock: Some(Arc::new(lock)) }),
+        }
+    }
+
+    fn path(&self, code: &str) -> Option<PathBuf> {
+        Some(self.rooms.as_ref()?.join(format!("{code}.json")))
+    }
+
+    pub fn save(&self, header: &RoomHeader, run: Option<&str>) -> io::Result<()> {
+        let Some(path) = self.path(&header.code) else { return Ok(()) };
+        let run = run.map(serde_json::from_str::<&RawValue>).transpose()?;
+        write_atomic(&path, &serde_json::to_vec(&RoomFileOut { header, run })?)
+    }
+
+    pub fn delete(&self, code: &str) {
+        if let Some(p) = self.path(code) {
+            let _ = fs::remove_file(p);
+        }
+    }
+
+    /// Set a room that will not load aside instead of deleting somebody's run.
+    pub fn quarantine(&self, code: &str) {
+        if let Some(p) = self.path(code) {
+            let _ = fs::rename(&p, p.with_extension("json.bad"));
+        }
+    }
+
+    /// Load every readable room; unreadable ones are quarantined.
+    pub fn load_all(&self) -> Vec<(RoomHeader, Option<String>)> {
+        let mut out = vec![];
+        for (path, code) in room_files(self.rooms.as_deref()) {
+            let parsed = fs::read(&path).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<RoomFileIn>(&b).map_err(|e| e.to_string()));
+            match parsed {
+                Ok(f) if f.header.format == SAVE_FORMAT && f.header.code == code => out.push((f.header, f.run.map(|r| r.get().to_string()))),
+                Ok(_) => {
+                    tracing::warn!(%code, "room file has another format; set aside");
+                    self.quarantine(&code);
+                }
+                Err(error) => {
+                    tracing::warn!(%code, %error, "unreadable room file; set aside");
+                    self.quarantine(&code);
+                }
+            }
+        }
+        out
+    }
+}
+
+fn room_files(dir: Option<&Path>) -> Vec<(PathBuf, String)> {
+    let Some(Ok(rd)) = dir.map(fs::read_dir) else { return vec![] };
+    rd.flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .filter_map(|p| Some((p.clone(), p.file_stem()?.to_str()?.to_string())))
+        .collect()
+}
+
+/// Headers of resumable runs in a data dir, newest first. Works without a running server.
+pub fn saved_runs(data_dir: &Path) -> Vec<RoomHeader> {
+    let mut v: Vec<RoomHeader> = room_files(Some(&data_dir.join("rooms")))
+        .into_iter()
+        .filter_map(|(p, _)| Some(serde_json::from_slice::<HeaderOnly>(&fs::read(p).ok()?).ok()?.header))
+        .filter(|h| h.format == SAVE_FORMAT && h.started && !h.over)
+        .collect();
+    v.sort_by_key(|h| std::cmp::Reverse(h.saved_at));
+    v
+}
+
+/// Remove a saved room from a data dir (no server may be running on it).
+pub fn delete_saved_run(data_dir: &Path, code: &str) {
+    if let Ok(s) = Store::open(Some(data_dir)) {
+        s.delete(&crate::util::clean_code(code));
+    }
+}
+
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    let mut f = fs::File::create(&tmp)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    drop(f);
+    fs::rename(&tmp, path)
+}

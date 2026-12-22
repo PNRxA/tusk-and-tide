@@ -1,0 +1,626 @@
+//! `TtClient`: everything the UI needs to play, online or alone.
+use crate::{
+    convert::{dict_of, from_variant, to_array, to_dict},
+    net::{Event, Link, normalise_url},
+    profile_api as profile,
+};
+use godot::prelude::*;
+use serde_json::Value;
+use std::{
+    collections::BTreeMap,
+    net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
+    path::PathBuf,
+};
+use tt_core::{protocol::*, schema::Class};
+use tt_server::{DEFAULT_PORT, Embedded};
+
+/// Token key for the server inside this game, whatever port it lands on.
+const LOCAL: &str = "local";
+
+pub fn parse_class(s: &str) -> Option<Class> {
+    [("dino", Class::Dino), ("seal", Class::Seal), ("hyrax", Class::Hyrax)].into_iter().find(|(n, _)| s.eq_ignore_ascii_case(n)).map(|(_, c)| c)
+}
+
+/// "hyrax" -> "Hyrax"; unknown names pass through.
+pub fn class_name(s: &str) -> String {
+    parse_class(s).map_or_else(|| s.to_string(), |c| crate::profile::class_key(c).to_string())
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum State {
+    Offline,
+    Connecting,
+    Online,
+    Reconnecting,
+}
+
+/// Connection to a Tusk & Tide server (or to one inside this game, for solo and LAN play).
+/// Put one in the tree, e.g. as an autoload, and listen to its signals.
+#[derive(GodotClass)]
+#[class(init, base=Node)]
+pub struct TtClient {
+    base: Base<Node>,
+    link: Option<Link>,
+    /// Bumped whenever `link` is replaced, so that leftovers of an old one are ignored.
+    generation: u64,
+    embedded: Option<Embedded>,
+    #[init(val = State::Offline)]
+    state: State,
+    /// Which token to use and remember.
+    token_key: String,
+    player: i64,
+    lobby: VarDictionary,
+    view: VarDictionary,
+    code: String,
+    latency: i64,
+    /// Requests made while connecting, sent once the server has said hello.
+    queued: Vec<ClientMsg>,
+    since_save: f64,
+}
+
+#[godot_api]
+impl INode for TtClient {
+    fn ready(&mut self) {
+        // Networking must not stop while the game shows a pause menu.
+        self.base_mut().set_process_mode(godot::classes::node::ProcessMode::ALWAYS);
+    }
+
+    fn process(&mut self, delta: f64) {
+        let generation = self.generation;
+        let mut events = vec![];
+        if let Some(l) = &self.link {
+            events.extend(l.rx.try_iter());
+        }
+        for e in events {
+            if self.generation != generation {
+                break;
+            }
+            self.handle(e);
+        }
+        self.since_save += delta;
+        if self.since_save > 5.0 {
+            self.since_save = 0.0;
+            profile::save();
+        }
+    }
+
+    fn exit_tree(&mut self) {
+        self.close();
+        profile::save();
+    }
+}
+
+impl TtClient {
+    fn handle(&mut self, e: Event) {
+        match e {
+            Event::Connected { player, token, resumed } => {
+                remember_token(&self.token_key, &token);
+                self.state = State::Online;
+                self.player = i64::from(player);
+                if !resumed {
+                    self.forget_room();
+                }
+                let queued = std::mem::take(&mut self.queued);
+                self.signals().connected().emit(i64::from(player), resumed);
+                for m in queued {
+                    self.send(m);
+                }
+            }
+            Event::Reconnecting { attempt, delay, reason } => {
+                if self.state == State::Online {
+                    self.state = State::Reconnecting;
+                }
+                self.signals().reconnecting().emit(i64::from(attempt), delay.as_secs_f64(), &GString::from(reason.as_str()));
+            }
+            Event::Disconnected { code, reason } => {
+                self.close();
+                self.signals().disconnected().emit(&GString::from(code.as_str()), &GString::from(reason.as_str()));
+            }
+            Event::Latency(d) => self.latency = d.as_millis() as i64,
+            Event::Message { json, typed } => self.message(&json, typed.map(|t| *t)),
+        }
+    }
+
+    fn message(&mut self, json: &Value, typed: Option<ServerMsg>) {
+        match json["t"].as_str().unwrap_or("") {
+            "lobby" => {
+                self.view = VarDictionary::new();
+                self.lobby = dict(&json["lobby"]);
+                self.code = json["lobby"]["code"].as_str().unwrap_or("").into();
+                let d = self.lobby.clone();
+                self.signals().lobby_updated().emit(&d);
+            }
+            "update" => {
+                self.lobby = VarDictionary::new();
+                self.view = dict(&json["view"]);
+                self.code = json["view"]["code"].as_str().unwrap_or("").into();
+                let (events, view) = (array(&json["events"]), self.view.clone());
+                // The profile learns first, so that a results screen already shows this run.
+                let mut earned = vec![];
+                if let Some(ServerMsg::Update { events, view, .. }) = typed {
+                    earned = profile::with(|p| p.observe(&events, &view).into_iter().map(|a| profile::achievement_dict(a, p)).collect::<Vec<_>>());
+                    if !earned.is_empty() || matches!(view.room, RoomView::Over { .. }) {
+                        profile::save();
+                    }
+                }
+                self.signals().game_updated().emit(&events, &view);
+                for a in earned {
+                    self.signals().achievement_unlocked().emit(&a);
+                }
+            }
+            "rooms" => self.signals().rooms().emit(&array(&json["rooms"])),
+            "chat" => self.signals().chat().emit(int(&json["from"]), &string(&json["name"]), &string(&json["text"])),
+            "emote" => self.signals().emote().emit(int(&json["from"]), &string(&json["emote"])),
+            "ping" => self.signals().ping().emit(int(&json["from"]), int(&json["unit"]), int(&json["node"])),
+            "presence" => self.signals().presence().emit(int(&json["player"]), &string(&json["name"]), &string(&json["what"])),
+            "turn_timer" => self.signals().turn_timer().emit(&array(&json["waiting_for"]), int(&json["seconds"])),
+            "left" => {
+                self.forget_room();
+                self.signals().left().emit();
+            }
+            "error" => self.signals().error().emit(&string(&json["code"]), &string(&json["message"])),
+            other => godot_warn!("TtClient: ignoring unknown message {other:?}"),
+        }
+    }
+
+    fn forget_room(&mut self) {
+        self.lobby = VarDictionary::new();
+        self.view = VarDictionary::new();
+        self.code.clear();
+    }
+
+    fn fail(&mut self, code: &str, message: &str) {
+        // Deferred: a signal in the middle of the caller's own function is a trap.
+        self.base_mut().call_deferred("emit_signal", &["error".to_variant(), code.to_variant(), message.to_variant()]);
+    }
+
+    fn send(&mut self, m: ClientMsg) {
+        match (self.state, &self.link) {
+            (State::Online, Some(l)) => l.send(m),
+            (State::Connecting, Some(_)) if !matches!(m, ClientMsg::Cmd { .. }) => self.queued.push(m),
+            _ => self.fail("offline", "Not connected to a server."),
+        }
+    }
+
+    fn cmd(&mut self, cmd: Command) {
+        self.send(ClientMsg::Cmd { cmd });
+    }
+
+    fn with_class(&mut self, class: &GString, f: impl FnOnce(Class) -> ClientMsg) {
+        match parse_class(&class.to_string()) {
+            Some(c) => self.send(f(c)),
+            None => self.fail("bad_class", "Choose Dino, Seal or Hyrax."),
+        }
+    }
+
+    fn close(&mut self) {
+        self.generation += 1;
+        self.link = None;
+        self.embedded = None; // waits for the save to be written
+        self.state = State::Offline;
+        self.queued.clear();
+        self.latency = 0;
+        self.player = 0;
+        self.forget_room();
+    }
+
+    fn open(&mut self, url: String, name: String, token_key: String) -> bool {
+        self.generation += 1;
+        let token = read_tokens().remove(&token_key);
+        match Link::open(url, name, token) {
+            Ok(l) => {
+                self.link = Some(l);
+                self.token_key = token_key;
+                self.state = State::Connecting;
+                true
+            }
+            Err(e) => {
+                self.fail("internal", &format!("Could not start networking: {e}"));
+                false
+            }
+        }
+    }
+}
+
+fn dict(v: &Value) -> VarDictionary {
+    v.as_object().map(to_dict).unwrap_or_default()
+}
+fn array(v: &Value) -> VarArray {
+    v.as_array().map(|a| to_array(a)).unwrap_or_default()
+}
+fn string(v: &Value) -> GString {
+    GString::from(v.as_str().unwrap_or(""))
+}
+/// -1 stands for "none".
+fn int(v: &Value) -> i64 {
+    v.as_i64().unwrap_or(-1)
+}
+fn uint(i: i64) -> Option<u32> {
+    u32::try_from(i).ok()
+}
+/// Out-of-range numbers become one the server will politely refuse.
+fn index(i: i64) -> u32 {
+    uint(i).unwrap_or(u32::MAX)
+}
+
+fn local_dir() -> PathBuf {
+    profile::data_dir().join("local")
+}
+fn tokens_path() -> PathBuf {
+    profile::data_dir().join("tokens.json")
+}
+fn read_tokens() -> BTreeMap<String, String> {
+    std::fs::read(tokens_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+fn remember_token(key: &str, token: &str) {
+    let mut t = read_tokens();
+    if t.get(key).map(String::as_str) != Some(token) {
+        t.insert(key.into(), token.into());
+        let bytes = serde_json::to_vec(&t).unwrap_or_default();
+        if let Err(e) = std::fs::create_dir_all(profile::data_dir()).and_then(|()| tt_server::write_atomic(&tokens_path(), &bytes)) {
+            godot_warn!("could not save the session: {e}");
+        }
+    }
+}
+
+#[godot_api]
+impl TtClient {
+    // -------------------------------------------------------------- signals
+
+    /// Signed in. `resumed`: back in the room from before; its lobby or game follows at once.
+    #[signal]
+    fn connected(player_id: i64, resumed: bool);
+    /// The connection is over and will not be retried. Codes: unreachable, version_mismatch, replaced, kicked, bad_hello, internal.
+    #[signal]
+    fn disconnected(code: GString, reason: GString);
+    /// The connection failed; trying again in `delay` seconds.
+    #[signal]
+    fn reconnecting(attempt: i64, delay: f64, reason: GString);
+    /// `LobbyView`. Also arrives when the party returns to the lobby after a run.
+    #[signal]
+    fn lobby_updated(lobby: VarDictionary);
+    /// `Array[GameEvent]` to animate, then the `GameView` that is true afterwards.
+    #[signal]
+    fn game_updated(events: VarArray, view: VarDictionary);
+    #[signal]
+    fn chat(player_id: i64, player_name: GString, text: GString);
+    #[signal]
+    fn emote(player_id: i64, emote: GString);
+    /// A team-mate points at a unit or a map node; the other one is -1.
+    #[signal]
+    fn ping(player_id: i64, unit: i64, node: i64);
+    /// `what`: joined, left, disconnected, reconnected. Not sent for yourself.
+    #[signal]
+    fn presence(player_id: i64, player_name: GString, what: GString);
+    /// Answer to `list_rooms`: `Array[RoomInfo]`.
+    #[signal]
+    fn rooms(rooms: VarArray);
+    /// You are no longer in a room.
+    #[signal]
+    fn left();
+    /// The server will act for `waiting_for` (player ids) in `seconds`. An empty list cancels the countdown.
+    #[signal]
+    fn turn_timer(waiting_for: VarArray, seconds: i64);
+    /// A request was refused, or something else went wrong. The connection stays up.
+    #[signal]
+    fn error(code: GString, message: GString);
+    /// `{id, name, description, ...}` as in `TtProfile.achievements()`.
+    #[signal]
+    fn achievement_unlocked(achievement: VarDictionary);
+
+    // ----------------------------------------------------------- connection
+
+    /// Join an online server: "play.example.com", "192.168.1.5", "ws://host:port", "wss://host".
+    /// Replaces any current connection. False if the address makes no sense.
+    #[func]
+    fn connect_to(&mut self, url: GString, #[opt(default = "")] name: GString) -> bool {
+        let Some(url) = normalise_url(&url.to_string()) else {
+            self.fail("bad_address", "That address does not look right.");
+            return false;
+        };
+        self.close();
+        self.open(url.clone(), player_name(&name), url)
+    }
+
+    /// Start the server inside this game and connect to it. With `lan`, friends on the same network
+    /// can join at `lan_address()`. A run saved earlier is resumed (`connected` with `resumed`).
+    #[func]
+    fn start_local(&mut self, #[opt(default = false)] lan: bool) -> bool {
+        self.close();
+        let dir = local_dir();
+        let result = if lan {
+            let any = |port| SocketAddr::from((Ipv4Addr::UNSPECIFIED, port));
+            // Another program on our port is a nuisance, not a reason to give up.
+            Embedded::start(any(DEFAULT_PORT), &dir).or_else(|e| if e.kind() == std::io::ErrorKind::AddrInUse { Embedded::start(any(0), &dir) } else { Err(e) })
+        } else {
+            Embedded::start(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), &dir)
+        };
+        match result {
+            Ok(s) => {
+                let url = format!("ws://127.0.0.1:{}", s.port());
+                self.embedded = Some(s);
+                self.open(url, player_name(&GString::new()), LOCAL.into())
+            }
+            Err(e) => {
+                self.fail("local_server", &format!("Could not start a local game: {e}"));
+                false
+            }
+        }
+    }
+
+    /// Solo in one call: local server, new room, start. Replaces a saved local run.
+    #[func]
+    fn play_solo(
+        &mut self,
+        class: GString,
+        #[opt(default = 0)] extinction: i32,
+        #[opt(default = "")] seed: GString,
+        #[opt(default = false)] daily: bool,
+    ) -> bool {
+        if parse_class(&class.to_string()).is_none() {
+            self.fail("bad_class", "Choose Dino, Seal or Hyrax.");
+            return false;
+        }
+        let ok = self.start_local(false);
+        if ok {
+            self.create_room(class, extinction, seed, false, daily);
+            self.set_ready(true);
+        }
+        ok
+    }
+
+    /// The unfinished local run, for a "Continue" button: `{code, act, floor, extinction, daily, saved_at,
+    /// seats: [{id, name, class}]}`, or `{}`. Resume it with `start_local()`.
+    #[func]
+    fn local_save() -> VarDictionary {
+        tt_server::saved_runs(&local_dir()).first().map(dict_of).unwrap_or_default()
+    }
+
+    /// Abandon the saved local run. Only while no local game is running; otherwise use `leave_room()`.
+    #[func]
+    fn delete_local_save() {
+        for r in tt_server::saved_runs(&local_dir()) {
+            tt_server::delete_saved_run(&local_dir(), &r.code);
+        }
+    }
+
+    /// Open a local game to the network, or close it again, without losing the run.
+    /// The connection blinks: expect `connected(_, true)` followed by the current state.
+    #[func]
+    fn set_lan(&mut self, open: bool) -> bool {
+        if self.embedded.is_none() {
+            self.fail("not_local", "Only a local game can be opened to the network.");
+            return false;
+        }
+        self.is_lan() == open || self.start_local(open)
+    }
+
+    /// Close the connection (and the local server). Your seat is kept: connect again to continue.
+    #[func]
+    fn disconnect_from_server(&mut self) {
+        self.close();
+    }
+
+    /// "offline", "connecting", "online" or "reconnecting".
+    #[func]
+    fn state(&self) -> GString {
+        GString::from(match self.state {
+            State::Offline => "offline",
+            State::Connecting => "connecting",
+            State::Online => "online",
+            State::Reconnecting => "reconnecting",
+        })
+    }
+    #[func]
+    fn is_online(&self) -> bool {
+        self.state == State::Online
+    }
+    /// Playing on the server inside this game?
+    #[func]
+    fn is_local(&self) -> bool {
+        self.embedded.is_some()
+    }
+    #[func]
+    fn is_lan(&self) -> bool {
+        self.embedded.as_ref().is_some_and(|e| e.addr().ip().is_unspecified())
+    }
+    /// What friends on the same network type to join, "192.168.1.5:7777"; "" when not open to LAN.
+    #[func]
+    fn lan_address(&self) -> GString {
+        match &self.embedded {
+            Some(e) if self.is_lan() => GString::from(format!("{}:{}", lan_ip(), e.port()).as_str()),
+            _ => GString::new(),
+        }
+    }
+    /// Round trip in milliseconds.
+    #[func]
+    fn latency_ms(&self) -> i64 {
+        self.latency
+    }
+    /// Your id on this server, 0 when offline.
+    #[func]
+    fn player_id(&self) -> i64 {
+        self.player
+    }
+    /// The latest `GameView`, `{}` when not in a run.
+    #[func]
+    fn view(&self) -> VarDictionary {
+        self.view.clone()
+    }
+    /// The latest `LobbyView`, `{}` when not in a lobby.
+    #[func]
+    fn lobby(&self) -> VarDictionary {
+        self.lobby.clone()
+    }
+    /// Code of the current room, "" when not in one.
+    #[func]
+    fn room_code(&self) -> GString {
+        GString::from(self.code.as_str())
+    }
+
+    // ---------------------------------------------------------------- rooms
+
+    /// Classes are "Dino", "Seal" and "Hyrax" (any case). An empty seed means random.
+    #[func]
+    fn create_room(
+        &mut self,
+        class: GString,
+        #[opt(default = 0)] extinction: i32,
+        #[opt(default = "")] seed: GString,
+        #[opt(default = false)] public: bool,
+        #[opt(default = false)] daily: bool,
+    ) {
+        let seed = Some(seed.to_string()).filter(|s| !s.trim().is_empty());
+        self.with_class(&class, |class| ClientMsg::CreateRoom { class, extinction, seed, public, daily });
+    }
+    /// Works at any time, including in the middle of a run.
+    #[func]
+    fn join_room(&mut self, code: GString, class: GString) {
+        self.with_class(&class, |class| ClientMsg::JoinRoom { code: code.to_string(), class });
+    }
+    #[func]
+    fn quick_play(&mut self, class: GString) {
+        self.with_class(&class, |class| ClientMsg::QuickPlay { class });
+    }
+    #[func]
+    fn list_rooms(&mut self) {
+        self.send(ClientMsg::ListRooms);
+    }
+    /// Give up your seat for good.
+    #[func]
+    fn leave_room(&mut self) {
+        self.send(ClientMsg::LeaveRoom);
+    }
+    /// After a run is over: everyone back to the lobby.
+    #[func]
+    fn return_to_lobby(&mut self) {
+        self.send(ClientMsg::ReturnToLobby);
+    }
+    #[func]
+    fn set_class(&mut self, class: GString) {
+        self.with_class(&class, |class| ClientMsg::SetClass { class });
+    }
+    /// The run starts when every connected player is ready.
+    #[func]
+    fn set_ready(&mut self, ready: bool) {
+        self.send(ClientMsg::SetReady { ready });
+    }
+    /// Host only.
+    #[func]
+    fn set_extinction(&mut self, level: i32) {
+        self.send(ClientMsg::SetExtinction { level });
+    }
+    /// Host only; also during a run.
+    #[func]
+    fn set_public(&mut self, public: bool) {
+        self.send(ClientMsg::SetPublic { public });
+    }
+
+    // --------------------------------------------------------------- social
+
+    #[func]
+    fn send_chat(&mut self, text: GString) {
+        self.send(ClientMsg::Chat { text: text.to_string() });
+    }
+    /// wave, thanks, help, wow, sad, laugh, attack, defend.
+    #[func]
+    fn send_emote(&mut self, emote: GString) {
+        self.send(ClientMsg::Emote { emote: emote.to_string() });
+    }
+    #[func]
+    fn ping_unit(&mut self, unit: i64) {
+        self.send(ClientMsg::Ping { unit: uint(unit), node: None });
+    }
+    #[func]
+    fn ping_node(&mut self, node: i64) {
+        self.send(ClientMsg::Ping { unit: None, node: uint(node) });
+    }
+    /// Make chat text safe to put in a RichTextLabel with BBCode.
+    #[func]
+    fn escape_bbcode(text: GString) -> GString {
+        GString::from(text.to_string().replace('[', "[lb]").as_str())
+    }
+
+    // ------------------------------------------------------------- commands
+
+    /// `target`: a unit id, or -1.
+    #[func]
+    fn play_card(&mut self, uid: i64, #[opt(default = -1)] target: i64) {
+        self.cmd(Command::PlayCard { card: index(uid), target: uint(target) });
+    }
+    #[func]
+    fn use_potion(&mut self, slot: i64, #[opt(default = -1)] target: i64) {
+        self.cmd(Command::UsePotion { slot: index(slot), target: uint(target) });
+    }
+    #[func]
+    fn discard_potion(&mut self, slot: i64) {
+        self.cmd(Command::DiscardPotion { slot: index(slot) });
+    }
+    #[func]
+    fn give_potion(&mut self, slot: i64, to_player: i64) {
+        self.cmd(Command::GivePotion { slot: index(slot), to: index(to_player) });
+    }
+    /// Enemies act once everyone is ready; `end_turn(false)` takes it back until then.
+    #[func]
+    fn end_turn(&mut self, #[opt(default = true)] ready: bool) {
+        self.cmd(Command::EndTurn { ready });
+    }
+    /// Answer `view.me.choice` with indices into its options. Any kind of int array will do; empty = skip, when allowed.
+    #[func]
+    fn choose(&mut self, picks: Variant) {
+        let picks = from_variant(&picks).as_array().into_iter().flatten().map(|v| index(v.as_f64().map_or(-1, |f| f as i64))).collect();
+        self.cmd(Command::Choose { picks });
+    }
+    #[func]
+    fn vote_node(&mut self, node: i64) {
+        self.cmd(Command::VoteNode { node: index(node) });
+    }
+    #[func]
+    fn take_reward(&mut self, reward: i64) {
+        self.cmd(Command::TakeReward { index: index(reward) });
+    }
+    #[func]
+    fn buy_item(&mut self, item: i64) {
+        self.cmd(Command::BuyItem { index: index(item) });
+    }
+    #[func]
+    fn buy_removal(&mut self) {
+        self.cmd(Command::BuyRemoval);
+    }
+    /// `action` exactly as given in the view's rest options: "rest", "smith", "dig", "lift" or `{"mend": {"to": id}}`.
+    #[func]
+    fn rest(&mut self, action: Variant) {
+        match serde_json::from_value(from_variant(&action)) {
+            Ok(action) => self.cmd(Command::Rest { action }),
+            Err(_) => self.fail("bad_action", "There is no such thing to do here."),
+        }
+    }
+    #[func]
+    fn pick_event_option(&mut self, option: i64) {
+        self.cmd(Command::PickEventOption { index: index(option) });
+    }
+    #[func]
+    fn open_chest(&mut self) {
+        self.cmd(Command::OpenChest);
+    }
+    /// Done here. The party moves on when everyone is.
+    #[func]
+    fn proceed(&mut self) {
+        self.cmd(Command::Proceed);
+    }
+}
+
+fn player_name(given: &GString) -> String {
+    let given = given.to_string();
+    if given.trim().is_empty() { profile::with(|p| p.name.clone()) } else { given }
+}
+
+/// The address of the interface that leads out. Connecting a UDP socket sends nothing.
+fn lan_ip() -> IpAddr {
+    let find = || {
+        let s = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+        s.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
+        Some(s.local_addr().ok()?.ip())
+    };
+    find().unwrap_or(Ipv4Addr::LOCALHOST.into())
+}

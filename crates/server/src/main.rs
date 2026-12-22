@@ -1,0 +1,73 @@
+use clap::Parser;
+use std::{net::SocketAddr, path::PathBuf, time::Duration};
+use tt_server::{Config, DEFAULT_PORT, Server};
+
+/// Dedicated server for Tusk & Tide. Speaks WebSocket; GET /health answers on the same port.
+#[derive(Parser)]
+#[command(version)]
+struct Args {
+    /// Address to listen on
+    #[arg(long, env = "TT_BIND", default_value = "0.0.0.0")]
+    bind: std::net::IpAddr,
+    #[arg(long, short, env = "PORT", default_value_t = DEFAULT_PORT)]
+    port: u16,
+    /// Where rooms are saved, so runs survive restarts
+    #[arg(long, env = "TT_DATA_DIR", default_value = "data")]
+    data_dir: PathBuf,
+    /// Keep nothing on disk
+    #[arg(long, env = "TT_EPHEMERAL")]
+    ephemeral: bool,
+    #[arg(long, env = "TT_MAX_CONNECTIONS", default_value_t = 2000)]
+    max_connections: usize,
+    #[arg(long, env = "TT_MAX_CONNECTIONS_PER_IP", default_value_t = 32)]
+    max_connections_per_ip: usize,
+    #[arg(long, env = "TT_MAX_ROOMS", default_value_t = 1000)]
+    max_rooms: usize,
+    /// Seconds before the server acts for an idle player who is holding up the party (0 = never)
+    #[arg(long, env = "TT_AFK_SECONDS", default_value_t = 90)]
+    afk_seconds: u64,
+    /// Hours to keep an unfinished run that nobody is playing
+    #[arg(long, env = "TT_ROOM_TTL_HOURS", default_value_t = 168)]
+    room_ttl_hours: u64,
+    /// Read client addresses from Fly-Client-IP / X-Forwarded-For (only behind a proxy that sets them)
+    #[arg(long, env = "TT_TRUST_PROXY")]
+    trust_proxy: bool,
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
+    tracing_subscriber::fmt().with_env_filter(filter).init();
+    let a = Args::parse();
+    let cfg = Config {
+        data_dir: (!a.ephemeral).then_some(a.data_dir),
+        max_connections: a.max_connections,
+        max_connections_per_ip: a.max_connections_per_ip,
+        max_rooms: a.max_rooms,
+        afk_timeout: Duration::from_secs(a.afk_seconds),
+        room_ttl: Duration::from_secs(a.room_ttl_hours * 3600),
+        trust_proxy: a.trust_proxy,
+        ..Config::default()
+    };
+    let server = Server::bind(SocketAddr::new(a.bind, a.port), cfg).await?;
+    tracing::info!(addr = %server.local_addr()?, version = env!("CARGO_PKG_VERSION"), "Tusk & Tide server listening");
+    server.run(stop_signal()).await;
+    Ok(())
+}
+
+async fn stop_signal() {
+    let ctrl_c = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut term) => tokio::select! { () = ctrl_c => {}, _ = term.recv() => {} },
+            Err(_) => ctrl_c.await,
+        }
+    }
+    #[cfg(not(unix))]
+    ctrl_c.await;
+}
