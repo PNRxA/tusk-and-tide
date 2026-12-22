@@ -3,11 +3,11 @@
 [
     (id: "rumble", name: "Rumble", kind: Buff, max: 12,
         hooks: [(on: StatusGained, when: All([StatusIs("rumble"), StatusAtLeast(Me, "rumble", 12)]), effects: [
-            Repeat(times: Add([N(1), StatusOf(Me, "second_fall")]), effects: [RawDamage(amount: Add([N(20), StatusOf(Me, "deep_snow")]), to: AllFoes)]),
+            Repeat(times: Add([N(1), StatusOf(Me, "second_fall")]), effects: [RawDamage(amount: Add([N(26), StatusOf(Me, "deep_snow")]), to: AllFoes)]),
             Remove(status: "rumble"),
-            If(cond: Has(Me, "slow_thaw"), then: [Apply(status: "rumble", amount: N(4), to: Me)]),
+            If(cond: Has(Me, "slow_thaw"), then: [Apply(status: "rumble", amount: N(6), to: Me)]),
         ])],
-        text: "At {max} it breaks: deal 20 damage to all enemies and lose all Rumble. Some cards spend it sooner.", icon: "snowy peak with cracks white"),
+        text: "At {max} it breaks: deal 26 damage to all enemies and lose all Rumble. Some cards spend it sooner.", icon: "snowy peak with cracks white"),
     (id: "wool", name: "Wool", kind: Buff,
         modifiers: [KeepBlockPerStack(1)],
         text: "Up to {n} of your Block stays at the start of your turn.", icon: "ball of wool teal"),
@@ -22,7 +22,7 @@
     (id: "second_fall", name: "The Second Fall", kind: Buff, stacks: false,
         text: "When Rumble breaks, it deals its damage twice.", icon: "two snow slides blue"),
     (id: "slow_thaw", name: "Slow Thaw", kind: Buff, stacks: false,
-        text: "After Rumble breaks, gain 4 Rumble.", icon: "melting snowball blue"),
+        text: "After Rumble breaks, gain 6 Rumble.", icon: "melting snowball blue"),
     (id: "felted", name: "Felted", kind: Buff,
         hooks: [(on: StatusGained, when: StatusIs("wool"), effects: [Block(amount: Stacks)])],
         text: "Whenever you gain Wool, gain {n} Block.", icon: "thick felt square teal"),

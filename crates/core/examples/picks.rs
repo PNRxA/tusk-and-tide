@@ -1,5 +1,5 @@
 //! Which cards and relics help and which hurt: how much further runs get with them than other runs of the
-//! same class that picked up something else at the same height. Set TT_BLIND=1 so that bots draft at random.
+//! same class that picked up something else at the same height. Set TT_BLIND=1 so that bots draft at random, TT_CLASS to one hero.
 //! `TT_BLIND=1 cargo run --release -p tt-core --example picks -- [runs] [extinction] [players]`
 use std::collections::BTreeMap;
 use tt_core::{bot, content::content, model::{Rand, stream}, protocol::Mode, run::*};
@@ -42,8 +42,9 @@ fn play(i: u32, ext: i32, party: u32, out: &mut Vec<Got>) {
     let seed = format!("picks{i}");
     let mut rng: Rand = stream(&seed, "bot");
     let mut run = Run::new(RunConfig::new("SIM", &seed, ext, Mode::Standard));
-    let classes = tt_core::model::CLASSES;
-    for n in 0..party { run.add_player(n + 1, "Bot", classes[((i + n) % 4) as usize]); }
+    let only = std::env::var("TT_CLASS").ok();
+    let classes: Vec<_> = tt_core::model::CLASSES.into_iter().filter(|c| only.as_ref().is_none_or(|o| *o == format!("{c:?}"))).collect();
+    for n in 0..party { run.add_player(n + 1, "Bot", classes[(i + n) as usize % classes.len()]); }
     let mut had: Vec<Vec<String>> = run.state_players().iter().map(own).collect();
     let mut got = vec![];
     for _ in 0..60_000 {
