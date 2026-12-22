@@ -1,0 +1,291 @@
+//! Wire protocol (JSON text frames) and the per-player `GameView` the client renders.
+//! The server is authoritative; clients send commands and receive `Update { events, view }`.
+//! Enums are externally tagged unless `#[serde(tag = "t")]`, which GDScript reads as `d.t`.
+use crate::schema::*;
+use serde::{Deserialize, Serialize};
+
+pub const PROTOCOL_VERSION: u32 = 1;
+pub const MAX_PLAYERS: usize = 4;
+pub type PlayerId = u32;
+/// Combatants: players and enemies share one id space inside a combat.
+pub type UnitId = u32;
+/// A unique card instance.
+pub type CardUid = u32;
+
+macro_rules! wire { ($($i:item)*) => { $(#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] $i)* } }
+
+wire! {
+    #[serde(tag = "t", rename_all = "snake_case")]
+    pub enum ClientMsg {
+        /// First frame. `token` resumes an earlier identity (and its seat in a room).
+        Hello { version: u32, name: String, #[serde(default)] token: Option<String> },
+        CreateRoom { class: Class, extinction: i32, #[serde(default)] seed: Option<String>, public: bool, #[serde(default)] daily: bool },
+        /// Works at any time, including mid-run (drop-in).
+        JoinRoom { code: String, class: Class },
+        /// Join any open public room or create one.
+        QuickPlay { class: Class },
+        ListRooms,
+        LeaveRoom,
+        // lobby
+        SetClass { class: Class },
+        SetReady { ready: bool },
+        SetExtinction { level: i32 },
+        SetPublic { public: bool },
+        // social
+        Chat { text: String },
+        /// Emote id shown over the sender: wave, thanks, help, wow, sad, laugh, attack, defend.
+        Emote { emote: String },
+        /// Point at a unit or map node for team-mates.
+        Ping { #[serde(default)] unit: Option<UnitId>, #[serde(default)] node: Option<u32> },
+        Heartbeat,
+        Cmd { cmd: Command },
+    }
+
+    /// In-run commands, applied by `Run::apply`.
+    #[serde(tag = "c", rename_all = "snake_case")]
+    pub enum Command {
+        PlayCard { card: CardUid, #[serde(default)] target: Option<UnitId> },
+        UsePotion { slot: u32, #[serde(default)] target: Option<UnitId> },
+        DiscardPotion { slot: u32 },
+        /// Give a potion to a team-mate, any time.
+        GivePotion { slot: u32, to: PlayerId },
+        /// Toggle: ready to end the turn. The enemy turn starts once every living connected player is ready.
+        EndTurn { ready: bool },
+        /// Answer `PlayerView.choice`. Indices into its options.
+        Choose { picks: Vec<u32> },
+        VoteNode { node: u32 },
+        /// Take a non-card reward by index, or open a card reward (which sets `choice`).
+        TakeReward { index: u32 },
+        BuyItem { index: u32 },
+        /// Shop card removal service.
+        BuyRemoval,
+        Rest { action: RestAction },
+        PickEventOption { index: u32 },
+        OpenChest,
+        /// Done in this room (rewards, shop, rest, event, chest). Party moves on when all are done.
+        Proceed,
+    }
+
+    #[serde(rename_all = "snake_case")]
+    pub enum RestAction {
+        /// Heal 30% max HP.
+        Rest,
+        /// Upgrade a card.
+        Smith,
+        /// Heal another player 30% of their max HP.
+        Mend { to: PlayerId },
+        /// Relic-granted or class-specific: +1 permanent random buff card etc.
+        Dig,
+        Lift,
+    }
+
+    #[serde(tag = "t", rename_all = "snake_case")]
+    pub enum ServerMsg {
+        Welcome { player: PlayerId, token: String, version: u32, resumed: bool },
+        Rooms { rooms: Vec<RoomInfo> },
+        /// Lobby state, sent on join and every change; `started` rooms get `Update`s instead.
+        Lobby { lobby: LobbyView },
+        /// `events` describe what just happened, in order, for animation; `view` is the state after them.
+        Update { seq: u64, events: Vec<GameEvent>, view: Box<GameView> },
+        Chat { from: PlayerId, name: String, text: String },
+        Emote { from: PlayerId, emote: String },
+        Ping { from: PlayerId, unit: Option<UnitId>, node: Option<u32> },
+        /// Presence changes: joined, left, disconnected, reconnected.
+        Presence { player: PlayerId, name: String, what: String },
+        Left,
+        Error { code: String, message: String },
+    }
+
+    pub struct RoomInfo { pub code: String, pub host: String, pub players: u32, pub max_players: u32, pub act: i32, pub floor: i32, pub extinction: i32, pub started: bool }
+    pub struct LobbyView { pub code: String, pub host: PlayerId, pub players: Vec<LobbyPlayer>, pub extinction: i32, pub public: bool, pub daily: bool, pub seed: Option<String> }
+    pub struct LobbyPlayer { pub id: PlayerId, pub name: String, pub class: Class, pub ready: bool, pub connected: bool }
+
+    // ---------------------------------------------------------------- views
+
+    pub struct GameView {
+        pub code: String,
+        pub seed: String,
+        pub act: i32,
+        pub act_name: String,
+        /// Total floors climbed in the run.
+        pub floor: i32,
+        pub extinction: i32,
+        pub boss: String,
+        /// This client's full private state.
+        pub me: PlayerView,
+        /// Everyone in seat order, including me.
+        pub players: Vec<PlayerSummary>,
+        pub map: MapView,
+        pub room: RoomView,
+    }
+
+    pub struct PlayerSummary {
+        pub id: PlayerId, pub name: String, pub class: Class,
+        pub hp: i32, pub max_hp: i32, pub gold: i32,
+        pub connected: bool,
+        /// Finished with the current room / ready to end turn / voted.
+        pub ready: bool,
+        pub relics: Vec<RelicView>,
+        pub potions: Vec<Option<Id>>,
+        pub deck_size: i32,
+        /// Deck contents for the "inspect ally" screen.
+        pub deck: Vec<CardView>,
+    }
+
+    pub struct PlayerView {
+        pub id: PlayerId,
+        pub deck: Vec<CardView>,
+        /// Fixed length = potion slots.
+        pub potions: Vec<Option<PotionView>>,
+        /// A pending decision that must be answered with `Command::Choose` before anything else.
+        pub choice: Option<ChoiceView>,
+        /// Cards the player may reach by shops' removal etc.
+        pub removal_cost: i32,
+    }
+
+    /// Everything needed to draw a card; numbers already include current modifiers.
+    pub struct CardView {
+        pub uid: CardUid, pub id: Id, pub name: String,
+        pub pool: Pool, pub kind: CardKind, pub rarity: Rarity,
+        pub upgrades: i32,
+        /// -1 = X, -2 = no cost shown.
+        pub cost: i32, pub base_cost: i32,
+        /// BBCode: numbers wrapped [b]..[/b], raised numbers [up]..[/up], lowered [down]..[/down],
+        /// keywords/statuses [kw=id]Name[/kw] (id is a status id or keyword).
+        pub text: String,
+        pub keywords: Vec<Keyword>,
+        pub targeting: Targeting,
+        pub playable: bool,
+        /// Why not, when unplayable ("Not enough energy").
+        pub why: Option<String>,
+        pub flavor: Option<String>,
+        /// Hint: condition bonus currently active -> gold glow.
+        pub glow: bool,
+    }
+
+    pub struct RelicView { pub id: Id, pub name: String, pub text: String, pub flavor: String, pub rarity: Rarity, pub counter: Option<i32>, pub used_up: bool }
+    pub struct PotionView { pub id: Id, pub name: String, pub text: String, pub targeting: Targeting, pub rarity: Rarity, /** false when only usable in combat and not in one */ pub usable: bool }
+
+    pub struct ChoiceView {
+        pub prompt: String,
+        pub options: Vec<ChoiceOption>,
+        pub min: i32, pub max: i32,
+    }
+    #[serde(tag = "t", rename_all = "snake_case")]
+    pub enum ChoiceOption { Card { card: CardView }, Relic { relic: RelicView }, Potion { potion: PotionView }, Text { label: String } }
+
+    pub struct MapView {
+        pub nodes: Vec<MapNode>,
+        /// Node the party is on; None before the first pick.
+        pub at: Option<u32>,
+        pub visited: Vec<u32>,
+        /// Nodes that may be voted for now.
+        pub options: Vec<u32>,
+        pub votes: Vec<(PlayerId, u32)>,
+    }
+    pub struct MapNode { pub id: u32, pub row: i32, pub col: i32, pub kind: NodeKind, pub next: Vec<u32> }
+
+    #[serde(tag = "t", rename_all = "snake_case")]
+    pub enum RoomView {
+        /// Between rooms: vote on the map.
+        Map,
+        Combat { combat: Box<CombatView> },
+        Rewards { rewards: Vec<RewardView>, /** after boss: moving to next act */ boss: bool },
+        Shop { items: Vec<ShopItem>, removal_cost: i32, removal_available: bool },
+        Rest { actions: Vec<RestOption>, taken: bool },
+        Event { id: Id, name: String, art: String, text: String, options: Vec<EventOptionView>, /** options empty + done => show Proceed */ done: bool },
+        Treasure { opened: bool, relic: Option<RelicView>, gold: i32 },
+        Over { victory: bool, summary: RunSummary },
+    }
+
+    pub struct RestOption { pub action: RestAction, pub name: String, pub text: String, pub enabled: bool }
+    pub struct EventOptionView { pub label: String, pub hint: String, pub enabled: bool }
+    #[serde(tag = "t", rename_all = "snake_case")]
+    pub enum RewardView {
+        Gold { amount: i32 }, Card, Relic { relic: RelicView }, Potion { potion: PotionView },
+    }
+    pub struct ShopItem { pub price: i32, pub sale: bool, pub sold: bool, pub item: ChoiceOption }
+
+    pub struct CombatView {
+        pub turn: i32,
+        /// "players" or "enemies".
+        pub side: String,
+        pub tier: Tier,
+        pub encounter: String,
+        /// My unit id.
+        pub me: UnitId,
+        pub energy: i32, pub max_energy: i32,
+        pub hand: Vec<CardView>,
+        /// Draw pile is sorted, never in true order.
+        pub draw: Vec<CardView>, pub discard: Vec<CardView>, pub exhaust: Vec<CardView>,
+        pub allies: Vec<UnitView>,
+        pub enemies: Vec<UnitView>,
+    }
+
+    pub struct UnitView {
+        pub id: UnitId,
+        pub name: String,
+        /// Enemy def id, or "dino" / "seal" / "hyrax".
+        pub sprite: String,
+        pub player: Option<PlayerId>,
+        pub hp: i32, pub max_hp: i32, pub block: i32,
+        pub alive: bool,
+        pub statuses: Vec<StatusView>,
+        pub intent: Option<IntentView>,
+        /// Players only.
+        pub ready: bool, pub energy: i32, pub hand_size: i32,
+    }
+    pub struct StatusView { pub id: Id, pub name: String, pub kind: StatusKind, pub amount: i32, pub text: String, pub show_amount: bool }
+    pub struct IntentView { pub kind: Intent, pub name: String, /** per-hit damage against ME after modifiers */ pub damage: Option<i32>, pub times: i32, pub text: String }
+
+    pub struct RunSummary {
+        pub score: i32, pub floors: i32, pub act: i32, pub enemies_slain: i32, pub elites_slain: i32, pub bosses_slain: i32,
+        pub extinction: i32, pub killed_by: Option<String>, pub daily: bool, pub seed: String,
+        pub players: Vec<PlayerStats>,
+    }
+    pub struct PlayerStats { pub id: PlayerId, pub name: String, pub class: Class, pub damage_dealt: i32, pub damage_taken: i32, pub block_gained: i32, pub cards_played: i32, pub healing: i32, pub deck: Vec<CardView>, pub relics: Vec<RelicView> }
+
+    /// Animation script. Unknown events must be ignored by the client.
+    #[serde(tag = "e", rename_all = "snake_case")]
+    pub enum GameEvent {
+        RoomEntered { kind: NodeKind },
+        ActStarted { act: i32, name: String },
+        CombatStarted { encounter: String, tier: Tier },
+        TurnStarted { side: String, turn: i32 },
+        CardPlayed { player: PlayerId, unit: UnitId, card: Box<CardView>, target: Option<UnitId> },
+        CardsDrawn { player: PlayerId, cards: Vec<CardUid> },
+        CardMoved { player: PlayerId, card: CardUid, id: Id, to: Pile },
+        CardAdded { player: PlayerId, id: Id, pile: Pile },
+        CardTransformed { player: PlayerId, card: CardUid, into: Id },
+        Shuffled { player: PlayerId },
+        EnemyMove { unit: UnitId, name: String, intent: Intent },
+        Damage { from: Option<UnitId>, to: UnitId, amount: i32, blocked: i32, attack: bool },
+        BlockGained { unit: UnitId, amount: i32 },
+        BlockBroken { unit: UnitId },
+        Healed { unit: UnitId, amount: i32 },
+        StatusChanged { unit: UnitId, status: Id, delta: i32, now: i32 },
+        /// "Blocked debuff", "Stunned", "Dodged".
+        Popup { unit: UnitId, text: String },
+        Died { unit: UnitId },
+        Summoned { unit: UnitId, id: Id },
+        Fled { unit: UnitId },
+        PotionUsed { player: PlayerId, id: Id, target: Option<UnitId> },
+        RelicTriggered { player: PlayerId, id: Id },
+        RelicGained { player: PlayerId, id: Id },
+        PotionGained { player: PlayerId, id: Id },
+        GoldChanged { player: PlayerId, delta: i32 },
+        DeckAdded { player: PlayerId, id: Id },
+        DeckRemoved { player: PlayerId, id: Id },
+        DeckUpgraded { player: PlayerId, id: Id },
+        HpChanged { player: PlayerId, delta: i32 },
+        PlayerJoined { player: PlayerId, name: String, class: Class },
+        PlayerDowned { player: PlayerId },
+        PlayerRevived { player: PlayerId },
+        CombatWon,
+        RunOver { victory: bool },
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeKind { Combat, Elite, Boss, Rest, Shop, Event, Treasure }

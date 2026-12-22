@@ -1,0 +1,8 @@
+/target
+/godot/.godot
+/godot/bin
+/dist
+/data
+__pycache__
+*.pyc
+.env
