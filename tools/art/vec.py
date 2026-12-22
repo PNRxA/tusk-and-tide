@@ -183,5 +183,5 @@ def sheet(ims, cols, scale=4, pad=4, bg=(46, 42, 60), labels=None, fscale=1):
     for k, im in enumerate(ims):
         x, y = pad + k % cols * W, pad + k // cols * H
         s.alpha_composite(im.convert("RGBA"), (x, y))
-        if labels: d.text((x, y + H - pad - 8), str(labels[k])[:int(W / 3.6)], font=F, fill=(200, 200, 220))
+        if labels: d.text((x, y + H - pad - 8), str(labels[k])[:int(W / 4.1)], font=F, fill=(200, 200, 220))
     return s.resize((s.width * scale, s.height * scale), 0)

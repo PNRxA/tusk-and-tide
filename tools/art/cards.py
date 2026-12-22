@@ -14,8 +14,8 @@ GROUNDED = "stomp egg cracked_egg hatchling hyrax hyrax_group burrow rock iceber
 SOLO = GROUNDED + "scale shield helmet eye sun moon crown roar hands net bite heart mirror drum lantern hourglass scroll cards bubble smoke footprints pearl".split()
 # recolours that still read as the same thing
 ALT = dict(eye=dict(Seal=["blue"], Hyrax=["gold"], Curse=["violet"], Neutral=["ember", "red"], Status=["red"]), bite=dict(Seal=["steel"], Hyrax=["clay"], Neutral=["stone"]), wave=["teal", "blue"],
-           claw=dict(Dino=["green", "clay", "teal"], Seal=["steel"], Hyrax=["fur"], Neutral=["stone", "green"], Curse=["violet"]), tail=dict(Dino=["green", "teal", "clay"], Hyrax=["fur"]), stomp=dict(Dino=["green", "clay", "teal"], Hyrax=["fur"]), roar=dict(Dino=["green", "teal", "clay"], Hyrax=["fur"]),
-           scale=dict(Dino=["green", "ember", "teal"], Seal=["blue", "teal"]), hatchling=dict(Dino=["green", "teal", "violet"]), feather=["red", "blue", "teal", "violet"], heart=["red", "pink"], fish=["ember", "teal", "violet", "pink"], shield=["steel", "red", "teal", "green"],
+           claw=dict(Dino=["clay", "ember"], Seal=["steel"], Hyrax=["fur"], Neutral=["stone", "green"], Curse=["violet"]), tail=dict(Dino=["clay"], Hyrax=["fur"]), stomp=dict(Dino=["clay", "ember"], Hyrax=["fur"]), roar=dict(Dino=["clay"], Hyrax=["fur"]),
+           helmet=["gold"], scale=dict(Dino=["clay", "ember"], Seal=["blue", "teal"]), hatchling=dict(Dino=["green", "teal", "violet"]), feather=["red", "blue", "teal", "violet"], heart=["red", "pink"], fish=["ember", "teal", "violet", "pink"], shield=["steel", "red", "teal", "green"],
            potion=["pink", "teal", "green", "violet"], mushroom=["red", "violet", "teal"], berry=["violet", "red", "blue"], shell=["pink", "clay", "teal"], banner=["red", "blue", "green"], bubble=["teal", "blue"], spiral=["violet", "teal", "ember"], leaf=["green", "moss", "ember"], bolt=["gold", "blue"], drum=["red", "teal"], whistle=["ember", "teal"], egg=["bone"])
 
 

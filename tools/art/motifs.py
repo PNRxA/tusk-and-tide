@@ -44,10 +44,13 @@ def pip(c, r="fur", face=True):
     c.paint(c.B([(2, 18), (1, 6), (6, 0), (11, 5), (12, 18)]), r, light=.4, out=False)
     c.paint(c.B([(-15, 19), (-16, 10), (-8, 7), (-2, 12), (-2, 19)]), r, light=.08)
     for x, w in ((-7, 6), (9, 5)): c.paint(c.E(x, 18.5, w, 2.4), r, light=.12)
-    c.paint(c.E(7, -17, 3, 3.2), r, light=-.15)
+    c.paint(c.E(8, -16.5, 3, 3.2), r, light=-.15)
+    if not c.small:
+        for x, y, h in ((-9, -11, -24), (0, -16, -8), (3.5, -17, 6)):
+            with c.sub(x, y, rot=h): c.paint(c.P([(-2.6, 2), (0, -6), (2.6, 2)]), r, light=.05)
     c.paint(c.B([(-9, -3), (-9, -11), (-3, -17), (5, -18.5), (12, -15), (16.5, -9), (16.5, -3), (12, 1.5), (4, 3.5), (-5, 2)]), r, light=.04)
-    c.paint(c.E(-5, -16, 4.6, 4.8), r); c.flat(c.E(-4.7, -15.5, 2.3, 2.6), tone("clay", 3))
-    c.paint(c.B([(8, -3), (11, -8), (16, -7.5), (17, -3), (12.5, 1)]), r, light=.45, out=False)
+    c.paint(c.E(-5, -16, 4.6, 4.8), r); c.flat(c.E(-4.7, -15.5, 2.3, 2.6), tone("pink", 3))
+    c.paint(c.B([(8, -3), (11, -8), (16, -7.5), (17, -3), (12.5, 1)]), "bone", light=.25, out=False)
     c.flat(c.B([(3, -14), (8, -15.5), (11.5, -13), (6, -12)]), tone(r, 5))
     c.flat(c.E(7.2, -9, 2.3, 2.6), tone("bone", 0)); c.dot(6.2, -10.4, tone("bone", 5))
     c.flat(c.E(16.3, -7, 1.6, 1.4), tone("fur", 0)); c.flat(c.L([(16, -5), (14, -2.6), (10.5, -2.6)], 1), tone(r, 1))
@@ -143,7 +146,11 @@ def _(c, r):
         return pip(c, r)
     if not c.small:
         for i in range(3): c.flat(c.arc(4, 3, 24 + i * 6, -32, 24, 2.4, 1.2), tone("ember", 5 - i))
-    with c.sub(-6, 1, .92): head(c, r, 1.5)
+    with c.sub(-6, 1, .92):
+        if r in ("clay", "ember"):
+            for x, y, a in ((-15, -7, -62), (-11, -12, -38), (-5, -15, -18)):
+                with c.sub(x, y, rot=a): c.paint(c.P([(-3.4, 3), (.5, -9), (3.4, 3)]), "red")
+        head(c, r, 1.5)
 
 
 @motif("skull", "bone")
