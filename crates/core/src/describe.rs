@@ -163,7 +163,7 @@ impl Writer<'_> {
             CardFilter::CostAtLeast(n) => format!("{} costing {} or more", many("card".into()), b(*n)),
             CardFilter::Not(x) => match &**x {
                 CardFilter::Id(id) if id == self.own => many("other card".into()),
-                CardFilter::Kind(k) => many(format!("non-{k:?}")),
+                CardFilter::Kind(k) => many(format!("non-{k:?} card")),
                 CardFilter::Tag(t) => many(format!("non-{} card", capital(t))),
                 _ => many("other card".into()),
             },
@@ -347,9 +347,9 @@ impl Writer<'_> {
             }
             Effect::RepeatLastTurn { count, filter } => {
                 self.counted.set("card repeated");
-                if self.is_one(count) { return Clause::whole(format!("Play the last {} of your previous turn again", self.noun(filter, 1))); }
+                if self.is_one(count) { return Clause::whole(format!("Play the last {} of your previous turn again, at a random target", self.noun(filter, 1))); }
                 let (n, tail) = self.plain(count);
-                Clause::whole(format!("Play the last {n} {} of your previous turn again{tail}", self.noun(filter, 2)))
+                Clause::whole(format!("Play the last {n} {} of your previous turn again, at random targets{tail}", self.noun(filter, 2)))
             }
             Effect::Echo { count, filter } => {
                 if self.is_one(count) { return Clause::whole(format!("Your next {} this turn is played twice", self.noun(filter, 1))); }
@@ -525,7 +525,7 @@ impl Writer<'_> {
                 Trigger::ThisDrawn => "When drawn".into(),
                 Trigger::ThisDiscarded => "When discarded by an effect".into(),
                 Trigger::ThisExhausted => "When [kw=exhaust]Exhausted[/kw]".into(),
-                Trigger::ThisReturned => "When it comes back from your discard or Exhaust pile".into(),
+                Trigger::ThisReturned => "When brought back from your discard or Exhaust pile".into(),
                 Trigger::CardReturned => "In hand, when a card comes back from your discard or Exhaust pile".into(),
                 Trigger::CardPlayed => match &h.when {
                     Some(Cond::CardIs(f)) => { let s = self.noun(f, 1); format!("In hand, when you play {} {s}", article(&s)) }

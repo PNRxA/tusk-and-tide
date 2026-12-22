@@ -264,7 +264,7 @@ fn score(run: &Run, id: PlayerId) -> f64 {
             let n = f64::from(st.n);
             s += w * match st.id.as_str() {
                 "might" => n * 2.2 * left, "hide" => n * 1.5 * left, "colony" => n * f64::from(2 + u.status("burly_cousins")) * left * 0.9,
-                "altitude" => n * 1.7, "bask" => n * 1.6, "fury" => n * 1.1, "swell" => n * 1.2, "thorns" => n * 1.2 * left, "dodge" => n * 7.0, "intangible" => n * 15.0,
+                "altitude" => n * 1.7, "rumble" => n * 1.5, "wool" => n * 0.5 * left, "bask" => n * 1.6, "fury" => n * 1.1, "swell" => n * 1.2, "thorns" => n * 1.2 * left, "dodge" => n * 7.0, "intangible" => n * 15.0,
                 "next_energy" => n * 4.0, "next_draw" => n * 2.5, "next_block" => n * 0.8, "regen" => n * 2.0, "plating" => n * 1.1 * left, "ward" => n * 3.0,
                 "exposed" | "brittle" | "weary" => -3.0 * n, "venom" => -0.8 * n * (n + 1.0), "burning" => -1.5 * n, "chill" => -1.5 * n,
                 _ => match run.db.statuses.get(&st.id).map(|d| (d.kind, d.decay)) { Some((StatusKind::Buff, Decay::None)) => 2.4 * left + n.min(5.0), Some((StatusKind::Debuff, _)) => -4.0, _ => 1.0 },

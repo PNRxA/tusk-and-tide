@@ -1,0 +1,11 @@
+// Hilda's potions.
+[
+  (id: "warm_milk", name: "Warm Milk", pool: Mammoth, rarity: Common,
+   effects: [Block(amount: N(8)), Apply(status: "wool", amount: N(5), to: Me)], text: "Gain 8 Block and 5 Wool.", icon: "round ivory"),
+  (id: "pocket_avalanche", name: "Pocket Avalanche", pool: Mammoth, rarity: Common,
+   effects: [Apply(status: "rumble", amount: N(7), to: Me)], text: "Gain 7 Rumble.", icon: "flask ice"),
+  (id: "smell_of_rain", name: "Smell of Rain", pool: Mammoth, rarity: Uncommon,
+   effects: [Move(pick: UpTo(3), from: Discard, to: Hand)], text: "Put up to 3 cards from your discard pile into your hand.", icon: "tall teal"),
+  (id: "one_more_verse", name: "One More Verse", pool: Mammoth, rarity: Rare, unlock: 3,
+   effects: [Echo(count: N(2), filter: CostAtLeast(2))], text: "The next 2 cards you play this turn that cost 2 or more are played twice.", icon: "horn russet"),
+]
