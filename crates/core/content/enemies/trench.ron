@@ -82,12 +82,12 @@
     (
         id: "drowned_page",
         name: "Drowned Page",
-        hp: (29, 33),
+        hp: (26, 30),
         start: [("undelivered_letter", 2)],
         moves: [
             (id: "so_sorry", name: "So Sorry, So Sorry", intent: AttackDebuff, effects: [Damage(amount: N(5), times: N(2)), Apply(status: "next_block", amount: N(3), to: AllFoes)]),
             (id: "polish", name: "Polish the Armour", intent: DefendBuff, effects: [Apply(status: "might", amount: N(1), to: OtherAllies), Block(amount: N(7), to: AllAllies)]),
-            (id: "announce", name: "Announce You", intent: AttackDebuff, effects: [Damage(amount: N(6)), Apply(status: "exposed", amount: N(2), to: AllFoes)]),
+            (id: "announce", name: "Announce You", intent: AttackDebuff, effects: [Damage(amount: N(5)), Apply(status: "exposed", amount: N(2), to: AllFoes)]),
         ],
         ai: Switch([(AtLeast(CountOf(OtherAllies), 1), Cycle(["announce", "polish", "so_sorry"]))], Cycle(["announce", "so_sorry"])),
         lore: "Was told to wait here with the letter until somebody came back. Has kept it dry the whole time, somehow.",

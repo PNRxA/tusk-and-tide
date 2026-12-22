@@ -8,7 +8,7 @@
         moves: [
             (id: "strike", name: "Strike", intent: AttackDebuff, effects: [Damage(amount: N(9)), Apply(status: "venom", amount: N(3), to: AllFoes)]),
             (id: "rattle", name: "Rattle", intent: DefendBuff, effects: [MultiplyStatus(status: "venom", by: 2, to: AllFoes), Block(amount: N(12)), Apply(status: "might", amount: N(2), to: Me)]),
-            (id: "sidewind", name: "Sidewind", intent: Attack, effects: [Damage(amount: N(17))]),
+            (id: "sidewind", name: "Sidewind", intent: Attack, effects: [Damage(amount: N(15))]),
         ],
         ai: Cycle(["strike", "sidewind", "strike", "rattle"]),
         lore: "The rattle is a courtesy. It means that you have already been bitten.",
@@ -36,7 +36,7 @@
         ],
         moves: [
             (id: "excavate", name: "Excavate", intent: AttackDefend, effects: [Damage(amount: N(12)), Block(amount: N(12))]),
-            (id: "roll_skull", name: "Roll the Good Skull", intent: Attack, effects: [Damage(amount: N(20))]),
+            (id: "roll_skull", name: "Roll the Good Skull", intent: Attack, effects: [Damage(amount: N(18))]),
             (id: "undermine", name: "Undermine", intent: AttackDebuff, effects: [Damage(amount: N(13)), Apply(status: "brittle", amount: N(1), to: AllFoes)]),
         ],
         ai: Cycle(["undermine", "roll_skull", "excavate"]),
