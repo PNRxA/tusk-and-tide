@@ -95,6 +95,8 @@ func _refresh() -> void:
 	if absf(_scroll - _goal) > 400 or _overlay() or Fx.reduced:
 		_scroll = _goal
 	var text := "Where to?" if not i_am_done() else "You can still change your vote"
+	# At the foot of an act the party stands where the note would be.
+	_hint.set_meta("at", Vector2(420 if at < 0 else 314, 336))
 	set_chip(_hint, text if not _overlay() else "", Pal.GOLD)
 
 func _act_of(v: Dictionary) -> int:

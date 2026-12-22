@@ -106,7 +106,7 @@ func _reveal(view: Dictionary, c: Dictionary) -> void:
 		var h := MenuKit.hbox(8)
 		h.mouse_filter = MOUSE_FILTER_IGNORE
 		plate.add_child(h)
-		var l := Ui.label(str(_labels[o]) if o < _labels.size() else "Choice %d" % (o + 1), "text", Pal.GOLD if won and not play else Pal.TEXT)
+		var l := Ui.label(Ui.plain(str(_labels[o])) if o < _labels.size() else "Choice %d" % (o + 1), "text", Pal.GOLD if won and not play else Pal.TEXT)
 		l.size_flags_vertical = SIZE_SHRINK_CENTER
 		h.add_child(l)
 		if won:

@@ -123,9 +123,13 @@ func bb(text: String) -> String:
 		text = text.replace(e[0], e[1])
 	return _re("\\[kw=[^\\]]*\\]").sub(text, "[color=#f4d069]", true)
 
+## *Words with a stress* in a colour of their own.
+func stressed(text: String, color: Color) -> String:
+	return _re("\\*([^*\\n]+)\\*").sub(text, "[color=#%s]$1[/color]" % color.to_html(false), true)
+
 ## Without any markup.
 func plain(text: String) -> String:
-	return _re("\\[[^\\]]*\\]").sub(text, "", true)
+	return _re("\\*([^*\\n]+)\\*").sub(_re("\\[[^\\]]*\\]").sub(text, "", true), "$1", true)
 
 var _regexes := {}
 func _re(p: String) -> RegEx:

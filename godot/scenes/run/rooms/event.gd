@@ -230,7 +230,7 @@ func _option(i: int, o: Dictionary) -> Button:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.mouse_filter = MOUSE_FILTER_IGNORE
 	v.size_flags_horizontal = SIZE_EXPAND_FILL
-	for e in [[o.label, Pal.WHITE if o.enabled else Color("786a75")], [str(o.hint), Pal.GOLD if o.enabled else Color("6b6173")]]:
+	for e in [[Ui.plain(o.label), Pal.WHITE if o.enabled else Color("786a75")], [Ui.plain(str(o.hint)), Pal.GOLD if o.enabled else Color("6b6173")]]:
 		if str(e[0]) != "":
 			var l := Ui.label(e[0], "text", e[1])
 			l.clip_text = true

@@ -105,7 +105,7 @@ func _row(c: Dictionary, i: int, told: int) -> Button:
 	v.add_child(Ui.label(c.name if c.done else ("Still to come" if i == told else "..."), "text", INK if c.done else FAINT))
 	var more: String = c.summary if c.done else ("Reach the summit with %s." % MenuKit.hero(_who).name if i == told and i == 4 else "")
 	if more != "":
-		var p := MenuKit.para(more, _book.left.size.x - 44, "text", Color("8a6440"))
+		var p := MenuKit.para(Ui.plain(more), _book.left.size.x - 44, "text", Color("8a6440"))
 		p.add_theme_constant_override("line_spacing", -1)
 		v.add_child(p)
 	return b
@@ -147,7 +147,7 @@ func _say(text: String, title := "", pic: Texture2D = null) -> void:
 	if title != "":
 		v.add_child(MenuKit.para(title, w, "title", Color("7c2324")))
 	var t := Teller.make(w)
-	t.text = Ui.bb(text)
+	t.text = t.dress(text)
 	v.add_child(t)
 
 ## The last chapter is a picture; here is a small one, and the way back into it.
@@ -179,7 +179,7 @@ func _print(id: String, name_: String, text: String, act: Callable) -> void:
 	hold.add_child(win)
 	v.add_child(hold)
 	v.add_child(MenuKit.para(name_, 270, "title", Color("7c2324")))
-	v.add_child(MenuKit.para(text, 270, "text", INK))
+	v.add_child(MenuKit.para(Ui.plain(text), 270, "text", INK))
 	if not act.is_valid():
 		return
 	var b := Ui.button("See it again", act, 110)

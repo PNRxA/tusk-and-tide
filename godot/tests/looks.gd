@@ -19,7 +19,7 @@ func _run() -> void:
 	TtProfile.set_setting("seen_howto", true)
 	TtProfile.set_player_name("Looker")
 	for m in ["lobby", "profile", "compendium", "join", "board", "bond", "acts", "map", "party", "tips", "hints", "dive", "names",
-			"modes", "rules", "story", "council", "heroes", "toll", "ending", "journal", "acts2", "hilda", "duo", "morning", "rooms", "weekly", "strip", "pages"]:
+			"modes", "rules", "story", "council", "heroes", "toll", "ending", "journal", "acts2", "hilda", "duo", "morning", "rooms", "weekly", "strip", "pages", "readme"]:
 		if only.is_empty() or m in only:
 			await call("_" + m)
 	Audio.quit_game()
@@ -556,3 +556,32 @@ func _pages() -> void:
 		await _show(v)
 		get_tree().current_scene.room._finish()
 		await snap("page_%d" % n, 0.8)
+
+## The pictures of the second expansion for the README.
+func _readme() -> void:
+	var v := _hero_fight(3)
+	var after: Dictionary = v.duplicate(true)
+	after.room.combat.allies[0].statuses.remove_at(0)
+	await _show(v)
+	await wait(2.0)
+	var events := [{"e": "status_changed", "unit": 1, "status": "rumble", "delta": 2, "now": 12}]
+	for f: Dictionary in v.room.combat.enemies:
+		events.append({"e": "damage", "from": 1, "to": f.id, "amount": 24, "blocked": 0, "attack": false})
+	events.append({"e": "status_changed", "unit": 1, "status": "rumble", "delta": -12, "now": 0})
+	Engine.time_scale = 0.12
+	Game.inject(events, after)
+	await wait(0.62)
+	Engine.time_scale = 0.01
+	await snap("avalanche", 0.0)
+	Engine.time_scale = 1.0
+	await wait(2.0)
+	v = _hero_fight(4)
+	v = _dress(v, "hollow_star", false)
+	var c: Dictionary = v.room.combat
+	c.tier = "Boss"
+	c.encounter = "The First Morning"
+	c.enemies = [c.enemies[0].merged({"sprite": "first_morning_risen", "name": "The First Morning", "hp": 188, "max_hp": 520, "block": 0}, true)]
+	c.allies[1].statuses = []
+	v.floor = 60
+	await _show(v)
+	await snap("first-morning", 2.5)

@@ -7,6 +7,8 @@ signal told
 
 const SPEED := {"slow": 35.0, "normal": 75.0, "fast": 160.0, "instant": 0.0}
 var writing := false
+## Words said with a stress, *like these*.
+var stress := Color("9c3a2a")
 var quiet := false
 var _plain := ""
 var _at := 0.0
@@ -19,6 +21,8 @@ static func make(width: float, color := Color("35203a")) -> Teller:
 	t.scroll_active = false
 	t.mouse_filter = MOUSE_FILTER_IGNORE
 	t.add_theme_color_override("default_color", color)
+	if color.get_luminance() > 0.5:
+		t.stress = Pal.GOLD
 	for f in ["normal_font", "bold_font", "italics_font"]:
 		t.add_theme_font_override(f, Ui.font("text"))
 	for f in ["normal_font_size", "bold_font_size", "italics_font_size"]:
@@ -26,9 +30,12 @@ static func make(width: float, color := Color("35203a")) -> Teller:
 	t.custom_minimum_size.x = width
 	return t
 
+## Markup of the story writers. Between paragraphs half a line is enough; books are small.
+func dress(what: String) -> String:
+	return Ui.stressed(Ui.bb(what), stress).replace("\n\n", "\n[font_size=3]\n[/font_size]")
+
 func tell(what: String) -> void:
-	# Between paragraphs half a line is enough; books are small.
-	text = Ui.bb(what).replace("\n\n", "\n[font_size=3]\n[/font_size]")
+	text = dress(what)
 	_plain = get_parsed_text()
 	_at = 0.0
 	_hold = 0.0
