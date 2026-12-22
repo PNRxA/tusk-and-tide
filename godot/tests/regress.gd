@@ -345,6 +345,43 @@ func test_hints() -> void:
 	check(h.showing == "", "none comes twice")
 	_done = true
 
+## A hint waits for the ribbon to go, and covers nobody and nobody's intent, whoever is on the stage.
+func test_hint_places() -> void:
+	for name_: String in ["combat", "boss", "trench_boss", "bones", "act3", "night"]:
+		TtProfile.set_setting("hints_seen", [])
+		var s := await run_with(name_)
+		var h: Hints = s.find_children("*", "Hints", true, false)[0]
+		await until(func() -> bool: return h.showing == "intent", "a hint in " + name_)
+		await wait(0.3)
+		if name_ == "boss":
+			s.room._banner("Your Turn", Pal.WHITE)
+			await wait(0.1)
+			check(not h._box.visible, "the note makes way for the ribbon")
+			await until(func() -> bool: return not s.room.announcing(), "the ribbon to go")
+			await wait(0.1)
+			check(h._box.visible, "and comes back")
+		var note: Rect2 = h._box.get_child(0).get_rect()
+		await shoot("hint_place_" + name_)
+		for u: UnitNode in s.room.units.values():
+			check(not u.space().any(note.intersects), "%s: the note %s covers %s %s" % [name_, note, u.view.name, u.space()])
+	TtProfile.set_setting("hints_seen", Hints.ALL.keys())
+	_done = true
+
+## A long name takes two lines on a small card; only a line that is still too long ends in dots.
+func test_card_names() -> void:
+	var cut := []
+	for e: Dictionary in TtContent.all("cards"):
+		var v := CardView.make(e.base)
+		for l: Label in v.find_children("*", "Label", true, false):
+			var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+			if l.position.y < 12 and w > l.size.x:
+				check(l.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS, "%s is cut off" % e.base.name)
+				cut.append(e.base.name)
+		v.free()
+	print("  shortened: ", cut)
+	check(cut.size() <= 8, "hardly any are shortened: %s" % [cut])
+	_done = true
+
 ## Whatever a tooltip has to say, and wherever: all of it is on the screen.
 func test_tips_fit() -> void:
 	await title()

@@ -48,6 +48,7 @@ var _timer_text := ""
 var _timer_end := 0
 var _order := []
 var _hints: Hints
+var _ribbon: Control
 
 func _ready() -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
@@ -358,6 +359,10 @@ func _refresh_buttons() -> void:
 ## For the hints: it is up to me, and the cards are on the table.
 func my_move() -> bool:
 	return not _latest.is_empty() and not _end.disabled and not _i_am_ready() and not _i_am_down() and _flying.is_empty()
+
+## A ribbon ("Your Turn") is on the stage.
+func announcing() -> bool:
+	return is_instance_valid(_ribbon) and not _ribbon.is_queued_for_deletion()
 
 func can_play() -> bool:
 	return _hand.any_playable()
@@ -1025,6 +1030,7 @@ func _banner(text: String, color: Color) -> void:
 	p.add_child(l)
 	p.position = Vector2(320 - p.size.x / 2, 62)
 	p.modulate.a = 0.0
+	_ribbon = p
 	_hud.add_child(p)
 	var home := p.position.x
 	if not Fx.reduced:

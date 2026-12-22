@@ -29,9 +29,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if showing != "":
+		if is_instance_valid(_box):
+			_box.visible = not fight.announcing()
 		return
 	_wait -= delta
-	if _wait > 0.0 or Ui.has_popup() or Router.busy or not fight.my_move():
+	if _wait > 0.0 or Ui.has_popup() or Router.busy or fight.announcing() or not fight.my_move():
 		return
 	_wait = 0.25
 	var s := seen()
@@ -53,21 +55,43 @@ func _foe() -> UnitNode:
 			return u
 	return null
 
-## What the hint is about, on the screen, and on which side of it the note goes.
-func _spot(id: String) -> Array:
+## What the hint is about, on the screen.
+func _spot(id: String) -> Rect2:
 	match id:
 		"intent":
 			var u := _foe()
-			return [u.position + u.head() + Vector2(-16, -8), Vector2.LEFT] if u else [Vector2(320, 120), Vector2.UP]
+			return u.intent_rect() if u else Rect2(320, 120, 1, 1)
 		"block":
 			var u: UnitNode = fight.units.get(fight.me)
-			return [u.position + Vector2(34, -40) if u else Vector2(200, 180), Vector2.RIGHT]
-		"end_turn": return [Vector2(594, 260), Vector2.UP]
-	return [Vector2(311, 250), Vector2.UP]
+			return u.rect() if u else Rect2(200, 180, 1, 1)
+		"end_turn": return Rect2(556, 262, 76, 26)
+	return Rect2(180, 256, 280, 100)
+
+## The place for a note of this size: over nothing that fights, off the bars if it can be, and near what it is about.
+func _place(want: Vector2, spot: Rect2) -> Vector2:
+	var units: Array[Rect2] = []
+	for u: UnitNode in fight.units.values():
+		if u.alive():
+			for r in u.space():
+				units.append(r.grow(1))
+	units.append(Rect2(0, 246, 640, 114))
+	var best := Vector2(4, 30)
+	var least := INF
+	for y in range(28, int(244 - want.y), 4):
+		for x in range(4, int(636 - want.x), 4):
+			var r := Rect2(Vector2(x, y), want)
+			var cost := r.get_center().distance_to(spot.get_center())
+			for o in units:
+				cost += r.intersection(o).get_area() * 100.0 + r.intersection(o.grow(8)).get_area() * 0.2
+			# Relics and team-mates.
+			cost += r.intersection(Rect2(0, 30, 640, 18)).get_area() * 0.1 + r.intersection(Rect2(0, 48, 94, 60)).get_area() * 0.1
+			if cost < least:
+				least = cost
+				best = r.position
+	return best
 
 func _open(id: String) -> void:
 	showing = id
-	var spot := _spot(id)
 	_box = Control.new()
 	_box.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_box)
@@ -88,11 +112,13 @@ func _open(id: String) -> void:
 		if not is_inside_tree() or not is_instance_valid(box) or box.is_queued_for_deletion():
 			return
 	p.reset_size()
-	var side: Vector2 = spot[1]
-	var at: Vector2 = spot[0] + side * 10.0 - p.size / 2 + side * p.size / 2
-	p.position = at.clamp(Vector2(4, 30), Vector2(636, 354) - p.size).round()
+	var spot := _spot(id)
+	p.position = _place(p.size, spot)
+	# The arrow sits at the edge of the thing that is nearest to the note.
+	var to := Rect2(p.position, p.size).get_center() - spot.get_center()
+	var side := Vector2(signf(to.x), 0) if absf(to.x) / spot.size.x > absf(to.y) / spot.size.y else Vector2(0, signf(to.y))
 	var tip := _Pointer.new()
-	tip.position = (spot[0] as Vector2).round()
+	tip.position = (spot.get_center() + side * (spot.size / 2 + Vector2(2, 2))).round()
 	tip.side = side
 	_box.add_child(tip)
 	create_tween().tween_property(box, "modulate:a", 1.0, 0.2)

@@ -121,6 +121,9 @@ func fail(why: String) -> void:
 func _run() -> void:
 	TtProfile.set_player_name(str(opt.get("name", "Bot")))
 	TtProfile.set_setting("seen_howto", true)
+	if opt.has("quick"):
+		# Nobody is there to read them.
+		TtProfile.set_setting("hints_seen", Hints.ALL.keys())
 	if opt.has("server"):
 		TtProfile.set_setting("server", opt.server)
 	if not opt.has("join") and not opt.has("keep"):

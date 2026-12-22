@@ -175,6 +175,12 @@ func _hints() -> void:
 			Game.inject([], f.view)
 		await snap("hint_" + id, 1.8)
 		get_tree().current_scene.find_children("*", "Hints", true, false)[0].done(id)
+	for name_: String in ["trench_boss", "bones", "boss", "coop", "act3"]:
+		TtProfile.set_setting("hints_seen", [])
+		Game.view = Shot.fixture(name_).view
+		await open("run")
+		Game.inject([], Game.view)
+		await snap("hint_at_" + name_, 3.5)
 
 ## A dive from above, picture by picture.
 func _dive() -> void:
@@ -209,12 +215,15 @@ func _names() -> void:
 	get_tree().current_scene.add_child(c)
 	var all: Array = TtContent.all("cards").filter(func(e: Dictionary) -> bool: return e.base.pool == "Ptero")
 	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.base.name.length() > b.base.name.length())
-	for i in 8:
-		var v := CardView.make(all[i].base)
-		v.position = Vector2(2 + i * 80, 4)
+	var long: Array = TtContent.all("cards").filter(func(e: Dictionary) -> bool: return e.base.pool != "Ptero" and e.base.name.length() > 14)
+	long.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.base.name.length() > b.base.name.length())
+	for i in 24:
+		var v := CardView.make(all[i].base if i < 14 else long[(i - 14) * 5].base, 1, i >= 8)
+		v.position = Vector2(2 + i % 8 * 80, 2 + (0 if i < 8 else 50 + i / 8 * 62))
 		c.add_child(v)
+	await snap("names")
 	for i in 4:
 		var v := CardView.make(all[i * 4].base, 2)
 		v.position = Vector2(2 + i * 160, 130)
 		c.add_child(v)
-	await snap("names")
+	await snap("names_big")

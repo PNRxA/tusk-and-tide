@@ -142,7 +142,7 @@ func _build() -> void:
 	# Kite's frame has a goggle lens in the corner: small names pass under it, big ones end before it.
 	var lens := pool == "ptero"
 	var right := 70 if lens and k > 1 else 76
-	# Long names get tighter spaces or a smaller font first, then lose their end; the big card has them in full.
+	# Long names get tighter spaces or a smaller font first, then a second line.
 	var title: String = card.get("name", "?")
 	var style := "small"
 	if k > 1:
@@ -153,18 +153,21 @@ func _build() -> void:
 				break
 		if style == "small":
 			right = 76
+	if k == 1 and _name_width(title) > right - left and " " in title:
+		_two_lines(title, name_color, left, 70 if lens else 76)
+		title = ""
 	var l := _text(title, style, name_color, Rect2(left * k, (4 if lens else 3) * k, (right - left) * k, 12 * k))
 	if style == "small" and Ui.font("small").get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x > l.size.x:
 		l.add_theme_font_override("font", Ui.tight_font())
 	if l.get_theme_font("font").get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.font_size(style)).x > l.size.x:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_CHAR
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if cost != -2:
 		_add(Assets.energy(pool), Vector2.ZERO, Vector2(19, 19))
 		var base := int(card.get("base_cost", cost))
 		var color := Pal.WHITE if cost == base else (Pal.GREEN if cost < base else Pal.RED_LIGHT)
 		_text("X" if cost == -1 else str(cost), "title" if k == 1 else "huge", color, Rect2(k, 0, 20 * k, 18 * k), 2 * k).clip_text = false
-	_add(Assets.tex("cards/frames/gem_%s.png" % str(card.get("rarity", "common")).to_lower()), Vector2(34, 12), Vector2(11, 11))
+	_add(Assets.tex("cards/frames/gem_%s.png" % str(card.get("rarity", "common")).to_lower()), Vector2(34, 15 if title == "" else 12), Vector2(11, 11))
 	if "shiny" in card.get("tags", []):
 		Glint.over(_root, Rect2(Vector2(8, 19) * k, Vector2(62, 34) * k), k)
 	if compact:
@@ -198,6 +201,29 @@ func _build() -> void:
 	r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_root.add_child(r)
 	_fit(r, st)
+
+func _name_width(s: String) -> float:
+	return Ui.tight_font().get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+
+## The name band is as high as two lines of capitals, with the tails of the first in the row between them.
+func _two_lines(title: String, color: Color, left: int, right: int) -> void:
+	var words := title.split(" ")
+	var best := 1
+	var least := INF
+	for i in range(1, words.size()):
+		var a := _name_width(" ".join(words.slice(0, i)))
+		var b := _name_width(" ".join(words.slice(i)))
+		var cost := maxf(0.0, a - (right - left)) * 100.0 + maxf(0.0, b - (76 - left)) * 100.0 + maxf(a, b)
+		if cost < least:
+			least = cost
+			best = i
+	for i in 2:
+		var s := " ".join(words.slice(0, best) if i == 0 else words.slice(best))
+		var l := _text(s, "small", color, Rect2(left, 1 + i * 6, (right if i == 0 else 76) - left, 9))
+		l.add_theme_font_override("font", Ui.tight_font())
+		l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		if _name_width(s) > l.size.x:
+			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 ## Tighten the lines until the text fits; if it still does not, show the start.
 func _fit(r: RichTextLabel, st: String) -> void:

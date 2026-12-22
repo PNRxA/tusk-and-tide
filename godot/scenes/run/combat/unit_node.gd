@@ -125,6 +125,20 @@ func chest() -> Vector2:
 func rect() -> Rect2:
 	return Rect2(position + sprite.bounds.position - Vector2(0, roundf(lift)), sprite.bounds.size)
 
+## What belongs to it on the stage, piece by piece: body, bars, name and intent.
+func space() -> Array[Rect2]:
+	var all: Array[Rect2] = [rect(), Rect2(position + bar.position, Vector2(bar.size.x, 12))]
+	if _statuses.size() > 0:
+		all.append(Rect2(position + _status_box.position, _status_box.size))
+	if _name.visible:
+		all.append(Rect2(position + _name.position, _name.size))
+	if _intent.get_child_count() > 0:
+		all.append(intent_rect())
+	return all
+
+func intent_rect() -> Rect2:
+	return Rect2(position + _intent.position, _intent.size)
+
 func alive() -> bool:
 	return not gone and bool(view.get("alive", true))
 
