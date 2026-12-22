@@ -5,6 +5,11 @@ uniform vec4 outline : source_color = vec4(0.0);
 uniform float grey : hint_range(0.0, 1.0) = 0.0;
 uniform float dissolve : hint_range(0.0, 1.0) = 0.0;
 
+// COLOR already holds the texture in fragment(), so keep the plain modulate.
+varying vec4 tint;
+
+void vertex() { tint = COLOR; }
+
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 void fragment() {
@@ -23,5 +28,5 @@ void fragment() {
 		if (h < dissolve * 1.1) { c.a = 0.0; }
 		else if (h < dissolve * 1.1 + 0.12) { c.rgb = vec3(0.98, 0.82, 0.42); }
 	}
-	COLOR = c * vec4(COLOR.rgb, COLOR.a);
+	COLOR = c * tint;
 }

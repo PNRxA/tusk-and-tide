@@ -32,6 +32,8 @@ func set_sprite(sprite_id: String) -> void:
 		_spr.material = _mat
 		add_child(_spr)
 	_t = randf() * 2.0
+	_anim = "idle"
+	_loop = true
 	if sheet.is_empty():
 		_spr.texture = Assets.tex("sprites/missing.png")
 		var s := _spr.texture.get_size()
@@ -41,7 +43,7 @@ func set_sprite(sprite_id: String) -> void:
 	_spr.texture = sheet.tex
 	_spr.region_enabled = true
 	var b: Array = sheet.get("box", [0, 0, sheet.w, sheet.h])
-	_spr.position = Vector2(-int(b[0] + b[2] / 2.0), -int(b[1] + b[3]))
+	_spr.position = Vector2(-int(b[0] + b[2] / 2.0), -int(sheet.h))
 	bounds = Rect2(_spr.position + Vector2(b[0], b[1]), Vector2(b[2], b[3]))
 	_frame()
 

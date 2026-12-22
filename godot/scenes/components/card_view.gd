@@ -154,8 +154,11 @@ func _build() -> void:
 	var tags := [str(card.get("kind", ""))]
 	for t in card.get("tags", []):
 		tags.append(str(t).capitalize())
-	var line := " - ".join(tags)
 	var st := "small" if k == 1 else "text"
+	# Drop the last tags when they do not fit; the full card lists them in its text.
+	while tags.size() > 1 and Ui.font(st).get_string_size(" - ".join(tags), HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.font_size(st)).x > 64 * k:
+		tags.pop_back()
+	var line := " - ".join(tags)
 	var w: float = Ui.font(st).get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.font_size(st)).x + 14 * k
 	w = minf(76 * k, ceilf(w / (2.0 * k)) * 2 * k)
 	var plate := NinePatchRect.new()

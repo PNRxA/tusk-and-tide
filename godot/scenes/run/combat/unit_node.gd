@@ -42,25 +42,17 @@ func _setup(v: Dictionary) -> void:
 	add_child(body)
 	sprite = UnitSprite.make(v.sprite)
 	body.add_child(sprite)
-	var b := sprite.bounds
-	var width := clampi(int(b.size.x * 0.9) & ~1, 48, 130)
-	bar = HpBar.make(width)
-	bar.position = Vector2(-width / 2.0, 4)
+	bar = HpBar.make(48)
 	add_child(bar)
 	_status_box = HFlowContainer.new()
 	_status_box.alignment = FlowContainer.ALIGNMENT_CENTER
 	_status_box.add_theme_constant_override("h_separation", 2)
 	_status_box.add_theme_constant_override("v_separation", 0)
-	var sw := maxi(width + 14, 70)
-	_status_box.size = Vector2(sw, 14)
-	_status_box.position = Vector2(-sw / 2.0, 15)
 	_status_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_status_box)
 	_name = Ui.label(v.name, "text", Pal.PLAYER[seat % 4].lightened(0.45) if seat >= 0 else Pal.WHITE, 4)
 	_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_name)
-	_name.size = _name.get_minimum_size()
-	_name.position = Vector2(-_name.size.x / 2, b.position.y - 15).round()
 	_name.visible = coop and hero
 	_intent = HBoxContainer.new()
 	_intent.add_theme_constant_override("separation", 1)
@@ -77,14 +69,37 @@ func _setup(v: Dictionary) -> void:
 	_target.visible = false
 	add_child(_target)
 	hit = Control.new()
-	hit.position = b.position - Vector2(3, 3)
-	hit.size = b.size + Vector2(6, 20)
 	hit.mouse_filter = Control.MOUSE_FILTER_PASS
 	hit.mouse_entered.connect(func() -> void: hovered.emit(self, true))
 	hit.mouse_exited.connect(func() -> void: hovered.emit(self, false))
 	add_child(hit)
 	move_child(hit, 0)
+	_fit()
 	sync(v)
+
+## Arrange everything around the body.
+func _fit() -> void:
+	var b := sprite.bounds
+	var width := clampi(int(b.size.x * 0.9) & ~1, 48, 130)
+	bar.set_width(width)
+	bar.position = Vector2(-width / 2.0, 4)
+	var sw := maxi(width + 14, 70)
+	_status_box.size = Vector2(sw, 14)
+	_status_box.position = Vector2(-sw / 2.0, 15)
+	_name.size = _name.get_minimum_size()
+	_name.position = Vector2(-_name.size.x / 2, b.position.y - 15).round()
+	hit.position = Vector2(b.position.x - 3, b.position.y - 3)
+	hit.size = Vector2(b.size.x + 6, 20 - b.position.y)
+	queue_redraw()
+
+## A new body (boss phases).
+func set_form(sprite_id: String, new_name: String) -> void:
+	view = view.duplicate()
+	view.sprite = sprite_id
+	view.name = new_name
+	_name.text = new_name
+	sprite.set_sprite(sprite_id)
+	_fit()
 
 func place(pos: Vector2, animated: bool) -> void:
 	if pos.round() == home:
@@ -113,6 +128,8 @@ func alive() -> bool:
 
 ## Everything as the view says.
 func sync(v: Dictionary) -> void:
+	if not view.is_empty() and view.sprite != v.sprite:
+		set_form(v.sprite, v.name)
 	view = v
 	hp = v.hp
 	block = v.block
@@ -239,6 +256,8 @@ func _process(delta: float) -> void:
 	var y := sprite.bounds.position.y - 20.0
 	if _name.visible and not hero:
 		y -= 13.0
+	# The tallest bosses reach the bars at the top.
+	y = maxf(y, 46.0 - position.y)
 	_intent.position = Vector2(roundf(-_intent.size.x / 2), y + lift)
 	_badge.position = Vector2(roundf(_name.size.x / 2) + 1, _name.position.y + 1)
 	if _target.visible:

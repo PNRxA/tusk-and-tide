@@ -55,6 +55,9 @@ co = combat([unit(1, "Rexa", "dino", 52, 80, 9, [MIGHT, EXPOSED], player=1, ener
             [unit(10, "Mossback", "mossback", 40, 60, 12, [st("plating", "Plating", 4, "Gains 4 Block each turn.")], intent("AttackDefend", "Trundle", 9)), unit(11, "Fern Stalker", "fern_stalker", 33, 33, 0, [], intent("Attack", "Pounce", 14))])
 boss = combat([solo["combat"]["allies"][0]], [unit(10, "Grandfather Mud", "old_crocodile", 180, 220, 0, [MIGHT, VENOM], intent("Attack", "Death Roll", 6, 4))], "Boss")
 
+pick = view(solo, P[:1])
+pick["me"]["choice"] = dict(prompt="Choose 2 cards to discard", options=[dict(t="card", card=c) for c in HAND], min=2, max=2)
+
 OUT.mkdir(exist_ok=True)
-for n, v in dict(combat=view(solo, P[:1]), coop=view(co, P), boss=view(boss, P[:1])).items():
+for n, v in dict(combat=view(solo, P[:1]), coop=view(co, P), boss=view(boss, P[:1]), pick=pick).items():
     (OUT / f"{n}.json").write_text(json.dumps(v, indent=1) + "\n")

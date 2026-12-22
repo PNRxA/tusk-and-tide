@@ -127,6 +127,7 @@ func _choose(v: Dictionary) -> void:
 	await _sleep(1.2)
 	await _snap("choice", 3)
 	var d: Array = get_tree().root.find_children("*", "ChoiceDialog", true, false)
+	d.append_array(get_tree().root.find_children("*", "ChoiceOverlay", true, false))
 	if d.is_empty():
 		await _sleep(0.3)
 		return
@@ -153,6 +154,33 @@ func _fight() -> void:
 		await _sleep(0.15)
 		if room._deferred > 0 and cv.turn > 1:
 			await _snap("enemy_turn", 3)
+		return
+	if await _potion(room):
+		return
+	if opt.has("social") and not _shot_n.has("social"):
+		var foe: int = room.targets("Enemy")[0]
+		await Shot.button(self, room.unit_center(foe), true, MOUSE_BUTTON_MIDDLE)
+		await Shot.button(self, room.unit_center(foe), false, MOUSE_BUTTON_MIDDLE)
+		await Shot.key(self, KEY_T)
+		for ch in "On three!":
+			var k := InputEventKey.new()
+			k.unicode = ch.unicode_at(0)
+			k.pressed = true
+			Input.parse_input_event(k)
+			await get_tree().process_frame
+		await _sleep(0.2)
+		await Shot.key(self, KEY_ENTER)
+		await Shot.key(self, KEY_G)
+		await _sleep(0.2)
+		await _snap("wheel")
+		await Shot.click(self, Vector2(386, 150))
+		await _sleep(0.4)
+		await _snap("social")
+		await Shot.click(self, Vector2(40, 58))
+		await _sleep(0.4)
+		await _snap("inspect")
+		await Shot.key(self, KEY_ESCAPE)
+		await _sleep(0.3)
 		return
 	var card := _best(cv, hand)
 	if card == null:
@@ -216,6 +244,30 @@ func _fight() -> void:
 	if Game.view.room.t != "combat":
 		won += 1
 		print("won fight ", won)
+
+## Uses the first potion through the top bar.
+func _potion(room: CombatScreen) -> bool:
+	for i in Game.view.me.potions.size():
+		var p: Variant = Game.view.me.potions[i]
+		if p == null or not p.usable or _shot_n.get("tried_" + str(p.id), 0) > 1:
+			continue
+		_shot_n["tried_" + str(p.id)] = _shot_n.get("tried_" + str(p.id), 0) + 1
+		await Shot.click(self, _shell()._bar.potion_rect(i).get_center())
+		await _sleep(0.3)
+		await _snap("potion_menu")
+		if not await _press("Drink"):
+			await _press("Throw")
+		await _sleep(0.2)
+		if p.targeting != "None" and room.aiming_potion():
+			var at := room.unit_center(room.targets(p.targeting)[0])
+			await Shot.move(self, at)
+			await _sleep(0.15)
+			await _snap("potion_aim")
+			await Shot.click(self, at)
+		await _sleep(0.8)
+		print("potion ", p.name, " used: ", Game.view.me.potions[i] == null)
+		return true
+	return false
 
 func _best(cv: Dictionary, hand: Hand) -> CardView:
 	var threat := 0

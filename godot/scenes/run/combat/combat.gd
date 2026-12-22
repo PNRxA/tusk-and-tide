@@ -714,6 +714,22 @@ func _event(e: Dictionary, next: Dictionary, c: Dictionary, view: Dictionary) ->
 					Audio.sfx("summon")
 					Fx.burst(_fx, s.position + s.chest(), [Pal.WHITE, Pal.VIOLET, Color("40265f")], {"count": 24, "box": Vector2(20, 20)})
 					await _wait(0.3)
+		"phase_changed":
+			if u:
+				u.hide_intent()
+				Audio.sfx("thunder")
+				for k in 5:
+					u.sprite.flash(Pal.WHITE, 0.14)
+					Fx.shake(3.0 + k)
+					Fx.burst(_fx, u.position + u.sprite.bounds.get_center(), [Pal.WHITE, Pal.GOLD, Pal.VIOLET], {"count": 20, "speed": 150.0, "box": u.sprite.bounds.size * 0.3})
+					await _wait(0.16)
+				Fx.flash(Pal.WHITE, 0.9, 0.6)
+				u.set_form(e.sprite, e.name)
+				_layout(true)
+				Fx.shake(9.0)
+				u.sprite.flash(Pal.WHITE, 0.7)
+				_banner(e.name, Pal.GOLD)
+				await _wait(1.0)
 		"fled":
 			if u and not u.gone:
 				units.erase(u.id)

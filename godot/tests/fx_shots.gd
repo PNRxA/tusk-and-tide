@@ -27,6 +27,7 @@ const EVENTS := {
 		{"e": "card_added", "player": 1, "id": "daze", "pile": "Discard"},
 	],
 	"intro": [{"e": "combat_started", "encounter": "Grandfather Mud", "tier": "Boss"}, {"e": "turn_started", "side": "players", "turn": 1}],
+	"phase": [{"e": "phase_changed", "unit": 10, "sprite": "terror_bird", "name": "Something Else Entirely"}],
 	"social": [],
 }
 

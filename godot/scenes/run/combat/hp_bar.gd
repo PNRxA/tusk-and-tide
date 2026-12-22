@@ -40,9 +40,15 @@ func _init() -> void:
 	_shield.visible = false
 
 func _ready() -> void:
-	_text.position = Vector2(-10, -2)
-	_text.size = Vector2(size.x + 20, 14)
+	set_width(int(size.x))
 	_lag = hp
+
+func set_width(w: int) -> void:
+	custom_minimum_size.x = w
+	size = Vector2(w, H)
+	_text.position = Vector2(-10, -2)
+	_text.size = Vector2(w + 20, 14)
+	queue_redraw()
 
 func put(new_hp: int, new_max: int, new_block: int, new_venom := 0) -> void:
 	if new_hp < hp:
