@@ -1,5 +1,6 @@
 //! Whole runs with the shipped content: nothing panics, stalls, leaks state or depends on luck outside the seed.
 use rand::Rng;
+use std::sync::atomic::{AtomicU32, Ordering};
 use tt_core::{bot, compendium, content, model::{Rand, stream}, protocol::*, run::*, schema::*, validate};
 
 const CLASSES: [Class; 3] = [Class::Dino, Class::Seal, Class::Hyrax];
@@ -10,6 +11,16 @@ fn new_run(seed: &str, party: u32, ext: i32, daily: bool) -> Run {
     r
 }
 fn save(r: &Run) -> String { serde_json::to_string(r).unwrap() }
+
+/// Run `job` for 0..n on every core.
+fn spread<T: Send>(n: u32, job: impl Fn(u32) -> T + Sync) -> Vec<T> {
+    let next = AtomicU32::new(0);
+    let work = || std::iter::from_fn(|| Some(next.fetch_add(1, Ordering::Relaxed)).filter(|i| *i < n)).map(&job).collect::<Vec<T>>();
+    std::thread::scope(|s| {
+        let all: Vec<_> = (0..std::thread::available_parallelism().map_or(2, |n| n.get())).map(|_| s.spawn(work)).collect();
+        all.into_iter().flat_map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    })
+}
 
 /// Everything a client would be shown has to make sense.
 fn check(r: &Run, why: &str) {
@@ -47,7 +58,7 @@ fn compendium_is_complete() {
 
 #[test]
 fn fuzz() {
-    for i in 0..240u32 {
+    spread(240, |i| {
         let party = i % 4 + 1;
         let seed = format!("fuzz{i}");
         let mut rng: Rand = stream(&seed, "fuzz");
@@ -79,13 +90,12 @@ fn fuzz() {
         let id = r.players()[0];
         r.view(id);
         assert!(r.apply(id, Command::Proceed).is_err());
-    }
+    });
 }
 
 #[test]
 fn bots_get_through_every_act() {
-    let mut acts = [0; 5];
-    for i in 0..60u32 {
+    let won_in = spread(60, |i| {
         let seed = format!("deep{i}");
         let mut rng: Rand = stream(&seed, "bot");
         let mut r = new_run(&seed, i % 3 + 2, 0, false);
@@ -94,19 +104,26 @@ fn bots_get_through_every_act() {
         for step in 0.. {
             if r.is_over() { break; }
             assert!(step < 60_000, "{seed} never ends");
-            for id in r.players() { let c = bot::greedy(&r, id, &mut rng); let _ = r.apply(id, c); }
+            // Those who are done need not think again until the others are.
+            let late = r.holdups();
+            for id in r.players() {
+                if !late.is_empty() && !late.contains(&id) { continue; }
+                let c = bot::greedy(&r, id, &mut rng);
+                let _ = r.apply(id, c);
+            }
             if step % 9 == 0 { check(&r, &seed); }
         }
         let s = r.summary();
         assert!(s.floors > 0);
-        acts[s.act as usize] += u32::from(r.victory());
-    }
-    assert!(acts[4] > 20, "won in act 4: {acts:?}");
+        r.victory().then_some(s.act)
+    });
+    let wins = won_in.iter().filter(|a| **a == Some(4)).count();
+    assert!(wins > 20, "won in act 4: {wins} of {}", won_in.len());
 }
 
 #[test]
 fn same_seed_same_run_even_through_a_save() {
-    for i in 0..12u32 {
+    spread(12, |i| {
         let play = |reload: bool| {
             let seed = format!("same{i}");
             let mut rng: Rand = stream(&seed, "bot");
@@ -118,5 +135,5 @@ fn same_seed_same_run_even_through_a_save() {
             save(&r)
         };
         assert_eq!(play(false), play(true));
-    }
+    });
 }

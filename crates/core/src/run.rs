@@ -75,6 +75,9 @@ pub struct Run {
     pub(crate) ev: Vec<GameEvent>,
     #[serde(skip)]
     pub(crate) depth: u8,
+    /// A bot is only thinking: nobody will see the cards it plays.
+    #[serde(skip)]
+    pub(crate) quiet: bool,
 }
 
 pub(crate) fn not_fighting(held: bool) -> &'static str { if held { "You sit this fight out: the seat's last owner left during it." } else { "You join the fight next turn." } }
@@ -92,7 +95,7 @@ impl Run {
         let mut run = Run {
             db, act: 0, floor: 0, map: Map { nodes: vec![], at: None, visited: vec![] }, boss: String::new(), encore: None, room: Room::Map, players: vec![], seats: 0, uid: 0,
             twists, fights: 0, seen_events: vec![], seen_fights: vec![], brawl: None, purse: vec![], slain: [0; 3],
-            map_rng: stream(&seed, "map"), fight_rng: stream(&seed, "combat"), event_rng: stream(&seed, "events"), ev: vec![], depth: 0, cfg,
+            map_rng: stream(&seed, "map"), fight_rng: stream(&seed, "combat"), event_rng: stream(&seed, "events"), ev: vec![], depth: 0, quiet: false, cfg,
         };
         run.next_act();
         run.ev.clear();
@@ -230,7 +233,7 @@ impl Run {
     /// Run something inside the current fight, if there is one.
     fn with_fight<T>(&mut self, f: impl FnOnce(&mut Fight) -> T) -> Option<T> {
         let Room::Combat(c) = &mut self.room else { return None };
-        let mut fight = Fight { c, players: &mut self.players, db: self.db, ev: &mut self.ev, uid: &mut self.uid, fired: vec![], steps: 0, depth: 0, via: None, reacting: false, acting: None, spared: vec![] };
+        let mut fight = Fight { c, players: &mut self.players, db: self.db, ev: &mut self.ev, uid: &mut self.uid, fired: vec![], steps: 0, depth: 0, via: None, reacting: false, acting: None, spared: vec![], quiet: self.quiet };
         let out = f(&mut fight);
         // Units own HP during a fight; mirror it for everyone else.
         for x in &c.fighters {
@@ -569,8 +572,8 @@ impl Run {
         let party = if seated > 0 { seated } else { self.players.iter().filter(|p| p.connected).count().max(1) } as i32;
         let ext = self.cfg.extinction;
         let (dmg_at, hp_at) = match def.tier { Tier::Elite => (3, 8), Tier::Boss => (4, 9), _ => (2, 7) };
-        let mut hp = 100 + tune::coop_hp_pct(def.tier, party);
-        let mut damage = tune::coop_damage_pct(party);
+        let mut hp = 100 + tune::coop_hp_pct(def.act, def.tier, party);
+        let mut damage = tune::coop_damage_pct(def.act, party);
         if ext >= hp_at { hp += hp * tune::EXT_HP_PCT / 100; }
         if ext >= dmg_at { damage += tune::EXT_DAMAGE_PCT; }
         if self.has_twist(Twist::BigGame) { hp += hp / 5; }

@@ -229,7 +229,7 @@
     (
         id: "tyrant",
         name: "The Tyrant",
-        hp: (461, 479),
+        hp: (440, 458),
         start: [("old_grudge", 1)],
         moves: [
             (id: "bite", name: "Tyrant's Bite", intent: Attack, effects: [Damage(amount: N(24))]),

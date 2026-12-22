@@ -427,7 +427,7 @@ fn a_downed_watcher_can_move_an_abandoned_fight_along() {
     // Half damage while away.
     let was = hero(&mut r, 2).hp;
     end(&mut r, 1);
-    assert_eq!(was - hero(&mut r, 2).hp, ((10 + 10 * crate::tune::coop_damage_pct(2) / 100) * 3 / 2) / 2);
+    assert_eq!(was - hero(&mut r, 2).hp, ((10 + 10 * crate::tune::coop_damage_pct(1, 2) / 100) * 3 / 2) / 2);
 }
 
 #[test]
@@ -650,7 +650,7 @@ fn majority_picks_the_path() {
 #[test]
 fn coop_scales_enemies() {
     let mut r = fight(3, "brute");
-    assert_eq!(foe(&mut r, 0).max_hp, 100 + crate::tune::coop_hp_pct(Tier::Easy, 3));
+    assert_eq!(foe(&mut r, 0).max_hp, 100 + crate::tune::coop_hp_pct(1, Tier::Easy, 3));
     let RoomView::Combat { combat } = r.view(1).room else { panic!() };
     let shown = combat.enemies[0].intent.as_ref().unwrap().damage.unwrap();
     for p in 1..=3 { end(&mut r, p); }
@@ -868,7 +868,7 @@ fn the_second_boss_knows_the_party_size() {
     r.encore = Some("boss".into());
     for p in 1..=4 { r.apply(p, Command::Proceed).unwrap(); }
     let c = combat(&mut r);
-    assert_eq!((c.fighters.len(), c.party, c.hp_pct), (4, 4, 100 + crate::tune::coop_hp_pct(Tier::Boss, 4)));
+    assert_eq!((c.fighters.len(), c.party, c.hp_pct), (4, 4, 100 + crate::tune::coop_hp_pct(1, Tier::Boss, 4)));
     // Even when everybody is still busy choosing.
     let mut r = start(3);
     for p in &mut r.players { p.catching_up = true; p.choices.push_back(RunChoice::Duplicate); }

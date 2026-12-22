@@ -2,18 +2,29 @@
 use crate::schema::Tier;
 
 /// Extra enemy HP in percent, for a party of `n`. Grows faster than the party: focus fire and
-/// party-wide buffs make each extra player worth more than the last.
-pub fn coop_hp_pct(tier: Tier, n: i32) -> i32 {
+/// party-wide buffs make each extra player worth more than the last. Big parties start slowly and
+/// snowball, so for them the first act's bosses are softer and everything after it is tougher.
+pub fn coop_hp_pct(act: i32, tier: Tier, n: i32) -> i32 {
     let big = matches!(tier, Tier::Elite | Tier::Boss);
-    match n { ..=1 => 0, 2 => if big { 125 } else { 114 }, 3 => if big { 257 } else { 239 }, _ => if big { 390 } else { 360 } }
+    match (n, act) {
+        (..=1, _) => 0,
+        (2, ..=1) if tier == Tier::Boss => 116,
+        (2, _) => if big { 125 } else { 114 },
+        (3, ..=1) => match tier { Tier::Boss => 225, Tier::Elite => 257, _ => 239 },
+        (3, _) => if big { 288 } else { 266 },
+        (_, ..=1) => match tier { Tier::Boss => 350, Tier::Elite => 380, _ => 360 },
+        _ => if big { 445 } else { 410 },
+    }
 }
 /// Extra enemy attack damage in percent, for a party of `n`.
-pub fn coop_damage_pct(n: i32) -> i32 { match n { ..=1 => 0, 2 => 23, 3 => 48, _ => 68 } }
+pub fn coop_damage_pct(act: i32, n: i32) -> i32 {
+    match (n, act) { (..=1, _) => 0, (2, _) => 23, (3, ..=1) => 46, (3, _) => 51, (_, ..=1) => 64, _ => 78 }
+}
 /// Extra enemy Block per player after the first, in percent.
 pub const COOP_BLOCK_PCT: i32 = 50;
 
 /// Share of missing HP restored between acts; the second applies from Extinction 5.
-pub const ACT_HEAL_PCT: (i32, i32) = (75, 50);
+pub const ACT_HEAL_PCT: (i32, i32) = (75, 60);
 /// Downed players come back with 1 HP plus this share of their max HP.
 pub const REVIVE_PCT: i32 = 15;
 pub const REST_HEAL_PCT: i32 = 30;
@@ -29,8 +40,8 @@ pub const CARD_RARITY: (i32, i32, i32) = (60, 37, 3);
 pub const EASY_FIGHTS: i32 = 3;
 
 /// Extinction bonuses to enemy numbers, percent.
-pub const EXT_DAMAGE_PCT: i32 = 12;
-pub const EXT_HP_PCT: i32 = 10;
+pub const EXT_DAMAGE_PCT: i32 = 7;
+pub const EXT_HP_PCT: i32 = 5;
 
 /// Cards one player may play in a turn. Endless combos exist; the rest of the party should not have to watch.
 pub const MAX_PLAYS: i32 = 60;

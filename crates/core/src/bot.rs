@@ -137,6 +137,11 @@ pub fn planner(run: &Run, id: PlayerId, rng: &mut Rand) -> Command { think(&lean
 fn lean(run: &Run) -> Run {
     let mut run = run.clone();
     if matches!(run.room, Room::Combat(_)) { run.map.nodes.clear(); run.map.visited.clear(); run.seen_events.clear(); run.seen_fights.clear(); }
+    if let Room::Combat(c) = &run.room {
+        // Whoever is in the fight carries copies of their deck there.
+        for p in &mut run.players { if p.choices.is_empty() && c.fighter(p.id).is_some() { p.deck.clear(); } }
+    }
+    run.quiet = true;
     run
 }
 

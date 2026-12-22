@@ -27,15 +27,21 @@ Humour comes from character, never memes. Everything is original: no names, text
 - **All players act simultaneously** in one shared player phase; the server serialises commands. When every living, connected
   player is ready, players' TurnEnd hooks run, then enemies act in order. Un-readying is allowed until then.
 - Enemy attacks hit **every living player**; `Who::RandomFoe` etc. for single-target ones. Intent damage is shown per viewer.
-- Enemy HP and attack damage grow with the party (about x2.2 / x3.5 / x4.7 HP, +23% / +48% / +68% damage for 2 / 3 / 4 players; exact numbers in `crates/core/src/tune.rs`), fixed when combat starts. Enemy block-gains scale x(1+0.5 per extra).
+- Enemy HP and attack damage grow with the party, fixed when combat starts: for 2 / 3 / 4 players about x2.2 / x3.4 / x4.6 HP and +23% / +46% / +64% damage in act 1,
+  x2.2 / x3.8 / x5.2 HP and +23% / +51% / +78% damage after it (big parties start slowly and snowball). Exact numbers in `crates/core/src/tune.rs`. Enemy block-gains scale x(1+0.5 per extra).
 - A player at 0 HP is **downed** (out of the fight, hand discarded). If the fight is won they return with 1 HP + 15% max HP.
   If all are downed the run ends. Disconnected players: hidden ready=true, take damage as usual but only half.
+- When every hero still standing is away and somebody connected is watching, `Run::tick()` plays one round per call (the server calls it every few seconds),
+  so the fight ends one way or the other. With nobody connected at all everything freezes. `Run::holdups()` names the players the party waits for.
+- Everyone's Block and Energy are reset before anyone's start-of-turn effects run, so gifts to the party reach every seat.
+- Multi-hit attacks land hit by hit: whatever a hit triggers happens before the next one. Energy won outside the player phase is paid out next turn.
 - Rewards, shops, events, chests and rest actions are **personal**; every player gets their own. Map path = vote; majority wins,
-  tie broken randomly among leaders. All living-room decisions resolve when every connected player is done.
+  tie broken randomly among leaders. Going on from the rewards drops what was not taken. All living-room decisions resolve when every connected player is done.
 - **Drop-in**: outside combat a joiner is seated instantly; during combat they enter at the start of the next player turn (enemies do not rescale).
   They get: starter deck, starter relic, gold = party average, one card reward per 2 floors climbed (queued choices), a random relic per 6 floors,
   2 upgrades per act passed, full HP.
-- **Leaving** releases the seat; a disconnected seat is kept for the life of the room.
+- **Leaving** releases the seat; whoever joins a fight that somebody left sits it out (no revival by rejoining); a disconnected seat is kept for the life of the room.
+- A question (`ChoiceView`) keeps its options, order and `id` while others act; the `id` changes only with the question. A potion that does not fit asks which one to leave behind.
 - Damage order: (base + DamageDealt mods) x percent mods, floor, then target's DamageTaken/percent, then cap, then block, then HP. Min 0.
 - Determinism: `Run` owns its RNG streams (map, combat, rewards, events, per-player), serialises completely, same seed + commands = same result.
 
@@ -63,10 +69,10 @@ Starter: 4 Nip (`nip`), 4 Scurry (`scurry`), 1 Sentinel Call (`sentinel_call`), 
 ## Run structure
 Blessing (event act 0, "The Tortoise Who Remembers") -> Act 1 **Fernwild** -> Act 2 **Frostbite Shelf** -> Act 3 **Emberpeak** -> Act 4 **The Long Night** (short: rest, shop, elite, final boss).
 Acts 1-3: 15 rows x 7 columns, 6 paths, row 0 combats, row 8 treasure, row 14 rest, then the boss. No elites/rests before row 5; no consecutive elite/rest/shop.
-Full heal of 75% missing HP between acts. After a boss: boss relic choice of 3 + rare card reward. Floors: combat gold 10-20, elite 25-35, boss 95-105.
+75% of missing HP is healed between acts (60% from Extinction 5). After a boss: boss relic choice of 3 + rare card reward. Floors: combat gold 10-20, elite 25-35, boss 95-105.
 First 3 fights of an act are Easy tier. Elites drop a relic. Potion chance 40% +/-10. Card rarity 60/37/3 with pity.
 Extinction 1..15, cumulative: 1 more elites; 2 normal enemies +damage; 3 elites +damage; 4 bosses +damage; 5 heal less between acts; 6 start damaged; 7 normal +HP; 8 elites +HP;
-9 bosses +HP; 10 start cursed; 11 one less potion slot; 12 fewer upgraded cards; 13 less gold; 14 less max HP; 15 double act-3 boss.
+9 bosses +HP; 10 start cursed; 11 one less potion slot; 12 fewer upgraded cards; 13 less gold; 14 less max HP; 15 double act-3 boss. Each damage step is +7%, each HP step +5%.
 
 ## Enemy roster (ids fixed: art and content both key off these)
 **Act 1 Fernwild.** normal: `compy` (tiny green biter, packs), `spitter` (dilophosaur, frill, venom), `mossback` (mossy turtle), `fern_stalker` (camouflaged raptor), `bog_slug` (giant slug), `spore_puff` (walking mushroom),

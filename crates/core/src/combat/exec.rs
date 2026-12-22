@@ -300,8 +300,10 @@ impl Fight<'_> {
         ctx.x = x;
         ctx.target = target;
         let unit = f.unit;
-        let view = look.card_view(f, &card);
-        self.ev.push(GameEvent::CardPlayed { player: p, unit, card: Box::new(view), target });
+        if !self.quiet {
+            let view = look.card_view(f, &card);
+            self.ev.push(GameEvent::CardPlayed { player: p, unit, card: Box::new(view), target });
+        }
         let mut plays = 1;
         if let Some(f) = self.fighter(p) {
             if let Some(e) = f.echo.iter_mut().find(|(n, flt)| *n > 0 && card.matches(db, flt)) { e.0 -= 1; plays = 2; }

@@ -154,6 +154,8 @@ pub struct Fight<'a> {
     /// The enemy whose turn it is, and the debuffs it was given in answer to its own move.
     pub acting: Option<UnitId>,
     pub spared: Vec<(Id, i32)>,
+    /// Skip drawing up what is only for show.
+    pub quiet: bool,
 }
 
 impl Combat {
