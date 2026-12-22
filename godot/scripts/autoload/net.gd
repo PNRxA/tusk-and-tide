@@ -96,10 +96,17 @@ func server() -> String:
 ## Sign in to the online server, or the one at `address`, unless already there.
 func go_online(address := "") -> void:
 	var to := address if address != "" else server()
-	if not _leave_seat and str(Client.server_url()) != "" and Client.state() != "offline" and _host(Client.server_url()) == _host(to):
+	if Client.state() != "offline" and _is_ours(to):
 		return
 	Client.connect_to(to, "", _leave_seat)
 	_leave_seat = false
+
+## Signed in where `go_online` would go.
+func is_online_at_server() -> bool:
+	return Client.is_online() and _is_ours(server())
+
+func _is_ours(address: String) -> bool:
+	return not _leave_seat and str(Client.server_url()) != "" and _host(Client.server_url()) == _host(address)
 
 ## "ws://LOCALHOST:7777/" and "localhost" are the same place.
 static func _host(url: String) -> String:

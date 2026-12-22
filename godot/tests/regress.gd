@@ -677,3 +677,134 @@ func test_hand_shifts() -> void:
 		await Shot.move(self, hand._slot(5) + Vector2(-25, -14))
 		check(hand._hover == other, "the next card is found where it is now")
 	_done = true
+
+## The fight with `n` cards in hand, the added ones playable without a target. Every play is written down.
+func big_hand(n: int, played: Array) -> Hand:
+	var s := await run_with("bones")
+	await again(func(v: Dictionary) -> void:
+		var h: Array = v.room.combat.hand
+		var c: Dictionary = h.filter(func(x: Dictionary) -> bool: return x.targeting == "None" and x.playable)[0]
+		for k in n:
+			var d: Dictionary = c.duplicate(true)
+			d.uid = 9100 + k
+			if k < h.size():
+				h[k] = d
+			else:
+				h.append(d))
+	await wait(0.8)
+	var hand: Hand = s.room._hand
+	hand.play.connect(func(c: Dictionary, _t: int) -> void: played.append(int(c.uid)))
+	return hand
+
+## A quick second click belongs to the card that the first one lifted, on every part of the enlarged card.
+func test_double_click() -> void:
+	for n in [8, 10]:
+		for off in [-20, 0, 15, 26]:
+			var played := []
+			var hand := await big_hand(n, played)
+			var at := hand._slot(3)
+			await Shot.move(self, at + Vector2(0, -10))
+			at += Vector2(off, -10)
+			await Shot.move(self, at)
+			var uid := int(hand._hover.card.uid)
+			for k in 2:
+				await Shot.button(self, at, true)
+				await Shot.button(self, at, false)
+			check(played == [uid], "%d cards, %d px from the middle: played %s, not [%d]" % [n, off, played, uid])
+	_done = true
+
+## A lifted card lies on top of the hand: a click on any part of it is for it, and one beside it for what is seen there.
+func test_lifted_card() -> void:
+	for i in [0, 3, 6]:
+		for y in [20, 60, 80, 100]:
+			var played := []
+			var hand := await big_hand(7, played)
+			await Shot.click(self, hand._slot(i) + Vector2(-20, -10))
+			var card := hand.held
+			check(card == hand._views[i], "card %d is lifted" % i)
+			await wait(0.6)
+			await Shot.click(self, card.position + Vector2(39, y))
+			check(played == [9100 + i], "card %d clicked at %d: played %s" % [i, y, played])
+	var played := []
+	var hand := await big_hand(7, played)
+	await Shot.click(self, hand._slot(0) + Vector2(-20, -10))
+	await wait(0.6)
+	await Shot.click(self, hand._slot(6) + Vector2(10, -10))
+	check(played.is_empty() and hand.held == hand._views[6], "another card takes its place")
+	_done = true
+
+## "Got it" closes the note, and does not play the card in hand.
+func test_hint_button() -> void:
+	TtProfile.set_setting("hints_seen", ["intent"])
+	var played := []
+	var hand := await big_hand(7, played)
+	var h: Hints = get_tree().current_scene.find_children("*", "Hints", true, false)[0]
+	await until(func() -> bool: return h.showing == "card", "the hint about cards")
+	await wait(0.3)
+	await Shot.click(self, hand._slot(1) + Vector2(-20, -10))
+	check(hand.held != null, "a card is lifted")
+	await press("Got it")
+	check(played.is_empty() and h.showing != "card" and "card" in Hints.seen(), "the note goes, the card stays: played %s, showing %s" % [played, h.showing])
+	TtProfile.set_setting("hints_seen", Hints.ALL.keys())
+	_done = true
+
+## Updates that came during the way into a fight, and one that overtook them: the hand never goes back in time.
+func test_late_updates() -> void:
+	var s := await run_with("r_map")
+	var a: Dictionary = Shot.fixture("coop").view
+	var b: Dictionary = a.duplicate(true)
+	var c: Dictionary = b.duplicate(true)
+	var gone: Dictionary = c.room.combat.hand.pop_front()
+	c.room.combat.energy = 0
+	Game.inject([{"e": "combat_started", "encounter": "Late", "tier": "Normal"}], a)
+	await until(func() -> bool: return s._swapping, "the curtain")
+	Game.inject([], b)
+	await until(func() -> bool: return not s._swapping, "the fight")
+	check(s._pumping, "it is still opening")
+	Game.inject([], c)
+	await until(func() -> bool: return not s._pumping, "the end of it all")
+	check(int(s.room._latest.energy) == 0 and not s.room._hand._by_uid.has(gone.uid), "the newest state stays: energy %s" % s.room._latest.energy)
+	_done = true
+
+## Going back while the server of the daily does not answer means going back.
+func test_daily_back() -> void:
+	var deaf := TCPServer.new()
+	check(deaf.listen(0, "127.0.0.1") == OK, "a server that says nothing")
+	TtProfile.set_setting("server", "127.0.0.1:%d" % deaf.get_local_port())
+	TtProfile.set_setting("daily_online", true)
+	for way in ["Back", "Give up"]:
+		await title()
+		Router.go("lobby", {"mode": "daily"}, true)
+		await until(at("lobby"), "the lobby")
+		await wait(0.3)
+		await press("Set out")
+		await until(func() -> bool: return Client.state() == "connecting", "the attempt")
+		await wait(0.9)
+		if way == "Back":
+			await press(way)
+		else:
+			await Shot.click(self, Net._bar.find_children("*", "Button", true, false)[0].get_global_rect().get_center())
+		await wait(1.5)
+		check(Router.current == "title" and Client.state() == "offline" and Game.view.is_empty() and not Net.quiet, "%s leads to %s, %s" % [way, Router.current, Client.state()])
+	deaf.stop()
+	TtClient.forget_local_save()
+	_done = true
+
+## The server refused the first try and we are still signed in: the next one asks for a room at once.
+func test_daily_refused() -> void:
+	var friend := await friend_hosts()
+	TtProfile.set_setting("daily_online", true)
+	await title()
+	Router.go("lobby", {"mode": "daily"}, true)
+	await until(at("lobby"), "the lobby")
+	await wait(0.3)
+	Net.go_online()
+	await until(func() -> bool: return Client.is_online(), "the server")
+	Client.join_room("ZZZZZ", "Dino")
+	await until(func() -> bool: return not errors.is_empty(), "a refusal")
+	await wait(0.3)
+	await press("Set out")
+	await until(func() -> bool: return Client.room_code() != "", "a room")
+	check(not Net.quiet, "and it speaks up again")
+	await done_hosting(friend)
+	_done = true

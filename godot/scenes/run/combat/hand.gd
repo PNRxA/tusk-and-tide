@@ -186,7 +186,10 @@ func _target_now() -> int:
 
 # ------------------------------------------------------------------ hover
 
+## The card on top at `p`: the lifted one where it is drawn, then the one shown large, then the last in the row.
 func _card_at(p: Vector2) -> CardView:
+	if held and Rect2(held.position, CARD).has_point(p):
+		return held
 	if p.y < TOP - 2.0:
 		return null
 	# Where cards belong counts, not where they fly: while the hand is dealt a click takes the card that lands there.
@@ -198,7 +201,7 @@ func _card_at(p: Vector2) -> CardView:
 		_looked_at = p
 		return _hover
 	for i in range(_views.size() - 1, -1, -1):
-		if Rect2(_slot(i) - CARD / 2, CARD).grow_individual(1, 1, 1, 12).has_point(p):
+		if _views[i] != held and Rect2(_slot(i) - CARD / 2, CARD).grow_individual(1, 1, 1, 12).has_point(p):
 			return _views[i]
 	return null
 
@@ -263,8 +266,10 @@ func _input(e: InputEvent) -> void:
 
 func _press() -> void:
 	if held:
-		# Second click of click-to-target.
-		var other := _card_at(pointer)
+		if _over_gui():
+			return	# "Got it", End Turn: the button gets the click
+		# Second click of click-to-target. A quick one is for the card the first click lifted out from under it.
+		var other := held if _double_click() else _card_at(pointer)
 		if other == null or other == held:
 			_try_play(true)
 			get_viewport().set_input_as_handled()

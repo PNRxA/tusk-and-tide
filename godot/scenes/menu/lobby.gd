@@ -347,11 +347,15 @@ func _daily_room() -> void:
 		if is_inside_tree():
 			_refresh()
 		return
-	Net.quiet = true
-	Net.go_online()
-	var ok: Variant = await Net.signed_in()
-	Net.quiet = false
-	if not is_inside_tree():
+	# Still signed in after a refused room: nothing to wait for.
+	var ok: Variant = true
+	if not Net.is_online_at_server():
+		Net.quiet = true
+		Net.go_online()
+		ok = await Net.signed_in()
+		Net.quiet = false
+	# Back and "Give up" cut the line as well, and mean it.
+	if not is_inside_tree() or Router.current != "lobby":
 		return
 	if ok == null:
 		_busy = Client.play_solo(_class, 0, "", true)

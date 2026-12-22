@@ -58,7 +58,7 @@ func _exit_tree() -> void:
 
 func _on_update(events: Array, view: Dictionary) -> void:
 	var now := room is CombatScreen and not _swapping
-	_queue.append([events, view, now])
+	_queue.append([events, view])
 	if now:
 		room.backlog = _queue.size() - 1
 		room.peek(events, view)
@@ -86,9 +86,8 @@ func _pump() -> void:
 			return
 		_react(events)
 		if room is CombatScreen:
-			# It came while the fight was still opening.
-			if changed or not _queue[0][2]:
-				room.peek(events, view)
+			if changed:
+				_catch_up()
 			_swapping = false
 			await room.play(events, view)
 		else:
@@ -105,6 +104,16 @@ func _pump() -> void:
 		if _queue.is_empty():
 			_show_choice(view.me.get("choice"))
 	_pumping = false
+
+## A new fight has seen nothing of what came on the way into it. In order and once each: a peek must never go back in time.
+func _catch_up() -> void:
+	for i in _queue.size():
+		var q: Array = _queue[i]
+		if i > 0 and q[0].any(func(e: Dictionary) -> bool: return e.e == "combat_started"):
+			return	# the fight after this one
+		room.peek(q[0], q[1])
+		if q[1].room.t != "combat":
+			return
 
 func _swap(view: Dictionary, new_act := false) -> void:
 	var kind: String = view.room.t

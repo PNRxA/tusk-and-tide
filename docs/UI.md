@@ -61,13 +61,18 @@ the sprite by `UnitNode.lift` (use `head()`, `chest()` and `rect()`, which know 
 
 `Hints` puts four small notes beside what they are about (intent, cards, Block, end of turn), one at a time and each only once ever:
 the setting `hints_seen` holds the ids. They never block play, and acting makes them go. Settings, Play, "Show hints again" starts over.
+A note waits until the ribbon ("Your Turn") has gone, and `_place` finds it a spot that covers no unit, name, bar or intent.
 
 ## The hand
 
 `peek` gives the hand the newest state at once, while the cards still fly. Clicks therefore go by the slot a card belongs to, never by where it
 is drawn, and nothing that only animates may take a card out of the player's grip. `tests/deal.tscn` checks this.
 
-While the pointer rests, a press takes the card that is shown large, whatever slides under it (a team-mate's gifts push the hand aside).
+A press takes the card on top under the pointer: the lifted one where it is drawn, then the one shown large, then the last in the row. The
+large one keeps a resting pointer, whatever slides under it (a team-mate's gifts push the hand aside), and a quick second click belongs to the
+card the first one lifted. Buttons win over cards.
+
+Long names take two lines on a small card (`CardView._two_lines`); only a line that is still too long ends in dots.
 
 ## Looking at screens
 
