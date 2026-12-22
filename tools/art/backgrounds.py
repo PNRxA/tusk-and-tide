@@ -1367,6 +1367,356 @@ def saltmarsh_boss():
     return c
 
 
+# ------------------------------------------------------------------ THE SUNLESS TRENCH: the drowned city of the seals
+def pillar(c, x, y0, y1, w, ramp, lev, seed=0, broken=False, cap=True):
+    """Fluted column with a scroll capital; broken ones end in a ragged diagonal."""
+    m = (c.X >= x - w / 2) & (c.X < x + w / 2) & (c.Y < y1)
+    top = y0 + (np.round(noise(c.X, 0 * c.X, 3, seed) * 7) + (c.X - x) * .5 if broken else 0)
+    m &= c.Y >= top
+    u = (c.X - x + w / 2) / w
+    L = lev + np.where(u < .18, 1, np.where(u > .72, -1, 0)) - ((c.X - int(x - w / 2)) % max(3, int(w // 5)) == 0) * (u > .1)
+    L = L - ((c.Y - y0 + 3 * _hash(c.X // 200, c.Y * 0, seed)) % 23 < 1)
+    c.fill(m, ramp, np.clip(L, 0, 5).astype(int))
+    for k, (e, h_) in enumerate(((w * .7, 4), (w * .85, 3))):
+        yy = y1 - 3 + k * 3
+        c.fill((np.abs(c.X - x) < e) & (c.Y >= yy) & (c.Y < yy + h_), ramp, min(5, lev + (k == 0)))
+    if cap and not broken:
+        for k, (e, h_) in enumerate(((w * .62, 4), (w * .85, 5))):
+            yy = y0 - 3 - k * 5
+            c.fill((np.abs(c.X - x) < e) & (c.Y >= yy) & (c.Y < yy + h_), ramp, min(5, lev + k)); c.fill((np.abs(c.X - x) < e) & (c.Y == yy + h_ - 1), ramp, max(0, lev - 1))
+
+
+def drowned_house(w, h, ramp, lev, seed, dome=True, lights=.5):
+    """One building of the seal city: domes, arcades, round doors; some windows are still lit."""
+    c = P(w, h)
+    r = random.Random(seed)
+    b = int(h * (.5 if dome else .24))
+    c.fill((c.Y >= b) & (c.X >= 2) & (c.X < w - 2), ramp, lev)
+    c.fill((c.Y >= b) & (c.X >= w * .72) & (c.X < w - 2), ramp, max(0, lev - 1))
+    c.fill((c.Y >= b) & (c.Y < b + 2), ramp, min(5, lev + 1)); c.fill((c.Y >= b + 2) & (c.Y < b + 3), ramp, max(0, lev - 1))
+    if dome:
+        c.part(ell(w / 2, b, w * .42, h * .4) - rect(0, b, w, h), ramp, lo=max(0, lev - 1), hi=min(5, lev + 1), line=None, shadow=0)
+        c.part(limb([(w / 2, b - h * .36, 1.4), (w / 2, 2, .7)], smooth=False), ramp, flat=lev, line=None, shadow=0)
+        c.part(ell(w / 2, b - h * .42, 2.4, 2.4), ramp, flat=min(5, lev + 1), line=None, shadow=0)
+    else:
+        c.part(poly([(0, b), (w / 2, 1), (w, b)]), ramp, flat=lev, line=None, shadow=0); c.line([(1, b - 1), (w / 2, 1), (w - 2, b - 1)], ramp, min(5, lev + 1), fixed=False)
+    n = max(2, w // 11)
+    for row in range(b + 7, h - 6, 15):
+        for k in range(n):
+            x = 5 + k * (w - 10) / max(1, n - 1)
+            lit = r.random() < lights
+            m = (np.abs(c.X - x) < 2.2) & (c.Y >= row) & (c.Y < row + 7) & ~((np.abs(c.X - x) > 1.2) & (c.Y == row))
+            c.fill(m, "a6glow" if lit else ramp, (3 if r.random() < .6 else 4) if lit else 0)
+    return c
+
+
+def smoker(c, x, y, h, w, ramp, seed, lev=2):
+    """Black smoker: a knobbly chimney, ember lip, and a plume that leans with the current."""
+    r = random.Random(seed)
+    for k in range(60):
+        t = k / 60
+        px_, py = x + math.sin(t * 5 + seed) * 7 * t + t * t * 34, y - h - t * 86
+        rr = 3 + t * 13
+        m = (np.hypot(c.X - px_, (c.Y - py) * 1.2) < rr) & (noise(c.X, c.Y, 5, seed + k // 6) > .3 + t * .5)
+        c.lev[m] = np.maximum(c.lev[m] - 1, 0) if t > .5 else c.lev[m]
+        if t <= .5: c.fill(m & (_hash(c.X, c.Y, seed) > t * .9), ramp, 1)
+    c.part(blob([(x - w, y + 4, 1), (x - w * .7, y - h * .3), (x - w * .45, y - h * .7), (x - w * .3, y - h, 1), (x + w * .3, y - h - 1, 1), (x + w * .42, y - h * .6), (x + w * .75, y - h * .25), (x + w, y + 4, 1)]), ramp, lo=max(0, lev - 1), hi=lev + 2, tex=rock(max(5, w * .5), .45, .2, seed), line=None)
+    c.part(ell(x, y - h, w * .28, 2), "ember", flat=4, line=None, shadow=0, fixed=True)
+    for k in range(6):
+        c.px(x + r.randint(-4, 6), y - h - r.randint(3, 34), "ember", r.choice((3, 4)))
+    glow(c, x, y - h, w * 1.8, 18)
+
+
+def tubeworms(c, x, y, n, h, seed, stem="bone", tip="red", d=0):
+    r = random.Random(seed)
+    L = sorted((r.uniform(.4, 1), r.uniform(-n * 1.5, n * 1.5)) for _ in range(n))
+    for q, dx in reversed(L):
+        xx, hh = x + dx, h * q
+        lean = dx * .12
+        c.part(limb([(xx, y, 1.8), (xx + lean, y - hh, 1.9)], smooth=False), stem, lo=1, hi=3, line=None, shadow=1, amb=-.15 + d)
+        c.part(blob([(xx + lean - 2, y - hh + 1), (xx + lean - 3, y - hh - 4), (xx + lean, y - hh - 7, 1), (xx + lean + 3, y - hh - 4), (xx + lean + 2, y - hh + 1)]), tip, lo=2, hi=4, line=None, shadow=0)
+
+
+def glowcoral(c, x, y, h, seed, ramp="a6glow", lev=2):
+    """Branching coral with lit tips."""
+    r = random.Random(seed)
+    def br(x0, y0, a, L, w):
+        x1, y1 = x0 + math.cos(a) * L, y0 + math.sin(a) * L
+        c.line([(x0, y0), (x1, y1)], ramp, lev - (w < 2), w=max(1, w), fixed=False)
+        if L < h * .16:
+            c.px(x1, y1 - 1, ramp, 5); c.px(x1, y1, ramp, 4); return
+        for s_ in (-1, 1): br(x1, y1, a + s_ * r.uniform(.25, .6), L * r.uniform(.62, .8), w - 1)
+    br(x, y, -math.pi / 2, h * .34, 3)
+
+
+def plankton(c, n, seed, y1=340, ramp="a6glow"):
+    r = random.Random(seed)
+    for k in range(n):
+        x, y = r.randint(0, W), r.randint(0, y1)
+        c.px(x, y, ramp, r.choice((2, 3, 3, 4)))
+        if k % 9 == 0:
+            for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)): c.px(x + a, y + b, ramp, 1)
+            c.px(x, y, ramp, 5)
+
+
+@bg
+def trench():
+    """The seals had a city once. The lights are still on."""
+    c = new()
+    sky(c, "a6sky", 330, 214, 420, 250, wob=.7, seed=61, lo=.4, hi=4.4)
+    for x, w_, h_, sd, dm in ((196, 40, 62, 1, 1), (234, 30, 48, 2, 0), (262, 52, 92, 3, 1), (308, 34, 58, 4, 0), (340, 64, 126, 5, 1), (392, 36, 70, 6, 0), (424, 46, 84, 7, 1), (464, 32, 50, 8, 0), (154, 34, 44, 9, 0), (500, 40, 58, 10, 1)):
+        q = drowned_house(w_, h_, "a6far", 3, sd, bool(dm), .45); c.blit(q, x - w_ / 2, 222 - h_)
+    for x in range(176, 480, 22):              # a sunken aqueduct strides across the foreground of the city
+        c.fill((np.abs(c.X - x) < 3) & (c.Y > 196) & (c.Y < 226), "a6far", 2)
+    c.fill((c.Y > 190) & (c.Y < 197) & (c.X > 170) & (c.X < 470) & ~((c.X > 318) & (c.X < 338 + (c.Y - 190))), "a6far", 2); c.fill((c.Y == 190) & (c.X > 170) & (c.X < 470) & ~((c.X > 318) & (c.X < 338)), "a6far", 5)
+    haze(c, "a6sky", 204, 240, 4, .34, 6)
+    ridge(c, "a6near", 226, 12, 60, 12, 3, jag=.8)
+    q = P(W, H)                                  # something very large goes by behind the towers
+    q.part(blob([(214, 96), (222, 78), (252, 66), (300, 64), (352, 74), (388, 80), (412, 62, 1), (408, 82), (420, 100, 1), (386, 90), (340, 98), (296, 104), (290, 122, 1), (276, 106), (236, 106)]), "a6sky", flat=2, line=None)
+    m = (q.ramp >= 0) & (c.ramp == RID["a6sky"]); c.lev[m] = 0; c.px(228, 86, "a6glow", 4)
+    # canyon walls
+    for s_, pts in ((0, [(-4, -4), (120, -4), (104, 34), (112, 70), (86, 104), (92, 150), (66, 188), (74, 226), (58, 262), (-4, 262)]), (1, [(644, -4), (524, -4), (540, 30), (530, 72), (556, 112), (546, 150), (572, 190), (566, 226), (584, 262), (644, 262)])):
+        c.part(poly(pts), "a6near", lo=1, hi=4, tex=rock(24, .5, .22, 5 + s_), line=None, amb=.06, puff=.5)
+    smoker(c, 126, 240, 62, 17, "a6near", 3, 2); smoker(c, 158, 240, 34, 11, "a6near", 5, 2); smoker(c, 520, 240, 74, 19, "a6near", 7, 2)
+    h = ground(c, "a6sand", 236, 81, 3.0, wav=4)
+    pools_ = ((c.Y > 250) & (noise(c.X * .5, c.Y * 1.8, 20, 4) > .74)); c.lev[pools_] = np.clip(c.lev[pools_] + 1, 0, 5)
+    for x, y, n_, hh, sd in ((88, 250, 12, 34, 1), (552, 248, 11, 32, 2), (190, 242, 6, 18, 3), (470, 242, 6, 18, 4)):
+        tubeworms(c, x, y, n_, hh, sd)
+    for x, y, hh, sd in ((40, 254, 58, 1), (602, 252, 66, 2), (232, 242, 22, 3), (430, 242, 24, 4), (576, 256, 34, 5), (66, 262, 30, 6)):
+        glowcoral(c, x, y, hh, sd, "a6glow" if sd % 2 else "violet", 2)
+    pillar(c, 20, 60, 262, 24, "a6sand", 3, 4, broken=True); pillar(c, 618, 96, 262, 26, "a6sand", 3, 7, broken=True)
+    for x, y in ((210, 262), (404, 270), (130, 300), (498, 312), (318, 300)):        # brittle stars
+        c.stamp(x, y, ["v...v", ".vVv.", "..V..", ".v.v."])
+    vignette(c, .8)
+    for x, hh, sd in ((8, 120, 11), (636, 130, 12), (92, 60, 13), (552, 64, 14)):
+        glowcoral(c, x, 366, hh, sd, "a6near", 2)
+    plankton(c, 120, 5)
+    return c
+
+
+@bg
+def trench_boss():
+    """The throne hall. Whoever carved him got the whiskers right."""
+    c = new()
+    sky(c, "a6sky", 320, 120, 330, 190, wob=.6, seed=71, lo=.3, hi=5.0)
+    # the back wall: three great arches
+    for x, w_, t in ((320, 92, 6), (178, 50, 62), (462, 50, 62)):
+        d = np.where(c.Y < t + w_, np.hypot(c.X - x, c.Y - t - w_), np.abs(c.X - x))
+        c.fill((d >= w_) & (d < w_ + 9) & (c.Y < 236), "a6far", 3); c.fill((d >= w_ + 7) & (d < w_ + 9) & (c.Y < 236), "a6far", 5); c.fill((d >= w_) & (d < w_ + 1.5) & (c.Y < 236), "a6far", 1)
+        c.fill((d >= w_) & (d < w_ + 9) & (c.Y < 236) & ((np.round(np.arctan2(c.Y - t - w_, c.X - x) * 9) % 2 == 0) & (c.Y < t + w_) | (c.Y >= t + w_) & (c.Y % 18 == 0)) & (_hash(c.X // 3, c.Y // 3, 2) > .4), "a6far", 2)
+    d1 = np.where(c.Y < 98, np.hypot(c.X - 320, c.Y - 98), np.abs(c.X - 320)); d2 = np.where(c.Y < 112, np.hypot(c.X - 178, c.Y - 112), np.abs(c.X - 178)); d3 = np.where(c.Y < 112, np.hypot(c.X - 462, c.Y - 112), np.abs(c.X - 462))
+    wall = (d1 >= 101) & (d2 >= 59) & (d3 >= 59) & (c.Y < 236)
+    L = 2 - ((c.Y % 16 == 0) | ((c.X + (c.Y // 16 % 2) * 17) % 34 == 0)) + (_hash((c.X + (c.Y // 16 % 2) * 17) // 34, c.Y // 16, 3) > .8)
+    c.fill(wall, "a6far", np.clip(L, 0, 5).astype(int))
+    # city beyond the side arches
+    for x, sd in ((178, 3), (462, 6)):
+        q = drowned_house(56, 78, "a6sky", 3, sd, True, .5); k = P(W, H); k.blit(q, x - 28, 158); m = (k.ramp >= 0) & (np.abs(c.X - x) < 50) & (c.Y < 236); c.ramp[m] = k.ramp[m]; c.lev[m] = k.lev[m]
+    # the colossus: a seal king in stone, crowned, resting on his trident
+    q = P(210, 230)
+    A = dict(lo=1, hi=5, line=None, tex=rock(19, .22, .12, 4))
+    q.part(limb([(172, 230, 4), (172, 34, 4)], smooth=False), "a6far", lo=2, line=None)
+    for dx in (-15, 0, 15):
+        q.part(limb([(172 + dx, 38, 2.6), (172 + dx, 4 + abs(dx) * .4, 2)], smooth=False), "a6far", lo=2, line=None)
+    q.part(limb([(156, 38, 3), (188, 38, 3)], smooth=False), "a6far", lo=2, line=None)
+    q.part(blob([(28, 232, 1), (36, 170), (52, 128), (78, 108), (124, 108), (150, 130), (162, 172), (168, 232, 1)]), "a6far", **A)
+    q.part(blob([(66, 232), (72, 170), (90, 146), (112, 146), (130, 170), (134, 232)]), "a6sand", lo=2, hi=4, line=None, amb=.05, shadow=0)
+    q.part(limb([(140, 136, 15), (166, 150, 12), (174, 132, 8)]), "a6far", **A)
+    q.part(limb([(58, 138, 15), (40, 172, 13), (52, 200, 9)]), "a6far", **A)
+    q.part(blob([(52, 86), (58, 54), (82, 38), (118, 38), (142, 54), (148, 88), (132, 116), (100, 124), (68, 116)]), "a6far", amb=.08, **A)
+    for s_ in (-1, 1):
+        q.part(ell(100 + s_ * 13, 100, 17, 13), "a6sand", lo=2, hi=5, line=None, amb=.08)
+        for k in range(3):
+            q.line([(100 + s_ * 18, 98 + k * 5), (100 + s_ * 46, 92 + k * 9), (100 + s_ * 58, 96 + k * 11)], "a6sand", 4, fixed=False, smooth=True)
+        q.part(ell(100 + s_ * 24, 74, 10, 7), "a6near", flat=1, line=None, shadow=0); q.part(ell(100 + s_ * 24, 75, 6, 4), "a6glow", flat=3, line=None, shadow=0, fixed=True); q.part(ell(100 + s_ * 24, 75, 3, 2.4), "a6glow", flat=5, line=None, shadow=0, fixed=True)
+        q.part(blob([(100 + s_ * 12, 68, 1), (100 + s_ * 26, 62), (100 + s_ * 38, 66, 1), (100 + s_ * 26, 68)]), "a6far", flat=5, line=None, shadow=0)
+    q.part(blob([(90, 88), (100, 85), (110, 88), (104, 95), (96, 95)]), "a6near", flat=1, line=None, shadow=0)
+    q.part(blob([(54, 52, 1), (50, 22, 1), (66, 36), (76, 12, 1), (90, 30), (100, 4, 1), (110, 30), (124, 12, 1), (134, 36), (150, 22, 1), (146, 52, 1), (100, 42)]), "a6sand", lo=3, line=None, amb=.1)
+    for x, y in ((76, 34), (100, 30), (124, 34)): q.part(ell(x, y, 3, 3), "a6glow", flat=4, line=None, shadow=0, fixed=True)
+    c.blit(q, 220, 22)
+    glow(c, 320, 96, 80, 50); glow(c, 392, 40, 24, 24)
+    for k in range(9):          # one long crack, because everything ends
+        c.px(296 - k * .6, 62 + k * 4, "a6near", 1); c.px(296 - k * .6 + k % 2, 63 + k * 4, "a6near", 1); c.px(295 - k * .6, 64 + k * 4, "a6near", 1); c.px(297 - k, 65 + k * 4, "a6near", 1)
+    haze(c, "a6sky", 204, 240, 4, .3, 3)
+    h = ground(c, "a6sand", 236, 93, 2.8, wav=1)
+    # flagstones, a worn ring and drifted silt
+    m = (c.Y > 242) & ((np.mod((c.X - 320) * 60 / np.maximum(c.Y - 190, 1), 46) < 1.0) | np.isin(c.Y, (250, 263, 281, 305, 336))) & (noise(c.X, c.Y * 2, 18, 3) > .4)
+    c.lev[m] = np.maximum(c.lev[m] - 1, 0)
+    d = np.hypot((c.X - 320) / 226.0, (c.Y - 288) / 42.0)
+    c.fill((np.abs(d - 1) < .016) & (c.Y > 244) & (_hash(c.X // 13, c.Y // 5, 3) > .15), "a6glow", 2); c.fill((np.abs(d - .9) < .008) & (c.Y > 246) & (_hash(c.X // 9, c.Y // 5, 8) > .3), "a6glow", 1)
+    for x, y0, w_, br in ((96, 26, 26, 0), (544, 26, 26, 0), (42, 10, 34, 0), (598, 96, 34, 1)):
+        pillar(c, x, y0, 252 if w_ < 30 else 262, w_, "a6near", 3, x, bool(br))
+    for x, y, hh, sd in ((70, 258, 44, 2), (570, 258, 48, 4), (118, 252, 26, 6), (522, 252, 28, 8)):
+        glowcoral(c, x, y, hh, sd, "violet" if sd % 4 else "a6glow", 2)
+    for x in (150, 490):         # lamps that never learned the oil ran out
+        c.part(limb([(x, 250, 3), (x, 214, 1.6)], smooth=False), "a6sand", lo=1, line=None); c.part(blob([(x - 7, 212), (x + 7, 212), (x + 4, 219), (x - 4, 219)]), "a6sand", line=None)
+        c.part(ell(x, 206, 5, 6), "a6glow", flat=4, line=None, shadow=0, fixed=True); c.part(ell(x, 207, 2.6, 3.6), "a6glow", flat=5, line=None, shadow=0, fixed=True); glow(c, x, 208, 34, 34)
+    vignette(c, 1.0)
+    for x, hh, sd in ((6, 110, 21), (636, 116, 22)): glowcoral(c, x, 366, hh, sd, "a6near", 2)
+    plankton(c, 90, 15)
+    return c
+
+
+# ------------------------------------------------------------------ THE BONEYARD: white desert, gold dusk, restless fossils
+def dune(c, ramp, y, amp, scale, seed, lev=3, y1=H, crest=None):
+    """A dune field: each crest has a sunny windward side and a shaded slip face, with wind ripples."""
+    x = np.arange(W)
+    h = y - (noise(x, 0 * x, scale, seed) - .5) * 2 * amp - (noise(x, 0 * x, scale * .37, seed + 3) - .5) * amp * .6
+    m = (c.Y >= h[None, :]) & (c.Y < y1)
+    sl = np.gradient(h)[None, :]
+    dp = c.Y - h[None, :]
+    v = lev + np.clip(-sl * 3.2, -1.3, 1.1) + .8 * np.exp(-dp / 5.0) - dp / 60.0 + (np.sin(dp * 1.1 + noise(c.X * .5, c.Y, 12, seed) * 9) > .82) * .5
+    c.bands(np.clip(v, 0, 5), ramp, m, .35)
+    c.fill(m & (dp < 1.2), ramp, min(5, lev + 2))
+    return h
+
+
+def vertebrae(c, pts, ramp, r0, r1, amb=0.0, lo=0, spines=1.0, step=1.45):
+    """A backbone strung along a curve; radius runs r0 -> r1."""
+    from px import _spline
+    S = _spline(pts, False, 24)
+    L = np.concatenate([[0], np.cumsum(np.hypot(*(S[1:] - S[:-1]).T))])
+    d, k = 0.0, 0
+    out = []
+    while d < L[-1]:
+        t = d / L[-1]; r = r0 + (r1 - r0) * t
+        i = min(np.searchsorted(L, d), len(S) - 2)
+        out.append((S[i], S[i + 1] - S[i], r)); d += r * step
+    for (q, g, r) in out:
+        g = g / (np.hypot(*g) or 1); n = np.array([g[1], -g[0]])
+        if n[1] > 0: n = -n
+        a, b = q + n * r * (1.0 + 1.3 * spines) + g * r * .5, q + n * r * .3
+        c.part(limb([(b[0], b[1], r * .42), (a[0], a[1], r * .22)], smooth=False), ramp, lo=lo, line=None, shadow=0, amb=amb)
+        c.part(poly([tuple(q + g * r * .6 + n * r * .8), tuple(q + g * r * .5 - n * r * .7), tuple(q - g * r * .5 - n * r * .7), tuple(q - g * r * .6 + n * r * .8)]), ramp, lo=lo, line="sel", shadow=1, amb=amb)
+    return out
+
+
+def bonehead(w, h, ramp, seed=0, amb=0.0, lo=0):
+    """A long-necked giant's skull in profile, facing left."""
+    c = P(w, h)
+    X, Y = lambda t: t * w, lambda t: t * h
+    c.part(blob([(X(.02), Y(.62)), (X(.05), Y(.44)), (X(.2), Y(.4)), (X(.4), Y(.26)), (X(.52), Y(.06)), (X(.74), Y(.04)), (X(.95), Y(.22)), (X(.98), Y(.5)), (X(.82), Y(.68)), (X(.5), Y(.66)), (X(.2), Y(.72))]), ramp, lo=lo, line=None, amb=amb, tex=grain(.14, 5, seed))
+    c.part(blob([(X(.06), Y(.82)), (X(.3), Y(.8)), (X(.6), Y(.76)), (X(.86), Y(.6), 1), (X(.88), Y(.78)), (X(.6), Y(.94)), (X(.2), Y(.98)), (X(.06), Y(.94))]), ramp, lo=lo, line=None, amb=amb - .08, tex=grain(.14, 5, seed + 1))
+    for q in ((.62, .27, .1, .13), (.84, .4, .06, .13), (.45, .42, .055, .09)):
+        c.part(ell(X(q[0]), Y(q[1]), w * q[2], h * q[3]), ramp, flat=lo, line=None, shadow=0)
+    c.part(ell(X(.2), Y(.5), w * .04, h * .05), ramp, flat=lo, line=None, shadow=0)
+    for k in range(9):
+        x = X(.05 + k * .05)
+        c.part(poly([(x, Y(.7)), (x + w * .03, Y(.7)), (x + w * .012, Y(.8))]), ramp, flat=5, line=None, shadow=0)
+    return c
+
+
+def sandblow(c, n, seed, y0, y1, ramp="a7sand", ln=(10, 60)):
+    """Streaks of driven sand, thinning at the ends."""
+    r = random.Random(seed)
+    for k in range(n):
+        x, y, L = r.randint(-40, W), r.uniform(y0, y1), r.randint(*ln)
+        for j in range(L):
+            e = min(j, L - j) / (L / 2)
+            if _hash(x + j, k, seed) < e * .8:
+                c.px(x + j, y + math.sin(j / 13 + k) * 1.4, ramp, 5 if k % 3 else 4)
+
+
+def dead_tree(c, x, y, h, ramp, seed, lev=1):
+    r = random.Random(seed)
+    def br(x0, y0, a, L, w):
+        x1, y1 = x0 + math.cos(a) * L, y0 + math.sin(a) * L
+        c.part(limb([(x0, y0, w), (x1, y1, w * .62)], smooth=False), ramp, lo=max(0, lev - 1), hi=lev + 2, line=None, shadow=0)
+        if L < h * .13 or w < .7: return
+        for s_ in (-1, 1): br(x1, y1, a + s_ * r.uniform(.3, .75), L * r.uniform(.55, .78), w * .62)
+    br(x, y, -math.pi / 2 + r.uniform(-.15, .15), h * .36, h * .055 + .6)
+
+
+@bg
+def boneyard():
+    """Nothing here has been buried deep enough."""
+    c = new()
+    sky(c, "a7sky", 220, 186, 460, 210, wob=.55, seed=83, lo=.0, hi=5.3)
+    n = fbm(c.X * .22 + c.Y * .15, c.Y * 2.2, 34, 19)
+    m = (n > .6) & (c.Y < 150); c.lev[m] = np.minimum(c.lev[m] + 1, 5)
+    c.part(ell(220, 164, 24, 24), "a7sky", flat=5, line=None, shadow=0, fixed=True)
+    spine(c, 446, 212, 96, 150, "a7far", 1, 9); star(c, 448, 58, .7)
+    dune(c, "a7far", 196, 9, 90, 3, 2)
+    # a long-neck, standing where it stopped
+    q = P(W, H)
+    vertebrae(q, [(92, 88), (108, 96), (120, 120), (134, 146), (162, 160), (196, 160), (228, 168), (262, 188), (300, 208)], "a7far", 2.6, 4.6, amb=-.16, lo=0, spines=.6)
+    for k in range(9):
+        x = 146 + k * 9; L = 34 - abs(k - 3) * 3
+        q.part(limb([(x, 162 + k * .6, 1.6), (x - 5, 162 + L * .6, 1.5), (x - 1, 164 + L, .9)]), "a7far", lo=0, hi=2, line=None, shadow=0)
+    for x in (144, 154, 212, 224): q.part(limb([(x, 166, 2.8), (x + 3, 188, 2), (x - 1, 212, 2.6)]), "a7far", lo=0, hi=2, line=None, shadow=0)
+    hd = bonehead(40, 24, "a7far", 2, -.14); q.blit(hd, 62, 76)
+    c.blit(q, 0, 0)
+    dune(c, "a7far", 210, 7, 70, 8, 3)
+    haze(c, "a7sky", 184, 222, 4, .45, 7)
+    dune(c, "a7mid", 222, 7, 100, 14, 3)
+    # middle distance: ribs like a broken pier, fallen femur, wind-cut rock
+    for k in range(7):
+        x = 392 + k * 17; L = 52 - abs(k - 2.4) * 8
+        c.part(limb([(x, 236, 3.4), (x - 9, 236 - L * .55, 3), (x - 2, 236 - L, 1.5)]), "a7mid", lo=2, line=None, amb=.12, shadow=0)
+    c.part(limb([(286, 233, 3.4), (330, 229, 3.2)], smooth=False), "a7mid", lo=2, line=None, amb=.1)
+    for x, y in ((284, 230), (283, 236), (332, 226), (333, 232)): c.part(ell(x, y, 4, 3.4), "a7mid", lo=2, line=None, amb=.12)
+    h = ground(c, "a7sand", 236, 121, 3.0, wav=5)
+    rp_ = (c.Y > 250) & (np.sin(np.maximum(c.Y - 236, 0) ** .8 * 2.1 + fbm(c.X * .4, c.Y * .8, 30, 6) * 14) > .7) & (noise(c.X * .6, c.Y * 1.6, 30, 5) > .42)
+    c.lev[rp_] = np.clip(c.lev[rp_] + 1, 0, 5)
+    # near: a colossal hand on the right, a wind-hollowed arch of stone on the left
+    A = dict(lo=0, line=None, tex=rock(17, .3, .16, 9))
+    c.part(blob([(-10, 262), (-10, 70), (10, 48), (44, 42), (84, 58), (104, 90), (98, 104), (76, 92), (54, 88), (40, 108), (44, 150), (58, 200), (76, 262)]), "a7near", amb=.02, **A)
+    for y in range(66, 260, 17):
+        m = (c.ramp == RID["a7near"]) & (np.abs(c.Y - y - 5 * np.sin(c.X / 23.0)) < 1.6); c.lev[m] = np.maximum(c.lev[m] - 1, 0)
+    for f, pts in enumerate(([(548, 262), (536, 214), (510, 186), (498, 160)], [(572, 262), (566, 190), (546, 140), (538, 100)], [(598, 262), (600, 180), (592, 118), (592, 74)], [(624, 262), (634, 196), (636, 142), (646, 104)])):
+        for (a, b), r in zip(zip(pts, pts[1:]), (9.5, 8, 6.4)):
+            c.part(limb([(a[0], a[1], r), ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, r * .68), (b[0], b[1], r * .92)], smooth=False), "bone", lo=1, hi=4, line="sel", amb=-.14, tex=grain(.12, 5))
+        e = pts[-1]; d = np.array(e) - np.array(pts[-2]); d = d / np.hypot(*d)
+        c.part(poly([(e[0] - 6, e[1]), (e[0] + 6, e[1] - 1), (e[0] + d[0] * 20, e[1] + d[1] * 24)]), "bone", lo=1, hi=5, line="sel", amb=-.05)
+    for x, w_, hh in ((590, 150, 24), (50, 130, 22), (470, 60, 9), (170, 70, 9)):          # drifts bury the feet of everything
+        q = P(w_, hh); q.part(blob([(0, hh, 1), (w_ * .22, hh * .45), (w_ * .5, 2), (w_ * .8, hh * .5), (w_, hh, 1)]), "a7sand", lo=2, amb=.1, line=None); c.blit(q, x - w_ / 2, 268 - hh)
+    dead_tree(c, 124, 252, 58, "a7near", 5, 1); dead_tree(c, 498, 250, 34, "a7near", 9, 1)
+    r = random.Random(8)
+    for x, y in ((150, 264), (246, 300), (372, 270), (446, 316), (546, 282), (214, 334)):        # bits of somebody
+        c.stamp(x, y, r.choice(([".WW..", "WkWkW", "WWWWb", ".WbW."], ["WW...WW", ".WWWWW.", "WW...bb"], ["W.W.W.W", "WWWWWWW", ".b.b.b."])))
+    sandblow(c, 26, 5, 238, 330); sandblow(c, 10, 7, 196, 234, ln=(20, 70))
+    vignette(c, .8)
+    for x, hh, sd in ((-6, 92, 3), (640, 84, 4)): dead_tree(c, x, 372, hh, "a7near", sd, 0)
+    return c
+
+
+@bg
+def boneyard_boss():
+    """Inside something that used to be alive, looking out through its ribs at the sun."""
+    c = new()
+    sky(c, "a7sky", 320, 168, 360, 190, wob=.8, seed=97, lo=.0, hi=5.5)
+    n = fbm(c.X * .25 + c.Y * .3, c.Y * 1.6, 40, 27)
+    m = (n > .57); c.lev[m] = np.maximum(c.lev[m] - 1, 0)
+    c.part(ell(320, 160, 46, 46), "a7sky", flat=5, line=None, shadow=0, fixed=True)
+    for rr in (60, 76):
+        d = np.abs(np.hypot(c.X - 320, c.Y - 160) - rr); m = (d < 2) & ((c.X + c.Y) % 2 == 0); c.lev[m] = 5
+    # a wall of sand coming, both sides of the light
+    for s_ in (-1, 1):
+        d = (s_ * (c.X - 320) - 130) / 190.0 + (fbm(c.X, c.Y, 34, 7 + s_) - .5) * .9 - np.maximum(110 - c.Y, 0) / 220.0
+        c.bands(np.clip(3.6 - d * 2.4 + (fbm(c.X, c.Y, 14, 4) - .5) * 3.2, 0, 4), "a7mid", (d > 0) & (c.Y < 232), .5)
+    dune(c, "a7far", 206, 7, 80, 31, 2); 
+    # the great skull, resting its chin on the horizon
+    q = bonehead(168, 104, "a7mid", 5, .06, 1); c.blit(q, 236, 134); glow(c, 340, 168, 26, 18, -1)
+    haze(c, "a7sky", 194, 238, 4, .42, 9)
+    dune(c, "a7mid", 226, 5, 90, 36, 3)
+    h = ground(c, "a7sand", 238, 141, 2.6, wav=3)
+    rp_ = (c.Y > 252) & (np.sin(np.hypot((c.X - 320) * .34, (c.Y - 214) * 1.6) * .62 + fbm(c.X * .4, c.Y, 26, 6) * 5) > .74) & (noise(c.X * .6, c.Y * 1.6, 28, 5) > .36)
+    c.lev[rp_] = np.clip(c.lev[rp_] + 1, 0, 5)
+    # backbone overhead, ribs coming down on both sides like a nave
+    for k, (q0, top_, foot, rr, am, rp) in enumerate(((166, 60, 244, 4.6, -.02, "a7near"), (206, 44, 248, 6.2, -.04, "a7near"), (250, 26, 254, 8.4, -.16, "bone"), (304, 4, 264, 11, -.2, "bone"))):
+        for s_ in (-1, 1):
+            X = lambda v: 320 + s_ * v
+            c.part(limb([(X(q0 - 22), foot, rr * .62), (X(q0 + 6), foot - 52, rr * .92), (X(q0 + 8), (foot + top_) / 2 - 14, rr), (X(q0 - 26), top_ + 18, rr), (X(q0 - 92), top_ - 14 - k * 4, rr * .8)]), rp, lo=0 if rp != "bone" else 1, hi=4, line="sel" if rp == "bone" else None, amb=am, tex=grain(.12, 6, k))
+    q = P(W, 60); vertebrae(q, [(-20, 26), (140, 12), (320, 7), (500, 12), (660, 26)], "bone", 13, 13, amb=-.24, lo=1, spines=-.55, step=1.7); c.blit(q, 0, -8)
+    for x, L, sd in ((92, 40, 1), (206, 22, 2), (438, 26, 3), (556, 44, 4)):       # rags and rope left by earlier expeditions
+        c.line([(x, 14), (x + 1, 14 + L)], "a7near", 1); c.part(blob([(x - 4, 14 + L, 1), (x + 6, 14 + L), (x + 5, 30 + L, 1), (x + 1, 25 + L), (x - 3, 33 + L, 1)]), "red", lo=1, hi=3, amb=-.1, line=None)
+    for x, w_, hh in ((40, 180, 26), (604, 180, 26), (134, 70, 10), (508, 70, 10)):
+        q = P(w_, hh); q.part(blob([(0, hh, 1), (w_ * .22, hh * .45), (w_ * .5, 2), (w_ * .8, hh * .5), (w_, hh, 1)]), "a7sand", lo=1, hi=4, amb=.04, line=None); c.blit(q, x - w_ / 2, 270 - hh)
+    for x, y in ((180, 268), (470, 272), (256, 326), (404, 330)): c.stamp(x, y, ["W.W.W.W", "WWWWWWW", ".b.b.b."])
+    sandblow(c, 34, 15, 236, 336); sandblow(c, 18, 17, 90, 232, ln=(20, 80))
+    vignette(c, 1.0)
+    return c
+
+
 def paint(n):
     return BGS[n]().image().convert("RGB")
 
