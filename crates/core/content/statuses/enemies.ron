@@ -45,12 +45,12 @@
         icon: "amber orange",
     ),
     (
-        id: "poise",
-        name: "Poise",
+        id: "footing",
+        name: "Footing",
         kind: Buff,
         can_go_negative: true,
         hooks: [
-            (on: HpLost, when: StatusAtLeast(Me, "poise", 1), effects: [Apply(status: "poise", amount: Mul(Trigger, -1), to: Me), If(cond: Not(StatusAtLeast(Me, "poise", 1)), then: [Remove(status: "poise", to: Me), Apply(status: "stunned", amount: N(1), to: Me)])]),
+            (on: HpLost, when: StatusAtLeast(Me, "footing", 1), effects: [Apply(status: "footing", amount: Mul(Trigger, -1), to: Me), If(cond: Not(StatusAtLeast(Me, "footing", 1)), then: [Remove(status: "footing", to: Me), Apply(status: "stunned", amount: N(1), to: Me)])]),
         ],
         text: "Make it lose {n} more HP to knock it off balance: it is Stunned and its attack never comes.",
         icon: "horn bone",
