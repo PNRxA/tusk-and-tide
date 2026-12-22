@@ -17,7 +17,7 @@ Co-op deckbuilding roguelike for 1-4 players. Rust rules, server and Godot exten
 - `godot/`: scenes and GDScript. See `docs/UI.md`. World, rules, ids and art direction: `docs/DESIGN.md`.
 - `tools/art`, `tools/audio`: generators. Their output under `godot/assets` is committed.
 
-- `docs/EXPANSION.md`: contract of the second content wave (fourth hero, regions, unlocks, leaderboard, LAN discovery).
+- `docs/EXPANSION.md`: history, the plan of the second content wave. `docs/DESIGN.md` is what holds now.
 
 ## Conventions
 - **Content is data.** A new card, relic, enemy or event is RON, not Rust. Extend the schema only for a new kind of effect.
