@@ -73,6 +73,59 @@ STA.update(
 )
 
 
+
+# ------------------------------------------------------------------ the three new regions
+def note(c, x, y, k="ember5"): c.o(m := c.E(x, y + 3, 1.5, 1.1) | c.R(x + .7, y - 2, x + 1.7, y + 3) | c.R(x + .7, y - 2, x + 3.4, y - .6), "stone0"); c.f(m, k)
+def coin12(c, x, y, q=2.6): c.p(c.E(x, y, q), "gold", rr=1); c.f(c.R(int(x), int(y) - 1, int(x) + 1, int(y) + 1), "gold1")
+def shut_eye(c): c.p(c.B([(1, 5.4), (6, 1.8), (11, 5.4), (6, 8.4)]), "pink"); c.l([(1.4, 6), (6, 8.2), (10.6, 6)], 1.3, "pink0"); c.d("2,9 5,10 6,10 9,9", "pink1")
+
+
+STA.update(
+    fair_wind=lambda c: (c.p(c.R(5, .6, 6.4, 10), "fur", rr=1), c.p(c.P(smooth([(6.4, 1), (10.6, 4), (11.2, 8.4)]) + [(6.4, 8.4)]), "blue", light=.35), c.p(c.P([(4.8, 2.4), (4.8, 8.4), (.8, 8.4)]), "white"), c.p(c.P([(1, 9.4), (11, 9.4), (9.4, 11.4), (2.6, 11.4)]), "fur", rr=1)),
+    showoff=lambda c: (c.m("eye", "gold", 5.6, 7, .24), c.star(9.6, 2.4, 2.4, "bone5")), watched=lambda c: (c.m("eye", "ember", 6, 6, .25), c.d("5,0 6,0 5,11 6,11", "red3")),
+    treasure_chest=lambda c: (c.p(c.P(smooth([(1, 5.4), (2, 2), (4, 1.4)]) + smooth([(8, 1.4), (10, 2), (11, 5.4)])), "fur", rr=2), c.p(c.R(1, 5.6, 11, 10.8), "fur", rr=1.6), c.l([(1, 5.6), (11, 5.6)], 1.2, "gold4"), c.p(c.R(4.8, 4.8, 7.2, 8), "gold", rr=1)),
+    loose_change=lambda c: (coin12(c, 3.6, 8), coin12(c, 8.6, 8.6), coin12(c, 6, 3.6)), ripples=lambda c: [c.f(c.ring(6, 6, a, a * .62, 1.1), k) for a, k in ((5.8, "steel2"), (3.8, "steel3"), (1.8, "steel5"))],
+    encrusting=lambda c: [(c.p(c.P([(x - w, y), (x - w * .5, y - h), (x + w * .5, y - h), (x + w, y)]), "stone", light=.4), c.f(c.R(x - w * .4, y - h - .3, x + w * .4, y - h + .9), "stone0")) for x, y, w, h in ((3.2, 10.6, 2.6, 5), (8.6, 10.8, 2.8, 7), (5.4, 5, 2, 3.4))],
+    three_gulls=lambda c: [(c.o(m := c.L([(x - 2.8, y - .6), (x - 1.4, y - 1.6), (x, y)], 1.2) | c.L([(x, y), (x + 1.4, y - 1.6), (x + 2.8, y - .6)], 1.2), "steel1"), c.f(m, "bone5")) for x, y in ((3.6, 3.6), (8.2, 6.4), (4, 9.6))],
+    live_wire=lambda c: (c.m("bolt", "gold", 6, 6, .25), c.d("0,3 1,2 10,8 11,9 1,9 11,2", "blue4")), reed_song=lambda c: ([c.p(c.R(1 + i * 2.6, 1.6, 2.9 + i * 2.6, 10.8 - i * 1.7), "violet", rr=1, light=.05 * (i % 2)) for i in range(4)], c.l([(1, 4), (11, 4)], 1.2, "gold4")),
+    roll_up=lambda c: (c.p(c.E(6, 6, 5), "fur"), c.f(c.arc(6, 6, 3.4, -60, 220, 1), "fur1"), c.d("6,6 7,6 7,5", "fur1"), c.d("1,9 4,11 8,11", "violet3")), numb=mo("paw", "blue", .25),
+    stinging_bell=lambda c: ([c.l([(x, 6), (x + .8, 8), (x - .6, 11)], 1, "pink4") for x in (3.4, 6, 8.6)], c.p(c.P(smooth([(1, 6.6), (2.4, 2), (6, .8), (9.6, 2), (11, 6.6)])), "pink"), c.d("4,3 7,4", "pink5")),
+    salt_crust=lambda c: [(c.o(m := c.P([(x, y - q), (x + q, y - q * .5), (x + q, y + q * .5), (x, y + q), (x - q, y + q * .5), (x - q, y - q * .5)]), "steel0"), c.f(m, "bone5"), c.f(m & c.P([(x, y), (x + q, y - q * .5), (x + q, y + q), (x, y + q)]), "steel3"), c.f(m & c.P([(x, y), (x - q, y - q * .5), (x - q, y + q), (x, y + q)]), "steel4")) for x, y, q in ((3.4, 8, 2.8), (8.6, 8, 2.8), (6, 3.6, 2.8))],
+    rotten_teeth=lambda c: (c.m("tooth", "fur", 6, 6, .28), c.f(c.E(7.4, 4.4, 1.4), "fur0")), in_the_jaws=lambda c: (c.m("bite", "fur", 6, 6, .25)), guillotine=lambda c: (c.p(c.P([(1, 1), (11, 1), (11, 4), (1, 7)]), "steel", rr=1.4, light=.1), c.l([(1.4, 6.6), (11, 3.6)], 1, "bone5"), c.p(c.P([(1, 11), (1, 8.8), (4, 9.6), (6, 8), (8, 9.6), (11, 8.8), (11, 11)]), "steel", rr=1.4)), old_hunger=mo("bite", "ivory", .25),
+    attack_net=mo("net", "red", .27), skill_net=mo("net", "blue", .27), spring_tide=lambda c: (c.m("wave", "red", 5, 7.4, .21), arrow(c, 9.8, 3.8, .8, "white", .7)), neap_tide=lambda c: (c.m("wave", "green", 5, 7.4, .21), arrow(c, 9.8, 3.4, -.8, "white", .7)),
+    undertow=mo("whirlpool", "teal", .23), washed_up=lambda c: (c.m("wave", "white", 4.6, 5, .19), c.p(c.P(star_pts(5, 3.4, 1.5, cx=8.6, cy=8.2)), "ember", light=.1)),
+    high_water=lambda c: (c.p(c.R(4.4, .8, 7.6, 11), "bone", rr=1), c.d("5,2 5,4 6,4 5,6", "red3"), c.p(c.P(smooth([(.6, 7), (3, 5.6), (6, 7), (9, 5.6), (11.4, 7)]) + [(11.4, 11.4), (.6, 11.4)]), "blue", rr=1.6)),
+    ramparts=lambda c: (c.p(c.P([(2, 11), (2, 5), (1, 4), (1, 1), (3.2, 1), (3.2, 2.6), (4.9, 2.6), (4.9, 1), (7.1, 1), (7.1, 2.6), (8.8, 2.6), (8.8, 1), (11, 1), (11, 4), (10, 5), (10, 11)]), "steel", rr=2), c.f(c.R(5, 7.6, 7, 11.2), "steel0"), c.d("3,6 8,7 4,8", "steel1")),
+    pressure=lambda c: (c.p(c.E(6, 6.4, 5), "gold", rr=1.4), c.f(c.E(6, 6.4, 3.4), "bone5"), c.f(c.P([(6, 6.4), (9.4, 4), (9.6, 8)]) & c.E(6, 6.4, 3.4), "red3"), c.l([(6, 6.8), (8.4, 4.8)], 1, "stone0")), dazzled=lambda c: (c.p(c.P(star_pts(8, 5.8, 2.6, -90, 6, 6)), "ember", light=.5), c.f(c.E(6, 6, 2.4), "bone5"), c.d("5,5 7,5 6,6 5,7 7,7", "stone0")),
+    insubstantial=lambda c: (c.p(c.P(smooth([(1.6, 11), (2, 4), (6, .8), (10, 4), (10.4, 11)]) + [(8.4, 9.4), (6, 11.2), (3.8, 9.4)]), "teal", light=.15), c.f(c.R(4, 4, 5, 6) | c.R(7, 4, 8, 6), "teal0"), c.d("6,7", "teal0")), tightening=mo("spiral", "gold", .26), drowsy=shut_eye,
+    undelivered_letter=lambda c: (c.p(c.R(1, 2.6, 11, 9.8), "blue", rr=1, light=.35), c.l([(1.4, 3), (6, 7), (10.6, 3)], 1, "blue2", ), c.p(c.E(6, 7, 1.5), "red")), momentum=lambda c: ([c.l([(.6, y), (x, y)], 1.1, "steel5") for y, x in ((3, 4), (6, 3), (9, 4))], c.p(c.E(7.6, 6, 3.9), "stone", light=.1), c.f(c.arc(7.6, 6, 2.2, 20, 250, 1), "stone1")),
+    grave_feeder=mo("bone", "red", .27), glass_shell=mo("ice_shard", None, .25, 6, 5.8), bone_plates=lambda c: (c.p(c.B([(1.4, 1.8), (6, 1), (10.6, 1.8), (10.6, 6), (6, 11.2), (1.4, 6)]), "bone", rr=2), c.l([(1.6, 4.6), (10.4, 4.6)], 1, "bone1"), c.l([(6, 1.4), (6, 10.6)], 1, "bone1")),
+    cue_attack=lambda c: (c.m("claw", "gold", 4.8, 6.4, .22), note(c, 8, 3)), cue_skill=lambda c: (c.p(c.B([(1, 2.6), (4.4, 2), (7.8, 2.6), (7.8, 6), (4.4, 10.8), (1, 6)]), "gold", rr=2), note(c, 8, 3)), crescendo=lambda c: (c.l([(1, 9.4), (11, 7)], 1.1, "gold4"), c.l([(1, 9.4), (11, 11.4)], 1.1, "gold4"), note(c, 3, 3, "gold4"), note(c, 7.4, 2.6)),
+    under_water=lambda c: (c.p(c.P(smooth([(.6, 3), (3, 1.6), (6, 3), (9, 1.6), (11.4, 3)]) + [(11.4, 11.4), (.6, 11.4)]), "blue", rr=1.6, light=-.05), [(c.f(c.ring(x, y, q, q, 1), "blue5")) for x, y, q in ((4, 7.6, 2), (8, 5.8, 1.5), (8.4, 9.6, 1.2))]), breath=lambda c: (c.o(c.E(6, 6, 4.8), "blue1"), c.f(c.E(6, 6, 4.8), "blue4"), c.f(c.E(6.6, 6.8, 3.6), "blue3"), c.f(c.E(4, 4, 1.4), "bone5"), c.d("8,8 7,9 9,7", "blue5")),
+    air_pocket=mo("bell", "blue", .27), old_salute=mo("flipper", "gold", .24), remembrance=mo("lantern", None, .27), blood_in_the_water=lambda c: (c.p(c.P(smooth([(.6, 8.4), (3, 7), (6, 8.4), (9, 7), (11.4, 8.4)]) + [(11.4, 11.4), (.6, 11.4)]), "blue", rr=1.6), c.m("drop", "red", 6, 4.4, .23), c.d("4,9 5,10 7,9 8,10", "red3")),
+)
+
+
+STA.update(
+    spring_tide=mo("wave", "red", .28), neap_tide=mo("wave", "green", .28), disturbed_earth=mo("burrow", "fur", .22), sand_in_everything=mo("whirlwind", "gold", .25), drinking_tar=mo("drop", "ash", .28), sunstruck=mo("sun", "red", .27), withdrawn=mo("skull", None, .29),
+    on_credit=lambda c: (c.p(c.E(6, 6, 5), "gold", rr=1.6), c.f(c.R(3, 5, 9, 7), "red2")), last_rites=mo("hourglass", "violet", .28), only_specimen=lambda c: (c.m("bone", "gold", 5.4, 6.6, .25), c.star(9.6, 2.6, 2.4, "bone5")), catalogued=mo("scroll", "fur", .27),
+    amber_trap=mo("amber", None, .29), amber_cell=lambda c: (c.m("amber", "red", 6, 6, .29), [c.l([(x, 1.4), (x, 10.6)], 1.1, "stone0") for x in (3.5, 6.5, 9.4)]), cracked_free=lambda c: (c.m("amber", "green", 6, 6, .29), c.l([(7, 0), (5, 4), (8, 7), (5.6, 11.6)], 1.4, "bone5")),
+    spare_arms=lambda c: [c.m("bone", "red", x, 6, .2, rot=r) for x, r in ((3.6, -20), (8.4, 70))], four_arms=lambda c: ([c.l([(6, 6), (a, b)], 2.6, "bone0") or c.l([(6, 6), (a, b)], 1.2, "bone4") for a, b in ((1.6, 1.8), (10.4, 1.8), (1.6, 10.2), (10.4, 10.2))], c.p(c.E(6, 6, 2.4), "bone"), c.d("1,0 0,2 11,2 10,0 0,9 1,11 11,9 10,11", "bone5")),
+    sleeping_mountain=lambda c: (c.p(c.P([(.6, 11), (4, 4.4), (5.4, 6), (7, 4), (11.4, 11)]), "blue", rr=3, light=-.1), c.l([(3, 9), (5, 9)], 1, "blue0"), c.l([(8, 1), (10.6, 1), (8, 3.6), (10.6, 3.6)], 1, "bone5")), on_its_shoulder=mo("arrow_up", "gold", .28), in_its_shadow=mo("arrow_down", "violet", .28), among_falling_rocks=mo("boulder", "clay", .28),
+)
+
+
+@r("hermits_key")
+def _(c): c.p(c.L([(6, 6.6), (12.6, 13.2)], 2.2), "gold", rr=1); c.p(c.L([(9.6, 12.8), (11.6, 10.8)], 1.8) | c.L([(11.6, 14.8), (13.8, 12.6)], 1.8), "gold", rr=1); c.p(c.B([(7, 7.4), (2, 8), (.8, 4), (3, 1), (3.4, 4), (5, 5)]) | c.B([(7, 7.4), (8, 3.4), (6, .8), (3.6, 1), (5.4, 3), (5, 5)]), "red", light=.1); c.d("2,5 3,6", "red5")
+
+
+r("witchs_almanac")(lambda c: (c.p(c.P([(1, 3), (5.6, 1.6), (10.4, 3.2), (15, 1.8), (15, 12.4), (10.4, 14), (5.6, 12.6), (1, 14)]), "bone", rr=1), c.f(c.P([(5.6, 1.6), (10.4, 3.2), (10.4, 14), (5.6, 12.6)]), "bone3"), [c.l([(1.6, y), (4, y - 1.2), (7, y + .4), (10, y - 1), (14.4, y - .4)], 1.1, k) for y, k in ((6, "blue3"), (8.6, "blue2"), (11.4, "blue2"))], c.d("3,3 4,3 12,4 13,4", "fur1"), c.f(c.P([(1, 14), (4.6, 13), (1, 10.6)]), "teal2")))
+r("grandfathers_medal")(lambda c: (c.p(c.P([(3, .6), (13, .6), (10, 8), (6, 8)]), "teal", rr=2), c.f(c.R(7.4, .6, 8.8, 8), "teal5"), c.p(c.P(star_pts(8, 5.4, 4.2, -90, 8, 10.6)), "steel", rr=1.6, light=-.05), c.f(c.E(8, 10.6, 2.6), "steel2"), c.p(c.P([(6.4, 12), (6.2, 9), (7.4, 10), (8, 8.6), (8.8, 10), (10, 9), (9.8, 12)]), "white", out=False), c.d("4,12 5,13 11,12", "teal2")))
+r("borrowed_breath")(lambda c: (c.p(c.R(3.6, 1, 12.4, 3.8), "fur", rr=1.2), c.o(m := c.B([(3, 5), (13, 5), (13.6, 10), (12.4, 14.8), (3.6, 14.8), (2.4, 10)]), "steel0"), c.f(m, "blue1"), c.f(c.R(4, 4, 12, 5), "steel4"), c.f(c.E(8, 9.8, 3.8), "blue4"), c.f(c.E(8.6, 10.4, 2.9), "blue3"), c.f(c.E(6.6, 8.2, 1.3), "bone5"), c.d("3,7 3,8 3,10", "bone5"), c.d("10,12 9,13", "blue5")))
+r("numbered_bone")(lambda c: (c.m("bone", None, 6.8, 7, .32), c.l([(9, 5.6), (11, 8), (11.4, 9)], 1, "red3"), c.p(c.P([(11.4, 8.4), (14.6, 10), (14.6, 15), (8.6, 15), (8.6, 10)]), "bone", rr=1, light=.25), c.d("10,12 11,12 13,12 10,13 12,13 13,13", "fur1"), c.d("11,10", "fur0")))
+r("noon_glass")(lambda c: (c.m("hourglass", None, 8, 8, .38), c.f(c.E(8, 5, 1.6), "ember4"), c.d("7,4 8,4", "bone5"), c.d("8,2 5,5 10,5", "ember5")))
+
+
 # the ones that need every pixel placed by hand
 PIX = dict(k="pink3", m="pink2", l="pink4", p="plum3", P="plum4", q="plum2", D="plum1", K="plum0", g="gold4", G="gold3", o="gold2", y="gold5", t="teal3", T="teal5", w="bone5", i="bone4", I="bone3", s="steel4", S="steel5", d="steel3", b="blue4", B="blue3", e="ember5", r="red3", R="red2")
 
@@ -92,6 +145,19 @@ STAMPS = dict(
     above_reproach=("stone0", ("..g..yy..g..", "..gg.gg.gg..", "..ygggggGo..", "..ygGrrGGo..", "..gGGGGGoo..", "....wwww....", "..wwwwwwss..", ".wwwwwwwwsss", "wwwwswwwssss", ".sssssddddd.")),
     perpetual_breeze=("blue0", ("......wbb...", ".....wwbbb..", "....wwwbBBb.", "....wwwBBBBb", ".....bBBBBd.", "......BBBd..", ".......Bd...", "......w.....", "...r.w......", "....wr......", ".rrw........", "..r.........")),
     follow_the_glint=("plum0", ("........e...", "........e...", "......eewee.", "........e...", "..PPPP..e...", ".Ppkkkpp....", ".pkkpkkkpp..", "ppkkpkkpkkp.", "pp.kk.kk.k..", "p...m..m....")),
+    three_gulls=("steel1", ("", ".ww.ww......", "w..w..w.....", "", "......ww.ww.", ".....w..w..w", "", ".ww.ww......", "w..w..w.....")),
+    attack_net=("red0", ("f..........f", "ffffffffffff", ".r..r..r..r.", ".rrrrrrrrrr.", ".r..r..r..r.", "..r.r..r.r..", "..rrrrrrrr..", "...rr..rr...", "....rrrr....", ".....rr.....")),
+    skill_net=("blue0", ("f..........f", "ffffffffffff", ".b..b..b..b.", ".bbbbbbbbbb.", ".b..b..b..b.", "..b.b..b.b..", "..bbbbbbbb..", "...bb..bb...", "....bbbb....", ".....bb.....")),
+    cue_attack=("gold0", ("", "..y..y......", "..y..y.wwwww", ".g..g..w...w", ".g..g..w...w", ".g..g..w...w", "g..g..ww..ww", "g..g..ww..ww", "G..G........", "o..o........")),
+    cue_skill=("gold0", ("", "", "ggggg..wwwww", "gyyGo..w...w", "gyyGo..w...w", "gyGGo..w...w", ".gGo..ww..ww", "..o...ww..ww")),
+    crescendo=("gold0", ("....wwwww...", "....w...w...", "....w...w...", "...ww..ww...", "...ww..ww...", "", "........gggg", "....gggg....", "gggg........", "....gggg....", "........gggg")),
+    undertow=("teal0", (" ..tttttt..", " .t......t.", " t..tttt..t", " t.t....t.t", " t.t.tt.t.t", " t.t.t..t.t", " t.t..tt..t", " t..t....t.", " .t..tttt..", " ..t.......")),
+    tightening=("gold0", (" ..gggggg..", " .g......g.", " g..gggg..g", " g.g....g.g", " g.g.gg.g.g", " g.g.g..g.g", " g.g..gg..g", " g..g....g.", " .g..gggg..", " ..g.......")),
+    ripples=("steel1", ("", "...ssssss...", ".ss......ss.", "s...dddd...s", "s..d....d..s", "s..d.ww.d..s", "s..d....d..s", "s...dddd...s", ".ss......ss.", "...ssssss...")),
+    loose_change=("gold0", ("....ggg.....", "...gyGgo....", "...gGggo....", "...gggoo....", "....ooo.....", ".ggg...ggg..", "gyGgo.gyGgo.", "gGggo.gGggo.", "gggoo.gggoo.", ".ooo...ooo..")),
+    loose_bones=("bone0", (".i.....i....", "iwi...iIi...", ".iwi.iIi....", "..iwiIi.....", "...iIi......", "..iIiwi.....", ".iIi.iwi....", "iIi...iwi...", ".i.....i....")),
+    three_horns=("bone0", (".w....w....w", "wi....w....w", "wi...wi...wi", "wi...wi...wi", "wiI..wiI..wi", ".wiI.wiI.wiI", ".wiiIwiIwiiI", "..wiiiiiiiI.", "...qqqqqqq..")),
+    spare_ribs=("teal0", (".....TT.....", ".ttt.TT.ttt.", "t...tTTt...t", "t..t.TT.t..t", "..t.tTTt.t..", ".t.t.TT.t.t.", ".t..tTTt..t.", "..t..TT..t..", ".....TT.....")),
 )
 for k_, (o_, rows_) in STAMPS.items(): STA[k_] = lambda c, o_=o_, rows_=rows_: stamp(c, o_, rows_)
 REL["the_good_silver"] = lambda c: stamp(c, "steel0", (".SS..s.s.s..Ss..", ".SSs.s.s.s.Ssss.", ".SSs.s.s.s.Sdds.", ".SSs.Sssss.Sdds.", ".SSs..Sss..ssss.", ".SSs...s....ss..", ".SSs...s....s...", "..sd...s....s...", ".PPPPPPPPPPPPPP.", ".pppppqpqpppppq.", "..sd...qpq..s...", "..sd..qq.qq.s...", "..Sd..qs..q.s...", "..Sd..SSs..Sss..", "..Sd..SSs..Sss.."))
@@ -146,18 +212,17 @@ def new_bosses(medal):
 
     def fossil(c, horns, R):
         c.p(c.B([(10, 26), (10, 22), (20, 21.6), (27, 21.4), (26, 24.4), (16, 27)]), "bone", light=-.2)
-        if horns: c.p(c.B([(4, 20), (3, 9), (8, 3), (13, 6), (14, 18), (9, 24)]), "bone", light=-.08); c.d("5,8 4,13 6,18 8,5", "bone1")
         c.p(c.B([(7, 18), (8, 10), (14, 7), (20, 10), (27, 13), (28.6, 17), (26, 19.6), (12, 21)]), "bone"); c.f(c.B([(11.4, 14.6), (13.4, 11.4), (17, 12.4), (16.6, 16), (13, 17)]), "bone0"); c.d("14,14 15,14 14,13 15,13", R + "4"); c.d("14,13", R + "5"); c.f(c.E(24, 14.6, 1.7, 1.2, 20), "bone0")
         [motifs.tooth(c, x, 19.2 - (x - 14) * .06, 2.2, 3) for x in (15, 18, 21, 24)]
-        if horns: c.p(c.P(smooth([(15, 10), (18, 5), (24, 1.6)]) + smooth([(24, 1.6), (21.4, 7), (19, 11)])), "ivory"); c.p(c.P([(23, 12), (27.4, 6.4), (27, 13)]), "ivory")
-        else: c.p(c.P(smooth([(5.6, 12), (9, 5.4), (16, 4.4), (21, 9.6)]) + smooth([(21, 9.6), (13, 9.6), (5.6, 14)])), "red", rr=3); c.p(c.P([(6, 12), (1.6, 10), (3, 16)]) | c.P([(6, 13), (4.6, 19), (8, 16)]), "red", light=-.1); c.d("10,8 14,6 17,8", "bone5")
+        if horns: c.p(c.P(smooth([(5.6, 12), (9, 5.4), (16, 4.4), (21, 9.6)]) + smooth([(21, 9.6), (13, 9.6), (5.6, 14)])), "red", rr=3); c.p(c.P([(6, 12), (1.6, 10), (3, 16)]) | c.P([(6, 13), (4.6, 19), (8, 16)]), "red", light=-.1); c.d("10,8 14,6 17,8", "bone5"); c.p(c.P([(22.4, 11.6), (27.8, 4.4), (27, 13.4)]), "ivory")
+        else: c.p(c.P(smooth([(5, 6), (1, 2.6), (2.4, .4)]) + smooth([(2.4, .4), (8, 2), (10, 7)])), "ember"); c.p(c.P(smooth([(3.6, 11), (7, 5), (14, 3.6), (20, 6), (24, 11.6)]) + smooth([(24, 11.6), (14, 9), (3.6, 11)])), "blue"); c.l([(4.4, 11), (14, 8.8), (23.4, 11.4)], 1.3, "gold4"); c.d("13,6 14,6 13,7 14,7", "bone5")
 
     def titan(c):
-        c.f(c.E(22, 9, 5), "ember4"); c.f(c.E(22, 9, 3.6), "ember5"); m = c.P([(2, 30), (4, 18), (8, 9), (14, 5), (20, 7), (28, 13), (29, 18), (25, 21), (17, 20), (15, 30)]); c.o(m, "clay0"); c.f(m, "gold3")
-        for p, k in (([(8, 9), (14, 5), (20, 7), (15, 12), (9, 13)], "gold5"), ([(20, 7), (28, 13), (22, 14), (15, 12)], "gold4"), ([(4, 18), (8, 9), (9, 13), (8, 22), (3, 26)], "gold4"), ([(28, 13), (29, 18), (25, 21), (17, 20), (22, 14)], "gold2"), ([(17, 20), (15, 30), (10, 30), (11, 20), (15, 16)], "gold2")): c.f(c.P(p) & m, k)
-        c.l([(8, 22), (11, 25), (9, 30)], 1, "gold1"); c.l([(9, 13), (12, 17), (11, 20)], 1, "gold1"); c.l([(18, 18), (28, 17)], 1.2, "gold0"); c.o(e := c.P([(15, 12.4), (19.4, 13.4), (18, 16), (15, 15)]), "gold0"); c.f(e, "teal4"); c.d("17,13 17,14", "bone5"); c.p(c.B([(6, 9), (12, 3.6), (17, 5), (12, 7.6), (7, 12)]), "moss", rr=2, light=.1)
+        c.f(c.E(22, 9, 5), "ember4"); c.f(c.E(22, 9, 3.6), "ember5"); m = c.P([(2, 30), (4, 18), (8, 9), (14, 5), (20, 7), (28, 13), (29, 18), (25, 21), (17, 20), (15, 30)]); c.o(m, "clay0"); c.f(m, "clay3")
+        for p, k in (([(8, 9), (14, 5), (20, 7), (15, 12), (9, 13)], "clay5"), ([(20, 7), (28, 13), (22, 14), (15, 12)], "clay4"), ([(4, 18), (8, 9), (9, 13), (8, 22), (3, 26)], "clay4"), ([(28, 13), (29, 18), (25, 21), (17, 20), (22, 14)], "clay2"), ([(17, 20), (15, 30), (10, 30), (11, 20), (15, 16)], "clay2")): c.f(c.P(p) & m, k)
+        c.l([(8, 22), (11, 25), (9, 30)], 1, "clay1"); c.l([(9, 13), (12, 17), (11, 20)], 1, "clay1"); c.l([(18, 18), (28, 17)], 1.2, "clay0"); c.o(e := c.P([(15, 12.4), (19.4, 13.4), (18, 16), (15, 15)]), "clay0"); c.f(e, "ember5"); c.d("17,13 17,14", "clay0"); c.p(c.B([(6, 9), (12, 3.6), (17, 5), (12, 7.6), (7, 12)]), "moss", rr=2, light=.1)
 
-    for n, R, f in (("the_undertow", "teal", undertow), ("admiral_archelon", "steel", archelon), ("king_of_the_deep", "a6sky", king), ("the_pale_shark", "night", shark), ("the_skeleton_crew_a", "clay", lambda c: fossil(c, 0, "ember")), ("the_skeleton_crew_b", "violet", lambda c: fossil(c, 1, "teal")), ("sandstone_titan", "red", titan)): medal(n, R, f)
+    for n, R, f in (("the_undertow", "teal", undertow), ("admiral_archelon", "steel", archelon), ("king_of_the_deep", "a6sky", king), ("the_pale_shark", "night", shark), ("the_skeleton_crew_a", "clay", lambda c: fossil(c, 0, "ember")), ("the_skeleton_crew_b", "teal", lambda c: fossil(c, 1, "teal")), ("sandstone_titan", "violet", titan)): medal(n, R, f)
 
 
 def expansion(ic, medal, save):

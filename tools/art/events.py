@@ -484,6 +484,10 @@ def _(c):
     [c.l([(120 + 14 * math.cos(a), 34 + 14 * math.sin(a)), (120 + 22 * math.cos(a), 34 + 22 * math.sin(a))], 2, "ember5") for a in [math.radians(45 * i) for i in range(8)]]; c.m("heart", 120, 34, .52, shadow=False)
 
 
+from icons import col
+exec(compile((__import__("pathlib").Path(__file__).with_name("events_regions.py")).read_text(), "events_regions.py", "exec"))
+
+
 def generic(c, d): c.m("star", 120, 70, 2)
 
 
