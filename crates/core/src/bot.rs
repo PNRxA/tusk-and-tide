@@ -172,7 +172,8 @@ fn options(run: &Run, id: PlayerId, rng: &mut Rand) -> Option<Vec<Command>> {
     Some(tries)
 }
 
-/// (value, best command). `depth` = further plays to look ahead, `known` = what stopping here is worth.
+/// (value, best command). `depth` = further plays to look ahead,
+/// `known` = what stopping here is worth.
 fn think(run: &Run, id: PlayerId, depth: usize, known: Option<f64>, rng: &mut Rand) -> (f64, Command) {
     let Some(p) = run.pr(id) else { return (0.0, Command::Proceed) };
     let Some(tries) = options(run, id, rng) else {
