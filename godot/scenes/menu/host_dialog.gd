@@ -16,12 +16,11 @@ func _init() -> void:
 	body.add_child(t)
 	var row := MenuKit.hbox(6)
 	for e in [["Online", false], ["Same network", true]]:
-		var b := Ui.button(e[0], func() -> void: _pick(e[1]), 118)
-		b.toggle_mode = true
+		var b := MenuKit.tab(e[0], func() -> void: _pick(e[1]), 118)
 		_tabs.append(b)
 		row.add_child(b)
 	body.add_child(row)
-	_note = MenuKit.para("", 242, "text", Pal.DIM)
+	_note = MenuKit.para("", 242, "text", MenuKit.SOFT)
 	_note.custom_minimum_size.y = 28
 	body.add_child(_note)
 	_public = CheckBox.new()

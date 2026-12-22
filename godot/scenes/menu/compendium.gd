@@ -199,12 +199,19 @@ func _things(section: String, key: String) -> void:
 
 func _beasts() -> void:
 	var all: Array = TtContent.all("enemies")
+	for e: Dictionary in all:
+		if e.act == null:	# called up by others, belongs to no act
+			e.act = 9
 	var tiers := ["Normal", "Elite", "Boss", "Minion"]
 	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.act != b.act:
 			return a.act < b.act
 		return tiers.find(a.tier) < tiers.find(b.tier) if a.tier != b.tier else str(a.name) < str(b.name))
-	var s := _scroller(Vector2(8, 62), Vector2(168, 292))
+	var under := Ui.panel("panel_dark")
+	under.position = Vector2(8, 62)
+	under.size = Vector2(170, 292)
+	_page.add_child(under)
+	var s := _scroller(Vector2(14, 68), Vector2(160, 280))
 	var v := MenuKit.vbox(1)
 	v.size_flags_horizontal = SIZE_EXPAND_FILL
 	s.add_child(v)
@@ -229,7 +236,7 @@ func _beasts() -> void:
 		b.theme_type_variation = "Flat"
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.clip_text = true
-		b.custom_minimum_size = Vector2(154, 17)
+		b.custom_minimum_size = Vector2(146, 17)
 		b.add_theme_color_override("font_color", {"Elite": Pal.EMBER, "Boss": Pal.RED_LIGHT}.get(e.tier, Pal.TEXT) if known else Color("8a7f98"))
 		b.add_theme_color_override("font_pressed_color", Pal.WHITE)
 		b.add_theme_stylebox_override("pressed", Ui.box("panel_dark"))
@@ -256,7 +263,7 @@ func _beast(e: Dictionary, known: bool) -> void:
 	stage.size = Vector2(450, 162)
 	stage.clip_contents = true
 	box.add_child(stage)
-	var back := Ui.icon(Assets.tex("bg/act%d.png" % clampi(int(e.act), 1, 4)))
+	var back := Ui.icon(Assets.tex("bg/act%d.png" % int(e.act) if int(e.act) in [1, 2, 3, 4] else 1))
 	var holder := Control.new()
 	holder.clip_contents = true
 	holder.position = Vector2(3, 3)
@@ -333,6 +340,8 @@ func _glossary() -> void:
 		var h := MenuKit.hbox(8)
 		p.add_child(h)
 		var path := "%s/%s.png" % [x[0], e.id]
+		if not Assets.has(path):
+			path = "ui/%s.png" % e.id
 		var ic := Ui.icon(Assets.tex(path), Vector2(16, 16))
 		ic.size_flags_vertical = SIZE_SHRINK_CENTER
 		h.add_child(ic)

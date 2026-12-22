@@ -23,8 +23,7 @@ func _ready() -> void:
 	client.disconnected.connect(_on_disconnected)
 	client.reconnecting.connect(func(attempt: int, _delay: float, _why: String) -> void:
 		if attempt == 1:
-			_was_lost = true
-			Ui.toast("Connection lost. Reconnecting...", "bad"))
+			_was_lost = true)	# Net shows the notice
 	client.connected.connect(func(_id: int, resumed: bool) -> void:
 		if resumed and _was_lost:
 			Ui.toast("Welcome back.", "good")

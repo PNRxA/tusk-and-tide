@@ -50,6 +50,10 @@ func _ready() -> void:
 		_attempt = attempt
 		_delay_until = Time.get_ticks_msec() / 1000.0 + delay)
 	Client.disconnected.connect(_on_disconnected)
+	# Signing in can bring back an old seat first. Once the room that was asked for opens, go there.
+	Client.lobby_updated.connect(func(_l: Dictionary) -> void:
+		if Router.current == "run" and Game.view.get("room", {}).get("t", "") != "over":
+			Router.go("lobby", {"mode": "host"}))
 	Client.achievement_unlocked.connect(func(a: Dictionary) -> void: earned.append(a))
 	Client.game_updated.connect(func(_e: Array, v: Dictionary) -> void:
 		if int(v.floor) == 0:
@@ -105,7 +109,8 @@ func _input(e: InputEvent) -> void:
 	var vp := get_viewport()
 	var owner_ := vp.gui_get_focus_owner()
 	if e is InputEventMouseButton and e.pressed and owner_ is BaseButton:
-		owner_.release_focus.call_deferred()
+		# At once: losing focus during a press would cancel it.
+		owner_.release_focus()
 		return
 	var moves := false
 	for a in ["ui_up", "ui_down", "ui_left", "ui_right", "ui_focus_next"]:

@@ -20,12 +20,12 @@ func _build() -> void:
 	add_child(a)
 	_left = MenuKit.vbox(3)
 	a.add_child(_left)
-	MenuKit.enter(a, 1)
+	_rise(a, 0.0)
 	var b := Ui.panel("panel")
 	b.position = Vector2(206, 72)
 	b.custom_minimum_size = Vector2(426, 240)
 	add_child(b)
-	MenuKit.enter(b, 3)
+	_rise(b, 0.12)
 	_table(b, s)
 	var foot := MenuKit.hbox(8)
 	foot.position = Vector2(8, 326)
@@ -52,8 +52,13 @@ func _build() -> void:
 
 var _going := false
 
-func _show_waiting() -> void:
-	pass
+## After a win the sunrise has the screen to itself for a moment.
+func _linger() -> float:
+	return 2.4 if room.victory and not Fx.reduced else 0.0
+
+func _rise(p: Control, late: float) -> void:
+	p.modulate.a = 0.0
+	p.create_tween().tween_property(p, "modulate:a", 1.0, 0.25).set_delay(_linger() + late)
 
 func _epitaph(s: Dictionary) -> String:
 	if s.get("killed_by") == null:
@@ -94,7 +99,7 @@ func _count_up(s: Dictionary) -> void:
 	if s.daily:
 		_left.add_child(Ui.label("Daily Climb", "text", Pal.TEAL))
 	var pace := 0.3 if Fx.reduced else 1.0
-	await get_tree().create_timer(0.5 * pace).timeout
+	await get_tree().create_timer(_linger() + 0.5 * pace).timeout
 	for r in rows:
 		var l := _row(r[0], "0")
 		await _roll_to(l, int(r[1]), 0.28 * pace)

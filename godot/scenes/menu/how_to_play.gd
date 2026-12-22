@@ -54,7 +54,7 @@ func _go(i: int) -> void:
 	for k in TITLES.size():
 		var r := ColorRect.new()
 		r.custom_minimum_size = Vector2(6, 6)
-		r.color = Pal.GOLD if k == _at else Pal.PANEL2
+		r.color = Pal.GOLD if k == _at else Color("5a4f73")
 		_dots.add_child(r)
 
 func _say(p: Control, text: String, pos: Vector2, width: float, color := Pal.TEXT) -> RichTextLabel:

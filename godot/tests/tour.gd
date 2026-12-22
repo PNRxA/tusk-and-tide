@@ -1,7 +1,8 @@
 extends Node
 ## Plays whole runs through the real interface: clicks buttons, cards and map nodes like a person would.
 ##   xvfb-run -a godot --path godot res://tests/tour.tscn -- --profile=BOT --out=/tmp/dir [--class=Seal] [--runs=1] [--speed=4]
-##       [--god=0] [--join=CODE] [--host] [--max=600]
+##       [--god=0] [--host [--party=2]] [--join=CODE] [--server=localhost:7811] [--codefile=path] [--max=600] [--menus] [--floors=12] [--again]
+## --join=@ waits for the code that a --host copy writes to the code file.
 ## Saves a picture of every kind of screen it meets. Exits 0 when a run ended and the title came back.
 
 const Shot := preload("res://tests/shot.gd")
@@ -63,6 +64,9 @@ func _run() -> void:
 	Router.go("title", {}, true)
 	await wait(1.5)
 	await shoot("title")
+	if opt.has("menus"):
+		await _menus()
+		return
 	if opt.has("host") or opt.has("join"):
 		await press("Play Together")
 		await wait(0.6)
@@ -75,7 +79,7 @@ func _run() -> void:
 			var code: String = opt.join
 			while code == "@":
 				await wait(0.5)
-				var f := FileAccess.open("/tmp/tt_room_code", FileAccess.READ)
+				var f := FileAccess.open(str(opt.get("codefile", "/tmp/tt_room_code")), FileAccess.READ)
 				if f:
 					code = f.get_as_text().strip_edges()
 					code = code if code != "" else "@"
@@ -106,7 +110,7 @@ func _run() -> void:
 	await shoot("lobby")
 	if opt.has("host"):
 		await wait(1.0)
-		var f := FileAccess.open("/tmp/tt_room_code", FileAccess.WRITE)
+		var f := FileAccess.open(str(opt.get("codefile", "/tmp/tt_room_code")), FileAccess.WRITE)
 		f.store_string(Client.room_code())
 		f.close()
 		while Game.lobby.get("players", []).size() < int(opt.get("party", "2")):
@@ -116,9 +120,10 @@ func _run() -> void:
 	if not await press("Set out") and not await press("Join") and not await press("Ready!"):
 		await fail("no start button")
 		return
-	await wait(1.5)
-	if Router.current == "lobby":
-		await press("Ready!")
+	while Router.current == "lobby":
+		await wait(1.0)
+		if Router.current == "lobby" and not Ui.has_popup():
+			await press("Ready!")
 	await wait(1.0)
 	while steps < int(opt.get("max", "3000")):
 		steps += 1
@@ -136,6 +141,52 @@ func _run() -> void:
 	print("TOUR OK")
 	get_tree().quit(0)
 
+## Every page of every menu, by clicking through it.
+func _menus() -> void:
+	await press("How to Play")
+	for i in 5:
+		await wait(0.8)
+		await shoot("howto%d" % i)
+		if not await press("Next"):
+			break
+	Ui.close_all()
+	await wait(0.4)
+	await press("Settings")
+	for t in ["Sound", "Display", "Play", "Account"]:
+		await wait(0.4)
+		if not await press(t):
+			await fail("no settings tab " + t)
+			return
+		await wait(0.4)
+		await shoot("settings_" + t.to_lower())
+	await press("Done")
+	await wait(0.6)
+	for e in [["Compendium", ["Relics", "Potions", "Bestiary", "Glossary", "Cards", "Marlow", "Pip", "Neutral", "All", "Upgraded"]],
+			["Profile", ["Runs", "Achievements", "Climbers"]], ["Credits", []]]:
+		if not await press(e[0]):
+			await fail("no way to " + e[0])
+			return
+		await wait(1.5)
+		await shoot(e[0].to_lower())
+		for t in e[1]:
+			await press(t)
+			await wait(1.0)
+			await shoot("%s_%s" % [e[0].to_lower(), t.to_lower()])
+		await press("Back")
+		await wait(1.5)
+		if Router.current != "title":
+			await fail("no way back from " + e[0])
+			return
+	await press("Play Together")
+	await wait(0.5)
+	await press("Browse Rooms")
+	await wait(3.0)
+	await shoot("browser")
+	await press("Back")
+	await wait(1.5)
+	print("TOUR OK")
+	get_tree().quit(0)
+
 func _step() -> bool:
 	var v: Dictionary = Game.view
 	var key := JSON.stringify([v.room.t, v.map.at, v.map.votes, v.me, v.room, v.players]).md5_text()
@@ -144,8 +195,13 @@ func _step() -> bool:
 	if stuck > 60 and not opt.has("host") and not opt.has("join") or stuck > 400:
 		await fail("stuck in " + str(v.room.t))
 		return true
+	v = Game.view
 	var run := get_tree().current_scene
 	if run == null or run.get("_pumping") or run.room == null:
+		await wait(0.2)
+		return false
+	# The curtain may still be between two rooms.
+	if run.room_type != str(v.room.t):
 		await wait(0.2)
 		return false
 	var mine := Game.player(v.me.id)
@@ -280,6 +336,11 @@ func _fight(v: Dictionary) -> void:
 			mine = a
 	if mine.is_empty() or not mine.alive or foes.is_empty() or mine.ready:
 		await wait(0.3)
+		return
+	# Time to lose: the ending has to be seen too.
+	if int(v.floor) > int(opt.get("floors", "99")):
+		Client.end_turn()
+		await wait(0.4)
 		return
 	foes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.hp + a.block < b.hp + b.block)
 	var threat := 0

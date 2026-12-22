@@ -282,7 +282,7 @@ func _refresh() -> void:
 	if in_room():
 		row.add_child(_party())
 		row.add_child(MenuKit.gap())
-		row.add_child(_difficulty(148, is_host()))
+		row.add_child(_difficulty(140, is_host()))
 	else:
 		match _mode:
 			"solo":
@@ -329,6 +329,8 @@ func _go_box() -> Control:
 	_go.add_theme_font_override("font", Ui.font("title"))
 	_go.add_theme_font_size_override("font_size", 16)
 	_go.disabled = _busy or (_mode == "host" and not in_room() and _asked)
+	# Every change in the room rebuilds this, so do not wait for the release.
+	_go.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	set_meta("first_focus", _go)
 	v.add_child(_go)
 	if in_room():
@@ -366,7 +368,7 @@ func _difficulty(width: int, can_change: bool) -> Control:
 	if _extinction > 1:
 		text += " And everything from the levels below."
 	v.add_child(MenuKit.para(text, width))
-	if can_change and cap < 15:
+	if can_change and cap < 15 and not in_room():
 		v.add_child(MenuKit.para("Win at %d as %s to unlock %d." % [cap, MenuKit.hero(_class).name, cap + 1] if cap > 0 else "Win once as %s to unlock level 1." % MenuKit.hero(_class).name, width, "text", Pal.DIM))
 	return v
 
@@ -402,8 +404,12 @@ func _code_plate() -> Control:
 		h.add_child(Ui.label("Address %s" % Client.lan_address(), "text", MenuKit.SOFT, 2))
 	h.add_child(Ui.label("Room code", "text", MenuKit.SOFT, 2))
 	var l := Ui.label(_lobby.code, "huge", Pal.GOLD, 4)
-	l.custom_minimum_size.y = 24
-	h.add_child(l)
+	# The big letters may stand taller than the bar without pushing it down.
+	var slot := Control.new()
+	slot.custom_minimum_size = Vector2(Ui.font("huge").get_string_size(_lobby.code, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x, 24)
+	l.position = Vector2(0, -7)
+	slot.add_child(l)
+	h.add_child(slot)
 	var b := Ui.button("Copy", func() -> void:
 		DisplayServer.clipboard_set(_lobby.code)
 		Ui.toast("Code copied. Send it to a friend.", "good"))
@@ -415,7 +421,7 @@ func _party() -> Control:
 	var h := MenuKit.hbox(4)
 	for i in 4:
 		var p := Ui.panel("slot")
-		p.custom_minimum_size = Vector2(78, 72)
+		p.custom_minimum_size = Vector2(72, 72)
 		h.add_child(p)
 		var v := MenuKit.vbox(1)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER

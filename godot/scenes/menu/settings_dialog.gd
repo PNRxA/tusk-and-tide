@@ -36,9 +36,7 @@ func _init() -> void:
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	body.add_child(tabs)
 	for n in ["Sound", "Display", "Play", "Account"]:
-		var b := Ui.button(n, _show.bind(n), 74)
-		b.theme_type_variation = "Tab"
-		b.toggle_mode = true
+		var b := MenuKit.tab(n, _show.bind(n), 74)
 		_tabs[n] = b
 		tabs.add_child(b)
 	var hold := PanelContainer.new()

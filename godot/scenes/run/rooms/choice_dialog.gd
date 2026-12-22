@@ -21,6 +21,7 @@ func build(choice: Dictionary) -> void:
 	body.add_child(t)
 	body.add_theme_constant_override("separation", 8)
 	if few:
+		(get_child(0) as ColorRect).color.a = 0.9
 		frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		_spread()
 	else:

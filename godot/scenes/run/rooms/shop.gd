@@ -145,7 +145,7 @@ func _card(i: int, at: Vector2, gold: int) -> void:
 			v.set_dim(true)
 	_price(at + Vector2(39, 109), it, gold)
 	if it.sale and not it.sold:
-		_sale(at + Vector2(11, 90))
+		_sale(at + Vector2(11, 26))
 
 func _focusable(c: Control, i: int, mid: Vector2) -> void:
 	c.gui_input.connect(func(e: InputEvent) -> void:
