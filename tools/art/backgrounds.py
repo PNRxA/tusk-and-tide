@@ -827,7 +827,7 @@ def title():
         if r.random() < .6 and yy > 240:
             for k in range(r.randint(2, 6)):
                 c.px(x + (k // 3) * r.choice((-1, 1)), yy - k, "moss", 2 + (k > 2))
-    heroes(c, (("hyrax", 44, "idle", 0), ("dino", 104, "idle", 2), ("seal", 164, "idle", 1)), 264)
+    heroes(c, (("ptero", 40, "idle", 0), ("hyrax", 82, "idle", 0), ("dino", 131, "idle", 2), ("seal", 181, "idle", 1)), 264)
     fade = (c.X < 214) & (c.Y > 280) & ((c.Y - 280) / 60.0 > _hash(c.X, c.Y, 5)) & ~c.fix
     c.lev[fade] = np.maximum(c.lev[fade] - 1, 0)
     for x, y in ((300, 128), (318, 120), (286, 118), (560, 120), (574, 128)):     # distant pterosaurs
@@ -865,7 +865,7 @@ def victory():
     for x, s_, sd in ((-6, 66, 3), (644, 70, 4), (70, 40, 5), (574, 42, 6)):
         f = fern("fern", s_, 2, sd); c.blit(f, x - f.w / 2, 300 - f.h + (s_ > 60) * 20)
     c.part(ell(320, 296, 150, 9), "fern", flat=1, line=None, shadow=0)
-    heroes(c, (("hyrax", 236, "cast", 1), ("dino", 318, "cast", 1), ("seal", 402, "cast", 1)), 296)
+    heroes(c, (("ptero", 208, "cast", 1), ("hyrax", 282, "cast", 1), ("dino", 356, "cast", 1), ("seal", 432, "cast", 1)), 296)
     for k in range(70):
         x, y = r.randint(0, W), r.randint(0, 250); c.px(x, y, r.choice(("gold", "pink", "bone")), 5); c.px(x + 1, y, "gold", 4)
     return c
@@ -873,7 +873,7 @@ def victory():
 
 @bg
 def defeat():
-    """What the three of you left behind."""
+    """What the four of you left behind."""
     c = new()
     cosmos(c, 41, 470, 60)
     c.lev = np.maximum(c.lev - (~c.fix).astype(int), 0)
@@ -886,7 +886,7 @@ def defeat():
     for x, s_, sd in ((30, 60, 3), (612, 66, 4)):
         f = fern("a4near", s_, 2, sd); c.blit(f, x - f.w / 2, 270 - f.h)
     q = P(200, 90)
-    # cairn with Rexa's scarf, Marlow's helmet + trident, Pip's satchel
+    # cairn with Rexa's scarf, Marlow's helmet + trident, Pip's satchel, Kite's goggles
     for x, y, a, b, sd in ((100, 78, 34, 13, 1), (94, 60, 27, 11, 2), (104, 45, 20, 9, 3), (99, 32, 13, 7, 4)):
         q.part(blob([(x - a, y), (x - a * .7, y - b), (x + a * .5, y - b * 1.1), (x + a, y - b * .1), (x + a * .7, y + b * .7), (x - a * .7, y + b * .7)]), "stone", tex=rock(9, .4, .2, sd))
     q.part(limb([(48, 88, 1.4), (66, 6, 1.4)], smooth=False), "gold")
@@ -896,6 +896,9 @@ def defeat():
     q.part(blob([(80, 46), (90, 42), (112, 46), (128, 40), (130, 47), (112, 54), (88, 51)]), "teal", con=1.1); q.part(blob([(120, 44), (140, 48), (154, 40, 1), (150, 50), (157, 56, 1), (136, 56), (122, 52)]), "teal", con=1.1)
     q.part(blob([(86, 28, 1), (88, 14), (100, 8), (114, 14), (118, 30, 1), (108, 24), (96, 25)]), "gold", con=1.2); q.part(blob([(100, 9), (110, 0), (124, 4), (120, 12), (108, 12)]), "red", con=1.2)
     q.part(blob([(138, 68, 1), (160, 66, 1), (162, 84), (140, 86)]), "red"); q.part(blob([(137, 67, 1), (161, 65, 1), (160, 75), (148, 78), (138, 75)]), "red", amb=.1); q.part(rect(148, 74, 4, 5), "gold", flat=4)
+    q.line([(70, 60), (78, 63), (104, 63), (124, 58)], "fur", 2, w=2)      # Kite's goggles, hung where they catch the light
+    for x in (83, 97):
+        q.part(ell(x, 67, 6, 5.6), "gold", con=1.3, amb=.05); q.part(ell(x, 67, 3.9, 3.6), "teal", flat=3, line=None, shadow=0); q.stamp(x - 2, 65, ["CC", "C."])
     q.finish(); c.blit(q, 220, 212)
     r = random.Random(9)
     for k in range(240):       # rain
@@ -1168,6 +1171,199 @@ def event():
     vignette(c, 1.1)
     for x, s_ in ((-4, 70), (644, 74)):
         f = fern("a1fg", s_, 2, 5); c.blit(f, x - f.w / 2, 366 - f.h)
+    return c
+
+
+# ------------------------------------------------------------------ THE SALTMARSH: tide flats under low grey-gold light
+def mangrove(c, x, y, h, ramp, seed, lev=2, s=1.0, crown=1.0, amb=0.0):
+    """A mangrove standing on its own knees: stilt roots, a crooked trunk, a flat crown."""
+    r = random.Random(seed)
+    k = y - h * .42                      # where the roots leave the trunk
+    ln = r.uniform(-.12, .12) * h
+    for i in range(int(7 * s) + 2):
+        a = (i / (int(7 * s) + 1) - .5) * 2
+        fx = x + a * h * .42 + r.uniform(-3, 3)
+        c.part(limb([(x + a * 3 * s, k + r.uniform(-h * .12, h * .06), 1.9 * s), (x + (fx - x) * .7, k + h * .1, 1.6 * s), (fx, y + r.uniform(-1, 3), 1.1 * s)]), ramp, flat=max(0, lev - (i % 2)), line=None, shadow=0)
+    c.part(limb([(x, k + h * .1, 3.4 * s), (x + ln * .4, y - h * .66, 3 * s), (x + ln, y - h * .9, 2 * s)]), ramp, lo=max(0, lev - 1), hi=lev + 1, line=None, shadow=0, tex=bark(.25, 4, seed), amb=amb)
+    for sd in (-1, 1):
+        c.part(limb([(x + ln * .5, y - h * .68, 2 * s), (x + ln + sd * h * .22, y - h * .86, 1.4 * s), (x + ln + sd * h * .34, y - h * .92, .8)]), ramp, flat=lev, line=None, shadow=0)
+    w_ = int(h * .95 * crown)
+    for j, (dx, dy, q) in enumerate(((-.26, .12, .7), (.28, .1, .7), (0, 0, 1))):
+        lm = leafmass(int(w_ * q), int(h * .3 * q) + 14, ramp, seed + j, amb=amb, lo=max(0, lev - 2), hi=min(5, lev + 2), s=(5 * s + 2, 9 * s + 4))
+        c.blit(lm, x + ln + dx * w_ - lm.w / 2, y - h + dy * h - lm.h / 2)
+
+
+def reeds(c, x, y, n, h, ramp, lev, seed, spread=20, heads=True):
+    """A clump of rushes, a few carrying cat-tails."""
+    r = random.Random(seed)
+    for i in range(n):
+        xx, L, b = x + r.uniform(-spread, spread), h * r.uniform(.55, 1), r.uniform(-.28, .28)
+        pts = [(xx + b * L * (t / 6) ** 2, y - L * t / 6) for t in range(7)]
+        l = max(0, min(5, lev + r.choice((-1, 0, 0, 1))))
+        c.line(pts, ramp, l, fixed=False)
+        if L > h * .8:
+            c.line([(a + 1, q) for a, q in pts[:4]], ramp, max(0, l - 1), fixed=False)
+        if heads and i % 4 == 0:
+            tx, ty = pts[-1]
+            c.part(limb([(tx, ty + 1, 1.5), (tx + b, ty + h * .13 + 2, 1.5)], smooth=False), "fur", lo=1, hi=3, line=None, shadow=0)
+
+
+def pools(c, L, water, rim, light=None, seed=1):
+    """Tide pools: flat mirrors with a dark back lip and a glint at the front."""
+    for x, y, w_, h_ in L:
+        d = ((c.X - x) / w_) ** 2 + ((c.Y - y) / h_) ** 2 + (noise(c.X, c.Y * 2.5, 13, seed + int(x)) - .5) * .55
+        m = d < 1
+        v = 3.4 - (c.Y - y + h_) / (2 * h_) * 1.5 + (noise(c.X * .25, c.Y * 2.2, 5, seed) - .5) * 1.8
+        if light is not None:
+            v = v + 1.5 * np.exp(-((c.X - light) / 70.0) ** 2)
+        c.bands(np.clip(v, 1, 5), water, m, .3)
+        c.fill(m & (_sh(~m, 0, 1) | _sh(~m, 0, 2)), rim, 1)
+        c.fill(~m & _sh(m, 0, 1) & (_hash(c.X // 5, c.Y, 3) > .25), rim, 5)
+
+
+def hull(w, h, ramp, seed, amb=0.0, lo=0, planks=7, mast=True):
+    """A stranded ship lying on its bilge, bow to the left, planking sprung open amidships."""
+    c = P(w, h)
+    b = h * .42
+    m = c.part(blob([(2, b - h * .1, 1), (w * .16, b + h * .02), (w * .5, b + h * .1), (w * .8, b), (w * .97, b - h * .2, 1), (w * .99, h * .55), (w * .9, h + 6), (w * .2, h + 8), (w * .08, h * .74)]), ramp, lo=lo, line=None, amb=amb, con=.8)
+    top = lambda x: b + h * .1 * math.sin(max(0, min(1, x / w)) * math.pi) - (h * .22 * max(0, x / w - .75) / .22)
+    for k in range(1, planks):
+        t = k / planks
+        c.line([(x, top(x) + (h * 1.05 - top(x)) * t) for x in range(4, w - 2, 6)], ramp, max(0, lo + (0 if k % 2 else 1)), over=True, fixed=False)
+    # a wound with ribs showing
+    gx, gy = w * .58, h * .78
+    g = c.part(blob([(gx - w * .14, gy - h * .06), (gx - w * .05, gy - h * .19, 1), (gx + w * .04, gy - h * .1), (gx + w * .13, gy - h * .17, 1), (gx + w * .16, gy + h * .1), (gx + w * .02, gy + h * .16, 1), (gx - w * .1, gy + h * .12)]), ramp, flat=max(0, lo - 0), line=None, shadow=0)
+    for k in range(5):
+        x = gx - w * .11 + k * w * .06
+        c.line([(x, gy - h * .2), (x + 2, gy + h * .18)], ramp, lo + 2, fixed=False, over=True, w=1)
+    for x in range(int(w * .12), int(w * .9), max(8, w // 16)):       # rail
+        c.line([(x, top(x)), (x + 1, top(x) - h * .09)], ramp, lo + 2, fixed=False)
+    c.line([(w * .1, top(w * .1) - h * .09), (w * .3, top(w * .3) - h * .09), (w * .5, top(w * .5) - h * .09)], ramp, lo + 3, fixed=False)
+    e = m & ~_sh(m, 0, 1)
+    c.lev[e] = min(5, lo + 4)
+    if mast:
+        c.part(limb([(w * .4, b + 6, w * .014 + 1), (w * .47, 4, w * .008 + .8)], smooth=False), ramp, lo=lo, line=None, shadow=0)
+        c.line([(w * .33, h * .16), (w * .56, h * .22)], ramp, lo + 1, fixed=False, w=2)
+        c.part(blob([(w * .35, h * .17, 1), (w * .5, h * .21, 1), (w * .5, h * .34, 1), (w * .45, h * .29), (w * .41, h * .38, 1), (w * .38, h * .29)]), ramp, lo=lo + 2, hi=lo + 4, line=None, shadow=0, amb=amb)
+        c.line([(w * .47, 5), (w * .84, top(w * .84))], ramp, lo + 1, fixed=False); c.line([(w * .46, 8), (w * .1, top(w * .1))], ramp, lo + 1, fixed=False)
+    return c
+
+
+def gulls(c, L, ramp="a5near", lev=1):
+    for x, y, b in L:
+        c.stamp(x, y, ["a.....a", ".aa.aa.", "...a..."] if b else [".aa.aa.", "a..a..a"], keys={"a": (ramp, lev)})
+
+
+@bg
+def saltmarsh():
+    """Low tide. Everything shines, nothing is quite solid."""
+    c = new()
+    sky(c, "a5sky", 250, 178, 430, 190, wob=.6, seed=14, lo=.3, hi=5.2)
+    n = fbm(c.X * .28, c.Y * 1.9, 36, 33)                    # long slate cloud bars
+    m = (n > .57) & (c.Y < 150); c.lev[m] = np.maximum(c.lev[m] - 1, 0)
+    c.part(ell(250, 160, 17, 17), "a5sky", flat=5, line=None, shadow=0)
+    m = (np.abs(c.Y - 162) < 2) | (np.abs(c.Y - 169) < 1); c.lev[m & (np.hypot(c.X - 250, c.Y - 160) < 17)] = 4
+    spine(c, 436, 206, 104, 146, "a5far", 3, 6)
+    star(c, 438, 56, .7)
+    ridge(c, "a5far", 190, 9, 80, 4, 2)
+    for x, h_, sd in ((38, 60, 1), (90, 46, 2), (132, 36, 3), (330, 26, 4), (366, 32, 5), (520, 40, 6), (566, 54, 7), (618, 62, 8)):
+        mangrove(c, x, 204, h_, "a5far", sd, 2, .55, 1.2)
+    haze(c, "a5sky", 172, 212, 4, .5, 6)
+    # wet flats: bright sheets of water and bars of mud
+    sea(c, "a5sky", 200, 244, 8, 3.2, light=250, lw=46)
+    n = fbm(c.X * .22, c.Y * 2.4, 20, 9)
+    m = (c.Y > 203) & (c.Y < 244) & (n > .55); c.fill(m, "a5far", 1); c.fill(m & _sh(~m, 0, 1), "a5far", 4)
+    q = hull(128, 74, "a5mid", 3, .05, 0); c.blit(q, 430, 150)
+    m = (c.Y > 220) & (c.Y < 227) & (np.abs(c.X - 494) < 74) & (noise(c.X * .3, c.Y * 2, 5, 2) > .38); c.fill(m, "a5far", 1)
+    for x, h_, sd in ((158, 78, 11), (196, 48, 12)):
+        mangrove(c, x, 230, h_, "a5mid", sd, 2, .8, 1.05)
+    for x in (286, 300, 316, 334, 354, 378):                     # rotten jetty posts, walking out to nowhere
+        k = (x - 270) / 110.0
+        c.part(limb([(x, 214 - 10 * k, 1 + k), (x + (x % 3 - 1), 226 + 5 * k, 1 + k)], smooth=False), "a5mid", flat=1, line=None, shadow=0)
+        c.px(x, 213 - 10 * k, "a5mid", 4)
+    h = ground(c, "a5mud", 235, 44, 2.7, wav=4)
+    # ripple marks left by the tide
+    m = (c.Y > 246) & (np.sin(np.maximum(c.Y - 240, 0) ** .72 * 3.3 + 2.4 * fbm(c.X * .35, c.Y, 20, 2) * 3) > .72) & (noise(c.X, c.Y * 2, 26, 8) > .5)
+    c.lev[m] = np.clip(c.lev[m] + 1, 0, 5)
+    pools(c, ((88, 272, 74, 6), (520, 282, 96, 8), (300, 318, 84, 7), (196, 344, 70, 7), (610, 330, 60, 8)), "a5sky", "a5mud", 250, 5)
+    tufts(c, h, "a5near", 3, 8, .22, (3, 8))
+    # near mangroves frame the stage
+    mangrove(c, 40, 262, 236, "a5near", 21, 2, 2.3, 1.0, -.05)
+    mangrove(c, 624, 258, 210, "a5near", 25, 2, 2.0, 1.0, -.08)
+    for x, y, n_, hh, sd in ((104, 250, 22, 46, 1), (142, 246, 12, 30, 2), (548, 250, 20, 40, 3), (506, 245, 10, 26, 4), (244, 241, 7, 18, 5), (420, 241, 8, 20, 6)):
+        reeds(c, x, y, n_, hh, "a5near", 3, sd, 17 if hh > 28 else 9)
+    r = random.Random(12)
+    for k in range(9):              # shells and a stranded starfish or two
+        x, y = r.randint(120, 540), r.randint(262, 336)
+        c.stamp(x, y, [".Wb", "Wwb", "BbB"] if k % 3 else [".o.", "oOo", "o.o"])
+    vignette(c, .9)
+    for x, n_, hh, sd in ((4, 40, 92, 31), (636, 40, 100, 32), (84, 20, 54, 33), (560, 20, 58, 34)):
+        reeds(c, x, 366, n_, hh, "a5fg", 2, sd, 34)
+    gulls(c, ((330, 84, 1), (346, 92, 0), (316, 96, 0), (180, 112, 1), (520, 104, 0)))
+    return c
+
+
+@bg
+def saltmarsh_boss():
+    """The ship graveyard at the turn of the tide: a hull like a cathedral, and weather coming."""
+    c = new()
+    sky(c, "a5sky", 320, 196, 330, 150, wob=.9, seed=52, lo=.0, hi=5.4)
+    n = fbm(c.X * .3 + c.Y * .2, c.Y * 1.5, 46, 17)
+    v = 2.9 - c.Y / 66.0 + (n - .5) * 4.2                       # a shelf of storm overhead
+    c.bands(np.clip(3.4 - v, 0, 4), "a5mid", v > 1.0, .5)
+    e = (v > 1.0) & (v < 1.16); c.fill(e, "a5sky", 4)
+    c.part(ell(320, 186, 30, 30), "a5sky", flat=5, line=None, shadow=0)
+    shafts(c, 210, -.35, 6, seed=9, y1=206, w=(10, 26), gap=54)
+    for x, w_, h_, sd, mr in ((118, 92, 60, 4, 0), (424, 110, 66, 5, 1), (228, 50, 34, 6, 1)):
+        q = hull(w_, h_, "a5far", sd, .02, 0); c.blit(q, x, 210 - h_, mirror=bool(mr))
+    haze(c, "a5sky", 176, 214, 4, .5, 3)
+    sea(c, "a5mid", 206, 250, 31, 2.6, light=320, lw=34)
+    m = (c.Y >= 207) & (c.Y < 240) & (np.abs(c.X - 320) < 46 + (c.Y - 206)) & (noise(c.X * .35, c.Y * 3, 5, 9) > .52); c.fill(m, "a5sky", 5)
+    # the ribs of the great wreck, closing overhead on either side
+    for k, (q, top_, rr) in enumerate(((168, 118, 4), (204, 86, 5.5), (244, 50, 7.5), (292, 6, 10))):
+        for s_ in (-1, 1):
+            X = lambda u: 320 + s_ * u
+            rp, am = ("a5mid", -.12) if k < 2 else ("a5near", -.16)
+            c.part(limb([(X(q - 6), 246 + k * 5, rr), (X(q + 16 + k * 3), 190 - k * 10, rr), (X(q + 6), 130 - k * 24 + 20, rr * .9), (X(q - 26 - k * 6), top_, rr * .6)]), rp, lo=0, line=None, tex=bark(.14, 7, k + 7), amb=am, con=.8)
+            c.line([(X(q - 26 - k * 6) - 1, top_ - 3), (X(q - 24 - k * 6), top_ + 4)], rp, 4, fixed=False, w=2)
+    r = random.Random(31)
+    for y, k, a0, a1 in ((232, 0, 168, 330), (216, 1, 176, 330), (198, 2, 190, 262), (180, 3, 214, 330), (150, 4, 236, 330), (118, 5, 258, 330)):      # the planks still holding
+        for s_ in (-1, 1):
+            b0 = a0 + r.randint(-8, 10)
+            for u in range(b0, a1):
+                t = (u - 168) / 160.0
+                yy = y + int(8 * t * t * (1 - k * .5)) - (0 if u > b0 + 6 else -((u * 7) % 4))
+                wd = 5 + int(4 * t)
+                for j in range(wd):
+                    if u < b0 + 5 and (j * 3 + u) % 4 < 2: continue
+                    l = 3 if j == 0 else (1 if j == wd - 1 else 2)
+                    if _hash(u // 9, j, k) > .82 and 0 < j < wd - 1: l -= 1
+                    c.px(320 + s_ * u, yy + j, "a5near", l)
+            for u in (b0 + 14, b0 + 50): c.px(320 + s_ * u, y + 3, "a5near", 0)
+    h = ground(c, "a5mud", 238, 73, 2.4, wav=3)
+    pools(c, ((320, 300, 190, 17), (92, 278, 70, 6), (556, 276, 66, 6), (150, 344, 90, 8), (520, 342, 90, 8)), "a5mid", "a5mud", 320, 11)
+    m = (c.Y > 286) & (c.Y < 314) & (c.ramp == RID["a5mid"]) & (noise(c.X * .3, c.Y * 3, 5, 4) > .48 + (np.abs(c.X - 320) / 62.0) ** 2 * .5); c.fill(m, "a5sky", 5)
+    for x, y, w_, sd in ((74, 250, 54, 2), (572, 250, 58, 3), (118, 244, 22, 5), (524, 244, 24, 7)):
+        q = rockpile(w_, w_ // 2, "a5near", sd, .02, 4); c.blit(q, x - w_ / 2, y - q.h + 5)
+        for j in range(w_ // 5):        # barnacles
+            c.px(x - w_ * .3 + (j * 7) % (w_ * .6), y - 4 - (j * 5) % (w_ // 4), "bone", 3)
+    # an anchor somebody gave up on
+    q = P(46, 60)
+    for sh in (limb([(24, 8, 2.4), (20, 50, 2.6)], smooth=False), limb([(3, 34, 1), (7, 47, 3), (20, 52, 3.4), (34, 49, 3), (40, 37, 1)]), limb([(12, 14, 1.8), (36, 17, 1.8)], smooth=False), ell(24, 5, 4, 4) - ell(24, 5, 2, 2)):
+        q.part(sh, "a5near", lo=1, hi=3, amb=-.1)
+    q.speckle(q.ramp >= 0, "a5mud", .6, 4, 2); q.ramp[50:] = -1; q.finish(); c.blit(q, 428, 200)
+    pools(c, ((448, 251, 26, 2),), "a5mid", "a5mud", 320, 11)
+    tufts(c, h, "a5near", 3, 5, .16, (3, 9))
+    for x, y, n_, hh, sd in ((60, 252, 20, 38, 1), (590, 252, 20, 42, 3), (186, 244, 8, 22, 4), (396, 243, 6, 16, 6)):
+        reeds(c, x, y, n_, hh, "a5near", 3, sd, 18 if hh > 28 else 8)
+    vignette(c, 1.2)
+    for x, n_, hh, sd in ((2, 36, 88, 41), (640, 36, 92, 42)):
+        reeds(c, x, 366, n_, hh, "a5fg", 2, sd, 36)
+    gulls(c, ((282, 128, 1), (300, 118, 0), (362, 122, 1), (384, 108, 0), (262, 104, 0)))
+    r = random.Random(3)
+    for k in range(60):              # spray on the wind
+        x, y = r.randint(0, W), r.randint(60, 240); c.px(x, y, "a5sky", 5)
+        if k % 3 == 0: c.px(x + 1, y - 1, "a5sky", 4)
     return c
 
 
