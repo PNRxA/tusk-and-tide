@@ -1,0 +1,38 @@
+[
+    // Easy: the first three fights of the act.
+    (id: "a1_two_compies", name: "A Quorum of Two", act: 1, tier: Easy, enemies: ["compy", "compy"]),
+    (id: "a1_spitter", name: "Lone Spitter", act: 1, tier: Easy, enemies: ["spitter"]),
+    (id: "a1_mud_crab", name: "Riverbank Dispute", act: 1, tier: Easy, enemies: ["mud_crab"]),
+    (id: "a1_puff_compy", name: "Mushroom and Friend", act: 1, tier: Easy, enemies: ["spore_puff", "compy"]),
+    (id: "a1_dragonfly", name: "Something Buzzing", act: 1, tier: Easy, enemies: ["dragonfly"]),
+    (id: "a1_thornlings", name: "Hedge Trouble", act: 1, tier: Easy, enemies: ["thornling", "thornling"]),
+    (id: "a1_mossback", name: "In No Hurry", act: 1, tier: Easy, enemies: ["mossback"]),
+    // Normal
+    (id: "a1_compy_pack", name: "Full Quorum", act: 1, tier: Normal, enemies: ["compy", "compy", "compy"]),
+    (id: "a1_stalker", name: "Too Many Ferns", act: 1, tier: Normal, enemies: ["fern_stalker", "thornling"]),
+    (id: "a1_slug", name: "The Bog Moves", act: 1, tier: Normal, enemies: ["bog_slug"]),
+    (id: "a1_slug_puff", name: "Damp Company", act: 1, tier: Normal, enemies: ["spore_puff", "bog_slug"], weight: 6),
+    (id: "a1_thief", name: "Stop, Thief", act: 1, tier: Normal, enemies: ["egg_thief", "compy"]),
+    (id: "a1_cub", name: "Crying in the Ferns", act: 1, tier: Normal, enemies: ["lost_cub", "compy"]),
+    (id: "a1_mother", name: "Do Not Pet", act: 1, tier: Normal, enemies: ["lost_cub", "mother_beardog"], weight: 6),
+    (id: "a1_puffs", name: "Fairy Ring", act: 1, tier: Normal, enemies: ["spore_puff", "spore_puff", "thornling"]),
+    (id: "a1_spitter_compies", name: "Spit and Polish", act: 1, tier: Normal, enemies: ["compy", "compy", "spitter"]),
+    (id: "a1_dragonflies", name: "Low Flying", act: 1, tier: Normal, enemies: ["dragonfly", "dragonfly"]),
+    (id: "a1_crab_moss", name: "Slow Siege", act: 1, tier: Normal, enemies: ["mud_crab", "mossback"], weight: 6),
+    (id: "a1_stalker_spitter", name: "Eyes Front, Claws Behind", act: 1, tier: Normal, enemies: ["spitter", "fern_stalker"], weight: 6),
+    (id: "a1_hedge", name: "The Hedge Advances", act: 1, tier: Normal, enemies: ["thornling", "thornling", "thornling"]),
+    // Elite
+    (id: "a1_boar", name: "The Gorgon Boar", act: 1, tier: Elite, enemies: ["gorgon_boar"]),
+    (id: "a1_twins", name: "Snick & Snack", act: 1, tier: Elite, enemies: ["twin_raptor_a", "twin_raptor_b"]),
+    (id: "a1_amber", name: "What the Sap Kept", act: 1, tier: Elite, enemies: ["amber_golem"]),
+    (id: "a1_matriarch", name: "Matriarch Moss", act: 1, tier: Elite, enemies: ["matriarch_moss"]),
+    // Boss
+    (id: "a1_old_crocodile", name: "Grandfather Mud", act: 1, tier: Boss, enemies: ["old_crocodile"]),
+    (id: "a1_terror_bird", name: "Duchess Phorus", act: 1, tier: Boss, enemies: ["terror_bird"]),
+    (id: "a1_bramble_king", name: "The Bramble King", act: 1, tier: Boss, enemies: ["bramble_king"]),
+    // Event
+    (id: "ev_nest_guard", name: "The Nest's Owner", act: 1, tier: Event, enemies: ["mother_beardog"]),
+    (id: "ev_thief_ring", name: "The Courier's Colleagues", act: 1, tier: Event, enemies: ["egg_thief", "egg_thief"]),
+    (id: "ev_mushroom_court", name: "The Mushroom Court", act: 1, tier: Event, enemies: ["spore_puff", "spore_puff", "spore_puff"]),
+    (id: "ev_amber_wakes", name: "It Was Not Just Amber", act: 1, tier: Event, enemies: ["amber_golem"]),
+]
