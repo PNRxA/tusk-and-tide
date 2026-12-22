@@ -701,6 +701,7 @@ fn read(path: &Path) -> Read {
 mod tests {
     use super::*;
     use tt_core::run::{Run, RunConfig};
+    use tt_core::schema::Pool;
 
     #[test]
     fn survives_damage() {
@@ -945,5 +946,81 @@ mod tests {
         assert!(!after(&fight(6, 1, 40, Tier::Normal)), "another fight");
         assert!(after(&fight(7, 1, 40, Tier::Elite)), "another elite, from its beginning");
         assert!(!after(&view(RoomView::Map, 1)), "over without us");
+    }
+
+    fn scored(seed: &str, score: i32, class: Class) -> GameView {
+        let mut v = over(seed);
+        let RoomView::Over { summary, .. } = &mut v.room else { unreachable!() };
+        (summary.score, summary.players[0].class) = (score, class);
+        v
+    }
+
+    #[test]
+    fn runs_from_before_the_bond_count_towards_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("profile.json");
+        // As the first version of the game wrote it.
+        let run = |class: &str, score: i32| serde_json::json!({ "class": class, "score": score });
+        let old = serde_json::json!({
+            "name": "Pip",
+            "classes": { "Dino": { "runs": 3, "best_score": 300 }, "Seal": { "runs": 1, "best_score": 90 } },
+            "runs": [run("Dino", 300), run("Dino", 120), run("Hyrax", 5)],
+        });
+        fs::write(&path, old.to_string()).unwrap();
+        let mut f = ProfileFile::open(path.clone());
+        let p = &mut f.profile;
+        assert_eq!((p.bond("Dino"), p.bond("Seal"), p.bond("Ptero")), ((2, 420), (0, 90), (0, 0)));
+        // Only once: what comes later is added.
+        p.observe(&[], &scored("NEW", 30, Class::Dino));
+        assert_eq!(p.bond("Dino").1, 450);
+        f.save().unwrap();
+        let f = ProfileFile::open(path);
+        assert_eq!((f.profile.bond("Dino").1, f.profile.last_bond.clone().map(|g| (g.before, g.after))), (450, Some((420, 450))));
+    }
+
+    #[test]
+    fn a_bond_grows_and_unlocks() {
+        let mut p = Profile::default();
+        let db = tt_core::content::content();
+        let locked = db.cards.values().find(|c| c.pool == Pool::Ptero && c.unlock == 1).expect("a card of Bond 1");
+        let neutral = db.cards.values().find(|c| c.pool == Pool::Neutral && c.unlock == 1).expect("a neutral card of Bond 1");
+        assert!(!p.is_unlocked("cards", &locked.id, None) && !p.is_unlocked("cards", &neutral.id, None));
+        assert!(p.is_unlocked("cards", "peck", None));
+        p.observe(&[], &scored("A", bond::thresholds()[0] - 1, Class::Ptero));
+        assert_eq!(p.bond("Ptero").0, 0);
+        p.observe(&[], &scored("B", 1, Class::Ptero));
+        assert_eq!((p.bond("Ptero").0, p.last_bond.as_ref().unwrap().class.as_str()), (1, "Ptero"));
+        // The same run again gains nothing.
+        p.observe(&[], &scored("B", 1, Class::Ptero));
+        assert_eq!(p.bond("Ptero").1, bond::thresholds()[0]);
+        assert!(p.is_unlocked("cards", &locked.id, None) && p.is_unlocked("cards", &neutral.id, None));
+        assert!(!p.is_unlocked("cards", &neutral.id, Some(Class::Dino)), "neutral things go by the picker's class");
+        p.observe(&[], &scored("C", 9999, Class::Ptero));
+        assert!(p.achievements.contains_key("bond_5") && !p.achievements.contains_key("bond_all"));
+        for (i, c) in tt_core::model::CLASSES.into_iter().enumerate() {
+            p.observe(&[], &scored(&format!("D{i}"), 400, c));
+        }
+        assert!(p.achievements.contains_key("bond_all"));
+    }
+
+    #[test]
+    fn feats_of_the_expansion() {
+        let mut p = Profile::default();
+        let shiny = tt_core::content::content().cards.values().find(|c| c.tags.iter().any(|t| t == "shiny")).expect("a shiny card");
+        let shiny = tt_core::compendium::compendium().cards.into_iter().find(|c| c.base.id == shiny.id).unwrap().base;
+        let play = |card: &CardView| GameEvent::CardPlayed { player: 7, unit: 1, card: Box::new(card.clone()), target: None };
+        let at = |region: &str| GameView { region: region.into(), ..view(RoomView::Map, 1) };
+        p.observe(&[GameEvent::CombatStarted { encounter: "x".into(), tier: Tier::Boss }], &at("trench"));
+        p.observe(&vec![play(&shiny); 4], &at("trench"));
+        assert!(!p.achievements.contains_key("shiny_5"));
+        p.observe(&[play(&shiny), GameEvent::CardsDrawn { player: 7, cards: (0..14).collect() }], &at("trench"));
+        assert!(p.achievements.contains_key("shiny_5") && !p.achievements.contains_key("draw_15"));
+        p.observe(&[GameEvent::CardsDrawn { player: 7, cards: vec![1] }, GameEvent::CombatWon], &at("trench"));
+        assert!(p.achievements.contains_key("draw_15") && p.achievements.contains_key("trench_boss"));
+        for (_, id, _) in tt_core::model::REGIONS {
+            assert!(!p.achievements.contains_key("regions"));
+            p.observe(&[], &at(id));
+        }
+        assert!(p.achievements.contains_key("regions"));
     }
 }

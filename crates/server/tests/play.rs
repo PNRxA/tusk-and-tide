@@ -180,6 +180,7 @@ impl Bot {
                 } else {
                     c
                 };
+                let before = self.events.len();
                 self.cmd(c.clone()).await;
                 // Friends' updates look like answers too. A request that is always refused marks the place
                 // where the server is done with our command, and everything before it has been seen.
@@ -198,6 +199,11 @@ impl Bot {
                         }
                         _ => {}
                     }
+                }
+                // Accepted or refused, never swallowed: a card that vanishes without a word would be a bug.
+                if let (Command::PlayCard { card, .. }, false) = (&c, scolded) {
+                    let played = |e: &GameEvent| matches!(e, GameEvent::CardPlayed { player, card: x, .. } if *player == self.id && x.uid == *card);
+                    assert!(self.events[before..].iter().any(played), "{c:?} was neither played nor refused");
                 }
             } else {
                 self.until("an update", |_, m| matches!(m, ServerMsg::Update { .. })).await;
@@ -453,7 +459,8 @@ async fn bad_input_is_survived() {
     let (e, closed) = raw(&s, r#"{"t":"hello","version":999,"shiny":true}"#).await;
     let e = e.unwrap();
     assert!(closed && e["code"] == "version_mismatch" && e["message"].as_str().unwrap().contains("999"), "{e}");
-    for junk in ["", "{", "[]", "null", r#"{"t":"leave_room"}"#, r#"{"t":"hello","version":1,"name":5}"#] {
+    let nameless = format!(r#"{{"t":"hello","version":{PROTOCOL_VERSION},"name":5}}"#);
+    for junk in ["", "{", "[]", "null", r#"{"t":"leave_room"}"#, &nameless] {
         let (e, closed) = raw(&s, junk).await;
         assert!(closed && e.unwrap()["code"] == "bad_hello", "{junk}");
     }
@@ -894,4 +901,187 @@ async fn a_fight_left_to_the_fallen_goes_on() {
     b.in_run().await;
     let before = turn(b.v()).expect("still in the fight");
     b.wait_for("the next rounds", |v| turn(v).is_none_or(|t| t > before + 1)).await;
+}
+
+/// Every accepted play says so, for every class, however odd the moment.
+#[test]
+fn an_accepted_card_is_always_reported() {
+    use rand::SeedableRng;
+    use tt_core::{bot, model::CLASSES, run::*};
+    let plays: Vec<_> = CLASSES
+        .into_iter()
+        .map(|class| {
+            std::thread::spawn(move || {
+                let (mut plays, mut refused) = (0, 0);
+                for seed in 0..4 {
+                    let mut run = Run::new(RunConfig { code: "ABCDE".into(), seed: format!("PLAYS{seed}"), extinction: 0, daily: false });
+                    let mut rng = SeedableRng::seed_from_u64(seed);
+                    run.add_player(1, "One", class);
+                    run.dev_boost(1, 300, 2);
+                    for _ in 0..700 {
+                        if run.is_over() {
+                            break;
+                        }
+                        let cmd = bot::greedy(&run, 1, &mut rng);
+                        let card = if let Command::PlayCard { card, .. } = cmd { Some(card) } else { None };
+                        match (run.apply(1, cmd), card) {
+                            (Ok(ev), Some(uid)) => {
+                                plays += 1;
+                                let said = |e: &GameEvent| matches!(e, GameEvent::CardPlayed { player: 1, card, .. } if card.uid == uid);
+                                assert!(ev.iter().any(said), "{class:?}, seed {seed}: card {uid} played in silence");
+                            }
+                            (Err(_), Some(_)) => refused += 1,
+                            _ => {}
+                        }
+                    }
+                }
+                (class, plays, refused)
+            })
+        })
+        .collect();
+    for t in plays {
+        let (class, plays, refused) = t.join().unwrap();
+        println!("{class:?}: {plays} plays, {refused} refused");
+        assert!(plays > 200);
+    }
+}
+
+// ------------------------------------------------------------- daily and bond
+
+type Board = (Vec<DailyEntry>, Vec<DailyEntry>, Option<DailyEntry>);
+
+impl Bot {
+    /// Start today's climb; returns its room and date.
+    async fn daily(&mut self, class: Class) -> (String, String) {
+        self.lobby = None;
+        self.send(ClientMsg::CreateRoom { class, extinction: 7, seed: None, public: false, daily: true, bond: 0 }).await;
+        self.until("lobby", |b, _| b.lobby.is_some()).await;
+        self.ready().await;
+        self.in_run().await;
+        (self.v().code.clone(), self.v().seed.strip_prefix("DAILY-").unwrap().to_string())
+    }
+    /// End the run the quick way: never play a card.
+    async fn lose(&mut self) {
+        while !matches!(self.v().room, RoomView::Over { .. }) {
+            match self.think() {
+                Some(Command::PlayCard { .. }) => self.cmd(Command::EndTurn { ready: true }).await,
+                Some(c) => self.cmd(c).await,
+                None => {}
+            }
+            self.until("an update", |_, m| matches!(m, ServerMsg::Update { .. })).await;
+        }
+    }
+    async fn board(&mut self, date: &str) -> Board {
+        self.send(ClientMsg::GetDaily { date: date.into() }).await;
+        self.until("the board", |_, m| matches!(m, ServerMsg::Daily { .. })).await;
+        let Some(ServerMsg::Daily { solo, party, mine, .. }) = self.log.pop() else { unreachable!() };
+        (solo, party, mine)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_daily_climb_is_ranked_once_and_remembered() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(fast(on_disk(dir.path())));
+    let mut a = Bot::new(&s, "[b]Ann").await;
+    let (_, date) = a.daily(Class::Ptero).await;
+    assert_eq!(a.board(&date).await, (vec![], vec![], None));
+    a.lose().await;
+    let (solo, party, mine) = a.board(&date).await;
+    let RoomView::Over { summary, .. } = a.v().room.clone() else { unreachable!() };
+    assert_eq!((solo.len(), party.len(), solo[0].rank, solo[0].score, solo[0].floors), (1, 0, 1, summary.score, summary.floors));
+    assert_eq!(solo[0].players, [DailyPlayer { name: "bAnn".into(), class: Class::Ptero }]);
+    assert_eq!(mine.as_ref(), Some(&solo[0]));
+
+    // Walking away and coming back does not make a new person, so the second attempt does not count.
+    a.send(ClientMsg::LeaveRoom).await;
+    a.until("left", |_, m| matches!(m, ServerMsg::Left)).await;
+    let token = a.token.clone();
+    a.ws.close(None).await.unwrap();
+    while a.recv().await.is_some() {}
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let mut a = Bot::with_token(&s, "Ann", Some(token.clone())).await;
+    assert_eq!(a.token, token);
+    a.daily(Class::Dino).await;
+    a.lose().await;
+    assert_eq!(a.board(&date).await, (solo.clone(), vec![], mine.clone()));
+
+    // A friend who helped and left makes it a party's climb. Ann has had her turn: it counts for Ben.
+    let mut b = Bot::new(&s, "Ben").await;
+    let (code, _) = b.daily(Class::Seal).await;
+    let mut c = Bot::join(&s, "Cat", Class::Hyrax, &code).await;
+    c.send(ClientMsg::LeaveRoom).await;
+    c.until("left", |_, m| matches!(m, ServerMsg::Left)).await;
+    b.wait_for("Cat to go", |v| v.players.len() == 1).await;
+    b.lose().await;
+    let (now, party, his) = b.board("").await;
+    assert_eq!((now.len(), party.len()), (1, 1));
+    assert_eq!(party[0].players.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Ben", "Cat"]);
+    assert_eq!(his.as_ref(), Some(&party[0]));
+    assert_eq!(c.board(&date).await.2, None, "leaving is not finishing");
+
+    // Not a day, and not too often.
+    c.send(ClientMsg::GetDaily { date: "../rooms/ABCDE".into() }).await;
+    c.error("bad_date").await;
+    for _ in 0..10 {
+        c.send(ClientMsg::GetDaily { date: date.clone() }).await;
+    }
+    c.error("rate_limited").await;
+
+    // On disk without tokens, and back after a restart.
+    stop(s).await;
+    let file = std::fs::read_to_string(dir.path().join(format!("daily/{date}.json"))).unwrap();
+    assert!(!file.contains(&token));
+    let s = server(fast(on_disk(dir.path())));
+    let mut a = Bot::with_token(&s, "Ann", Some(token)).await;
+    assert_eq!(a.board(&date).await, (solo, party, mine));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_leaderboard_at_home_or_for_boosted_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = server(fast(Config::embedded(dir.path().into())));
+    let mut a = Bot::new(&home, "Ann").await;
+    a.send(ClientMsg::GetDaily { date: String::new() }).await;
+    a.error("not_offered").await;
+    let (_, _) = a.daily(Class::Dino).await;
+    a.lose().await;
+    assert!(!dir.path().join("daily").exists());
+
+    let s = server(fast(Config { dev_boost: Some("hp=1".parse().unwrap()), ..Config::default() }));
+    let mut b = Bot::new(&s, "Ben").await;
+    let (_, date) = b.daily(Class::Dino).await;
+    b.lose().await;
+    assert_eq!(b.board(&date).await, (vec![], vec![], None));
+}
+
+/// The Bond that clients bring along reaches the rules, within its bounds, and survives a restart.
+#[tokio::test(flavor = "multi_thread")]
+async fn bond_reaches_the_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(fast(on_disk(dir.path())));
+    let mut a = Bot::new(&s, "Ann").await;
+    a.send(ClientMsg::CreateRoom { class: Class::Dino, extinction: 0, seed: None, public: true, daily: false, bond: 4 }).await;
+    a.until("lobby", |b, _| b.lobby.is_some()).await;
+    let code = a.lobby.as_ref().unwrap().code.clone();
+    a.send(ClientMsg::SetClass { class: Class::Ptero, bond: -3 }).await;
+    a.until("the class", |b, _| b.lobby.as_ref().is_some_and(|l| l.players[0].class == Class::Ptero)).await;
+    let mut b = Bot::new(&s, "Ben").await;
+    b.send(ClientMsg::QuickPlay { class: Class::Seal, bond: 2 }).await;
+    b.until("lobby", |b, _| b.lobby.is_some()).await;
+    // An older kind of message without a Bond means everything.
+    let mut c = Bot::new(&s, "Cat").await;
+    c.ws.send(Message::text(format!(r#"{{"t":"join_room","code":"{code}","class":"Dino"}}"#))).await.unwrap();
+    c.until("lobby", |b, _| b.lobby.is_some()).await;
+    for x in [&mut a, &mut b, &mut c] {
+        x.ready().await;
+    }
+    a.in_run().await;
+    let mut d = Bot::new(&s, "Dan").await;
+    d.send(ClientMsg::JoinRoom { code: code.clone(), class: Class::Hyrax, bond: 99 }).await;
+    d.in_run().await;
+    stop(s).await;
+    let file: Value = serde_json::from_slice(&std::fs::read(dir.path().join(format!("rooms/{code}.json"))).unwrap()).unwrap();
+    let bonds = |v: &Value| v.as_array().unwrap().iter().map(|p| p["bond"].as_i64().unwrap()).collect::<Vec<_>>();
+    assert_eq!((bonds(&file["run"]["players"]), bonds(&file["header"]["seats"])), (vec![0, 2, 5, 5], vec![0, 2, 5, 5]));
 }
