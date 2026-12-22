@@ -1,0 +1,194 @@
+class_name CardView
+extends Control
+## One card. `CardView.make(card)` is 78x108, `make(card, 2)` is 156x216 with larger text,
+## `make(card, 1, true)` is the compact version: title and art only (78x61).
+## Set `hover_preview` for the double-size preview with keyword help on hover.
+
+signal pressed(view: CardView)
+signal hover_changed(view: CardView, on: bool)
+
+var card := {}
+var k := 1
+var compact := false
+var hover_preview := false
+var selected := false: set = set_selected
+var hovered := false
+## Halo colour; transparent for none.
+var glow := Color.TRANSPARENT: set = set_glow
+
+var _glow: TextureRect
+var _root: Control
+var _shade: ColorRect
+
+static func make(c: Dictionary, scale_ := 1, compact_ := false) -> CardView:
+	var v := CardView.new()
+	v.k = scale_
+	v.compact = compact_
+	v.set_card(c)
+	return v
+
+## The card's back.
+static func back() -> TextureRect:
+	return Ui.icon(Assets.tex("cards/frames/back.png"))
+
+func _init() -> void:
+	mouse_entered.connect(_hover.bind(true))
+	mouse_exited.connect(_hover.bind(false))
+	focus_mode = FOCUS_NONE
+
+func base_size() -> Vector2:
+	return Vector2(78, 61 if compact else 108) * k
+
+func set_card(c: Dictionary) -> void:
+	card = c
+	custom_minimum_size = base_size()
+	size = base_size()
+	pivot_offset = (base_size() / 2).round()
+	if _root:
+		_root.queue_free()
+	_root = Control.new()
+	_root.mouse_filter = MOUSE_FILTER_IGNORE
+	_root.size = base_size()
+	add_child(_root)
+	move_child(_root, 0 if _glow == null else 1)
+	_build()
+
+func set_glow(c: Color) -> void:
+	glow = c
+	if _glow == null:
+		if c.a == 0.0:
+			return
+		_glow = Ui.icon(Assets.tex("cards/frames/glow.png"), Vector2(90, 120) * k)
+		_glow.stretch_mode = TextureRect.STRETCH_SCALE
+		_glow.position = Vector2(-6, -6) * k
+		add_child(_glow)
+		move_child(_glow, 0)
+	_glow.visible = c.a > 0.0
+	_glow.modulate = c
+
+func set_selected(on: bool) -> void:
+	selected = on
+	glow = Pal.GOLD if on else Color.TRANSPARENT
+
+## Grey out (unplayable, sold...).
+func set_dim(on: bool) -> void:
+	_root.modulate = Color(0.62, 0.6, 0.7) if on else Color.WHITE
+
+func _hover(on: bool) -> void:
+	hovered = on
+	hover_changed.emit(self, on)
+	if hover_preview:
+		if on:
+			Audio.sfx("card_hover")
+			Ui.preview(card, get_global_rect(), self)
+		else:
+			Ui.hide_preview(self)
+
+func _exit_tree() -> void:
+	if hover_preview:
+		Ui.hide_preview(self)
+
+func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		pressed.emit(self)
+
+func _add(tex: Texture2D, pos: Vector2, size_: Vector2) -> TextureRect:
+	var t := Ui.icon(tex, size_ * k)
+	t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.position = pos * k
+	_root.add_child(t)
+	return t
+
+func _text(s: String, style: String, color: Color, rect: Rect2, outline := 0) -> Label:
+	var l := Ui.label(s, style, color, outline)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter = MOUSE_FILTER_IGNORE
+	l.clip_text = true
+	l.position = rect.position
+	l.size = rect.size
+	_root.add_child(l)
+	return l
+
+func _build() -> void:
+	var pool := str(card.get("pool", "Neutral")).to_lower()
+	var kind := str(card.get("kind", "Skill")).to_lower()
+	if pool in ["status", "curse"]:
+		kind = pool
+	_add(Assets.card(card.get("id", "")), Vector2(6, 17), Vector2(66, 40))
+	var fr := _add(Assets.frame(pool, kind), Vector2.ZERO, Vector2(78, 108))
+	if compact:
+		var at := AtlasTexture.new()
+		at.atlas = fr.texture
+		at.region = Rect2(0, 0, 78, 61)
+		fr.texture = at
+		fr.custom_minimum_size = Vector2(78, 61) * k
+		fr.size = fr.custom_minimum_size
+	var up := int(card.get("upgrades", 0)) > 0
+	var cost := int(card.get("cost", -2))
+	var name_color := Pal.GREEN if up else Pal.WHITE
+	var left := 20 if cost != -2 else 10
+	# Long names lean on the narrower font first, then lose their end; the big card has them in full.
+	var title: String = card.get("name", "?")
+	var style := "small"
+	if k > 1:
+		style = "title"
+		for s in ["title", "text", "small"]:
+			style = s
+			if Ui.font(s).get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.font_size(s)).x <= (74 - left) * k:
+				break
+	var l := _text(title, style, name_color, Rect2(left * k, 3 * k, (75 - left) * k, 12 * k))
+	if l.get_theme_font("font").get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.font_size(style)).x > l.size.x:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if cost != -2:
+		_add(Assets.energy(pool), Vector2.ZERO, Vector2(19, 19))
+		var base := int(card.get("base_cost", cost))
+		var color := Pal.WHITE if cost == base else (Pal.GREEN if cost < base else Pal.RED_LIGHT)
+		_text("X" if cost == -1 else str(cost), "title" if k == 1 else "huge", color, Rect2(k, 0, 20 * k, 18 * k), 2 * k).clip_text = false
+	_add(Assets.tex("cards/frames/gem_%s.png" % str(card.get("rarity", "common")).to_lower()), Vector2(34, 12), Vector2(11, 11))
+	if compact:
+		return
+	var tags := [str(card.get("kind", ""))]
+	for t in card.get("tags", []):
+		tags.append(str(t).capitalize())
+	var line := " - ".join(tags)
+	var st := "small" if k == 1 else "text"
+	var w: float = Ui.font(st).get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.font_size(st)).x + 14 * k
+	w = minf(76 * k, ceilf(w / (2.0 * k)) * 2 * k)
+	var plate := NinePatchRect.new()
+	plate.texture = Assets.tex("cards/frames/plate_%s.png" % kind)
+	plate.patch_margin_left = 8
+	plate.patch_margin_right = 8
+	plate.size = Vector2(w / k, 10)
+	plate.scale = Vector2(k, k)
+	plate.position = Vector2(39 * k - w / 2, 53 * k)
+	plate.mouse_filter = MOUSE_FILTER_IGNORE
+	_root.add_child(plate)
+	_text(line, st, Pal.WHITE, Rect2(plate.position.x, 53 * k, w, 10 * k))
+	var r := Ui.rich("[center]%s[/center]" % card.get("text", ""), st, Pal.TEXT)
+	r.position = Vector2(5, 64) * k
+	r.size = Vector2(68, 39) * k
+	r.custom_minimum_size = r.size
+	r.fit_content = false
+	r.clip_contents = true
+	r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_root.add_child(r)
+	_fit(r, st)
+
+## Tighten the lines until the text fits; if it still does not, show the start.
+func _fit(r: RichTextLabel, st: String) -> void:
+	if not r.is_inside_tree():
+		await r.ready
+	var h := r.size.y
+	var steps := [1, 0, -1, -2, -3] if st == "small" else [1, 0, -1, -2, -3]
+	for s in steps:
+		r.add_theme_constant_override("line_separation", s)
+		if r.get_content_height() <= h:
+			return
+	if st == "text":
+		for f in ["normal_font", "bold_font", "italics_font"]:
+			r.add_theme_font_override(f, Ui.font("small"))
+			r.add_theme_font_size_override(f + "_size", 8)
+		r.add_theme_constant_override("line_separation", 1)
+		return
+	r.vertical_alignment = VERTICAL_ALIGNMENT_TOP

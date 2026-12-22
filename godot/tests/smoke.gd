@@ -103,7 +103,14 @@ func _finish() -> void:
 	quit(0)
 
 func _check_content() -> void:
-	pass
+	for section in ["cards", "relics", "potions", "enemies", "statuses", "keywords", "events", "twists"]:
+		var all := TtContent.all(section)
+		_check(all.size() > 0 and all.size() == TtContent.count(section), section + " listed")
+		print(section, ": ", all.size())
+	_check(TtContent.find("cards", "bite").base.name == "Bite", "find a card")
+	_check(TtContent.find("relics", "amber_heart").relic.text != "", "find a relic")
+	_check(TtContent.find("enemies", "compy").moves.size() > 0, "find an enemy")
+	_check(TtContent.find("cards", "nope").is_empty(), "unknown card")
 
 func _check(ok: bool, what: String) -> void:
 	if not ok:
