@@ -8,7 +8,7 @@ var friend: TtClient
 var heard := []	# what the friend's client said, in order
 
 func _initialize() -> void:
-	create_timer(40.0).timeout.connect(func() -> void: _fail("timed out; heard %s" % [heard]))
+	create_timer(50.0).timeout.connect(func() -> void: _fail("timed out; heard %s" % [heard]))
 	_run.call_deferred()
 
 func _run() -> void:
@@ -82,11 +82,58 @@ func _run() -> void:
 	_check(TtClient.local_save().is_empty(), "no Continue for somebody else's run")
 
 	friend.disconnect_from_server()
+	await _modes()
 	TtClient.forget_local_save()
 	host.free()
 	friend.free()
 	print("NET API OK")
 	quit(0)
+
+## Rooms with rules, and what a player brings.
+func _modes() -> void:
+	var refused := []
+	host.error.connect(func(e: String, _m: String) -> void: refused.append(e))
+	_check(not host.play_solo_with("Dino", {"mode": "Chess"}), "no such mode")
+	await _until(func() -> bool: return refused == ["bad_mode"], "saying so")
+	_check(host.play_solo_with("Mammoth", {"mode": "Weekly", "extinction": 14}), "a weekly climb without a network")
+	await _until(func() -> bool: return not host.view().is_empty(), "the week")
+	var week := TtProfile.weekly()
+	var v := host.view()
+	_check(v.mode == "Weekly" and v.seed == week.seed and v.extinction == week.extinction and v.twists == week.modifiers, "as the profile said")
+	host.request_weekly()
+	await _until(func() -> bool: return "not_offered" in refused, "no board at home")
+
+	_check(host.start_local(true), "a room for friends")
+	host.create_room_with("Dino", {"mode": "Custom", "modifiers": ["nope"], "extinction": 2.0, "endless": true})
+	await _until(func() -> bool: return not host.lobby().is_empty() and host.lobby().mode == "Custom", "a custom lobby")
+	var l := host.lobby()
+	_check(l.extinction == 2 and l.endless and l.modifiers.is_empty() and l.score_pct == 100 and l.players[0].loadout == TtProfile.loadout("Dino"), "its rules")
+	friend.connect_to("ws://localhost:%d" % host.lan_info().port, "Friend")
+	friend.join_room(l.code, "Seal")
+	await _until(func() -> bool: return friend.room_code() == l.code, "a friend in it")
+	var some: Array = week.modifiers.map(func(m: Dictionary) -> String: return m.id)
+	host.set_rules(some, false, "again")
+	await _until(func() -> bool: return friend.lobby().modifiers.size() == some.size(), "the new rules")
+	_check(friend.lobby().seed == "AGAIN" and not friend.lobby().endless and friend.lobby().score_pct == TtProfile.score_pct(some), "the same for everybody")
+	heard.clear()
+	friend.set_rules([])
+	await _until(func() -> bool: return "error not_host" in heard, "a refusal")
+	# Changed after the room was made: the run has to know.
+	TtProfile.set_keepsake("Dino", false)
+	await create_timer(0.7).timeout
+	host.set_ready(true)
+	friend.set_ready(true)
+	await _until(func() -> bool: return not host.view().is_empty() and not friend.view().is_empty(), "a custom run")
+	_check(not host.view().me.story.keepsake and friend.view().me.story.keepsake and host.view().seed == "AGAIN", "what each of us brought")
+	TtProfile.set_keepsake("Dino", true)
+	refused.clear()
+	host.vote_rest()
+	host.vote_toll(0)
+	await _until(func() -> bool: return refused.count("not_now") == 2, "no crossroads here")
+	friend.disconnect_from_server()
+	host.leave_room()
+	await _until(func() -> bool: return host.room_code() == "", "the end")
+	host.disconnect_from_server()
 
 func _until(done: Callable, what: String) -> void:
 	var end := Time.get_ticks_msec() + 15000

@@ -10,7 +10,7 @@ struct Book {
     index: HashMap<(&'static str, String), usize>,
 }
 
-const SECTIONS: [&str; 8] = ["cards", "relics", "potions", "enemies", "statuses", "keywords", "events", "twists"];
+const SECTIONS: [&str; 10] = ["cards", "relics", "potions", "enemies", "statuses", "keywords", "events", "modifiers", "loadouts", "stories"];
 
 fn book() -> &'static Book {
     static BOOK: OnceLock<Book> = OnceLock::new();
@@ -20,7 +20,7 @@ fn book() -> &'static Book {
         for section in SECTIONS {
             for (i, e) in all[section].as_array().into_iter().flatten().enumerate() {
                 // Entries that wrap a view carry the id inside it.
-                let id = ["/id", "/base/id", "/relic/id", "/potion/id", "/name"].iter().find_map(|p| e.pointer(p)?.as_str());
+                let id = ["/id", "/base/id", "/relic/id", "/potion/id"].iter().find_map(|p| e.pointer(p)?.as_str());
                 index.insert((section, id.unwrap_or_default().to_string()), i);
             }
         }
@@ -28,7 +28,12 @@ fn book() -> &'static Book {
     })
 }
 
-/// Every card, relic, potion, enemy, status, keyword and event in the game. All functions are static.
+/// The entries of a section as they are.
+pub fn entries(section: &str) -> &'static [Value] {
+    book().all.get(section).and_then(Value::as_array).map_or(&[], Vec::as_slice)
+}
+
+/// Every card, relic, potion, enemy, status, keyword, event, modifier, loadout and story in the game. All functions are static.
 #[derive(GodotClass)]
 #[class(no_init, base=RefCounted)]
 pub struct TtContent {
@@ -37,7 +42,8 @@ pub struct TtContent {
 
 #[godot_api]
 impl TtContent {
-    /// All entries of a section, sorted by id: cards, relics, potions, enemies, statuses, keywords, events, twists.
+    /// All entries of a section, sorted by id: cards, relics, potions, enemies, statuses, keywords, events, modifiers,
+    /// loadouts, stories.
     /// Builds a fresh Array each time, so keep it.
     #[func]
     fn all(section: GString) -> VarArray {

@@ -3,6 +3,7 @@ use crate::{
     convert::{dict_of, from_variant, to_array, to_dict},
     lan::{Announcer, Listener, Notice},
     net::{Event, Link, normalise_url},
+    profile::News,
     profile_api as profile,
 };
 use godot::prelude::*;
@@ -19,10 +20,51 @@ use tt_server::{DEFAULT_PORT, Embedded};
 const LOCAL: &str = "local";
 
 pub fn parse_class(s: &str) -> Option<Class> {
-    [("dino", Class::Dino), ("seal", Class::Seal), ("hyrax", Class::Hyrax), ("ptero", Class::Ptero)]
+    [("dino", Class::Dino), ("seal", Class::Seal), ("hyrax", Class::Hyrax), ("ptero", Class::Ptero), ("mammoth", Class::Mammoth)]
         .into_iter()
         .find(|(n, _)| s.eq_ignore_ascii_case(n))
         .map(|(_, c)| c)
+}
+
+/// "weekly" -> `Weekly`.
+pub fn parse_mode(s: &str) -> Option<Mode> {
+    [("standard", Mode::Standard), ("daily", Mode::Daily), ("weekly", Mode::Weekly), ("custom", Mode::Custom), ("endless", Mode::Endless)]
+        .into_iter()
+        .find(|(n, _)| s.eq_ignore_ascii_case(n))
+        .map(|(_, m)| m)
+}
+
+/// The host's choices for a new room; what is missing or of the wrong kind stays at its default.
+#[derive(Debug, Default, PartialEq)]
+struct Options {
+    mode: Mode,
+    extinction: i32,
+    seed: Option<String>,
+    public: bool,
+    modifiers: Vec<String>,
+    endless: bool,
+}
+impl Options {
+    /// `None` = there is no such mode.
+    fn read(v: &Value) -> Option<Options> {
+        Some(Options {
+            mode: match &v["mode"] {
+                Value::Null => Mode::Standard,
+                m => parse_mode(m.as_str()?)?,
+            },
+            extinction: v["extinction"].as_f64().unwrap_or(0.0) as i32,
+            seed: seed_of(v["seed"].as_str().unwrap_or("")),
+            public: v["public"].as_bool().unwrap_or(false),
+            modifiers: strings(&v["modifiers"]),
+            endless: v["endless"].as_bool().unwrap_or(false),
+        })
+    }
+}
+fn seed_of(s: &str) -> Option<String> {
+    Some(s.to_string()).filter(|s| !s.trim().is_empty())
+}
+pub fn strings(v: &Value) -> Vec<String> {
+    v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect()
 }
 
 /// "hyrax" -> "Hyrax"; unknown names pass through.
@@ -63,8 +105,11 @@ pub struct TtClient {
     giving_up: bool,
     /// `leave_room` was called and not answered yet.
     leaving: bool,
-    /// Class and Bond the server last heard from us.
-    told: Option<(Class, i32)>,
+    /// What the server last heard about us: class, Bond, loadout, story.
+    told: Option<Climber>,
+    /// Class of our seat in the lobby we are in.
+    seat: Option<Class>,
+    since_look: f64,
     since_save: f64,
     /// Tells the network about our game, while it is open to it.
     announcer: Option<Announcer>,
@@ -95,6 +140,12 @@ impl INode for TtClient {
         if let Some(games) = self.listener.as_ref().and_then(|l| l.rx.try_iter().last()) {
             let games: VarArray = games.iter().map(|g| dict_of(g).to_variant()).collect();
             self.signals().lan_games().emit(&games);
+        }
+        // The loadout or the colours may be changed on any screen while the lobby waits.
+        self.since_look += delta;
+        if self.since_look > 0.1 {
+            self.since_look = 0.0;
+            self.introduce();
         }
         self.since_save += delta;
         if self.since_save > 5.0 {
@@ -175,7 +226,7 @@ impl TtClient {
 
     fn message(&mut self, json: &Value, typed: Option<ServerMsg>) {
         let tag = json["t"].as_str().unwrap_or("");
-        if self.giving_up && !matches!(tag, "left" | "error" | "rooms" | "daily") {
+        if self.giving_up && !matches!(tag, "left" | "error" | "rooms" | "daily" | "weekly") {
             return; // the last words of a room nobody wants to see
         }
         match tag {
@@ -184,13 +235,8 @@ impl TtClient {
                 self.lobby = dict(&json["lobby"]);
                 self.code = json["lobby"]["code"].as_str().unwrap_or("").into();
                 if let Some(ServerMsg::Lobby { lobby }) = typed {
-                    let seat = lobby.players.iter().find(|p| i64::from(p.id) == self.player).map(|p| p.class);
-                    if let Some(class) = seat {
-                        let bond = bond_with(class);
-                        if must_tell_bond(self.told, class, bond) {
-                            self.send(ClientMsg::SetClass { class, bond });
-                        }
-                    }
+                    self.seat = lobby.players.iter().find(|p| i64::from(p.id) == self.player).map(|p| p.class);
+                    self.introduce();
                     self.announce(Some(Notice {
                         port: self.lan_port(),
                         host: lobby.players.iter().find(|p| p.id == lobby.host).map(|p| p.name.clone()).unwrap_or_default(),
@@ -201,6 +247,7 @@ impl TtClient {
                         extinction: lobby.extinction,
                         started: false,
                         daily: lobby.daily,
+                        mode: lobby.mode,
                     }));
                 }
                 let d = self.lobby.clone();
@@ -208,11 +255,12 @@ impl TtClient {
             }
             "update" => {
                 self.lobby = VarDictionary::new();
+                self.seat = None;
                 self.view = dict(&json["view"]);
                 self.code = json["view"]["code"].as_str().unwrap_or("").into();
                 let (events, view) = (array(&json["events"]), self.view.clone());
                 // The profile learns first, so that a results screen already shows this run.
-                let (mut earned, mut bond) = (vec![], None);
+                let (mut earned, mut bond, mut news) = (vec![], None, News::default());
                 if let Some(ServerMsg::Update { events, view, .. }) = typed {
                     let me = view.players.iter().find(|p| p.id == view.me.id);
                     let notice = me.map(|me| Notice {
@@ -224,16 +272,17 @@ impl TtClient {
                         floor: view.floor,
                         extinction: view.extinction,
                         started: true,
-                        daily: view.seed.starts_with("DAILY-"),
+                        daily: view.mode == Mode::Daily,
+                        mode: view.mode,
                     });
                     // Nothing about our class is on its way during a run, so what it shows is what the server has.
-                    self.told = self.told.filter(|(c, _)| me.is_some_and(|me| me.class == *c));
+                    self.told = self.told.take().filter(|t| me.is_some_and(|me| me.class == t.class));
                     // Nobody can join a run that is over.
                     self.announce(notice.filter(|_| !matches!(view.room, RoomView::Over { .. })));
-                    let runs = profile::with(|p| p.lifetime.runs);
                     earned = profile::with(|p| p.observe(&events, &view).into_iter().map(|a| profile::achievement_dict(a, p)).collect::<Vec<_>>());
-                    bond = profile::with(|p| (p.lifetime.runs > runs).then(|| profile::bond_dict(p)));
-                    if !earned.is_empty() || matches!(view.room, RoomView::Over { .. }) {
+                    news = profile::with(|p| std::mem::take(&mut p.news));
+                    bond = news.run.then(|| profile::with(|p| profile::bond_dict(p)));
+                    if !earned.is_empty() || news != News::default() || matches!(view.room, RoomView::Over { .. }) {
                         profile::save();
                     }
                 }
@@ -241,11 +290,24 @@ impl TtClient {
                 if let Some(b) = bond.filter(|b| !b.is_empty()) {
                     self.signals().bond_gained().emit(&b);
                 }
+                for c in &news.chapters {
+                    self.signals().story_advanced().emit(&dict_of(c));
+                }
+                if news.morning {
+                    self.signals().morning_opened().emit();
+                }
+                for r in &news.records {
+                    self.signals().record_set().emit(&dict_of(r));
+                }
+                if let Some(by) = &news.endless {
+                    self.signals().endless_opened().emit(&dict_of(by));
+                }
                 for a in earned {
                     self.signals().achievement_unlocked().emit(&a);
                 }
             }
             "daily" => self.signals().daily_board().emit(&dict(json)),
+            "weekly" => self.signals().weekly_board().emit(&dict(json)),
             "rooms" => self.signals().rooms().emit(&array(&json["rooms"])),
             "chat" => self.signals().chat().emit(int(&json["from"]), &string(&json["name"]), &string(&json["text"])),
             "emote" => self.signals().emote().emit(int(&json["from"]), &string(&json["emote"])),
@@ -266,6 +328,7 @@ impl TtClient {
         self.announce(None);
         self.lobby = VarDictionary::new();
         self.view = VarDictionary::new();
+        self.seat = None;
         self.code.clear();
     }
 
@@ -277,7 +340,7 @@ impl TtClient {
     fn send(&mut self, m: ClientMsg) {
         match (self.state, &self.link) {
             (State::Online, Some(l)) => {
-                self.told = class_and_bond(&m).or(self.told);
+                self.told = introduction(&m).or(self.told.take());
                 l.send(m);
             }
             (State::Connecting, Some(_)) if !matches!(m, ClientMsg::Cmd { .. }) => self.queued.push(m),
@@ -289,11 +352,56 @@ impl TtClient {
         self.send(ClientMsg::Cmd { cmd });
     }
 
-    fn with_class(&mut self, class: &GString, f: impl FnOnce(Class, i32) -> ClientMsg) {
+    fn with_class(&mut self, class: &GString, f: impl FnOnce(Climber) -> ClientMsg) {
         match parse_class(&class.to_string()) {
-            Some(c) => self.send(f(c, bond_with(c))),
-            None => self.fail("bad_class", "Choose Dino, Seal, Hyrax or Ptero."),
+            Some(c) => self.send(f(profile::with(|p| p.climber(c)))),
+            None => self.fail("bad_class", BAD_CLASS),
         }
+    }
+
+    /// In a lobby, tell the server what has changed about us since it last heard.
+    fn introduce(&mut self) {
+        let Some(seat) = self.seat.filter(|_| self.state == State::Online && !self.giving_up && !self.leaving) else { return };
+        let me = profile::with(|p| p.climber(seat));
+        if must_introduce(self.told.as_ref(), &me) {
+            self.send(set_class(me));
+        }
+    }
+
+    fn create(&mut self, class: &GString, o: Options) {
+        self.with_class(class, |Climber { class, bond, loadout, story }| ClientMsg::CreateRoom {
+            class,
+            extinction: o.extinction,
+            seed: o.seed,
+            public: o.public,
+            mode: o.mode,
+            modifiers: o.modifiers,
+            endless: o.endless,
+            bond,
+            loadout,
+            story,
+        });
+    }
+    fn options(&mut self, v: &VarDictionary) -> Option<Options> {
+        let o = Options::read(&from_variant(&v.to_variant()));
+        if o.is_none() {
+            self.fail("bad_mode", "Choose Standard, Daily, Weekly, Custom or Endless.");
+        }
+        o
+    }
+    fn solo(&mut self, class: &GString, o: Options) -> bool {
+        if parse_class(&class.to_string()).is_none() {
+            self.fail("bad_class", BAD_CLASS);
+            return false;
+        }
+        self.close();
+        Self::forget_local_save();
+        let ok = self.start_local(false);
+        if ok {
+            self.create(class, o);
+            self.set_ready(true);
+        }
+        ok
     }
 
     fn close(&mut self) {
@@ -328,22 +436,25 @@ impl TtClient {
     }
 }
 
-fn bond_with(class: Class) -> i32 {
-    profile::with(|p| p.bond(crate::profile::class_key(class)).0)
+const BAD_CLASS: &str = "Choose Dino, Seal, Hyrax, Ptero or Mammoth.";
+
+fn set_class(c: Climber) -> ClientMsg {
+    ClientMsg::SetClass { class: c.class, bond: c.bond, loadout: c.loadout, story: c.story }
 }
-fn class_and_bond(m: &ClientMsg) -> Option<(Class, i32)> {
+fn introduction(m: &ClientMsg) -> Option<Climber> {
     match m {
-        ClientMsg::CreateRoom { class, bond, .. }
-        | ClientMsg::JoinRoom { class, bond, .. }
-        | ClientMsg::QuickPlay { class, bond }
-        | ClientMsg::SetClass { class, bond } => Some((*class, *bond)),
+        ClientMsg::CreateRoom { class, bond, loadout, story, .. }
+        | ClientMsg::JoinRoom { class, bond, loadout, story, .. }
+        | ClientMsg::QuickPlay { class, bond, loadout, story }
+        | ClientMsg::SetClass { class, bond, loadout, story } => Some(Climber { class: *class, bond: *bond, loadout: loadout.clone(), story: story.clone() }),
         _ => None,
     }
 }
-/// Back in the lobby after a run the Bond may have grown, and the next run should offer what was just unlocked.
-/// When the seat still shows another class than the one last asked for, the answer to that is on its way: leave it alone.
-fn must_tell_bond(told: Option<(Class, i32)>, seat: Class, bond: i32) -> bool {
-    told.is_none_or(|(class, known)| class == seat && known != bond)
+/// Back in the lobby after a run the Bond may have grown and a chapter may be finished, and the next run should know.
+/// `me` is who we are in the class our seat shows. When that is another class than the one last asked for, the answer to
+/// that is on its way: leave it alone.
+fn must_introduce(told: Option<&Climber>, me: &Climber) -> bool {
+    told.is_none_or(|t| t.class == me.class && t != me)
 }
 
 fn dict(v: &Value) -> VarDictionary {
@@ -445,6 +556,22 @@ impl TtClient {
     #[signal]
     fn bond_gained(gain: VarDictionary);
 
+    /// Answer to `request_weekly`: `{week, solo, party, mine}`.
+    #[signal]
+    fn weekly_board(board: VarDictionary);
+    /// A chapter of our own story is finished and saved: `{class, chapter, name, ending, title, keepsake}`.
+    #[signal]
+    fn story_advanced(news: VarDictionary);
+    /// All five stories are told; see `TtProfile.morning()`.
+    #[signal]
+    fn morning_opened();
+    /// The first victory has opened Endless: `{class, time, score}`.
+    #[signal]
+    fn endless_opened(by: VarDictionary);
+    /// The run that just ended beat an earlier one: `{kind, class, value, before}`. Kinds: loop, weekly_solo, weekly_party, custom.
+    #[signal]
+    fn record_set(record: VarDictionary);
+
     // ----------------------------------------------------------- connection
 
     /// Join an online server: "play.example.com", "192.168.1.5", "ws://host:port", "wss://host".
@@ -509,18 +636,12 @@ impl TtClient {
         #[opt(default = "")] seed: GString,
         #[opt(default = false)] daily: bool,
     ) -> bool {
-        if parse_class(&class.to_string()).is_none() {
-            self.fail("bad_class", "Choose Dino, Seal, Hyrax or Ptero.");
-            return false;
-        }
-        self.close();
-        Self::forget_local_save();
-        let ok = self.start_local(false);
-        if ok {
-            self.create_room(class, extinction, seed, false, daily);
-            self.set_ready(true);
-        }
-        ok
+        self.solo(&class, Options { mode: daily_or_not(daily), extinction, seed: seed_of(&seed.to_string()), ..Options::default() })
+    }
+    /// The same in any mode: `{mode, extinction, seed, modifiers, endless}`, all of them optional.
+    #[func]
+    fn play_solo_with(&mut self, class: GString, options: VarDictionary) -> bool {
+        self.options(&options).is_some_and(|o| self.solo(&class, o))
     }
 
     /// The unfinished local run, for a "Continue" button: `{code, act, floor, extinction, daily, saved_at,
@@ -663,7 +784,7 @@ impl TtClient {
 
     // ---------------------------------------------------------------- rooms
 
-    /// Classes are "Dino", "Seal", "Hyrax" and "Ptero" (any case). An empty seed means random.
+    /// Classes are "Dino", "Seal", "Hyrax", "Ptero" and "Mammoth" (any case). An empty seed means random.
     #[func]
     fn create_room(
         &mut self,
@@ -673,17 +794,23 @@ impl TtClient {
         #[opt(default = false)] public: bool,
         #[opt(default = false)] daily: bool,
     ) {
-        let seed = Some(seed.to_string()).filter(|s| !s.trim().is_empty());
-        self.with_class(&class, |class, bond| ClientMsg::CreateRoom { class, extinction, seed, public, daily, bond });
+        self.create(&class, Options { mode: daily_or_not(daily), extinction, seed: seed_of(&seed.to_string()), public, ..Options::default() });
+    }
+    /// A room in any mode: `{mode, extinction, seed, public, modifiers, endless}`, all of them optional.
+    #[func]
+    fn create_room_with(&mut self, class: GString, options: VarDictionary) {
+        if let Some(o) = self.options(&options) {
+            self.create(&class, o);
+        }
     }
     /// Works at any time, including in the middle of a run.
     #[func]
     fn join_room(&mut self, code: GString, class: GString) {
-        self.with_class(&class, |class, bond| ClientMsg::JoinRoom { code: code.to_string(), class, bond });
+        self.with_class(&class, |Climber { class, bond, loadout, story }| ClientMsg::JoinRoom { code: code.to_string(), class, bond, loadout, story });
     }
     #[func]
     fn quick_play(&mut self, class: GString) {
-        self.with_class(&class, |class, bond| ClientMsg::QuickPlay { class, bond });
+        self.with_class(&class, |Climber { class, bond, loadout, story }| ClientMsg::QuickPlay { class, bond, loadout, story });
     }
     #[func]
     fn list_rooms(&mut self) {
@@ -693,6 +820,11 @@ impl TtClient {
     #[func]
     fn request_daily(&mut self, #[opt(default = "")] date: GString) {
         self.send(ClientMsg::GetDaily { date: date.to_string() });
+    }
+    /// The same for an ISO week, "2026-W52"; "" = this one. Answer: `weekly_board`.
+    #[func]
+    fn request_weekly(&mut self, #[opt(default = "")] week: GString) {
+        self.send(ClientMsg::GetWeekly { week: week.to_string() });
     }
     /// Give up your seat for good.
     #[func]
@@ -707,17 +839,23 @@ impl TtClient {
     }
     #[func]
     fn set_class(&mut self, class: GString) {
-        self.with_class(&class, |class, bond| ClientMsg::SetClass { class, bond });
+        self.with_class(&class, set_class);
     }
     /// The run starts when every connected player is ready.
     #[func]
     fn set_ready(&mut self, ready: bool) {
+        self.introduce(); // or the run might start without what was just chosen
         self.send(ClientMsg::SetReady { ready });
     }
     /// Host only.
     #[func]
     fn set_extinction(&mut self, level: i32) {
         self.send(ClientMsg::SetExtinction { level });
+    }
+    /// Host only, in a Custom room: the whole choice at once. Everybody has to be ready again.
+    #[func]
+    fn set_rules(&mut self, modifiers: Variant, #[opt(default = false)] endless: bool, #[opt(default = "")] seed: GString) {
+        self.send(ClientMsg::SetRules { modifiers: strings(&from_variant(&modifiers)), endless, seed: seed_of(&seed.to_string()) });
     }
     /// Host only; also during a run.
     #[func]
@@ -784,6 +922,16 @@ impl TtClient {
     fn vote_node(&mut self, node: i64) {
         self.cmd(Command::VoteNode { node: index(node) });
     }
+    /// Between loops: climb on with this toll of `view.room.options`.
+    #[func]
+    fn vote_toll(&mut self, toll: i64) {
+        self.cmd(Command::VoteToll { index: index(toll) });
+    }
+    /// Between loops: stay here and win, if everybody wants to.
+    #[func]
+    fn vote_rest(&mut self) {
+        self.cmd(Command::VoteRest);
+    }
     #[func]
     fn take_reward(&mut self, reward: i64) {
         self.cmd(Command::TakeReward { index: index(reward) });
@@ -804,6 +952,7 @@ impl TtClient {
             Err(_) => self.fail("bad_action", "There is no such thing to do here."),
         }
     }
+    /// In a council this is a vote, and can be changed until the last one is in.
     #[func]
     fn pick_event_option(&mut self, option: i64) {
         self.cmd(Command::PickEventOption { index: index(option) });
@@ -817,6 +966,10 @@ impl TtClient {
     fn proceed(&mut self) {
         self.cmd(Command::Proceed);
     }
+}
+
+fn daily_or_not(daily: bool) -> Mode {
+    if daily { Mode::Daily } else { Mode::Standard }
 }
 
 fn player_name(given: &GString) -> String {
@@ -854,19 +1007,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_grown_bond_is_told_once() {
+    fn whatever_changed_is_told_once() {
         use Class::{Dino, Seal};
-        let mut told = class_and_bond(&ClientMsg::CreateRoom { class: Dino, extinction: 0, seed: None, public: false, daily: false, bond: 0 });
-        assert_eq!(told, Some((Dino, 0)));
-        assert!(!must_tell_bond(told, Dino, 0));
-        // Back in the lobby after a good run.
-        assert!(must_tell_bond(told, Dino, 1));
-        told = class_and_bond(&ClientMsg::SetClass { class: Dino, bond: 1 });
-        assert!(!must_tell_bond(told, Dino, 1), "the lobby that answers it asks for nothing more");
+        let me = |class, bond| Climber { bond, ..Climber::new(class) };
+        let c = me(Dino, 0);
+        let create = ClientMsg::JoinRoom { code: "ABCDE".into(), class: c.class, bond: c.bond, loadout: c.loadout, story: c.story };
+        let mut told = introduction(&create);
+        assert_eq!(told, Some(me(Dino, 0)));
+        assert!(!must_introduce(told.as_ref(), &me(Dino, 0)));
+        // Back in the lobby after a good run, a chapter further, or dressed otherwise.
+        assert!(must_introduce(told.as_ref(), &me(Dino, 1)));
+        assert!(must_introduce(told.as_ref(), &Climber { story: StoryProgress { chapter: 1, ..Default::default() }, ..me(Dino, 0) }));
+        assert!(must_introduce(told.as_ref(), &Climber { loadout: "dino_other".into(), ..me(Dino, 0) }));
+        told = introduction(&set_class(me(Dino, 1)));
+        assert!(!must_introduce(told.as_ref(), &me(Dino, 1)), "the lobby that answers it asks for nothing more");
         // The player has just picked another class; a lobby from before that must not undo it.
-        told = class_and_bond(&ClientMsg::SetClass { class: Seal, bond: 3 });
-        assert!(!must_tell_bond(told, Dino, 1));
+        told = introduction(&set_class(me(Seal, 3)));
+        assert!(!must_introduce(told.as_ref(), &me(Dino, 1)));
         // After a restart of the game nothing is known to have been said.
-        assert!(must_tell_bond(None, Dino, 0));
+        assert!(must_introduce(None, &me(Dino, 0)));
+    }
+
+    #[test]
+    fn options_are_read_kindly() {
+        let read = |v: Value| Options::read(&v);
+        assert_eq!(read(serde_json::json!({})), Some(Options::default()));
+        let o = read(serde_json::json!({ "mode": "custom", "extinction": 3.0, "seed": " ", "modifiers": ["a", 5, "b"], "endless": true, "x": [] })).unwrap();
+        assert_eq!((o.mode, o.extinction, o.seed, o.modifiers, o.endless, o.public), (Mode::Custom, 3, None, vec!["a".into(), "b".into()], true, false));
+        assert_eq!(read(serde_json::json!({ "mode": "Chess" })), None);
     }
 }

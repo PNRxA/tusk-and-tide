@@ -10,12 +10,18 @@ use std::{
 };
 use tt_core::{
     bond,
+    content::content,
+    modes,
     protocol::*,
-    schema::{Class, Tier},
+    schema::{Class, Id, LoadoutDef, StoryDef, Tier},
 };
 
 pub const MAX_EXTINCTION: i32 = 15;
 const RUNS_KEPT: usize = 200;
+/// As long as the servers keep their boards.
+const WEEKS_KEPT: usize = 26;
+/// Chapters of a story, the ending included.
+pub const CHAPTERS: i32 = 5;
 
 macro_rules! saved { ($($i:item)*) => { $(#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)] #[serde(default)] $i)* } }
 
@@ -36,7 +42,48 @@ saved! {
         pub last_bond: Option<BondGain>,
         /// Key of the last run written to the history. `runs` has them too, but not in profiles from before that.
         pub last_recorded: String,
+        /// Own results by week, "2026-W52".
+        pub weeks: BTreeMap<String, WeekRecord>,
+        pub custom: CustomRecord,
+        /// What the Custom picker was left at.
+        pub custom_rules: CustomRules,
+        pub endless: EndlessRecord,
+        /// Chosen loadout by class; the classic when there is none.
+        pub loadouts: BTreeMap<String, String>,
+        /// By class.
+        pub stories: BTreeMap<String, StoryRecord>,
+        /// The ending shared by all has been shown.
+        pub morning_seen: bool,
+        /// What the last updates brought, for the screen. Not kept.
+        #[serde(skip)]
+        pub news: News,
     }
+
+    pub struct Best { pub score: i32, pub floors: i32, pub victory: bool, pub class: String, pub time: u64 }
+    pub struct WeekRecord { pub attempts: i32, pub best_solo: Option<Best>, pub best_party: Option<Best> }
+    /// Custom runs count for nothing but themselves and the Bond.
+    pub struct CustomRecord { pub runs: i32, pub wins: i32, pub best_loop: i32, pub best: Option<CustomBest> }
+    pub struct CustomBest {
+        #[serde(flatten)]
+        pub run: Best,
+        pub score_pct: i32,
+        pub modifiers: Vec<String>,
+    }
+    pub struct CustomRules { pub modifiers: Vec<String>, pub extinction: i32, pub endless: bool }
+    pub struct EndlessRecord { /** the first victory */ pub opened_by: Option<Opener>, pub runs: i32, pub best_score: i32 }
+    pub struct Opener { pub class: String, pub time: u64, pub score: i32 }
+
+    pub struct StoryRecord {
+        /// Chapters finished, 0 to 5.
+        pub chapter: i32,
+        pub flags: Vec<String>,
+        pub keepsake_at_home: bool,
+        /// Wears the other colours.
+        pub alt: bool,
+        /// Chapters as they were read, for the Journal.
+        pub told: BTreeMap<i32, Told>,
+    }
+    pub struct Told { pub time: u64, pub pages: Vec<String> }
 
     /// Total score with a class before and after a run.
     pub struct BondGain { pub class: String, pub before: i32, pub after: i32 }
@@ -53,6 +100,8 @@ saved! {
         /// Highest level won, -1 for none.
         #[serde(default = "minus_one")]
         pub best_win: i32,
+        /// Most times the mountain was climbed in one Endless run.
+        pub best_loop: i32,
     }
 
     pub struct Lifetime {
@@ -60,6 +109,7 @@ saved! {
         pub enemies: i32, pub elites: i32, pub bosses: i32,
         pub damage: i64, pub block: i64, pub cards_played: i64, pub healing: i64,
         pub coop_runs: i32, pub coop_wins: i32, pub dailies: i32,
+        /** different ones */ pub weeks: i32, pub councils: i32,
     }
 
     pub struct RunRecord {
@@ -76,6 +126,14 @@ saved! {
         pub deck: Vec<DeckCard>,
         pub relics: Vec<String>,
         pub damage_dealt: i32, pub damage_taken: i32, pub block_gained: i32, pub cards_played: i32, pub healing: i32,
+        pub mode: Mode,
+        #[serde(rename = "loop")]
+        pub loop_: i32,
+        /// 0 in runs from before scores had one.
+        pub score_pct: i32,
+        pub modifiers: Vec<String>,
+        pub loadout: String,
+        pub region: String,
     }
     pub struct PartyMember { pub name: String, pub class: String }
     pub struct DeckCard { pub id: String, pub upgrades: i32 }
@@ -102,6 +160,18 @@ saved! {
         pub shinies: i32,
         pub act: i32,
         pub fights_won: i32,
+        /// The loop in which I joined.
+        #[serde(rename = "loop")]
+        pub loop_: i32,
+        /// Seen under way, so that its end is news even if it ends just like the last one.
+        pub live: bool,
+        /// A Custom run: no feats.
+        pub custom: bool,
+        /// Duo cards played in this fight.
+        pub duos: i32,
+        /// The chapter being told, and its pages so far.
+        pub telling: i32,
+        pub pages: Vec<String>,
         /// Floor, turn and my HP in the fight as last seen.
         pub last_seen: Option<(i32, i32, i32)>,
         /// The connection was away: check whether something happened in the meantime.
@@ -110,6 +180,35 @@ saved! {
         pub downed: BTreeSet<PlayerId>,
     }
 }
+
+/// What happened besides feats and Bond, in order.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct News {
+    /// A run was entered in the history.
+    pub run: bool,
+    pub chapters: Vec<ChapterNews>,
+    pub morning: bool,
+    pub endless: Option<Opener>,
+    pub records: Vec<RecordNews>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ChapterNews {
+    pub class: String,
+    pub chapter: i32,
+    pub name: String,
+    pub ending: bool,
+    pub title: String,
+    /// Relic id.
+    pub keepsake: String,
+}
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RecordNews {
+    pub kind: &'static str,
+    pub class: String,
+    pub value: i32,
+    pub before: i32,
+}
+
 fn minus_one() -> i32 {
     -1
 }
@@ -157,7 +256,8 @@ pub static ACHIEVEMENTS: &[Achievement] = &[
     feat("seal_win", "Honour. Duty. Herring.", "Win a run as Marlow."),
     feat("hyrax_win", "Technically, a Champion", "Win a run as Pip."),
     feat("ptero_win", "Now Look Who's Extinct", "Win a run as Kite."),
-    goal("all_classes", "Strange Family", "Win a run with each of the four climbers.", |p| p.classes.values().filter(|c| c.wins > 0).count() as i32, 4),
+    feat("mammoth_win", "She Never Forgets", "Win a run as Hilda."),
+    goal("all_classes", "Strange Family", "Win a run with each of the five climbers.", |p| p.classes.values().filter(|c| c.wins > 0).count() as i32, 5),
     feat("coop_win", "Better Together", "Win a run with at least one friend."),
     feat("full_party", "Four on the Spine", "Win a fight with a party of four."),
     feat("nobody_left", "Nobody Left Behind", "Win a fight while a team-mate is down."),
@@ -187,9 +287,25 @@ pub static ACHIEVEMENTS: &[Achievement] = &[
     feat("shiny_5", "Finders Keepers", "Play 5 shiny things in one fight."),
     feat("draw_15", "Second Wind", "Draw 15 cards in one turn."),
     feat("trench_boss", "Lights On", "Beat the boss of the Sunless Trench."),
-    goal("regions", "Well Travelled", "Set foot in all seven regions.", |p| p.seen.regions.len() as i32, tt_core::model::REGIONS.len() as i32),
+    goal("regions", "Well Travelled", "Set foot in all eight regions.", |p| p.seen.regions.len() as i32, tt_core::model::REGIONS.len() as i32),
     goal("bond_5", "Best Friends", "Reach Bond 5 with a climber.", |p| p.bonds().max().unwrap_or(0), bond::MAX),
-    goal("bond_all", "One of the Family", "Reach Bond 2 with all four climbers.", |p| p.bonds().filter(|b| *b >= 2).count() as i32, 4),
+    goal("bond_all", "One of the Family", "Reach Bond 2 with all five climbers.", |p| p.bonds().filter(|b| *b >= 2).count() as i32, 5),
+    feat("hollow_star", "Somebody Had to Knock", "Win a run inside the Hollow Star."),
+    feat("loadout_win", "Dressed for the Occasion", "Win with a loadout other than the classic."),
+    feat("duo_3", "In Harmony", "Play 3 duo cards in one fight."),
+    feat("wool_15", "Cable Knit", "Have 15 Wool."),
+    goal("weekly", "Weekend Plans", "Finish a weekly run.", |p| p.lifetime.weeks, 1),
+    goal("weekly_5", "Standing Appointment", "Finish weekly runs in 5 different weeks.", |p| p.lifetime.weeks, 5),
+    feat("loop_1", "Once More, With Feeling", "Reach loop 1 of an Endless climb."),
+    feat("loop_3", "Round the Mountain", "Reach loop 3 of an Endless climb."),
+    feat("loop_5", "The Mountain Knows Your Name", "Reach loop 5 of an Endless climb."),
+    feat("tolls_5", "Paid in Full", "Carry 5 tolls at once."),
+    feat("rest_here", "Here Will Do", "End an Endless climb by resting."),
+    goal("council_5", "Any Other Business", "Take part in 5 councils.", |p| p.lifetime.councils, 5),
+    feat("outvoted", "Loyal Opposition", "Be outvoted in a council."),
+    goal("story_1", "Page One", "Finish a chapter of a climber's story.", |p| p.stories.values().map(|s| s.chapter).max().unwrap_or(0), 1),
+    goal("story_end", "And Then?", "Finish a climber's story.", Profile::stories_told, 1),
+    goal("morning", "Morning", "Finish all five stories.", Profile::stories_told, 5),
     goal("runs_25", "Old Hand", "Finish 25 runs.", |p| p.lifetime.runs, 25),
     goal("enemies_500", "Food Chain", "Defeat 500 enemies.", |p| p.lifetime.enemies, 500),
     goal("bosses_25", "Giant Problems", "Defeat 25 bosses.", |p| p.lifetime.bosses, 25),
@@ -210,6 +326,7 @@ pub fn class_key(c: Class) -> &'static str {
         Class::Seal => "Seal",
         Class::Hyrax => "Hyrax",
         Class::Ptero => "Ptero",
+        Class::Mammoth => "Mammoth",
     }
 }
 
@@ -242,8 +359,58 @@ impl Profile {
         tt_core::model::CLASSES.into_iter().map(|c| self.bond(class_key(c)).0)
     }
 
-    /// Runs from before there was a Bond count too, as far as the history goes back.
+    /// The loadout this player starts with: the chosen one, unless it is gone or out of reach.
+    pub fn loadout(&self, class: Class) -> Option<&'static LoadoutDef> {
+        let key = class_key(class);
+        content().loadout(class, self.loadouts.get(key).map_or("", String::as_str), self.bond(key).0)
+    }
+    /// False if this class has no such loadout, or not yet.
+    pub fn set_loadout(&mut self, class: Class, id: &str) -> bool {
+        let key = class_key(class);
+        let ok = content().loadout(class, id, self.bond(key).0).is_some_and(|l| l.id == id);
+        if ok {
+            self.loadouts.insert(key.into(), id.into());
+        }
+        ok
+    }
+
+    pub fn story(&self, class: Class) -> StoryRecord {
+        self.stories.get(class_key(class)).cloned().unwrap_or_default()
+    }
+    pub fn story_mut(&mut self, class: Class) -> &mut StoryRecord {
+        self.stories.entry(class_key(class).into()).or_default()
+    }
+    pub fn stories_told(&self) -> i32 {
+        self.stories.values().filter(|s| s.chapter >= CHAPTERS).count() as i32
+    }
+    pub fn morning(&self) -> bool {
+        self.stories_told() >= tt_core::model::CLASSES.len() as i32
+    }
+
+    /// Everything a server is told about us along with a class.
+    pub fn climber(&self, class: Class) -> Climber {
+        let s = self.story(class);
+        let story = StoryProgress { chapter: s.chapter.clamp(0, CHAPTERS), flags: s.flags, keepsake: !s.keepsake_at_home, alt: s.alt && s.chapter >= CHAPTERS };
+        Climber { class, bond: self.bond(class_key(class)).0, loadout: self.loadout(class).map(|l| l.id.clone()).unwrap_or_default(), story }
+    }
+
+    pub fn best_loop(&self) -> i32 {
+        self.classes.values().map(|c| c.best_loop).max().unwrap_or(0)
+    }
+
+    /// Bring a profile of an older game up to date: runs from before there was a Bond count for it, as far as the history
+    /// goes back, and a victory from before there was an Endless climb has opened it.
     fn backfill(&mut self) {
+        for r in &mut self.runs {
+            if r.daily && r.mode == Mode::Standard {
+                r.mode = Mode::Daily;
+            }
+        }
+        if self.endless.opened_by.is_none() {
+            let run = self.runs.iter().rfind(|r| r.victory && r.mode != Mode::Custom).map(|r| Opener { class: r.class.clone(), time: r.time, score: r.score });
+            let known = || self.classes.iter().find(|(_, c)| c.wins > 0).map(|(k, c)| Opener { class: k.clone(), time: 0, score: c.best_score });
+            self.endless.opened_by = run.or_else(known);
+        }
         for (class, c) in &mut self.classes {
             if c.total_score.is_none() {
                 let known = self.runs.iter().filter(|r| r.class == *class).map(|r| r.score.max(0)).fold(0, i32::saturating_add);
@@ -272,7 +439,7 @@ impl Profile {
     }
 
     fn unlock(&mut self, id: &str, out: &mut Vec<&'static Achievement>) {
-        if self.achievements.contains_key(id) {
+        if self.current.custom || self.achievements.contains_key(id) {
             return;
         }
         let Some(a) = ACHIEVEMENTS.iter().find(|a| a.id == id) else { return debug_assert!(false, "no achievement {id}") };
@@ -316,8 +483,10 @@ impl Profile {
         let mut won = vec![];
         let key = format!("{}/{}", view.code, view.seed);
         if self.current.key != key || view.floor == 0 && self.current.fights_won > 0 {
-            self.current = Tracker { key, act: view.act, ..Default::default() };
+            self.current = Tracker { key, act: view.act, loop_: view.loop_, ..Default::default() };
         }
+        self.current.custom = view.mode == Mode::Custom;
+        self.current.live |= !matches!(view.room, RoomView::Over { .. });
         self.discover(view);
         if !view.region.is_empty() && !self.seen.regions.contains(&view.region) {
             self.seen.regions.insert(view.region.clone());
@@ -345,6 +514,7 @@ impl Profile {
                 potions: 0,
                 drawn_this_turn: 0,
                 shinies: 0,
+                duos: 0,
                 downed: BTreeSet::new(),
                 ..self.current.clone()
             };
@@ -363,9 +533,10 @@ impl Profile {
             self.current.tier = Some(combat.tier);
         }
         self.state(view, &mut won);
-        if let RoomView::Over { victory, summary } = &view.room {
+        if let RoomView::Over { victory, summary, .. } = &view.room {
             self.finish(*victory, summary, view, &mut won);
         }
+        self.follow_story(view);
         for a in ACHIEVEMENTS {
             if a.goal.is_some_and(|(count, target)| count(self) >= target) {
                 self.unlock(a.id, &mut won);
@@ -374,13 +545,57 @@ impl Profile {
         won
     }
 
+    /// Collect the pages of a chapter while it is told, and keep it once it is finished. Goes by the view, not by
+    /// `StoryAdvanced`, so that a chapter finished while the line was down is not lost.
+    fn follow_story(&mut self, view: &GameView) {
+        let Some(class) = view.players.iter().find(|p| p.id == view.me.id).map(|p| p.class) else { return };
+        let (telling, pages): (i32, &[String]) = match &view.room {
+            RoomView::Event { chapter: Some(n), text, .. } => (*n, std::slice::from_ref(text)),
+            RoomView::Over { ending: Some(e), .. } => (CHAPTERS, &e.pages),
+            _ => (0, &[]),
+        };
+        let t = &mut self.current;
+        if telling > 0 {
+            if t.telling != telling {
+                (t.telling, t.pages) = (telling, vec![]);
+            }
+            for p in pages.iter().filter(|p| !p.is_empty()) {
+                if !t.pages.contains(p) {
+                    t.pages.push(p.clone());
+                }
+            }
+        }
+        let (now, theirs) = (now(), &view.me.story);
+        let chapter = theirs.chapter.min(CHAPTERS);
+        if view.mode.shared() || chapter <= self.story(class).chapter {
+            return;
+        }
+        let (telling, pages) = (self.current.telling, std::mem::take(&mut self.current.pages));
+        let was_morning = self.morning();
+        let known = self.story(class).chapter;
+        self.news.chapters.extend((known + 1..=chapter).map(|n| chapter_news(class, n)));
+        let s = self.story_mut(class);
+        for n in known + 1..=chapter {
+            let pages = if n == telling { pages.clone() } else { vec![] };
+            s.told.insert(n, Told { time: now, pages });
+        }
+        s.chapter = chapter;
+        for f in &theirs.flags {
+            if !s.flags.contains(f) {
+                s.flags.push(f.clone());
+            }
+        }
+        self.current.telling = 0;
+        self.news.morning |= !was_morning && self.morning();
+    }
+
     fn event(&mut self, e: &GameEvent, view: &GameView, my_unit: Option<UnitId>, won: &mut Vec<&'static Achievement>) {
         let me = view.me.id;
         match e {
             GameEvent::CombatStarted { tier, .. } => {
                 let t = &mut self.current;
                 (t.in_fight, t.tier, t.hp_lost, t.cards_this_turn, t.potions) = (true, Some(*tier), 0, 0, 0);
-                (t.shinies, t.drawn_this_turn) = (0, 0);
+                (t.shinies, t.drawn_this_turn, t.duos) = (0, 0, 0);
                 t.downed.clear();
             }
             GameEvent::TurnStarted { side, .. } if side == "players" => (self.current.cards_this_turn, self.current.drawn_this_turn) = (0, 0),
@@ -394,6 +609,10 @@ impl Profile {
                 self.current.shinies += i32::from(card.tags.iter().any(|t| t == "shiny"));
                 if self.current.shinies >= 5 {
                     self.unlock("shiny_5", won);
+                }
+                self.current.duos += i32::from(card.duo.is_some());
+                if self.current.duos >= 3 {
+                    self.unlock("duo_3", won);
                 }
                 self.current.cards_this_turn += 1;
                 if self.current.cards_this_turn >= 15 {
@@ -416,6 +635,15 @@ impl Profile {
                 self.current.potions += 1;
                 if self.current.in_fight && self.current.potions >= 3 {
                     self.unlock("potions_3", won);
+                }
+            }
+            GameEvent::CouncilDecided { winner } => {
+                let mine = if let RoomView::Event { council: Some(c), .. } = &view.room { c.mine } else { None };
+                if mine.is_some() && !self.current.custom {
+                    self.lifetime.councils += 1;
+                    if winner.is_some() && mine != *winner {
+                        self.unlock("outvoted", won);
+                    }
                 }
             }
             GameEvent::PlayerDowned { player } => {
@@ -469,6 +697,14 @@ impl Profile {
                 self.unlock(id, won);
             }
         }
+        for (n, id) in [(1, "loop_1"), (3, "loop_3"), (5, "loop_5")] {
+            if view.loop_ >= n && self.current.loop_ < n {
+                self.unlock(id, won);
+            }
+        }
+        if view.twists.iter().filter(|t| t.toll).map(|t| t.count).sum::<i32>() >= 5 {
+            self.unlock("tolls_5", won);
+        }
         if let Some(p) = view.players.iter().find(|p| p.id == view.me.id) {
             if p.relics.len() >= 20 {
                 self.unlock("relics_20", won);
@@ -487,6 +723,9 @@ impl Profile {
                 }
                 if stacks(u, "altitude") >= 10 {
                     self.unlock("altitude_10", won);
+                }
+                if stacks(u, "wool") >= 15 {
+                    self.unlock("wool_15", won);
                 }
                 if stacks(u, "might") >= 12 {
                     self.unlock("might_12", won);
@@ -541,42 +780,70 @@ impl Profile {
     fn finish(&mut self, victory: bool, s: &RunSummary, view: &GameView, won: &mut Vec<&'static Achievement>) {
         let Some(mine) = s.players.iter().find(|p| p.id == view.me.id) else { return };
         let key = format!("{}/{}/{}/{}", view.code, s.seed, s.floors, mine.cards_played);
-        if self.last_recorded == key || self.runs.iter().any(|r| r.key == key) {
+        // The week can be climbed again and again in one room, and lost in the same way.
+        if !std::mem::take(&mut self.current.live) && (self.last_recorded == key || self.runs.iter().any(|r| r.key == key)) {
             return;
         }
         self.last_recorded = key.clone();
+        self.news.run = true;
         self.current.in_fight = false;
         let party = s.players.len();
         let class = class_key(mine.class).to_string();
 
-        let l = &mut self.lifetime;
-        l.runs += 1;
-        l.wins += i32::from(victory);
-        l.floors += s.floors;
-        l.enemies += s.enemies_slain;
-        l.elites += s.elites_slain;
-        l.bosses += s.bosses_slain;
-        l.damage += i64::from(mine.damage_dealt);
-        l.block += i64::from(mine.block_gained);
-        l.cards_played += i64::from(mine.cards_played);
-        l.healing += i64::from(mine.healing);
-        l.dailies += i32::from(s.daily);
-        l.coop_runs += i32::from(party > 1);
-        l.coop_wins += i32::from(party > 1 && victory);
-
+        let me = view.players.iter().find(|p| p.id == view.me.id);
+        let loadout = me.map(|p| p.loadout.clone()).unwrap_or_default();
+        let best = Best { score: s.score, floors: s.floors, victory, class: class.clone(), time: now() };
         let mut c = self.class(&class);
-        c.runs += 1;
         let before = c.total_score.unwrap_or(0);
-        let after = before.saturating_add(s.score.max(0));
+        let after = before.saturating_add(s.bond_score.max(0));
         c.total_score = Some(after);
         self.last_bond = Some(BondGain { class: class.clone(), before, after });
-        c.best_score = c.best_score.max(s.score);
-        c.best_floor = c.best_floor.max(s.floors);
-        if victory {
-            c.wins += 1;
-            c.best_win = c.best_win.max(s.extinction);
-            if !s.daily {
-                c.max_extinction = c.max_extinction.max((s.extinction + 1).min(MAX_EXTINCTION));
+        if s.mode == Mode::Custom {
+            self.custom_run(best, s);
+        } else {
+            let l = &mut self.lifetime;
+            l.runs += 1;
+            l.wins += i32::from(victory);
+            l.floors += s.floors;
+            l.enemies += s.enemies_slain;
+            l.elites += s.elites_slain;
+            l.bosses += s.bosses_slain;
+            l.damage += i64::from(mine.damage_dealt);
+            l.block += i64::from(mine.block_gained);
+            l.cards_played += i64::from(mine.cards_played);
+            l.healing += i64::from(mine.healing);
+            l.dailies += i32::from(s.daily);
+            l.coop_runs += i32::from(party > 1);
+            l.coop_wins += i32::from(party > 1 && victory);
+
+            c.runs += 1;
+            c.best_score = c.best_score.max(s.score);
+            c.best_floor = c.best_floor.max(s.floors);
+            if victory {
+                c.wins += 1;
+                if self.endless.opened_by.is_none() {
+                    let by = Opener { class: class.clone(), time: now(), score: s.score };
+                    self.endless.opened_by = Some(by.clone());
+                    self.news.endless = Some(by);
+                }
+            }
+            // Whoever has begun a second climb has finished the first.
+            if victory || s.loop_ > 0 {
+                c.best_win = c.best_win.max(s.extinction);
+                if !s.mode.shared() {
+                    c.max_extinction = c.max_extinction.max((s.extinction + 1).min(MAX_EXTINCTION));
+                }
+            }
+            if s.mode == Mode::Endless {
+                self.endless.runs += 1;
+                self.endless.best_score = self.endless.best_score.max(s.score);
+                if s.loop_ > c.best_loop {
+                    self.news.records.push(RecordNews { kind: "loop", class: class.clone(), value: s.loop_, before: c.best_loop });
+                    c.best_loop = s.loop_;
+                }
+            }
+            if let Some(week) = tt_server::util::period_of_seed(&s.seed).filter(|_| s.mode == Mode::Weekly) {
+                self.weekly_run(week, best, party > 1);
             }
         }
         self.classes.insert(class.clone(), c);
@@ -603,13 +870,19 @@ impl Profile {
                 block_gained: mine.block_gained,
                 cards_played: mine.cards_played,
                 healing: mine.healing,
+                mode: s.mode,
+                loop_: s.loop_,
+                score_pct: s.score_pct,
+                modifiers: s.modifiers.iter().map(|m| m.id.clone()).collect(),
+                loadout: loadout.clone(),
+                region: s.region.clone(),
             },
         );
         self.runs.truncate(RUNS_KEPT);
 
         if victory {
             self.unlock("dawn", won);
-            self.unlock(["dino_win", "seal_win", "hyrax_win", "ptero_win"][mine.class as usize], won);
+            self.unlock(["dino_win", "seal_win", "hyrax_win", "ptero_win", "mammoth_win"][mine.class as usize], won);
             if party > 1 {
                 self.unlock("coop_win", won);
             }
@@ -618,6 +891,15 @@ impl Profile {
                     self.unlock(id, won);
                 }
             }
+            if s.region == "hollow_star" {
+                self.unlock("hollow_star", won);
+            }
+            if s.endless {
+                self.unlock("rest_here", won);
+            }
+            if content().loadouts.get(&loadout).is_some_and(|l| l.bond > 0) {
+                self.unlock("loadout_win", won);
+            }
             if mine.deck.len() <= 15 {
                 self.unlock("small_deck", won);
             }
@@ -625,6 +907,106 @@ impl Profile {
                 self.unlock("big_deck", won);
             }
         }
+    }
+
+    fn custom_run(&mut self, run: Best, s: &RunSummary) {
+        let c = &mut self.custom;
+        c.runs += 1;
+        c.wins += i32::from(run.victory);
+        c.best_loop = c.best_loop.max(s.loop_);
+        let before = c.best.as_ref().map(|b| b.run.score);
+        if before.is_none_or(|b| run.score > b) {
+            if let Some(before) = before {
+                self.news.records.push(RecordNews { kind: "custom", class: run.class.clone(), value: run.score, before });
+            }
+            c.best = Some(CustomBest { run, score_pct: s.score_pct, modifiers: s.modifiers.iter().map(|m| m.id.clone()).collect() });
+        }
+    }
+
+    fn weekly_run(&mut self, week: &str, run: Best, party: bool) {
+        if !self.weeks.contains_key(week) {
+            self.lifetime.weeks += 1;
+        }
+        let w = self.weeks.entry(week.into()).or_default();
+        w.attempts += 1;
+        let (best, kind) = if party { (&mut w.best_party, "weekly_party") } else { (&mut w.best_solo, "weekly_solo") };
+        let before = best.as_ref().map(|b| b.score);
+        if before.is_none_or(|b| run.score > b) {
+            if let Some(before) = before {
+                self.news.records.push(RecordNews { kind, class: run.class.clone(), value: run.score, before });
+            }
+            *best = Some(run);
+        }
+        while self.weeks.len() > WEEKS_KEPT {
+            self.weeks.pop_first();
+        }
+    }
+
+    /// The Journal of a hero: for each chapter (number, name, summary, when it was finished, pages). Pages as they were read;
+    /// those of a chapter finished while the line was down are looked up.
+    pub fn journal(&self, class: Class) -> Vec<JournalEntry> {
+        let Some(story) = content().story_of(class) else { return vec![] };
+        let mine = self.story(class);
+        (1..=CHAPTERS)
+            .map(|n| {
+                let done = n <= mine.chapter;
+                let def = story.chapters.get(n as usize - 1);
+                let told = mine.told.get(&n);
+                let mut pages = told.map(|t| t.pages.clone()).unwrap_or_default();
+                if done && pages.is_empty() {
+                    pages = printed(story, n, &mine.flags);
+                }
+                let summary = def.filter(|_| done).map(|d| d.summary.clone()).unwrap_or_default();
+                JournalEntry {
+                    chapter: n,
+                    name: def.map(|d| d.name.clone()).unwrap_or_default(),
+                    summary,
+                    done,
+                    time: told.map_or(0, |t| t.time),
+                    pages: if done { pages } else { vec![] },
+                }
+            })
+            .collect()
+    }
+    /// Pages of the ending shared by all, whoever may see them.
+    pub fn morning_pages(&self) -> Vec<String> {
+        let flags: Vec<Id> = self.stories.values().flat_map(|s| s.flags.iter().cloned()).collect();
+        content().stories.get("morning").map(|s| ending(s, &flags)).unwrap_or_default()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct JournalEntry {
+    pub chapter: i32,
+    pub name: String,
+    pub summary: String,
+    pub done: bool,
+    pub time: u64,
+    pub pages: Vec<String>,
+}
+
+fn ending(s: &StoryDef, flags: &[Id]) -> Vec<String> {
+    s.ending.iter().map(|p| modes::flagged(&p.text, &p.if_flag, flags)).collect()
+}
+/// The text of a chapter as it stands in the content.
+fn printed(s: &StoryDef, chapter: i32, flags: &[Id]) -> Vec<String> {
+    if chapter == CHAPTERS {
+        return ending(s, flags);
+    }
+    let event = content().events.values().find(|e| s.class.is_some_and(|c| e.story == Some((c, chapter))));
+    event.map(|e| e.pages.iter().map(|p| modes::flagged(&p.text, &p.if_flag, flags)).collect()).unwrap_or_default()
+}
+
+fn chapter_news(class: Class, chapter: i32) -> ChapterNews {
+    let story = content().story_of(class);
+    let ending = chapter == CHAPTERS;
+    ChapterNews {
+        class: class_key(class).into(),
+        chapter,
+        name: story.and_then(|s| s.chapters.get(chapter as usize - 1)).map(|c| c.name.clone()).unwrap_or_default(),
+        ending,
+        title: story.filter(|_| ending).map(|s| s.title.clone()).unwrap_or_default(),
+        keepsake: story.filter(|_| chapter == 4).and_then(|s| s.keepsake.clone()).unwrap_or_default(),
     }
 }
 
@@ -759,6 +1141,9 @@ mod tests {
             potions: vec![],
             deck_size: 0,
             deck: vec![],
+            loadout: String::new(),
+            title: None,
+            alt: false,
         };
         GameView {
             code: "ABCDE".into(),
@@ -769,11 +1154,15 @@ mod tests {
             floor: 1,
             extinction: 2,
             boss: String::new(),
-            me: PlayerView { id: 7, deck: vec![], potions: vec![], choice: None, removal_cost: 0 },
+            me: PlayerView { id: 7, deck: vec![], potions: vec![], choice: None, removal_cost: 0, story: StoryProgress::default() },
             players: vec![me],
             map: MapView { nodes: vec![], at: None, visited: vec![], options: vec![], votes: vec![] },
             room,
             twists: vec![],
+            mode: Mode::Standard,
+            endless: false,
+            loop_: 0,
+            score_pct: 100,
         }
     }
 
@@ -809,8 +1198,15 @@ mod tests {
             daily: false,
             seed: "S".into(),
             players: vec![mine],
+            mode: Mode::Standard,
+            endless: false,
+            loop_: 0,
+            region: String::new(),
+            score_pct: 100,
+            bond_score: 10,
+            modifiers: vec![],
         };
-        let over = view(RoomView::Over { victory: true, summary }, 2);
+        let over = view(RoomView::Over { victory: true, summary, ending: None }, 2);
         assert_eq!(ids(p.observe(&[], &over)), ["dawn", "hyrax_win", "extinction_1", "small_deck"]);
         assert!(p.observe(&[], &over).is_empty());
         assert_eq!((p.runs.len(), p.lifetime.enemies), (1, 30));
@@ -834,7 +1230,7 @@ mod tests {
             }
         }
         use rand::SeedableRng;
-        let mut run = Run::new(RunConfig { code: "ABCDE".into(), seed: "CLOSE".into(), extinction: 0, daily: false });
+        let mut run = Run::new(RunConfig::new("ABCDE", "CLOSE", 0, Mode::Standard));
         run.add_player(1, "Rexa", Class::Dino);
         let mut rng = SeedableRng::seed_from_u64(1);
         let mut p = Profile::default();
@@ -886,8 +1282,15 @@ mod tests {
             daily: false,
             seed: seed.into(),
             players: vec![mine],
+            mode: Mode::Standard,
+            endless: false,
+            loop_: 0,
+            region: String::new(),
+            score_pct: 100,
+            bond_score: 10,
+            modifiers: vec![],
         };
-        GameView { seed: seed.into(), ..view(RoomView::Over { victory: false, summary }, 1) }
+        GameView { seed: seed.into(), ..view(RoomView::Over { victory: false, summary, ending: None }, 1) }
     }
 
     #[test]
@@ -960,7 +1363,8 @@ mod tests {
     fn scored(seed: &str, score: i32, class: Class) -> GameView {
         let mut v = over(seed);
         let RoomView::Over { summary, .. } = &mut v.room else { unreachable!() };
-        (summary.score, summary.players[0].class) = (score, class);
+        (summary.score, summary.bond_score, summary.players[0].class) = (score, score, class);
+        v.players[0].class = class;
         v
     }
 
@@ -1063,5 +1467,221 @@ mod tests {
         assert_eq!(after(&fight(5, 1, 40, Tier::Normal)), (true, true), "nothing was missed");
         assert_eq!(after(&fight(5, 2, 40, Tier::Normal)), (true, false), "the same fight, another turn");
         assert_eq!(after(&fight(6, 1, 40, Tier::Normal)), (false, false), "another fight");
+    }
+
+    /// The end of a run in some mode.
+    fn ended(seed: &str, mode: Mode, victory: bool, score: i32, loop_: i32) -> GameView {
+        let mut v = scored(seed, score, Class::Hyrax);
+        let RoomView::Over { summary, victory: won, .. } = &mut v.room else { unreachable!() };
+        (summary.mode, summary.loop_, summary.endless, *won) = (mode, loop_, mode == Mode::Endless, victory);
+        (v.mode, v.loop_) = (mode, loop_);
+        v
+    }
+
+    #[test]
+    fn custom_runs_only_count_for_the_bond() {
+        let mut p = Profile::default();
+        let mut v = ended("C1", Mode::Custom, true, 900, 2);
+        let RoomView::Over { summary, .. } = &mut v.room else { unreachable!() };
+        (summary.bond_score, summary.score_pct) = (450, 200);
+        assert!(p.observe(&[GameEvent::CombatWon], &v).is_empty() && p.achievements.is_empty(), "no feats");
+        assert_eq!((p.lifetime.runs, p.class("Hyrax").runs, p.class("Hyrax").wins, p.class("Hyrax").max_extinction, p.runs.len()), (0, 0, 0, 0, 1));
+        assert_eq!((p.bond("Hyrax").1, p.last_bond.as_ref().unwrap().after), (450, 450));
+        assert!(p.endless.opened_by.is_none() && p.class("Hyrax").best_loop == 0);
+        assert_eq!((p.custom.runs, p.custom.wins, p.custom.best_loop, p.custom.best.as_ref().unwrap().run.score), (1, 1, 2, 900));
+        assert!(p.news.records.is_empty(), "nothing to beat yet");
+        p.observe(&[], &ended("C2", Mode::Custom, false, 1000, 0));
+        assert_eq!(p.news.records, [RecordNews { kind: "custom", class: "Hyrax".into(), value: 1000, before: 900 }]);
+    }
+
+    #[test]
+    fn weeks_keep_the_best_and_only_so_many() {
+        let mut p = Profile::default();
+        for (i, score) in [50, 80, 60].into_iter().enumerate() {
+            let mut v = ended("WEEKLY-2026-W52", Mode::Weekly, false, score, 0);
+            v.code = format!("ROOM{i}");
+            p.observe(&[], &v);
+        }
+        let w = &p.weeks["2026-W52"];
+        assert_eq!((w.attempts, w.best_solo.as_ref().unwrap().score, w.best_party.is_none(), p.lifetime.weeks), (3, 80, true, 1));
+        assert_eq!(p.news.records, [RecordNews { kind: "weekly_solo", class: "Hyrax".into(), value: 80, before: 50 }]);
+        for _ in 0..2 {
+            let end = ended("WEEKLY-2026-W51", Mode::Weekly, false, 5, 0);
+            p.observe(&[], &GameView { room: RoomView::Map, ..end.clone() });
+            p.observe(&[], &end);
+            p.observe(&[], &end);
+        }
+        assert_eq!(p.weeks.remove("2026-W51").unwrap().attempts, 2, "lost twice in the same way");
+        p.lifetime.weeks = 1;
+        assert!(p.achievements.contains_key("weekly") && !p.achievements.contains_key("weekly_5"));
+        for w in 1..=30 {
+            p.observe(&[], &ended(&format!("WEEKLY-2027-W{w:02}"), Mode::Weekly, false, 1, 0));
+        }
+        assert_eq!((p.weeks.len(), p.weeks.first_key_value().unwrap().0.as_str(), p.lifetime.weeks), (WEEKS_KEPT, "2027-W05", 31));
+        assert!(p.achievements.contains_key("weekly_5"));
+    }
+
+    #[test]
+    fn a_victory_opens_endless_and_loops_are_remembered() {
+        let mut p = Profile::default();
+        p.observe(&[], &ended("A", Mode::Standard, false, 10, 0));
+        assert!(p.endless.opened_by.is_none());
+        p.observe(&[], &ended("B", Mode::Daily, true, 20, 0));
+        assert_eq!(std::mem::take(&mut p.news).endless.map(|o| (o.class, o.score)), Some(("Hyrax".into(), 20)));
+        p.observe(&[], &ended("C", Mode::Standard, true, 30, 0));
+        assert!(p.news.endless.is_none() && p.endless.opened_by.as_ref().unwrap().score == 20);
+        // Falling in loop 2 is no victory, but the mountain has been climbed.
+        let mut p = Profile::default();
+        p.observe(&[], &GameView { mode: Mode::Endless, seed: "E".into(), ..view(RoomView::Map, 1) });
+        p.observe(&[], &ended("E", Mode::Endless, false, 400, 2));
+        assert_eq!((p.class("Hyrax").best_loop, p.class("Hyrax").wins, p.class("Hyrax").max_extinction, p.best_loop()), (2, 0, 1, 2));
+        assert!(p.achievements.contains_key("loop_1") && !p.achievements.contains_key("loop_3") && !p.achievements.contains_key("rest_here"));
+        assert_eq!(p.news.records, [RecordNews { kind: "loop", class: "Hyrax".into(), value: 2, before: 0 }]);
+        p.observe(&[], &ended("F", Mode::Endless, true, 100, 0));
+        assert!(p.achievements.contains_key("rest_here"));
+        assert_eq!((p.endless.runs, p.endless.best_score, p.class("Hyrax").best_loop), (2, 400, 2));
+    }
+
+    #[test]
+    fn profiles_of_an_older_game_know_what_opened_endless() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("profile.json");
+        let open = |v: Value| {
+            fs::write(&path, v.to_string()).unwrap();
+            assert!(matches!(read(&path), Read::Good(_)));
+            ProfileFile::open(path.clone()).profile
+        };
+        let run = |time: u64, victory: bool, daily: bool| serde_json::json!({ "class": "Seal", "time": time, "victory": victory, "daily": daily, "score": 7 });
+        let p = open(serde_json::json!({ "runs": [run(5, true, false), run(4, true, true), run(3, false, false)] }));
+        assert_eq!((p.endless.opened_by.unwrap().time, p.runs[1].mode, p.runs[0].mode), (4, Mode::Daily, Mode::Standard));
+        let p = open(serde_json::json!({ "classes": { "Dino": { "wins": 1, "best_score": 9 } } }));
+        assert_eq!(p.endless.opened_by.map(|o| (o.class, o.score)), Some(("Dino".into(), 9)));
+        assert!(open(serde_json::json!({ "classes": { "Dino": { "runs": 4 } } })).endless.opened_by.is_none());
+    }
+
+    #[test]
+    fn a_story_is_kept_with_its_pages() {
+        let mut p = Profile::default();
+        let at = |chapter: i32, text: &str, done: i32, flags: &[&str]| {
+            let event = RoomView::Event {
+                id: "x".into(),
+                name: String::new(),
+                art: String::new(),
+                text: text.into(),
+                options: vec![],
+                done: false,
+                chapter: Some(chapter),
+                council: None,
+            };
+            let mut v = view(event, 1);
+            v.me.story = StoryProgress { chapter: done, flags: flags.iter().map(|f| f.to_string()).collect(), ..Default::default() };
+            v
+        };
+        p.observe(&[], &at(1, "One.", 0, &[]));
+        p.observe(&[], &at(1, "One.", 0, &[]));
+        assert_eq!(p.story(Class::Hyrax).chapter, 0, "not before it is finished");
+        p.observe(&[], &at(1, "Two.", 1, &["kind"]));
+        let s = p.story(Class::Hyrax);
+        assert_eq!((s.chapter, s.flags, s.told[&1].pages.clone()), (1, vec!["kind".to_string()], vec!["One.".to_string(), "Two.".to_string()]));
+        assert_eq!(p.news.chapters.len(), 1);
+        assert!(p.achievements.contains_key("story_1"));
+        // Somebody else's progress, or an older save of mine, takes nothing away.
+        p.observe(&[], &at(1, "One.", 0, &[]));
+        assert_eq!((p.story(Class::Hyrax).chapter, p.climber(Class::Hyrax).story.flags), (1, vec!["kind".to_string()]));
+        // Two chapters went by while the line was down.
+        let mut away = view(RoomView::Map, 1);
+        away.me.story = StoryProgress { chapter: 3, flags: vec!["kind".into(), "sad".into()], ..Default::default() };
+        p.news = News::default();
+        p.observe(&[], &away);
+        assert_eq!(p.news.chapters.iter().map(|c| c.chapter).collect::<Vec<_>>(), [2, 3]);
+        assert!(!p.climber(Class::Hyrax).story.alt);
+        // The ending.
+        let mut end = ended("END", Mode::Standard, true, 10, 0);
+        let RoomView::Over { ending, .. } = &mut end.room else { unreachable!() };
+        *ending = Some(EndingView { id: "hyrax".into(), name: String::new(), title: "T".into(), pages: vec!["Last.".into()] });
+        end.me.story.chapter = 5;
+        p.observe(&[], &end);
+        assert_eq!(p.story(Class::Hyrax).told[&5].pages, ["Last."]);
+        assert!(p.news.chapters.last().unwrap().ending && !p.news.morning && p.achievements.contains_key("story_end"));
+        for c in tt_core::model::CLASSES {
+            assert!(!p.morning() || c == Class::Mammoth);
+            let mut v = GameView { seed: format!("S{c:?}"), ..view(RoomView::Map, 1) };
+            (v.players[0].class, v.me.story.chapter) = (c, 99);
+            p.observe(&[], &v);
+        }
+        assert!(p.news.morning && p.morning() && p.achievements.contains_key("morning"));
+        assert_eq!(p.climber(Class::Dino).story.chapter, 5);
+        // It survives the disk.
+        let dir = tempfile::tempdir().unwrap();
+        let mut f = ProfileFile::open(dir.path().join("p.json"));
+        f.profile = p.clone();
+        f.save().unwrap();
+        let back = ProfileFile::open(dir.path().join("p.json")).profile;
+        assert_eq!((back.stories, back.runs, back.weeks), (p.stories, p.runs, p.weeks));
+    }
+
+    #[test]
+    fn a_shared_climb_tells_nothing_about_the_story() {
+        let mut p = Profile::default();
+        let mut v = GameView { mode: Mode::Weekly, ..view(RoomView::Map, 1) };
+        v.me.story.chapter = 3;
+        p.observe(&[], &v);
+        assert_eq!(p.story(Class::Hyrax).chapter, 0);
+    }
+
+    #[test]
+    fn loadouts_follow_the_bond() {
+        let mut p = Profile::default();
+        for class in tt_core::model::CLASSES {
+            let key = class_key(class);
+            let all = content().loadouts_of(class);
+            let classic = all[0].id.clone();
+            assert_eq!(p.loadout(class).unwrap().id, classic);
+            for l in &all[1..] {
+                assert!(!p.set_loadout(class, &l.id), "{} is locked", l.id);
+            }
+            p.classes.insert(key.into(), ClassStats { total_score: Some(99_999), ..p.class(key) });
+            for l in &all {
+                assert!(p.set_loadout(class, &l.id));
+                assert_eq!(p.climber(class).loadout, l.id);
+            }
+            assert!(!p.set_loadout(class, "nope"));
+        }
+    }
+
+    #[test]
+    fn councils_and_duets() {
+        let mut p = Profile::default();
+        let council = |mine: Option<u32>, mode: Mode| {
+            let c = CouncilView { kind: "vote".into(), voted: vec![7], mine, reveal: vec![], winner: Some(1) };
+            let event = RoomView::Event {
+                id: "x".into(),
+                name: String::new(),
+                art: String::new(),
+                text: String::new(),
+                options: vec![],
+                done: true,
+                chapter: None,
+                council: Some(c),
+            };
+            GameView { mode, ..view(event, 1) }
+        };
+        let decided = [GameEvent::CouncilDecided { winner: Some(1) }];
+        p.observe(&decided, &council(Some(0), Mode::Custom));
+        p.observe(&decided, &council(None, Mode::Standard));
+        assert_eq!((p.lifetime.councils, p.achievements.len()), (0, 0));
+        p.observe(&decided, &council(Some(1), Mode::Standard));
+        assert!(!p.achievements.contains_key("outvoted"));
+        p.observe(&decided, &council(Some(0), Mode::Standard));
+        assert!(p.achievements.contains_key("outvoted") && p.lifetime.councils == 2);
+
+        let mut card = tt_core::compendium::compendium().cards.into_iter().next().unwrap().base;
+        card.duo = Some(Class::Seal);
+        let play = GameEvent::CardPlayed { player: 7, unit: 1, card: Box::new(card), target: None };
+        p.observe(&[GameEvent::CombatStarted { encounter: "x".into(), tier: Tier::Normal }], &fight(5, 1, 40, Tier::Normal));
+        p.observe(&vec![play.clone(); 2], &fight(5, 1, 40, Tier::Normal));
+        assert!(!p.achievements.contains_key("duo_3"));
+        p.observe(&[play], &fight(5, 1, 40, Tier::Normal));
+        assert!(p.achievements.contains_key("duo_3"));
     }
 }

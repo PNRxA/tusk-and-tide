@@ -13,7 +13,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use tt_core::protocol::{MAX_PLAYERS, PROTOCOL_VERSION};
+use tt_core::protocol::{MAX_PLAYERS, Mode, PROTOCOL_VERSION};
 use tt_server::util::{self, Bucket};
 
 /// Hosts call out to this UDP port, next to the game's own TCP port.
@@ -43,6 +43,8 @@ pub struct Notice {
     pub extinction: i32,
     pub started: bool,
     pub daily: bool,
+    #[serde(default)]
+    pub mode: Mode,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -71,6 +73,7 @@ pub struct LanGame {
     pub extinction: i32,
     pub started: bool,
     pub daily: bool,
+    pub mode: Mode,
     /// Same protocol as ours; otherwise one of the two games needs an update.
     pub compatible: bool,
 }
@@ -365,6 +368,7 @@ fn read(bytes: &[u8], from: Ipv4Addr) -> Option<(String, Option<LanGame>)> {
             extinction: n.extinction,
             started: n.started,
             daily: n.daily,
+            mode: n.mode,
             compatible: p.protocol == PROTOCOL_VERSION,
         };
         (p.id, Some(game))
@@ -376,7 +380,18 @@ mod tests {
     use super::*;
 
     fn notice() -> Notice {
-        Notice { port: 7777, code: "ABCDE".into(), host: "Pip".into(), players: 1, act: 0, floor: 0, extinction: 0, started: false, daily: false }
+        Notice {
+            port: 7777,
+            code: "ABCDE".into(),
+            host: "Pip".into(),
+            players: 1,
+            act: 0,
+            floor: 0,
+            extinction: 0,
+            started: false,
+            daily: false,
+            mode: Mode::Standard,
+        }
     }
     fn packet(id: &str, f: impl FnOnce(&mut Packet)) -> Vec<u8> {
         let mut p = Packet { magic: MAGIC.into(), v: FORMAT, protocol: PROTOCOL_VERSION, id: id.into(), game: Some(notice()) };

@@ -42,7 +42,7 @@ start from `Client.view()` / `Client.lobby()`.
 
 | Situation | Call | Then |
 |---|---|---|
-| Continue button | `TtClient.local_save()`: `{}` or `{code, act, floor, extinction, daily, saved_at, seats:[{id,name,class}]}`. Only runs the local player has a seat in | `Client.start_local()`, then `connected(_, true)`. If it says `false`, the save did not load: `disconnect_from_server()`, `TtClient.forget_local_save()` |
+| Continue button | `TtClient.local_save()`: `{}` or `{code, act, floor, extinction, mode, modifiers, endless, loop, saved_at, seats:[{id,name,class,loadout}]}` (`modifiers` are ids). Only runs the local player has a seat in | `Client.start_local()`, then `connected(_, true)`. If it says `false`, the save did not load: `disconnect_from_server()`, `TtClient.forget_local_save()` |
 | Delete the local save | `TtClient.forget_local_save()`; false (and nothing happens) while a local game is running | |
 | New solo run | `Client.play_solo(class, extinction := 0, seed := "", daily := false)` replaces the local save: confirm first | `game_updated` |
 | New solo run in any mode | `Client.play_solo_with(class, options)`, see [Modes](#modes) | `game_updated` |
@@ -103,7 +103,7 @@ Joining a friend on the LAN by hand is `connect_to("192.168.1.5:7777")`. Bare na
 | `error(code: String, message: String)` | A refused request; `message` is fit to show. After a refused in-game command `game_updated([], view)` follows with the unchanged state, so that an open choice can be asked again. A command given while offline fails with `offline`; the state then comes after `connected` |
 
 Useful error codes: `offline`, `local_server`, `bad_address`, `no_such_room`, `room_full`, `run_over`, `not_host`, `rate_limited`,
-`server_full`, `server_restarting`, `not_offered`, `bad_date`, `bad_week`, `not_custom` (rules only exist in Custom), `fixed_rules` (Daily and Weekly choose their own Extinction), `lan_search`, plus the rules engine's own (not enough energy and so on).
+`server_full`, `server_restarting`, `not_offered`, `bad_date`, `bad_week`, `bad_mode`, `not_custom` (rules only exist in Custom), `fixed_rules` (Daily and Weekly choose their own Extinction), `rules_changed` (a guest pressed ready within half a second of a rule change, too soon to have read it; `lobby_updated` follows), `lan_search`, plus the rules engine's own (not enough energy and so on).
 
 ## `TtClient` methods
 
@@ -111,7 +111,7 @@ State: `state()` ("offline", "connecting", "online", "reconnecting"), `is_online
 
 Lobby: `create_room(class, extinction := 0, seed := "", public := false, daily := false)`, `join_room`, `quick_play`, `list_rooms`, `leave_room`, `return_to_lobby`,
 `create_room_with(class, options)`, `set_class(class)`, `set_ready(bool)`, and for the host `set_extinction(level)`, `set_rules(modifiers, endless := false, seed := "")` (Custom only), `set_public(bool)` (also during a run). The run starts when every connected player is ready.
-Whenever the host changes Extinction or the rules, everybody has to ready up again.
+Whenever the host changes Extinction or the rules, everybody has to ready up again, the host too; so also in a Daily or Weekly lobby when the day or week turns. `quick_play` never leads into a Custom room.
 
 What you bring (Bond, loadout, story, keepsake, colours) is sent along with every class by itself. In a lobby the client also tells the server when
 any of it changes, be it by a finished run or by `TtProfile.set_loadout()` and friends: change the profile, the next `lobby_updated` shows it.
@@ -152,12 +152,19 @@ Client.play_solo_with("Seal", {"mode": "Weekly"})
 | `Standard` | host | host | none | |
 | `Daily` | 0 | by date | by date | |
 | `Weekly` | by week | by week | by week | `TtProfile.weekly()` tells them. Playable offline, where there is no board |
-| `Custom` | host | host | host | `set_rules`. No feats, no Extinction progress |
+| `Custom` | host | host | host | `set_rules`. No feats, no Extinction progress; see below |
 | `Endless` | host | host | tolls | Offer it once `TtProfile.endless().open` |
 
 `lobby.modifiers` and `view.twists` list the active rules as `{id, name, text, score_pct, toll, count}`; `lobby.score_pct` and `view.score_pct` are what the score is
 multiplied by, in percent. The server drops unknown, doubled and excluded modifiers (of one `group` the first stays) and tolls; what `lobby_updated` says is what will be played.
-`view.loop` counts finished climbs in an Endless run.
+`view.loop` counts finished climbs in an Endless run. Between two loops `view.room.t` is `"toll"`: `{next, options, votes, rest}`, `options` like `view.twists`, `votes` `[[player_id, index]]`, `rest` player ids.
+
+What counts for what:
+
+- Custom runs count for Bond, the history, discoveries, stories and `custom()`, and for nothing else. A feat whose goal is reached by one of those is given with the next run of another mode.
+- Extinction progress: a Standard or Endless victory, and an Endless run that got past its first climb.
+- The first victory outside Custom opens Endless. A profile from an older version that has one starts with it open.
+- Daily and Weekly runs tell no stories.
 
 ## `TtProfile`
 
@@ -177,6 +184,7 @@ A run in `runs()` also has `mode, loop, score_pct, modifiers, loadout, region`. 
 | `weekly(week := "")` | `{week, seed, extinction, modifiers, ends_at, attempts, best_solo, best_party}`; `""` is this week. `modifiers` like `lobby.modifiers`, `ends_at` in unix time, the bests `null` or `{score, floors, victory, class, time}`. `{}` for something that is no week. Bests are kept for 26 weeks |
 | `custom()` | `{runs, wins, best, best_loop}`, `best` being `null` or `{score, floors, victory, class, time, score_pct, modifiers}` |
 | `custom_rules()`, `set_custom_rules(rules)` | The rules last picked, `{modifiers, extinction, endless}`, to start the picker with |
+| `legal_modifiers(modifiers)` | Those of the ids that the server would keep, for the picker: unknown ones, doubles, tolls and all but the first of a `group` are gone |
 | `score_pct(modifiers)` | What the score would be multiplied by, for the picker |
 | `endless()` | `{open, opened_by, runs, best_loop, best_score}`. `opened_by` is `null` or `{class, time, score}`: the first victory. `best_loop` per class is in `class_stats(class)` |
 
@@ -184,7 +192,7 @@ A run in `runs()` also has `mode, loop, score_pct, modifiers, loadout, region`. 
 
 | Method | |
 |---|---|
-| `loadouts(class)` | The classic first: `[{id, class, name, text, deck, relic, hp, bond, unlocked, chosen}]`. `deck` is `[{id, count}]`, `relic` an id for `TtContent`, `hp` a difference |
+| `loadouts(class)` | The classic first: `[{id, class, name, text, bond, hp, deck, relic, unlocked, chosen}]`. `deck` holds every card as a CardView, `relic` is a RelicView, `hp` the max HP to start with, `bond` the level that unlocks it |
 | `loadout(class)` | Id of the chosen one |
 | `set_loadout(class, id)` | Remember a choice; false if there is no such loadout or it is still locked |
 
@@ -226,9 +234,9 @@ to players whose Bond with *their* class is at least that (daily runs offer ever
 | `enemies` | `{id, name, hp: [min, max], lore, act, tier, statuses, moves: [{name, intent, text}]}` |
 | `statuses`, `keywords` | `{id, name, text}` (+ `kind` for statuses), also for `[kw=id]` tooltips |
 | `events` | `{id, name, acts, art, text}` |
-| `modifiers` | `{id, name, text, score_pct, feel, group, toll, max, party_only}`: `feel` is `"Harder"`, `"Easier"` or `"Strange"`; two of one `group` exclude each other; `toll` ones are only met between loops |
-| `loadouts` | see `TtProfile.loadouts()` |
-| `stories` | `{id, class, name, title, keepsake, chapters: [{name, summary}]}`; `morning` is the shared one |
+| `modifiers` | `{id, name, text, score_pct, feel, group, toll, party_only}`: `feel` is `"Harder"`, `"Easier"` or `"Strange"`; two of one `group` exclude each other; `toll` ones are only met between loops |
+| `loadouts` | as in `TtProfile.loadouts()`, without `unlocked` and `chosen` |
+| `stories` | `{id, class, name, title, keepsake: RelicView or null, chapters: [{name, summary, event, pages: [{text, if_flag}]}], ending}`; `morning` is the shared one. Full of spoilers: show `TtProfile.journal()` |
 
 `all` builds a new Array every time: call it once and keep it. Combine with `TtProfile.is_seen("cards", id)` to hide what has not been met.
 

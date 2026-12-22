@@ -286,6 +286,23 @@ fn friendly(e: &tokio_tungstenite::tungstenite::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn create() -> ClientMsg {
+        let c = Climber::new(tt_core::schema::Class::Hyrax);
+        let (mode, story) = (Mode::Standard, c.story);
+        ClientMsg::CreateRoom {
+            class: c.class,
+            extinction: 0,
+            seed: None,
+            public: false,
+            mode,
+            modifiers: vec![],
+            endless: false,
+            bond: 5,
+            loadout: c.loadout,
+            story,
+        }
+    }
     use tt_server::{Config, Embedded};
 
     fn wait(l: &Link, mut f: impl FnMut(&Event) -> bool) -> Event {
@@ -326,7 +343,7 @@ mod tests {
         let link = Link::open(format!("ws://{addr}"), "Pip".into(), None).unwrap();
         let Event::Connected { player, resumed, .. } = wait(&link, |e| matches!(e, Event::Connected { .. })) else { unreachable!() };
         assert!(!resumed);
-        link.send(ClientMsg::CreateRoom { class: tt_core::schema::Class::Hyrax, extinction: 0, seed: None, public: false, daily: false, bond: 5 });
+        link.send(create());
         wait(&link, |e| matches!(e, Event::Message { json, .. } if json["t"] == "lobby"));
         std::thread::sleep(Duration::from_millis(1200)); // let it save
         server.stop();
@@ -358,7 +375,7 @@ mod tests {
         let url = format!("ws://{upstream}");
         let first = Link::open(url.clone(), "Pip".into(), None).unwrap();
         let Event::Connected { token, .. } = wait(&first, |e| matches!(e, Event::Connected { .. })) else { unreachable!() };
-        first.send(ClientMsg::CreateRoom { class: tt_core::schema::Class::Hyrax, extinction: 0, seed: None, public: false, daily: false, bond: 5 });
+        first.send(create());
         wait(&first, |e| matches!(e, Event::Message { json, .. } if json["t"] == "lobby"));
 
         let old = Link::open(slow, "Pip".into(), Some(token.clone())).unwrap();

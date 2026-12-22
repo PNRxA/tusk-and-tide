@@ -24,6 +24,7 @@ func _run() -> void:
 	_check(TtProfile.max_extinction("dino") == 0, "extinction starts locked")
 	_check(TtClient.escape_bbcode("[b]hi") == "[lb]b]hi", "bbcode is escaped")
 	_check_content()
+	_check_modes()
 	TtClient.delete_local_save()
 	_check(TtClient.local_save().is_empty(), "no save left")
 
@@ -103,7 +104,7 @@ func _finish() -> void:
 	quit(0)
 
 func _check_content() -> void:
-	for section in ["cards", "relics", "potions", "enemies", "statuses", "keywords", "events", "twists"]:
+	for section in ["cards", "relics", "potions", "enemies", "statuses", "keywords", "events", "modifiers", "loadouts", "stories"]:
 		var all := TtContent.all(section)
 		_check(all.size() > 0 and all.size() == TtContent.count(section), section + " listed")
 		print(section, ": ", all.size())
@@ -111,6 +112,30 @@ func _check_content() -> void:
 	_check(TtContent.find("relics", "amber_heart").relic.text != "", "find a relic")
 	_check(TtContent.find("enemies", "compy").moves.size() > 0, "find an enemy")
 	_check(TtContent.find("cards", "nope").is_empty(), "unknown card")
+
+func _check_modes() -> void:
+	_check(TtProfile.mode_allowed("Weekly") and not TtProfile.mode_allowed("Endless") and not TtProfile.mode_allowed("Chess"), "modes")
+	_check(not TtProfile.endless().open and TtProfile.endless().opened_by == null and TtProfile.custom().runs == 0, "no records yet")
+	var w := TtProfile.weekly()
+	_check(w.seed == "WEEKLY-" + str(w.week) and w.modifiers.size() > 0 and w.modifiers[0].text != "" and w.attempts == 0 and w.best_solo == null, "this week %s" % w)
+	_check(w.ends_at > Time.get_unix_time_from_system() and TtProfile.weekly(w.week) == w and TtProfile.weekly("../x").is_empty(), "weeks")
+	var some: Array = w.modifiers.map(func(m: Dictionary) -> String: return m.id)
+	_check(TtProfile.legal_modifiers(some + ["nope"] + some) == some and TtProfile.score_pct(some) > 0 and TtProfile.score_pct([]) == 100, "a picker")
+	TtProfile.set_custom_rules({"modifiers": some + ["nope"], "extinction": 99, "endless": true})
+	_check(TtProfile.custom_rules() == {"modifiers": some, "extinction": 15, "endless": true}, "rules last picked %s" % TtProfile.custom_rules())
+	for hero in ["Dino", "Seal", "Hyrax", "Ptero", "Mammoth"]:
+		var all := TtProfile.loadouts(hero)
+		_check(all.size() >= 1 and all[0].unlocked and all[0].chosen and all[0].deck.size() >= 10 and all[0].hp > 0 and all[0].relic.name != "", "loadouts of " + hero)
+		_check(TtProfile.loadout(hero) == all[0].id and TtProfile.set_loadout(hero, all[0].id) and not TtProfile.set_loadout(hero, "nope"), "a choice for " + hero)
+		var s := TtProfile.story(hero)
+		_check(s["class"] == hero and s.name != "" and s.chapter == 0 and s.chapters == 5 and s.title == "" and s.keepsake == "" and s.keepsake_on and not s.alt_open, "story %s" % s)
+		_check(not TtProfile.set_alt(hero, true) and not TtProfile.story(hero).alt, "no other colours yet")
+		TtProfile.set_keepsake(hero, false)
+		_check(not TtProfile.story(hero).keepsake_on, "left at home")
+		TtProfile.set_keepsake(hero, true)
+		var j := TtProfile.journal(hero)
+		_check(j.size() == 5 and j.all(func(e: Dictionary) -> bool: return e.name != "" and not e.done and e.pages.is_empty()), "an empty journal %s" % [j])
+	_check(not TtProfile.morning().open and TtProfile.morning().pages.is_empty() and TtProfile.morning().told == 0, "no morning yet")
 
 func _check(ok: bool, what: String) -> void:
 	if not ok:
