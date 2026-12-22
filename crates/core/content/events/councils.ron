@@ -22,7 +22,7 @@
         council: Vote(consolation: [Gold(20)], outvoted: "You were right, of course. You look at the ground a good deal, being right, and that is how you come to find the money."),
         pages: [
             (id: "start", text: "The signpost has three arms. One says TO THE TOP, and points along the road. One says TO THE TOP (SHORT CUT), and points at a hole in the hedge. The third one does not say anything, and points straight up. You have all set off already, in different directions.", options: [
-                (label: "The road", hint: "Everybody heals 10 HP and gains 25 Gold. Outvoted: also 20 Gold.", effects: [Hp(10), Gold(25)], result: "It is a very pleasant road. It has benches. At every milestone somebody mentions the hedge."),
+                (label: "The road", hint: "Everybody heals 10 HP and gains 25 Gold. Outvoted: also 20 Gold.", effects: [Hp(10), Gold(25)], result: "It is a pleasant road. It has benches. At every milestone somebody mentions the hedge."),
                 (label: "The hedge", hint: "Everybody loses 9 HP and gains a random common relic. Outvoted: also 20 Gold.", effects: [Hp(-9), RandomRelic(Common)], result: "It is not short. It is barely a cut. But there is a great deal of lost property in that hedge, and some of it has come away with you."),
                 (label: "Up", hint: "Even odds for each of you: gain 7 max HP, or lose 10 HP. Outvoted: also 20 Gold.", effects: [Roll([(1, "You go up like a cork. You did not know that you could do that, and nor did anybody watching.", [MaxHp(7)]), (1, "You go up. You do that part very well.", [Hp(-10)])])], result: ""),
             ]),
@@ -147,7 +147,7 @@
         art: "swamp anxious frog with a lute and forty pages of sheet music standing on a lily pad before an audience",
         council: Secret(outcomes: [
             (when: [All(0)], text: "He reads the slips. He reads them again. \"Well, *then*,\" he says, and does it from the beginning, with the verses that he had cut. You sleep right through until morning, all of you, sitting up.", everyone: [HpPct(30)]),
-            (when: [All(1)], text: "He reads the slips. \"Thank you,\" he says. \"Do you know, I had wondered.\" He gives up music, there and then, and gives you everything that he used to do it with. He is very nice about it. It would be easier if he were not.", everyone: [RandomRelic(Common), AddCard("guilt")]),
+            (when: [All(1)], text: "He reads the slips. \"Thank you,\" he says. \"Do you know, I had wondered.\" He gives up music, there and then, and gives you everything that he used to do it with. He is so nice about it. It would be easier if he were not.", everyone: [RandomRelic(Common), AddCard("guilt")]),
             (text: "He reads the slips, and nods, and thanks each of you by name. He has a kind word and a small present for the ones who liked it, and a list of questions for the ones who did not. The questions are good.", choosers: [(0, [Gold(30)]), (1, [UpgradeRandom(1), Hp(-5)])]),
         ]),
         pages: [
