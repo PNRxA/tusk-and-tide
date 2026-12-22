@@ -4,7 +4,7 @@
     // ---- Rexa
     (id: "duo_dino_seal", name: "Fish Supper", pool: Dino, duo: Seal, kind: Power, rarity: Uncommon, cost: E(1), tags: ["duo"],
         effects: [Apply(status: "fish_supper", amount: N(1), to: Me)],
-        upgrade: (keywords: [Innate]),
+        upgrade: (cost: E(0)),
         art: (motif: "herring", bg: "jungle", fx: "glow"),
         flavor: "Marlow cuts it up small. Rexa pretends not to have noticed."),
     (id: "duo_dino_hyrax", name: "Cousins on Board", pool: Dino, duo: Hyrax, kind: Attack, rarity: Uncommon, cost: E(2), targeting: Enemy, tags: ["duo"],

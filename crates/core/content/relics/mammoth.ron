@@ -1,8 +1,8 @@
 // Hilda's relics. The first three are what her loadouts start with.
 [
     (id: "grandmothers_bell", name: "Grandmother's Bell", pool: Mammoth, rarity: Starter,
-        hooks: [(on: CardPlayed, when: CardIs(CostAtLeast(2)), effects: [Apply(status: "rumble", amount: N(1), to: Me)])],
-        text: "Whenever you play a card that costs 2 or more, gain 1 Rumble.",
+        hooks: [(on: CardPlayed, when: CardIs(CostAtLeast(2)), effects: [Apply(status: "rumble", amount: N(1), to: Me), Block(amount: N(3))])],
+        text: "Whenever you play a card that costs 2 or more, gain 1 Rumble and 3 Block.",
         flavor: "So the little ones could hear her coming. Hilda was a little one.",
         icon: "brass bell on a teal ribbon"),
     (id: "unfinished_jumper", name: "Unfinished Jumper", pool: Mammoth, rarity: Starter,

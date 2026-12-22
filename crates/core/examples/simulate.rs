@@ -1,8 +1,9 @@
 //! Plays whole runs with bots and reports balance numbers.
 //! `cargo run --release -p tt-core --example simulate -- [runs] [players] [greedy|planner|random] [extinction] [brief|full] [first seed]`
+//! `TT_STORY=5` is a hero whose story is told (default 0), `TT_LOADOUT=dino_nest` another start, `TT_MODS=one_price,big_hands` rules of a Custom run.
 //! `TT_CLASS=Hyrax` plays that hero alone, for the same seeds before and after a change; `TT_LOADOUT=mammoth_keeper` picks a start.
 use std::collections::BTreeMap;
-use tt_core::{bot, model::{REGIONS, Rand, stream}, protocol::{Climber, Command, Mode}, run::*};
+use tt_core::{bot, model::{REGIONS, Rand, stream}, protocol::{Climber, Command, Mode, StoryProgress}, run::*};
 
 type Bot = fn(&Run, u32, &mut Rand) -> Command;
 
@@ -62,14 +63,17 @@ fn main() {
 fn play(i: u32, party: usize, think: Bot, ext: i32, st: &mut Stats) {
     let seed = format!("sim{i}");
     let mut rng: Rand = stream(&seed, "bot");
-    let mut run = Run::new(RunConfig::new("SIM", &seed, ext, Mode::Standard));
+    let mods: Vec<String> = std::env::var("TT_MODS").unwrap_or_default().split(',').filter(|m| !m.is_empty()).map(String::from).collect();
+    let mode = if mods.is_empty() { Mode::Standard } else { Mode::Custom };
+    let mut run = Run::new(RunConfig { modifiers: mods, ..RunConfig::new("SIM", &seed, ext, mode) });
+    let chapter = std::env::var("TT_STORY").ok().and_then(|x| x.parse().ok()).unwrap_or(0);
     let only = std::env::var("TT_CLASS").ok();
     let classes: Vec<_> = tt_core::model::CLASSES.into_iter().filter(|c| only.as_ref().is_none_or(|o| *o == format!("{c:?}"))).collect();
     let mut team = vec![];
     for n in 0..party {
         let c = classes[(i as usize + n) % classes.len()];
         team.push(format!("{c:?}"));
-        run.add_climber(n as u32 + 1, "Bot", &Climber { loadout: std::env::var("TT_LOADOUT").unwrap_or_default(), ..Climber::new(c) });
+        run.add_climber(n as u32 + 1, "Bot", &Climber { loadout: std::env::var("TT_LOADOUT").unwrap_or_default(), story: StoryProgress { chapter, ..StoryProgress::default() }, ..Climber::new(c) });
     }
     // (key, turn, party hp at the start)
     let mut fight: Option<((i32, String, String), i32, i64)> = None;

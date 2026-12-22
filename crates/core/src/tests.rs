@@ -1596,3 +1596,81 @@ fn the_hollow_star_never_lies() {
         }
     }
 }
+
+// ------------------------------------------------------------ Hilda and the duo cards
+
+#[test]
+fn rumble_breaks_at_twelve_whatever_else_is_worn() {
+    // Skating, Briefly has to see the break no matter which of the two statuses was there first
+    for first in ["rumble", "skating_briefly"] {
+        let mut r = real_as(1, Class::Mammoth, "a1_boar");
+        let (me, them) = (hero(&mut r, 1).id, foe(&mut r, 0).id);
+        for id in [first, if first == "rumble" { "skating_briefly" } else { "rumble" }] { set(&mut r, me, id, if id == "rumble" { 9 } else { 2 }); }
+        set(&mut r, me, "slow_thaw", 1);
+        let hp = foe(&mut r, 0).hp;
+        let c = hand(&mut r, 1, &["loose_snow", "loose_snow"]);
+        play(&mut r, 1, c[0], None);
+        assert_eq!((foe(&mut r, 0).hp, hero(&mut r, 1).status("rumble")), (hp, 11), "{first}");
+        play(&mut r, 1, c[1], None);
+        assert_eq!(foe(&mut r, 0).hp, hp - 30, "{first}");
+        assert_eq!(hero(&mut r, 1).status("rumble"), 6, "{first}: Slow Thaw starts the next one");
+        let chill = combat(&mut r).units.iter().find(|u| u.id == them).unwrap().status("chill");
+        assert_eq!(chill, 2, "{first}: the ice cracks once");
+    }
+}
+
+#[test]
+fn keepsakes_grow_on_the_way_back_and_the_photographs_help_once_a_turn() {
+    let mut r = real_as(1, Class::Mammoth, "a1_boar");
+    r.p(1).unwrap().relics.clear();
+    relic(&mut r, 1, "box_of_photographs");
+    let answer = |r: &mut Run| while r.view(1).me.choice.is_some() { r.apply(1, Command::Choose { picks: vec![0] }).unwrap(); };
+    let c = hand(&mut r, 1, &["childhood_scarf", "recollect", "recollect"]);
+    play(&mut r, 1, c[0], None);
+    assert_eq!(hero(&mut r, 1).block, 7);
+    play(&mut r, 1, c[1], None);
+    answer(&mut r);
+    assert!(fighter(&mut r, 1).hand.iter().any(|x| x.uid == c[0]), "it came back");
+    assert_eq!(hero(&mut r, 1).block, 7 + 5 + 4);
+    play(&mut r, 1, c[0], None);
+    assert_eq!(hero(&mut r, 1).block, 16 + 11, "a Keepsake is better for the trip");
+    // the second return of the turn: the first Recollect was put down before the scarf
+    play(&mut r, 1, c[2], None);
+    answer(&mut r);
+    assert_eq!(hero(&mut r, 1).block, 27 + 5, "the photographs only look once a turn");
+}
+
+#[test]
+fn wool_keeps_that_much_block_and_no_more() {
+    let mut r = real_as(1, Class::Mammoth, "a1_boar");
+    let me = hero(&mut r, 1).id;
+    r.p(1).unwrap().relics.clear();
+    set(&mut r, me, "wool", 7);
+    fighter(&mut r, 1).hand.clear();
+    hero(&mut r, 1).block = 200;
+    end(&mut r, 1);
+    assert_eq!(hero(&mut r, 1).block, 7);
+    assert_eq!(hero(&mut r, 1).status("wool"), 7, "Wool does not wear off");
+}
+
+/// A duo Power is held by one hero and set off by what they do; both players get what the card says.
+#[test]
+fn duo_cards_reach_the_partner() {
+    let mut r = real_as(2, Class::Mammoth, "a1_boar");
+    for i in 1..=2 { r.p(i).unwrap().relics.clear(); }
+    let (a, b) = (hero(&mut r, 1).id, hero(&mut r, 2).id);
+    let c = hand(&mut r, 1, &["duo_mammoth_hyrax", "duo_dino_mammoth"]);
+    set(&mut r, b, "colony", 2);
+    play(&mut r, 1, c[0], None);
+    // everybody gains 1 Colony first, then the Wool counts all of it: 1 + 1 + 3
+    assert_eq!((hero(&mut r, 1).status("colony"), hero(&mut r, 2).status("colony"), hero(&mut r, 1).status("wool")), (1, 3, 5));
+    set(&mut r, a, "rumble", 4);
+    play(&mut r, 1, c[1], None);
+    assert_eq!((hero(&mut r, 1).status("fury"), hero(&mut r, 1).status("rumble"), hero(&mut r, 2).status("rumble")), (6, 7, 3));
+    let c = hand(&mut r, 1, &["duo_mammoth_ptero", "heavy_step"]);
+    play(&mut r, 1, c[0], None);
+    let t = foe(&mut r, 0).id;
+    play(&mut r, 1, c[1], Some(t));
+    let shiny = fighter(&mut r, 1).hand.iter().filter(|x| crate::content::content().cards[&x.id].tags.iter().any(|t| t == "shiny")).count();
+    assert_eq!(shiny, 1, "Lost Property turns something up");
+}

@@ -5,7 +5,7 @@
             (on: AfterDraw, effects: [AddCard(card: "herring", pile: Hand, count: Stacks)]),
             (on: CardPlayed, when: CardIs(Tag("fish")), effects: [Apply(status: "proud_parent", amount: Stacks, to: Me)]),
         ],
-        text: "At the start of your turn, add {n} Herring to your hand. Each Fish you play makes Hatchlings deal {n} more damage per hit.", icon: "hatchling with a herring silver"),
+        text: "At the start of your turn, add {n} Herring to your hand. Fish you play make Hatchlings deal {n} more damage per hit.", icon: "hatchling with a herring silver"),
     (id: "smallest_squires", name: "The Smallest Squires", kind: Buff,
         hooks: [(on: StatusGained, when: StatusIs("swell"), every: 2, effects: [Apply(status: "colony", amount: Stacks, to: Me)])],
         text: "Every second time you gain Swell, gain {n} Colony.", icon: "hyrax in a tiny helmet steel"),
