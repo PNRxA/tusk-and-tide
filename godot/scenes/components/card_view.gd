@@ -139,6 +139,9 @@ func _build() -> void:
 	var cost := int(card.get("cost", -2))
 	var name_color := Pal.GREEN if up else Pal.WHITE
 	var left := 20 if cost != -2 else 10
+	# Kite's frame has a goggle lens in the corner: small names pass under it, big ones end before it.
+	var lens := pool == "ptero"
+	var right := 70 if lens and k > 1 else 76
 	# Long names get tighter spaces or a smaller font first, then lose their end; the big card has them in full.
 	var title: String = card.get("name", "?")
 	var style := "small"
@@ -146,10 +149,12 @@ func _build() -> void:
 		style = "title"
 		for s in ["title", "text", "small"]:
 			style = s
-			if Ui.font(s).get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.font_size(s)).x <= (74 - left) * k:
+			if Ui.font(s).get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.font_size(s)).x <= (right - 2 - left) * k:
 				break
-	var l := _text(title, style, name_color, Rect2(left * k, 3 * k, (76 - left) * k, 12 * k))
-	if k == 1 and Ui.font("small").get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x > l.size.x:
+		if style == "small":
+			right = 76
+	var l := _text(title, style, name_color, Rect2(left * k, (4 if lens else 3) * k, (right - left) * k, 12 * k))
+	if style == "small" and Ui.font("small").get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x > l.size.x:
 		l.add_theme_font_override("font", Ui.tight_font())
 	if l.get_theme_font("font").get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.font_size(style)).x > l.size.x:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

@@ -18,7 +18,7 @@ func _ready() -> void:
 func _run() -> void:
 	TtProfile.set_setting("seen_howto", true)
 	TtProfile.set_player_name("Looker")
-	for m in ["lobby", "profile", "compendium", "join", "board", "bond", "acts", "map", "party", "tips", "hints"]:
+	for m in ["lobby", "profile", "compendium", "join", "board", "bond", "acts", "map", "party", "tips", "hints", "dive", "names"]:
 		if only.is_empty() or m in only:
 			await call("_" + m)
 	Audio.quit_game()
@@ -175,3 +175,46 @@ func _hints() -> void:
 			Game.inject([], f.view)
 		await snap("hint_" + id, 1.8)
 		get_tree().current_scene.find_children("*", "Hints", true, false)[0].done(id)
+
+## A dive from above, picture by picture.
+func _dive() -> void:
+	var f := Shot.fixture("bones")
+	Game.view = f.view
+	await open("run")
+	Game.inject([], f.view)
+	await wait(2.0)
+	var card: Dictionary = f.view.room.combat.hand[1]
+	var v: Dictionary = f.view.duplicate(true)
+	v.room.combat.hand = v.room.combat.hand.filter(func(c: Dictionary) -> bool: return c.uid != card.uid)
+	v.room.combat.allies[0].statuses.remove_at(0)
+	Engine.time_scale = 0.15
+	Game.inject([{"e": "card_played", "player": 1, "unit": 1, "card": card, "target": 10}, {"e": "status_changed", "unit": 1, "status": "altitude", "delta": -3, "now": 0}], v)
+	var sheet := Image.create(480 * 4, 270 * 5, false, Image.FORMAT_RGB8)
+	for i in 20:
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		img.convert(Image.FORMAT_RGB8)
+		img.resize(640, 360, Image.INTERPOLATE_NEAREST)
+		sheet.blit_rect(img, Rect2i(100, 60, 480, 270), Vector2i(i % 4 * 480, i / 4 * 270))
+		await wait(0.03)
+	Engine.time_scale = 1.0
+	sheet.save_png("%s/dive.png" % out)
+
+## Long card names under the corner of Kite's frame, small and big.
+func _names() -> void:
+	await open("title")
+	var c := ColorRect.new()
+	c.color = Pal.NIGHT
+	c.size = Vector2(640, 360)
+	get_tree().current_scene.add_child(c)
+	var all: Array = TtContent.all("cards").filter(func(e: Dictionary) -> bool: return e.base.pool == "Ptero")
+	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.base.name.length() > b.base.name.length())
+	for i in 8:
+		var v := CardView.make(all[i].base)
+		v.position = Vector2(2 + i * 80, 4)
+		c.add_child(v)
+	for i in 4:
+		var v := CardView.make(all[i * 4].base, 2)
+		v.position = Vector2(2 + i * 160, 130)
+		c.add_child(v)
+	await snap("names")

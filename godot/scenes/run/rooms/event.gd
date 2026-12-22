@@ -13,7 +13,8 @@ var _last_text := ""
 
 func _build() -> void:
 	var blessing := str(view.map.at) == "<null>" and int(view.floor) == 0
-	add_child(MenuKit.bg("event", 0.42))
+	var where := Regions.of(view)
+	add_child(MenuKit.bg("event", 0.42) if where in Regions.HOME else MenuKit.bg(Regions.bg(where), 0.5))
 	add_child(MenuKit.motes("motes", 20))
 	var coop: bool = view.players.size() > 1
 	var x := 100 if coop else 60

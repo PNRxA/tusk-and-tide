@@ -2,6 +2,7 @@ extends Node
 ## Plays whole runs through the real interface: clicks buttons, cards and map nodes like a person would.
 ##   xvfb-run -a godot --path godot res://tests/tour.tscn -- --profile=BOT --out=/tmp/dir [--class=Seal] [--runs=1] [--speed=4]
 ##       [--god=0] [--host [--party=2]] [--join=CODE] [--server=localhost:7811] [--codefile=path] [--max=600] [--menus] [--floors=12] [--again]
+##       [--board]   after a daily run: look myself up on the leaderboard
 ##       [--nearby=NAME]   with --join: pick that host's game from the games nearby instead of typing a code
 ##       [--seed=X] [--quick] [--film] [--social] [--each=2] [--until=act2] [--extinction]
 ##       [--cut=FILE --cuts=3]   break the line (see flaky.py) while a choice is open, answer into the void, and expect to be asked again
@@ -264,6 +265,16 @@ func _climb() -> void:
 		await fail("ended at %s" % Router.current)
 		return
 	await shoot("title_after")
+	if opt.has("board"):
+		await press("Daily Climb")
+		await wait(1.5)
+		await press("Leaderboard")
+		await wait(2.5)
+		await shoot("board")
+		var s := get_tree().current_scene
+		if Router.current != "leaderboard" or s._board.is_empty() or s._board.mine == null:
+			await fail("not on the leaderboard")
+			return
 	print("TOUR OK")
 	Audio.quit_game(0)
 

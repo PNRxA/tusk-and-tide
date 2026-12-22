@@ -7,7 +7,7 @@ const STEP := 42
 const COL := 48
 const BOSS_ART := {"grandfather mud": "old_crocodile", "duchess phorus": "terror_bird", "the bramble king": "bramble_king", "leviathan": "leviathan",
 	"the queen under ice": "mammoth_queen", "the kraken": "kraken", "the tyrant": "tyrant", "the volcano's heart": "volcano_heart",
-	"dusk & dawn": "pterodactyl_twins_a", "the long night": "long_night"}
+	"dusk & dawn": "pterodactyl_twins_a", "the long night": "long_night", "the skeleton crew": "the_skeleton_crew_a"}
 const KINDS := {
 	"combat": ["Fight", "Gold, a card and sometimes a potion."], "elite": ["Elite", "A hard fight for a relic."],
 	"event": ["Meeting", "Somebody, or something, is waiting there."], "shop": ["Shop", "The Last Dodo sells cards, relics and potions."],

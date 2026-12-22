@@ -15,10 +15,12 @@ The viewport is **640x360**. Fonts are pixel-exact only at their own size, so us
 Label styles: `huge` (32), `title` (16), `text` (11, default), `small` (8). Button variations (`theme_type_variation`): `Primary`, `Blue`, `Red`, `Green`, `Tab` (toggle), `Flat`. Colours: `Pal`.
 
 `Net` watches the connection and the seat we hold online. Open the lobby or the room browser for online play with `Net.visit(screen, args)`:
-it asks first when a seat is still kept on that server. `Net.rejoin()`, `Net.leave()` and `await Net.signed_in()` do the rest.
+it asks first when a seat is still kept on that server (`await Net.settle_seat()` asks without going anywhere). A screen that says itself that
+nobody answers sets `Net.quiet` meanwhile; otherwise a lost connection ends at the title. `Net.rejoin()`, `Net.leave()` and `await Net.signed_in()` do the rest.
 
 Components (`scenes/components`, made in code): `CardView.make(card, scale, compact)`, `RelicIcon.make(relic)`, `PotionIcon.make(potion_or_null)`,
-`StatusIcon.make(status)`, `UnitSprite.make(id)` (origin at the feet), `Modal`, `CardGrid`, `ConfirmDialog`.
+`StatusIcon.make(status)`, `UnitSprite.make(id)` (origin at the feet), `Modal`, `CardGrid`, `ConfirmDialog`, `Glint.over(control, rect)`,
+`BondBar.make(class, width)`. Tooltips stay on the screen; one that is taller than the screen goes on in a second column.
 
 ## Rooms
 
@@ -36,6 +38,35 @@ Everything must work without a mouse. A control that takes clicks needs `focus_m
 its `first_focus` as meta, and `MenuKit.wire(items, columns, buttons, down)` makes the arrows follow a grid of cards. Enter belongs to the focused
 thing; chat is on T.
 
+## Regions
+
+`Regions` (`scripts/regions.gd`) is the only place that knows how a part of the mountain looks and sounds: name, title line, background, music,
+air, tint of the map paper. Ask it with `Regions.of(view)`; art or music that is missing falls back to the act's own. A new region needs an entry
+there and, for a new kind of air, one in `Ambient.LOOK`.
+
+## Heroes
+
+Colours are in `Pal.CLASS`, everything else about a hero in `MenuKit.HEROES`; lists go through `MenuKit.CLASSES`. In a fight `altitude` lifts
+the sprite by `UnitNode.lift` (use `head()`, `chest()` and `rect()`, which know about it), cards tagged `dive` swoop on their target, cards tagged `shiny` glint.
+
+## Bond, leaderboard, games nearby
+
+- `BondBar` shows level and progress. `over.gd` fills it up after a run; a new level opens `BondDialog`, which reveals what it unlocked.
+  Locked things in the compendium say "Bond 3 with Kite".
+- `scenes/menu/leaderboard.gd` shows the daily boards of the online server. "Climb online" on the Daily Climb screen opens a daily room there;
+  without an answer the daily is climbed on this computer and does not count for the board.
+- `JoinDialog` listens for games on the network while it is open.
+
+## First fights
+
+`Hints` puts four small notes beside what they are about (intent, cards, Block, end of turn), one at a time and each only once ever:
+the setting `hints_seen` holds the ids. They never block play, and acting makes them go. Settings, Play, "Show hints again" starts over.
+
+## The hand
+
+`peek` gives the hand the newest state at once, while the cards still fly. Clicks therefore go by the slot a card belongs to, never by where it
+is drawn, and nothing that only animates may take a card out of the player's grip. `tests/deal.tscn` checks this.
+
 ## Looking at screens
 
 All of these need a display (`xvfb-run -a` provides one) and take `--profile=NAME`, which keeps them away from your own save.
@@ -50,6 +81,11 @@ All of these need a display (`xvfb-run -a` provides one) and take `--profile=NAM
   game and on `tt-server --dev-boost hp=900,might=6`. Boosted rooms cannot be made public, and the server logs a warning.
 - `res://tests/pad.tscn` climbs with a gamepad only, or with `--keys` the keyboard only. `--asks` looks for cards that ask something in a fight.
 - `res://tests/regress.tscn` repeats everything that broke once: choices, lost connections, kept seats, dead saves. `--only=choice_lost` runs one.
+- `res://tests/looks.tscn` takes pictures of what is hard to reach, with made-up data: Bond, leaderboard, games nearby, regions, parties of four.
+  `--only=board,map` picks some.
+- `res://tests/deal.tscn` clicks cards at every moment while the hand is dealt (`--turns=60 --class=Seal --seed=X --speed=2`, best with
+  `TT_DEV_BOOST=hp=9000`) and fails if one was not played.
+- `--join --nearby=NAME` makes a guest tour pick that host from the games nearby.
 - A bad connection: `python3 godot/tests/flaky.py 7812 7811 /tmp/line` stands between a copy of the game and a server, and a guest tour with
   `--server=ws://127.0.0.1:7812 --cut=/tmp/line` loses it whenever a choice is open.
 - Seeds that meet every boss between them: `QA0`, `QA9`, `QA15` (until content changes).
