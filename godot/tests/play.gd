@@ -204,7 +204,9 @@ func _fight() -> void:
 			break
 		await _sleep(0.1)
 		if i == 19:
-			printerr("PLAY: card was not played: ", card.card.name if is_instance_valid(card) else uid)
+			printerr("PLAY: card was not played: %s, mode %d, held %s, locked %s, hover %s, at %s, popup %s, hand %d" % [card.card.name if is_instance_valid(card) else str(uid), plays % 3,
+				hand.held.card.name if hand.held else "-", hand.locked, hand._hover.card.name if hand._hover else "-", at, Ui.has_popup(), hand._views.size()])
+			await _snap("stuck", 5)
 	await _sleep(0.25)
 	await _snap("hit", 4)
 	if Game.view.room.t != "combat":

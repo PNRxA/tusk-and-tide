@@ -304,7 +304,7 @@ func _refresh_buttons() -> void:
 	_end.texture_normal = Assets.tex("ui/end_turn_ready.png" if ready_ else "ui/end_turn_normal.png")
 	var text := "End Turn"
 	if not players_turn:
-		text = "Enemy Turn"
+		text = "Enemy Turn" if not _fresh else "End Turn"
 	elif int(_latest.me) == 0:
 		text = "Watching"
 	elif _i_am_down():
@@ -547,7 +547,7 @@ func _bump(pile: String) -> void:
 # ------------------------------------------------------------------ animation queue
 
 func speed() -> float:
-	return (1.0 + 0.45 * backlog) * float(TtProfile.setting("combat_speed", 1.0))
+	return (1.0 + 0.45 * backlog) * (1.6 if TtProfile.setting("fast_mode", false) else 1.0)
 
 func _wait(t: float) -> void:
 	if t > 0.0:
@@ -600,7 +600,12 @@ func _event(e: Dictionary, next: Dictionary, c: Dictionary, view: Dictionary) ->
 					_banner("Your Turn", Pal.WHITE)
 				await _wait(0.2)
 			else:
-				_hand.cancel()
+				# What is not retained is discarded now.
+				var kept := {}
+				for x: Dictionary in c.hand:
+					if "Retain" in x.keywords:
+						kept[x.uid] = true
+				_hand.drop_all_but(kept)
 				_banner("Enemy Turn", Pal.RED_LIGHT)
 				Audio.sfx("turn_end")
 				await _wait(0.5)
@@ -812,7 +817,7 @@ func _damage(e: Dictionary, next: Dictionary) -> void:
 	if amount > 0:
 		u.recoil(amount)
 		Audio.sfx("hit_heavy" if amount >= 12 else "hit_light")
-		var big := amount >= 15
+		var big := amount >= 7
 		Fx.float_text(_fx, at + Vector2(randf_range(-8, 8), -10), str(amount), (Pal.RED_LIGHT if u.hero else Pal.WHITE) if amount < 25 else Pal.GOLD, "big" if big else "num")
 		Fx.burst(_fx, at, [Pal.WHITE, Pal.GOLD, Pal.RED], {"count": 8 + mini(amount, 24), "speed": 80.0 + amount * 2.0})
 		if e.attack or u.hero:

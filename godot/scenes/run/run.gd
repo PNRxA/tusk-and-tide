@@ -12,7 +12,7 @@ var _party: PartyPanel
 var _chat: ChatBox
 var _queue := []
 var _pumping := false
-var _choice: ChoiceDialog
+var _choice: Modal
 var _choice_key := ""
 
 func _ready() -> void:
@@ -109,6 +109,9 @@ func _swap(view: Dictionary) -> void:
 		_room_layer.remove_child(room)
 	Ui.close_all()
 	room_type = kind
+	# The last screen shows everything itself.
+	_bar.visible = kind != "over"
+	_party.visible = kind != "over"
 	room = _make_room(kind)
 	_room_layer.add_child(room)
 	if room is CombatScreen:
@@ -191,7 +194,11 @@ func _show_choice(choice: Variant) -> void:
 		old.close(null)
 	if choice == null:
 		return
-	var d := ChoiceDialog.new()
+	if room.has_method("handles_choice") and room.handles_choice(choice):
+		return
+	# Fights get a dialog that can be hidden to look at the board.
+	var path := "res://scenes/run/choice_overlay.gd" if room is CombatScreen else "res://scenes/run/rooms/choice_dialog.gd"
+	var d: Modal = load(path).new()
 	d.build(choice)
 	_choice = d
 	d.closed.connect(func(picks: Variant) -> void:
@@ -232,8 +239,7 @@ func show_menu() -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	m.body.add_child(t)
 	m.body.add_child(Ui.button("Resume", m.cancel, 150))
-	if ResourceLoader.exists("res://scenes/components/settings_dialog.gd"):
-		m.body.add_child(Ui.button("Settings", func() -> void: Ui.open(load("res://scenes/components/settings_dialog.gd").new())))
+	m.body.add_child(Ui.button("Settings", func() -> void: Ui.open(load("res://scenes/components/settings_dialog.gd").new())))
 	if solo and not Game.client.is_lan():
 		m.body.add_child(Ui.button("Open to Friends (LAN)", func() -> void:
 			m.close(null)

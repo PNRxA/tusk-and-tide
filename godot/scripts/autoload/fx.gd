@@ -27,7 +27,7 @@ func set_reduced(on: bool) -> void:
 
 ## `strength` in pixels.
 func shake(strength: float) -> void:
-	if not reduced:
+	if not reduced and TtProfile.setting("screen_shake", true):
 		_shake = minf(maxf(_shake, strength), 9.0)
 
 func _process(delta: float) -> void:
@@ -54,7 +54,7 @@ func flash(color: Color, strength := 0.4, time := 0.25) -> void:
 ## A number or word that pops up at `pos` (local to `parent`) and drifts away.
 ## `style`: "big" (damage), "num", "word".
 func float_text(parent: Node, pos: Vector2, text: String, color: Color, style := "num", drift := Vector2.INF) -> Label:
-	var l := Ui.label(text, {"big": "huge", "num": "title", "word": "text"}.get(style, "title"), color, 4 if style == "big" else 2)
+	var l := Ui.label(text, {"big": "huge", "num": "title", "word": "text"}.get(style, "title"), color, 6 if style == "big" else 4)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.z_index = 50
 	parent.add_child(l)

@@ -10,7 +10,7 @@ static func make(s: Dictionary) -> StatusIcon:
 	var i := StatusIcon.new()
 	i._tex = Ui.icon(Assets.status(s.id), Vector2(12, 12))
 	i.add_child(i._tex)
-	i._count = Ui.label("", "small", Pal.WHITE, 2)
+	i._count = Ui.label("", "text", Pal.WHITE, 4)
 	i._count.mouse_filter = MOUSE_FILTER_IGNORE
 	i.add_child(i._count)
 	i.set_status(s)
@@ -24,7 +24,7 @@ func set_status(s: Dictionary) -> void:
 	_count.add_theme_color_override("font_color", Pal.WHITE if n >= 0 else Pal.RED_LIGHT)
 	var w := _count.get_minimum_size()
 	_count.size = w
-	_count.position = Vector2(10, 13 - w.y + 1)
+	_count.position = Vector2(9, 1)
 	custom_minimum_size = Vector2(12 + (w.x - 1 if _count.text != "" else 0.0), 13)
 	size = custom_minimum_size
 

@@ -1,6 +1,6 @@
-class_name ChoiceDialog
+class_name ChoiceOverlay
 extends Modal
-## Asks for `me.choice`: any mix of cards, relics, potions and texts. `closed` carries the picked indices.
+## Asks for `me.choice` during a fight: any mix of cards, relics, potions and texts. `closed` carries the picked indices.
 ## "Look around" hides it for a moment, so the fight or the map can be seen.
 
 var _choice := {}

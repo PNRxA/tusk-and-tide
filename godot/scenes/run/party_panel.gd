@@ -65,14 +65,12 @@ func _make(p: Dictionary, seat: int) -> Control:
 func _fill(c: Control, p: Dictionary, view: Dictionary) -> void:
 	var hp: int = p.hp
 	var top: int = p.max_hp
-	var block := 0
 	if view.room.t == "combat":
 		for a: Dictionary in view.room.combat.allies:
 			if a.get("player") == p.id:
 				hp = a.hp
 				top = a.max_hp
-				block = a.block
-	c.get_meta("bar").put(hp, top, block)
+	c.get_meta("bar").put(hp, top, 0)
 	var mark: TextureRect = c.get_meta("mark")
 	mark.visible = p.ready or not p.connected
 	mark.texture = Assets.tex("ui/ready.png" if p.connected else "ui/disconnected.png")

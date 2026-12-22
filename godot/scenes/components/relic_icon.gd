@@ -14,7 +14,7 @@ static func make(r: Dictionary, k := 1) -> RelicIcon:
 	i.size = i.custom_minimum_size
 	i._tex = Ui.icon(Assets.relic(r.id), i.size)
 	i.add_child(i._tex)
-	i._count = Ui.label("", "small", Pal.WHITE, 2)
+	i._count = Ui.label("", "text", Pal.WHITE, 4)
 	i._count.mouse_filter = MOUSE_FILTER_IGNORE
 	i.add_child(i._count)
 	i.set_relic(r)
@@ -25,7 +25,7 @@ func set_relic(r: Dictionary) -> void:
 	relic = r
 	_count.text = str(r.counter) if r.get("counter") != null else ""
 	_count.reset_size()
-	_count.position = size - _count.get_minimum_size() + Vector2(2, 2)
+	_count.position = size - _count.get_minimum_size() + Vector2(3, 3)
 	_tex.modulate = Color(0.45, 0.42, 0.5) if r.get("used_up", false) else Color.WHITE
 
 func sections() -> Array:

@@ -56,11 +56,11 @@ func _setup(v: Dictionary) -> void:
 	_status_box.position = Vector2(-sw / 2.0, 15)
 	_status_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_status_box)
-	_name = Ui.label(v.name, "small", Pal.PLAYER[seat % 4].lightened(0.35) if seat >= 0 else Pal.WHITE, 2)
+	_name = Ui.label(v.name, "text", Pal.PLAYER[seat % 4].lightened(0.45) if seat >= 0 else Pal.WHITE, 4)
 	_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_name)
 	_name.size = _name.get_minimum_size()
-	_name.position = Vector2(-_name.size.x / 2, b.position.y - 11).round()
+	_name.position = Vector2(-_name.size.x / 2, b.position.y - 15).round()
 	_name.visible = coop and hero
 	_intent = HBoxContainer.new()
 	_intent.add_theme_constant_override("separation", 1)
@@ -238,9 +238,9 @@ func _process(delta: float) -> void:
 	var lift := 0.0 if Fx.reduced else roundf(sin(_time * 2.6) * 1.6)
 	var y := sprite.bounds.position.y - 20.0
 	if _name.visible and not hero:
-		y -= 9.0
+		y -= 13.0
 	_intent.position = Vector2(roundf(-_intent.size.x / 2), y + lift)
-	_badge.position = Vector2(roundf(_name.size.x / 2) + 1, _name.position.y - 1)
+	_badge.position = Vector2(roundf(_name.size.x / 2) + 1, _name.position.y + 1)
 	if _target.visible:
 		var g := 5.0 if Fx.reduced else roundf(absf(sin(_time * 5.0)) * 2.0) + 4.0
 		_target.position = sprite.bounds.position - Vector2(g, g)

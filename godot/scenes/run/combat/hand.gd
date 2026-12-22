@@ -109,6 +109,15 @@ func remove(uid: int, burn := false) -> void:
 	_views.erase(v)
 	fight.send_off(v, "Exhaust" if burn else "Discard")
 
+## The turn is over: the rest goes to the discard pile, one after the other.
+func drop_all_but(kept: Dictionary) -> void:
+	cancel()
+	_set_hover(null)
+	for v: CardView in _views.duplicate():
+		if not kept.has(v.card.uid):
+			remove(v.card.uid)
+			await get_tree().create_timer(0.03).timeout
+
 ## Played without my hands (or on another copy of the game): hand it over like a normal play.
 func remove_for_play(uid: int) -> void:
 	var v: CardView = _by_uid.get(uid)
