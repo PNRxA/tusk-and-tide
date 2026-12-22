@@ -39,7 +39,7 @@ def dino(c, p):
     # lower jaw
     with c.at(rot=-m * 16, cx=33, cy=24):
         c.part(blob([(33, 22), (20, 25), (9, 25), (8, 28), (13, 31), (26, 32), (35, 28)]), R, amb=-.05)
-        c.mark(blob([(7, 29), (20, 30), (30, 30), (30, 35), (7, 35)]), "bone")
+        c.mark(blob([(4, 24), (20, 26), (31, 27), (33, 36), (4, 36)]), "bone")
         if m > .3:
             c.part(blob([(30, 23), (12, 24), (11, 26.5), (28, 27)]), "pink", lo=1, hi=3, line=None, shadow=0)
             teeth(c, [(11, 24), (22, 24)], 4, 2, up=True)
@@ -47,7 +47,7 @@ def dino(c, p):
     with c.at(rot=m * 9, cx=33, cy=22):
         c.part(blob([(34, 6), (39, 1, 1), (39, 6), (44, 4, 1), (42, 10), (46, 11, 1), (39, 17)]), "red", con=1.2)
         hd = c.part(blob([(5, 18), (8, 13), (16, 12), (21, 6), (30, 4), (38, 10), (39, 20), (34, 27), (22, 25), (8, 25.5), (5, 23)]), R, tex=scales(0.08))
-        c.mark(blob([(4, 21), (20, 22), (24, 24), (22, 28), (4, 28)]), "bone", within=hd)
+        c.mark(blob([(4, 22), (20, 23), (24, 24), (22, 28), (4, 28)]), None, d=-1, within=hd)
         for x, y in ((29, 5), (34, 7), (38, 12)):
             c.mark(ell(x, y, 1.4, 4.6, -20), None, d=-1, within=hd)
         # mouth line + teeth
@@ -84,11 +84,10 @@ def seal(c, p):
     for x, y, r in ((40, 36, 1.8), (43, 42, 2.2), (38, 44, 1.2), (45, 49, 1.8), (40, 52, 1.6), (36, 38, 1)):
         c.mark(ell(x, y, r, r * .8), None, d=-1, within=body)
     # trident (behind near flipper)
-    th = -p.hit * 74 + p.wind * 5 - p.cast * 4
+    th = -p.hit * 80 + p.wind * 5 - p.cast * 4
     ty = -p.cast * 5 + p.b * .5
-    with c.at(dx=p.hit * 25, dy=ty - p.hit * 2, rot=th, cx=9, cy=46):
-        c.line([(8, 24), (8, 62)], "gold", 3, w=1)
-        c.line([(9, 24), (9, 62)], "gold", 1, w=1)
+    with c.at(dx=-5 + p.hit * 6, dy=ty, rot=th, cx=9, cy=46):
+        c.part(limb([(9, 25, 1.5), (9, 62, 1.5)], smooth=False), "gold", con=1.2, shadow=0)
         c.part(rect(4, 23, 10, 2), "gold", line=None, amb=.2)
         for x in (3, 7.5, 12):
             c.part(poly([(x, 24), (x + 2.2, 24), (x + 2, 14), (x + 1, 10 if x == 7.5 else 13), (x, 14)]), "gold", flat=4, line=None, shadow=0)
@@ -112,23 +111,24 @@ def seal(c, p):
     c.line([(20, 30), (27, 31), (30, 32)], "bone", 5)
     c.line([(11, 29), (7, 30)], "bone", 5)
     c.line([(11, 27), (7, 25)], "bone", 5)
-    # helmet
-    c.part(blob([(30, 5), (38, 0 + w * .5), (50, 3 + w), (55, 13 + w, 1), (47, 11 + w), (50, 17 + w, 1), (40, 12)]), "red", con=1.2, tex=feathers(0.2, 5, 4))
-    hel = c.part(blob([(12, 17, 1), (16, 9), (25, 4.5), (35, 6), (43, 14), (45, 27), (40, 32, 1), (36, 22), (30, 16)]), "gold", con=1.25)
-    c.mark(limb([(12, 15.5, 1), (29, 14.5, 1), (37, 20, 1), (41, 29, 1)]), "gold", d=1)
-    c.line([(13, 17), (29, 16), (35, 22), (39, 31)], "gold", 0)
-    c.line([(29, 5), (28, 10), (28, 16)], "gold", 5)
-    c.line([(30, 6), (29, 10), (29, 16)], "gold", 1)
-    for x, y in ((18, 15), (23, 14), (35, 18), (39, 24)):
-        c.px(x, y, "gold", 1)
+    # sallet helmet: plume, smooth dome with a flared neck guard, pointed visor pushed up
+    c.part(blob([(33, 5), (38, -3), (50, -4 + w), (59, 5 + w), (61, 19 + w, 1), (54, 14 + w), (55, 23 + w, 1), (45, 12)]), "red", con=1.2, tex=feathers(0.2, 5, 4))
+    c.part(blob([(13, 18, 1), (17, 9), (27, 3), (38, 5), (45, 14), (46, 26), (52, 34, 1), (41, 34), (37, 25), (32, 19)]), "gold", con=1.15)
+    c.line([(16, 18), (31, 18), (36, 24), (40, 32), (49, 33)], "gold", 1)
+    c.line([(38, 6), (42, 12), (43, 20), (45, 28)], "gold", 5, smooth=True)
+    c.part(blob([(7, 9, 1), (18, 4), (31, 5), (38, 12), (35, 17), (25, 14), (14, 13)]), "steel", con=1.2, amb=.05)
+    c.line([(15, 9), (28, 9)], "steel", 0)
+    for x in (17, 21, 25):
+        c.px(x, 12, "steel", 0)
+    c.part(ell(35, 14, 2.2, 2.2), "gold", con=1.3, amb=.1)
     # eye
     if p.blink:
         c.stamp(21, 23, ["k...k", ".kkk."])
     else:
-        c.stamp(19, 19, ["..llll..", ".llllll.", ".kkkkkkk", ".kwwknuk", ".kwwkuuk", "..knuUk.", "...kkk.."], keys={"l": ("steel", 3)})
+        c.stamp(19, 19, ["........", "........", ".kkkkkkk", ".kwwknuk", ".kwwkuuk", "..knuUk.", "...kkk.."], keys={"l": ("steel", 3)})
     ctx.__exit__(None, None, None)
     # near flipper gripping trident
-    fx = -p.hit * 5
+    fx = -5 - p.hit * 5
     c.part(limb([(33, 40, 5), (25, 46 - p.cast * 4, 4.6), (11 + fx, 45 + ty - p.hit * 2, 3)]), R, amb=.06)
     c.line([(9 + fx, 44 + ty - p.hit * 2), (11 + fx, 45 + ty - p.hit * 2)], R, 1)
     # cape clasp
@@ -174,8 +174,8 @@ def hyrax(c, p):
         c.stamp(4, 26, ["kkkkk", "kPkkk", ".kkk."])
         c.line([(7, 29), (8, 32), (12, 33), (18, 32), (21, 30)], R, 0)
         # tusks
-        c.stamp(9, 33, ["wWk", "wWk", "wWk", "wbk", ".wk"] if p.mouth < .9 else ["wWk", "wWk", "wWk", "wWk", "wbk", ".wk"])
-        c.stamp(14, 33, ["wWk", "wWk", "wbk", ".wk"])
+        c.stamp(9, 33, ["wWWk", "wwWk", "wwbk", ".wbk", ".wk."] if p.mouth < .9 else ["wWWk", "wwWk", "wwWk", "wwbk", ".wbk", ".wk."])
+        c.stamp(16, 33, ["wWk", "wbk", ".wk"])
         # near ear
         c.part(ell(40, 14.5, 4.6, 5), R, tex=T)
         c.part(ell(39.6, 15.4, 2.6, 2.8), "pink", hi=3, amb=-.12, line=None, shadow=0)
