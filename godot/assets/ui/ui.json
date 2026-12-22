@@ -258,6 +258,12 @@
    "right": 0,
    "bottom": 0
   },
+  "bond_bar": {
+   "left": 5,
+   "top": 3,
+   "right": 5,
+   "bottom": 3
+  },
   "scroll_track": {
    "left": 3,
    "top": 4,
@@ -291,6 +297,15 @@
     2,
     2
    ]
+  },
+  "bond_bar": {
+   "inner": [
+    3,
+    3,
+    3,
+    3
+   ],
+   "fill": "bar_fill_bond"
   },
   "cursor": {
    "hotspot": [

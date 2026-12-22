@@ -233,6 +233,51 @@ def void(s):
     for _ in range(9 if s.big else 4): x = s.rng.choice((s.rng.uniform(0, .22), s.rng.uniform(.8, 1))) * s.w; y = s.rng.uniform(.1, .95) * s.h; q = s.rng.uniform(1.5, 4) * s.u; s.flat(s.P([(x - q, y), (x - q * .2, y - q * .7), (x + q, y - q * .2), (x + q * .3, y + q)]), tone("night", 0)); s.flat(s.P([(x - q, y), (x - q * .2, y - q * .7), (x + q * .3, y - q * .3)]), tone("night", 3))
 
 
+@scene
+def marsh(s):
+    s.grad([("a5sky", 1), ("a5sky", 2), ("a5sky", 3), ("a5sky", 4), ("a5sky", 5)], 0, .56); X = s.rng.uniform(.35, .65); s.glow(X, .44, .34, [("a5sky", 4), ("a5sky", 5), ("bone", 5)])
+    for _ in range(4): y = s.rng.uniform(.06, .3); x = s.rng.random(); s.put(np.abs(s.yy / s.h - y - .012 * np.sin(s.xx * .17 / s.u ** .5)) < .03 * np.clip(1 - np.abs(s.xx / s.w - x) / .32, 0, 1), tone("a5sky", 1 if y < .16 else 2))
+    s.ridge(.5, .07, ("a5far", 2), ("a5far", 3), octs=3); s.ridge(.55, .06, ("a5mid", 2), ("a5mid", 3), octs=4); s.grad([("a5sky", 4), ("a5sky", 3), ("a5mid", 2), ("a5mid", 1), ("a5near", 1)], .57, 1.01)
+    s.put((np.abs(s.xx / s.w - X) < .05 + .1 * (s.yy / s.h - .57)) & (s.yy > s.h * .58) & (s.yy % 2 == 0), tone("a5sky", 5)); s.streaks(.6, .97, ("a5sky", 4), 26 if s.big else 9, (4, 13)); s.streaks(.62, .97, ("a5near", 2), 24 if s.big else 8, (4, 12))
+    for y, x0 in ((.68, .72), (.8, .16)): s.flat(s.E(x0 * s.w, y * s.h, .34 * s.h, .035 * s.h), tone("a5mud", 2)); s.flat(s.E(x0 * s.w - s.u, y * s.h - .5 * s.u, .28 * s.h, .016 * s.h), tone("a5mud", 4))
+    for x, k in ((.1, 1), (.92, .86)) if not s.big else ((.07, 1), (.24, .55), (.94, .95), (.8, .5)):
+        X, Y, u = (x + s.rng.uniform(-.03, .03)) * s.w, s.h * (.7 + .2 * k), s.u * k; c = ("a5fg", 1 if k > .7 else 3)
+        for d in (-7, -4, -1.5, 1.5, 4, 7): s.flat(s.L([(X, Y - 13 * u), (X + d * .7 * u, Y - 8 * u), (X + d * u, Y)], 1.5 * u, max(.9, .8 * u)), tone(*c))
+        s.flat(s.L([(X, Y - 12 * u), (X + 1.5 * u, Y - 19 * u), (X - 1 * u, Y - 25 * u)], 2.6 * u, 1.6 * u), tone(*c))
+        for a, b, q in ((-7, -25, 5), (0, -29, 7), (7, -25, 5.4), (-3, -23, 5)): s.flat(s.E(X + a * u, Y + b * u, q * 1.3 * u, q * .72 * u), tone(*c)); s.flat(s.E(X + (a - 1) * u, Y + (b - 1.3) * u, q * .9 * u, q * .34 * u), tone("a5fg", c[1] + 2))
+    for _ in range(26 if s.big else 9): x = s.rng.choice((s.rng.uniform(0, .3), s.rng.uniform(.7, 1))) * s.w; l = s.rng.uniform(.12, .3) * s.h; b = s.rng.uniform(-2, 2) * s.u; s.flat(s.L([(x, s.h), (x + b, s.h - l)], max(1, .5 * s.u), .7), tone("a5near", s.rng.choice((1, 2)))); s.rng.random() < .4 and s.flat(s.E(x + b, s.h - l, .8 * s.u, 1.9 * s.u), tone("fur", 2))
+
+
+@scene
+def trench(s):
+    s.grad([("a6sky", 3), ("a6sky", 2), ("a6sky", 2), ("a6sky", 1), ("a6sky", 1), ("a6sky", 0)], 0, 1); s.shafts(("a6sky", 4), 2, 60, .3, .4, -.2); s.glow(.5, .46, .62, [("a6sky", 2), ("a6sky", 3), ("a6sky", 4)], .5); s.ridge(.6, .3, ("a6far", 1), ("a6far", 2))
+    for x, h in ((.2, .42), (.36, .3), (.74, .36), (.88, .5)):  # drowned towers with lit windows
+        X = (x + s.rng.uniform(-.04, .04)) * s.w; w = s.h * .07; T = s.h * (.86 - h); s.flat(s.R(X - w, T, X + w, s.h), tone("a6far", 2)); s.flat(s.P([(X - w * 1.4, T), (X, T - w * 1.9), (X + w * 1.4, T)]), tone("a6far", 3)); s.flat(s.R(X - w, T, X - w + max(1, w * .3), s.h), tone("a6far", 3))
+        for q in range(2): s.flat(s.E(X, T + s.h * (.08 + .12 * q), max(.7, w * .28), max(1, w * .42)), tone("a6glow", 3 if q == 0 else 2))
+    s.ridge(.78, .16, ("a6near", 2), ("a6near", 3))
+    for x in (s.rng.uniform(.04, .16), s.rng.uniform(.84, .96)):  # vents
+        X = x * s.w; s.flat(s.P([(X - .11 * s.h, s.h), (X - .035 * s.h, s.h * .7), (X + .035 * s.h, s.h * .7), (X + .11 * s.h, s.h)]), tone("a6near", 1)); s.flat(s.E(X, s.h * .7, .035 * s.h, .015 * s.h), tone("ember", 3))
+        for i in range(6): s.flat(s.E(X + math.sin(i * 1.3) * 1.6 * s.u, s.h * (.65 - i * .085), (1.4 + i * .42) * s.u, (1.2 + i * .3) * s.u), tone("a6near", 3 + i % 2), 150)
+    s.ridge(.9, .1, ("a6sand", 1), ("a6sand", 3)); s.streaks(.92, 1, ("a6sand", 2), 14 if s.big else 6)
+    for _ in range(12 if s.big else 5):  # glowing sea whips
+        x = s.rng.choice((s.rng.uniform(0, .3), s.rng.uniform(.7, 1))) * s.w; h = s.rng.uniform(.14, .36) * s.h; b = s.rng.uniform(-2.4, 2.4) * s.u; s.flat(s.L([(x, s.h), (x + b, s.h - h * .6), (x + b * .4, s.h - h)], 1.1 * s.u ** .7, .9), tone("a6glow", 1)); s.flat(s.E(x + b * .4, s.h - h, .95 * s.u ** .8), tone(s.rng.choice(("a6glow", "a6glow", "pink")), 3)); s.dot(x + b * .4 - .5, s.h - h - .5, tone("a6glow", 5))
+    s.specks(34 if s.big else 12, (("a6glow", 2), ("a6glow", 3), ("a6sky", 5)), .05, .9)
+
+
+@scene
+def dunes(s):
+    s.grad([("a7sky", 0), ("a7sky", 1), ("a7sky", 2), ("a7sky", 3), ("a7sky", 4), ("a7sky", 5)], 0, .66); X = s.rng.uniform(.3, .7); s.glow(X, .5, .34, [("a7sky", 4), ("a7sky", 5)]); s.flat(s.E(X * s.w, s.h * .47, s.h * .13), tone("bone", 5))
+    def dune(y, amp, hue, i, k):
+        t = s.xx[0] / s.w * k + s.rng.uniform(0, 6); saw = (t % 1.0); hs = (y - amp * np.where(saw < .68, np.sin(saw / .68 * math.pi / 2) ** 1.6, 1 - (np.maximum(saw - .68, 0) / .32) ** .75)) * s.h
+        m = s.yy >= hs[None, :]; s.put(m, tone(hue, i)); lee = m & (saw[None, :] >= .68 - (s.yy - hs[None, :]) / s.h * .5) & (s.yy < (y + amp * .7) * s.h); s.put(lee, tone(hue, i - 1)); s.put(m & (s.yy < hs[None, :] + max(1, .8 * s.u)) & (saw[None, :] < .7), tone(hue, min(5, i + 1))); return hs
+    s.ridge(.62, .07, ("a7far", 1), ("a7far", 2), octs=3); dune(.68, .09, "a7far", 3, 2.2)
+    side = s.rng.choice((-1, 1)); bx = s.w * (.5 + side * .36)
+    for i in range(5 if s.big else 4):  # half-buried ribs
+        x = bx + (i - 1.8) * .135 * s.h; h = s.h * (.44 - .05 * abs(i - 1.4)); p = [(x, s.h * .84), (x - side * .03 * s.h, s.h * .84 - h * .62), (x - side * .17 * s.h, s.h * .84 - h)]
+        s.flat(s.L([(a + 1.1 * s.u, b) for a, b in p], 2.6 * s.u, 2.2 * s.u, 1 * s.u), tone("a7mid", 1)); s.flat(s.L(p, 2.4 * s.u, 2 * s.u, .8 * s.u), tone("bone", 4))
+    dune(.82, .1, "a7sand", 3, 1.5); dune(.98, .1, "a7sand", 4, 1.1); s.streaks(.88, 1, ("a7sand", 3), 22 if s.big else 7, (5, 14)); s.streaks(.1, .5, ("a7sky", 4), 6 if s.big else 3, (8, 20)); s.specks(26 if s.big else 8, (("a7sand", 5), ("a7sand", 2)), .7, 1)
+
+
 def backdrop(name, seed=0, w=66, h=40):
     s = Sc(w, h, seed); BG.get(name, BG["jungle"])(s); return s
 

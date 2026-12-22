@@ -115,6 +115,10 @@ def _(c, r):
 
 @motif("tail", "green")
 def _(c, r):
+    if r == "plum":  # Kite's: a whip with a vane on the end
+        pts = [(-26, 16), (-10, 16), (8, 12), (15, 3), (9, -4)]; c.paint(c.L(pts, 12, 9, 6, 4, 2.6), r); c.flat(c.L([(-26, 13), (-10, 13), (4, 8.6)], 1.4), tone(r, 5))
+        with c.sub(8, -5, rot=-38): c.paint(c.P([(0, 4), (-7, -4), (0, -13), (7, -4)]), "pink"); c.flat(c.L([(0, 3), (0, -11)], 1.3), tone(r, 2))
+        return
     pts = [(-26, 14), (-12, 15), (3, 10), (12, 0), (12, -10), (3, -17)]
     q = smooth(pts, n=8)
     for i in range(6, len(q) - 4, 6):
@@ -213,6 +217,9 @@ def _(c, r):
 
 @motif("wing", "bone")
 def _(c, r):
+    if r == "plum":
+        with c.sub(-20, 12, 1.42, rot=6): membrane(c, r)
+        return
     for i, (a, L) in enumerate(((62, 20), (44, 24), (26, 28), (8, 31), (-10, 33), (-28, 34))):
         with c.sub(-14, 8 - i * 1.5, rot=a - 24): c.paint(c.B([(0, -3.5), (L * .6, -4.2), (L, -1), (L * .8, 3), (L * .3, 4), (0, 3)]), r, light=-.12 + i * .02)
     for i, (a, L) in enumerate(((30, 15), (8, 18), (-14, 20), (-34, 22))):
@@ -239,7 +246,7 @@ def _(c, r):
 
 @motif("eye", "ember")
 def _(c, r):
-    c.paint(c.B([(-23, 0), (-12, -11), (2, -14), (15, -9), (23, 1), (12, 10), (-2, 13), (-14, 9)]), dict(ember="green", blue="steel", gold="fur", violet="night", red="stone").get(r, "green"), light=-.15)
+    c.paint(c.B([(-23, 0), (-12, -11), (2, -14), (15, -9), (23, 1), (12, 10), (-2, 13), (-14, 9)]), dict(ember="green", teal="plum", blue="steel", gold="fur", violet="night", red="stone").get(r, "green"), light=-.15)
     m = c.P(smooth([(-18, 1), (-8, -7), (3, -9), (12, -5), (18, 1)]) + smooth([(18, 1), (8, 7), (-3, 8.5), (-12, 6), (-18, 1)]))
     c.flat(m, tone("ember", 5)); c.flat(m & c.E(1, -1, 10, 11), tone(r, 4)); c.flat(m & c.E(1.5, 0, 7.5, 9), tone(r, 3))
     c.flat(m & c.P([(1, -11), (4, -1), (1, 11), (-2, -1)]), tone("bone", 0)); c.edge(m, tone("bone", 0)); c.flat(c.E(-3, -4, 2, 1.7), tone("bone", 5))
@@ -751,6 +758,152 @@ def _(c, r):
     c.paint(c.P([(-10, -8), (-5, -15), (5, -15), (10, -8)]), "steel"); c.paint(c.L([(-9, 14), (9, 14)], 5), "steel")
 
 
+# ------------------------------------------------------------ Kite: sky and shiny things
+def kite_head(c, r="plum", goggles=True, crest=1.):
+    """Kite in profile, facing right: oversized crest, brass beak, goggles pushed up. Origin behind the eye."""
+    k = crest
+    m = c.P(smooth([(7, -5), (-3, -13 * k), (-14, -20 * k), (-27, -23 * k)]) + smooth([(-27, -23 * k), (-24, -12), (-15, -2), (-4, 6)])); c.paint(m, "pink", light=.04)
+    if not c.small:
+        for a, b, d in (((3, -5), (-9, -13), (-23, -20)), ((0, 0), (-10, -7), (-22, -15))): c.flat(c.L([a, b, d], 2, 1.2) & m, tone(r, 2))
+        c.flat(c.L([(-26, -21), (-22, -11), (-14, -2), (-6, 4)], 1.5) & m, tone("gold", 3))
+    else: c.flat(c.L([(1, -3), (-10, -10), (-23, -18)], 3) & m, tone(r, 2))
+    c.paint(c.P(smooth([(6, 6), (16, 8), (27, 9)]) + smooth([(27, 9), (17, 12.5), (5, 11)])), "gold", light=-.2)
+    c.paint(c.B([(-6, 2), (-4, -6), (3, -9), (10, -6), (12, 1), (9, 9), (1, 12), (-5, 9)]), r)
+    c.paint(c.P(smooth([(9, -6), (18, -3), (32, 6.5)]) + smooth([(32, 6.5), (20, 6.5), (9, 6.5)])), "gold", light=.1); c.flat(c.L([(14, 0), (17, 1)], 1.2), tone("gold", 1))
+    c.flat(c.E(4.5, .5, 3.4, 3.2), tone("bone", 5)); c.flat(c.E(5.6, 1, 1.7, 2.4), tone("plum", 0)); c.flat(c.P([(0, -4), (9, -4), (9, -.6), (0, .4)]), tone(r, 2)); c.flat(c.L([(.6, .2), (8.4, -.7)], 1.2), tone(r, 0))
+    if goggles:
+        c.flat(c.L([(-5, -5), (2, -9)], 2.6), tone("fur", 1)); c.paint(c.E(6, -9, 5.2), "gold", rr=2); c.flat(c.E(6, -9, 3), tone("teal", 3)); c.flat(c.E(5, -10, 1.5), tone("teal", 5))
+
+
+def membrane(c, r="plum", web="pink"):
+    """Leathery wing: shoulder at the origin, tip up and to the right, three ribs."""
+    sh, el, tip = (0, 0), (9, -13), (34, -17); tr = [(24, -5), (15, 2), (5, 9)]
+    m = c.P(smooth([sh, el, (20, -17), tip]) + smooth([tip, (27, -11), tr[0]]) + smooth([tr[0], (18, -4), tr[1]]) + smooth([tr[1], (9, 1), tr[2]])); c.paint(m, web, light=.06, rr=5)
+    for t in tr[:2]: c.flat(c.L([el, ((el[0] + t[0]) / 2 + 1, (el[1] + t[1]) / 2 - 1.5), t], 1.7, 1) & m, tone(r, 2))
+    c.paint(c.L([sh, (4, -8), el], 5.6, 4, 4), r); c.paint(c.L([el, (20, -17.5), tip], 4, 3, 1), r); c.paint(c.P([(7, -14), (11, -15), (8, -21)]), "ivory")
+
+
+@motif("ptero", "plum")
+def _(c, r):
+    c.paint(c.L([(-2, 12), (-8, 20), (-15, 23)], 4, 2.6, 1), r, light=-.1)
+    for sx in (0, 1):
+        with c.sub(-3 if sx else 3, 2, .96, flip=bool(sx), rot=8): membrane(c, r)
+    for x in (-3.4, 3.4): c.paint(c.L([(x, 13), (x * 1.6, 19)], 2.6, 1.6), "gold")
+    c.paint(c.B([(-6, 0), (0, -4), (6, 0), (5, 9), (0, 16), (-5, 9)]), r); c.flat(c.B([(-2.4, 3), (2.6, 3), (2, 10), (0, 13), (-2, 9)]), tone("bone", 4))
+    c.paint(c.L([(3, 2), (-6, 4), (-13, 2), (-19, 6)], 4, 3.4, 2), "ivory", light=.05)
+    c.paint(c.L([(-5, 0), (0, 3), (6, 0)], 4.4), "ivory", light=.1)
+    with c.sub(1, -8, .66): kite_head(c, r)
+
+
+@motif("crest", "plum")
+def _(c, r):
+    c.paint(c.B([(-9, 26), (-6, 12), (-3, 5), (6, 8), (7, 26)]), r, light=-.1)
+    with c.sub(0, 0, 1): kite_head(c, r)
+    c.paint(c.L([(-9, 17), (0, 20), (9, 15)], 7), "ivory"); c.paint(c.L([(-8, 17), (-16, 15), (-23, 19)], 5, 4.4, 2.4), "ivory", light=-.05)
+
+
+@motif("beak", "gold")
+def _(c, r):
+    c.paint(c.B([(-34, -16), (-20, -14), (-10, -7), (-10, 8), (-20, 16), (-34, 18)]), "plum", light=-.04)
+    c.flat(c.P([(-11, 0), (18, 6), (-10, 8)]), tone("red", 1)); c.paint(c.B([(-10, 4), (0, 6), (8, 8), (0, 9), (-10, 8)]), "pink", out=False)
+    c.paint(c.P(smooth([(-13, 5), (2, 10), (20, 11)]) + smooth([(20, 11), (4, 17), (-14, 15)])), r, light=-.15)
+    c.paint(c.P(smooth([(-16, -13), (0, -12), (15, -5), (30, 6)]) + smooth([(30, 6), (12, 3), (-13, 4)])), r, light=.06)
+    c.flat(c.L([(-2, -6), (4, -4.4)], 1.8, 1.4), tone(r, 0)); c.flat(c.L([(-12, 1.4), (4, .6), (18, 1)], 1.2), tone(r, 2))
+    c.flat(c.E(-19, -5, 4, 4), tone("bone", 5)); c.flat(c.E(-17.6, -4.4, 2, 2.8), tone("plum", 0)); c.flat(c.P([(-25, -11), (-13, -9), (-14, -6), (-24, -5)]), tone("plum", 2)); c.flat(c.L([(-24, -5), (-14, -6)], 1.3), tone("plum", 0))
+    if not c.small: [c.flat(c.L([a, b], 2, 1), tone("ember", 5)) for a, b in (((31, -2), (35, -6)), ((33, 6), (38, 6)), ((31, 12), (35, 16)))]
+
+
+@motif("goggles", "gold")
+def _(c, r):
+    c.paint(c.L([(-30, -6), (-20, -3), (-10, -2)], 7), "fur"); c.paint(c.L([(30, -6), (20, -3), (10, -2)], 7), "fur", light=-.1); c.paint(c.L([(-5, -2), (5, -2)], 5), r)
+    for sx in (-1, 1):
+        c.paint(c.E(sx * 12, 1, 12), r, rr=3); m = c.E(sx * 12, 1, 8); c.edge(m, tone(r, 0)); c.flat(m, tone("teal", 2)); c.flat(m & c.E(sx * 12 - 1.4, -.6, 7), tone("teal", 3)); c.flat(m & c.P([(sx * 12 - 9, 3), (sx * 12 + 1, -9), (sx * 12 + 6, -9), (sx * 12 - 6, 6)]), tone("teal", 4)); c.flat(m & c.E(sx * 12 - 3.4, -3, 2), tone("teal", 5))
+        if not c.small: [c.dot(sx * 12 + 9.8 * math.cos(a), 1 + 9.8 * math.sin(a), tone(r, 1)) for a in (.8, 2.4, 3.9, 5.5)]
+
+
+@motif("spoon", "white")
+def _(c, r):
+    with c.sub(0, 0, rot=38):
+        c.paint(c.P(smooth([(-1.7, -5), (-1.5, 8), (-3, 19), (0, 24)]) + smooth([(0, 24), (3, 19), (1.5, 8), (1.7, -5)])), r, light=.05)
+        c.paint(c.B([(0, -25), (7, -19), (7.6, -11), (2.4, -3), (-2.4, -3), (-7.6, -11), (-7, -19)]), r, rr=3); m = c.B([(0, -21.5), (4.6, -17), (5, -11.6), (0, -6.6), (-5, -11.6), (-4.6, -17)]); c.flat(m, tone(r, 2)); c.flat(m & c.E(1.4, -11.4, 4.4, 5), tone(r, 3)); c.flat(c.E(2, -10, 1.7), tone(r, 5))
+        if not c.small: c.flat(c.P(star_pts(4, 2.6, 1, cy=18.6)), tone("gold", 3))
+
+
+@motif("button", "gold")
+def _(c, r):
+    c.paint(c.E(0, 0, 18), r, rr=4); m = c.E(0, 0, 12.4); c.edge(m, tone(r, 1)); c.flat(m, tone(r, 3)); c.flat(m & c.E(1.6, 2, 11.4), tone(r, 4)); c.flat(m & c.E(4, 5, 8), tone(r, 3))
+    for x in (-4.2, 4.2):
+        for y in (-4.2, 4.2): c.flat(c.E(x, y, 2.5), tone(r, 0))
+    c.flat(c.L([(-4.2, -4.2), (4.2, 4.2)], 1.8), tone("red", 3)); c.flat(c.L([(4.2, -4.2), (-4.2, 4.2)], 1.8), tone("red", 4)); c.shine(-10, -10, 2.4)
+    if not c.small: c.flat(c.L([(4, 4), (13, 13), (12, 22), (21, 19)], 1.5), tone("red", 3))
+
+
+@motif("compass", "gold")
+def _(c, r):
+    c.paint(c.ring(0, -19, 4.6, 4.6, 2.2), r); c.paint(c.R(-3, -18, 3, -13), r, rr=2); c.paint(c.E(0, 2, 17), r, rr=3); m = c.E(0, 2, 12.6); c.edge(m, tone(r, 0)); c.flat(m, tone("bone", 4)); c.flat(m & ~c.E(1.4, 3.6, 12), tone("bone", 2))
+    if not c.small:
+        for a in range(8): c.flat(c.L([(10 * math.cos(a * .7854), 2 + 10 * math.sin(a * .7854)), (12 * math.cos(a * .7854), 2 + 12 * math.sin(a * .7854))], 1.3), tone("fur", 2 if a % 2 else 1))
+    with c.sub(0, 2, rot=34): c.flat(c.P([(-3, 0), (0, -11.5), (3, 0)]), tone("red", 3)); c.flat(c.P([(-3, 0), (0, -11.5), (0, 0)]), tone("red", 4)); c.flat(c.P([(-3, 0), (0, 11.5), (3, 0)]), tone("steel", 2)); c.flat(c.P([(-3, 0), (0, 11.5), (0, 0)]), tone("steel", 3))
+    c.flat(c.E(0, 2, 1.8), tone("gold", 1))
+
+
+@motif("cloud", "white")
+def _(c, r):
+    if not c.small: cloud(c, [(15, -11, 5), (21, -9, 6), (27, -7, 4)], r, light=-.22)
+    m = c.R(-24, 4, 24, 12) | c.R(-18, -4, 18, 8) | c.E(-23, 6, 6) | c.E(23, 5, 7); q = ((12, -2, 9.5), (-15, 0, 9), (-3, -7, 11.5))
+    for x, y, k in q: m |= c.E(x, y, k)
+    c.edge(m, tone(r, 0)); c.flat(m, tone(r, 4))
+    for x, y, k in q + ((-22, 5, 6), (23, 4, 6.6), (3, 6, 8), (-9, 7, 6)):  # puffs: soft shade below, light on top
+        e = c.E(x, y, k) & m; c.flat(e & ~c.E(x - k * .16, y - k * .2, k * .95), tone(r, 3)); c.flat(e & c.E(x - k * .24, y - k * .3, k * .62), tone(r, 5))
+    c.flat(m & c.R(-32, 8.6, 32, 13), tone(r, 3)); c.flat(m & c.R(-32, 11, 32, 13), tone(r, 2))
+
+
+@motif("kite", "red")
+def _(c, r):
+    with c.sub(2, 0, 1.18):
+        c.flat(c.L([(1, 9), (-4, 16), (-14, 15), (-22, 24)], 1.2), tone("bone", 5))
+        for x, y, a, k in ((-4.6, 15.5, 20, "blue"), (-12.5, 14.6, -10, "gold"), (-19, 20.4, -50, "teal")):
+            with c.sub(x, y, rot=a): c.paint(c.P([(0, 0), (-5, -3), (-5, 3)]) | c.P([(0, 0), (5, -3), (5, 3)]), k, light=.1)
+        t, a, b, l, m = (11, -22), (20, -5), (1, 10), (-9, -11), (6, -8); q = c.P([t, a, b, l]); c.edge(q, tone(r, 0))
+        for p, k in (((t, m, l), (r, 4)), ((t, a, m), ("gold", 4)), ((l, m, b), ("gold", 3)), ((m, a, b), (r, 2))): c.flat(c.P(p), tone(*k))
+        c.flat(c.L([t, b], 1.5), tone("fur", 1)); c.flat(c.L([l, a], 1.5), tone("fur", 1)); c.flat(c.L([(9, -20), (-6, -11)], 1), tone(r, 5))
+
+
+@motif("whirlwind", "white")
+def _(c, r):
+    for i, (y, w, x) in enumerate(((18, 3.4, -9), (13, 7, -5), (7, 11, 1), (0, 14, 3), (-8, 19, 0), (-16, 24, 3))):
+        c.paint(c.E(x, y, w, w * .24 + 2), r, rr=3, light=-.12 + .03 * i); c.flat(c.E(x + 1, y - .8, w * .74, w * .13 + .8), tone(r, 1 if i > 3 else 2)); c.flat(c.arc(x, y, w * .86, 60, 160, 1.4, ry=w * .2 + 1.4), tone(r, 5))
+    if not c.small:
+        for x, y, a, k in ((-22, -4, 20, "green"), (22, 4, -30, "ember"), (14, 14, 40, "plum"), (-15, 12, -20, "gold")):
+            with c.sub(x, y, rot=a): c.paint(c.P([(-3.6, 0), (0, -2), (3.6, 0), (0, 2)]), k)
+
+
+@motif("nest", "gold")
+def _(c, r):
+    if not c.small:
+        with c.sub(11, -7, .5, rot=16): M["spoon"](c, "white")
+        with c.sub(-13, -5, .5, rot=-14): M["compass"](c, "gold")
+    for x, y, k, a in ((-4, -4, "bone", -10), (6, -3, "teal", 12)):
+        with c.sub(x, y, rot=a): c.paint(c.E(0, 0, 6, 8), k, light=.05)
+    if not c.small:
+        with c.sub(0, 0, .36): M["button"](c, "red")
+    m = c.B([(-25, 4), (-14, 1), (0, 4), (14, 1), (25, 4), (20, 15), (8, 20), (-8, 20), (-20, 15)]); c.paint(m, r, light=-.12); rg = random.Random(3)
+    for i in range(9 if c.small else 26):
+        x, y = rg.uniform(-22, 22), rg.uniform(3, 18); a = rg.uniform(-.5, .5) + x * .02; L = rg.uniform(5, 11); c.flat(c.L([(x - L * math.cos(a), y - L * math.sin(a)), (x + L * math.cos(a), y + L * math.sin(a))], 1.4, 1) & m, tone(r, rg.choice((1, 2, 4, 5))))
+    if not c.small: [c.flat(c.L([a, b], 1.5, 1), tone(r, k)) for a, b, k in (((-22, 6), (-30, 1), 3), ((22, 6), (30, 2), 2), ((-16, 16), (-26, 18), 2), ((16, 16), (27, 17), 3))]
+
+
+@motif("map", "bone")
+def _(c, r):
+    X, Y = (-21, -7, 7, 21), (-11, -15, -11, -15)
+    m = c.P([(x, y) for x, y in zip(X, Y)] + [(x, y + 27) for x, y in zip(X[::-1], Y[::-1])]); c.edge(m, tone(r, 0))
+    for i in range(3): c.flat(c.P([(X[i], Y[i]), (X[i + 1], Y[i + 1]), (X[i + 1], Y[i + 1] + 27), (X[i], Y[i] + 27)]), tone(r, 4 if i % 2 == 0 else 3))
+    c.flat(m & c.B([(-24, 6), (-14, 2), (-9, 8), (-10, 18), (-24, 18)]), tone("teal", 4)); c.flat(m & c.B([(9, -16), (22, -18), (22, -4), (14, -2)]), tone("green", 4)); c.flat(m & c.L([(-21, -10), (-7, -14), (7, -10), (21, -14)], 1.3, curve=False), tone(r, 5))
+    for x, y in ((-15, -5), (-11, -2), (-6, -1), (-1, 1), (3, 5), (8, 6)): c.flat(c.E(x, y, 1.3), tone("red", 2))
+    c.flat(c.L([(11, 2), (17, 8)], 2.2), tone("red", 3)); c.flat(c.L([(17, 2), (11, 8)], 2.2), tone("red", 3))
+    if not c.small: c.flat(c.P([(-4, -9), (0, -12), (4, -8)]), tone("fur", 2)); c.flat(c.P([(-18, 9), (-14, 9), (-16, 5)]), tone("bone", 5))
+
+
 if __name__ == "__main__":
     ims, ic = [], []
     for k in M:
@@ -760,5 +913,5 @@ if __name__ == "__main__":
     O = pathlib.Path("/tmp/claude-0/s/374069056450/scratchpad/art2")
     n = len(ims) // 2
     sheet(ims[:n], 7, 3, labels=list(M)[:n]).save(O / "motifs1.png"); sheet(ims[n:], 7, 3, labels=list(M)[n:]).save(O / "motifs2.png"); sheet(ic, 13, 5, labels=list(M)).save(O / "motifs_s.png")
-    want = "claw, bite, tail, stomp, roar, skull, horn, egg, cracked_egg, hatchling, feather, wing, leaf, fern, bone, heart, shield, scale, spike, flipper, fish, herring, wave, whirlpool, bubble, ice_shard, snowflake, iceberg, anchor, bell, trident, helmet, shell, pearl, moon, sun, sunbeam, star, meteor, hyrax, hyrax_group, tusk, tooth, burrow, rock, boulder, eye, paw, drop, venom_drop, skull_drop, flame, lava, ash, smoke, bolt, spiral, arrow_up, arrow_down, cards, scroll, crown, potion, berry, meal, bed, chain, net, banner, hands, footprints, amber, mushroom, whistle, drum, mirror, hourglass, sword, lantern".split(", ")
+    want = "claw, bite, tail, stomp, roar, skull, horn, egg, cracked_egg, hatchling, feather, wing, leaf, fern, bone, heart, shield, scale, spike, flipper, fish, herring, wave, whirlpool, bubble, ice_shard, snowflake, iceberg, anchor, bell, trident, helmet, shell, pearl, moon, sun, sunbeam, star, meteor, hyrax, hyrax_group, tusk, tooth, burrow, rock, boulder, eye, paw, drop, venom_drop, skull_drop, flame, lava, ash, smoke, bolt, spiral, arrow_up, arrow_down, cards, scroll, crown, potion, berry, meal, bed, chain, net, banner, hands, footprints, amber, mushroom, whistle, drum, mirror, hourglass, sword, lantern, ptero, beak, crest, goggles, spoon, button, compass, cloud, kite, whirlwind, nest, map".split(", ")
     print(len(M), set(want) - set(M))

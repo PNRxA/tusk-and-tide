@@ -72,10 +72,11 @@ def bars():
         c = Ic(4, 6)
         for y, k in enumerate((a, b, b, d, d, e)): c.f(c.R(0, y, 4, y + 1), k)
         save("bar_fill_" + n, c, 0)
-    for n, R in (("dino", "red"), ("seal", "blue"), ("hyrax", "fern"), ("neutral", "steel"), ("empty", "stone")):
+    NINE["bond_bar"] = dict(left=5, top=3, right=5, bottom=3); INFO["bond_bar"] = dict(inner=[3, 3, 3, 3], fill="bar_fill_bond")  # drawn by icons.py
+    for n, R in (("dino", "red"), ("seal", "blue"), ("hyrax", "fern"), ("ptero", "plum"), ("neutral", "steel"), ("empty", "stone")):
         c = Ic(40); c.p(c.E(20, 20, 18.4), "gold" if n != "empty" else "ash", rr=3.4); c.o(c.E(20, 20, 14.4), "stone0"); c.p(c.E(20, 20, 14.2), R, out=False, light=-.12); c.f(c.arc(20, 20, 11, 190, 262, 2), R + "5"); c.f(c.E(26.6, 27, 1.8, 1.2, -40), R + "4")
         if n != "empty":
-            for a in (45, 135, 225, 315): x, y = 20 + 16.4 * math.cos(math.radians(a)), 20 + 16.4 * math.sin(math.radians(a)); c.p(c.E(x, y, 2.2), {"dino": "ivory", "seal": "white", "hyrax": "green", "neutral": "stone"}[n], light=.15)
+            for a in (45, 135, 225, 315): x, y = 20 + 16.4 * math.cos(math.radians(a)), 20 + 16.4 * math.sin(math.radians(a)); c.p(c.E(x, y, 2.2), {"dino": "ivory", "seal": "white", "hyrax": "green", "ptero": "teal", "neutral": "stone"}[n], light=.15)
         save("orb_" + n, c)
 
 
