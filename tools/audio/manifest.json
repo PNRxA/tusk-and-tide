@@ -96,6 +96,36 @@
       "seconds": 10,
       "fade": 2.0,
       "prompt": "Short defeat sting for a pixel art fantasy adventure game. D minor, 66 BPM: lone wood flute plays the motif D-F-A-G-A falling and slowing, over low strings, one soft bell and a fading triangle-wave bass, ending on a quiet held chord. Sad, gentle, dignified, a little wry."
+    },
+    "hollow_star": {
+      "source": "music",
+      "seconds": 44,
+      "loop": [2.54, 38.55],
+      "prompt": "Card battle music inside a hollow fallen star, a cathedral of cooled light and floating stones. D lydian drifting to B minor, 80 BPM, 4/4. Glass harmonica and bowed glass, slow wordless choir pads, crystal bells playing the motif D-F#-A-G-A, a soft pulsing triangle-wave bass and gentle heartbeat drum, slow glittering chiptune arpeggio. Awe and wonder, vast, luminous, weightless, never menacing. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "morning_boss": {
+      "source": "music",
+      "seconds": 46,
+      "loop": [2.0, 42.0],
+      "prompt": "Final boss battle music against a huge gentle bird of dawn that does not know its strength. D major, 120 BPM, 4/4. Opens tender but moving, with harp, felt piano, wood flute on the motif D-F#-A-G-A and a light hand drum pulse; strings and a square-wave lead join; then it becomes huge, with full orchestra, soaring horns on the motif, taiko, wordless choir and bright chiptune arpeggios; in the last four bars it settles back to the tender opening texture so the piece repeats. Hopeful, radiant, brave, moving, never dark. Seamless game loop: starts at once, constant tempo, no final chord, no fade."
+    },
+    "endless": {
+      "source": "music",
+      "seconds": 44,
+      "loop": [2.21, 38.21],
+      "prompt": "Card battle music for an endless climb that goes round again and again. D dorian, 116 BPM, 4/4. Interlocking marimba ostinato over tribal percussion: log drums, djembe, low toms, shakers and wooden claps; plucked upright bass, wood flute fragments of the motif D-F-A-G-A, small square-wave accents. Driving, patient, hypnotic, determined. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "journal": {
+      "source": "music",
+      "seconds": 42,
+      "loop": [1.29, 37.6],
+      "prompt": "Very quiet solo kalimba with a little soft felt piano, for reading an old journal by candlelight. D major, 66 BPM, 4/4. Slow, sparse, simple melody around the motif D-F#-A-G-A over a gentle constant rocking accompaniment. Only kalimba and felt piano: no drums, no strings, no other instruments. Intimate, tender, close, unhurried. Seamless game loop: begins at once, the same quiet level throughout, no intro, no build-up, no ending, no fade."
+    },
+    "ending": {
+      "source": "music",
+      "seconds": 44,
+      "loop": true,
+      "prompt": "Ending music of a pixel art adventure, the morning after the long climb, coming home. The hopeful main theme heard again, slower and warmer. D major, 84 BPM, 4/4. Wood flute sings the motif D-F#-A-G-A, a soft square-wave lead answers, over warm strings, plucked folk guitar, marimba, soft horns and light hand drums. Warm, grateful, full circle, a little wry. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
     }
   },
   "sfx": {
@@ -348,6 +378,64 @@
       "source": "sfx",
       "seconds": 1.3,
       "prompt": "New item unlocked, cheerful rising 8-bit arpeggio chime with a sparkling, ringing last note"
+    },
+    "mammoth_trumpet": {
+      "source": "sfx",
+      "seconds": 1.6,
+      "prompt": "Woolly mammoth trumpeting, big, warm and slightly shy, brassy elephant call"
+    },
+    "stomp": {
+      "source": "sfx",
+      "seconds": 0.9,
+      "prompt": "Huge mammoth foot stomps the ground once, deep heavy thud with a little gravel",
+      "highpass": 40
+    },
+    "rumble_break": {
+      "source": "sfx",
+      "seconds": 2,
+      "prompt": "Avalanche breaks loose, sharp crack of rock and ice, then a crashing roar of boulders",
+      "highpass": 40
+    },
+    "knit": {
+      "source": "sfx",
+      "seconds": 0.9,
+      "prompt": "Two wooden knitting needles clicking quickly together, soft woolly rustle",
+      "highpass": 100
+    },
+    "remember": {
+      "source": "sfx",
+      "seconds": 1.5,
+      "prompt": "Soft low brass bell struck once, then a warm hazy shimmer swells and fades like a memory returning"
+    },
+    "duo": {
+      "source": "sfx",
+      "seconds": 1.4,
+      "prompt": "Two friends join forces, two marimba notes one after the other in warm harmony, then a ringing bright 8-bit chime chord"
+    },
+    "council_vote": {
+      "source": "sfx",
+      "seconds": 0.6,
+      "prompt": "Small smooth stone dropped into a wooden bowl, single clear clack"
+    },
+    "council_reveal": {
+      "source": "sfx",
+      "seconds": 1.5,
+      "prompt": "Stones tumble out onto a wooden table, quick drum tap, then one bright revealing chime"
+    },
+    "toll": {
+      "source": "sfx",
+      "seconds": 3,
+      "prompt": "One toll of a huge deep old church bell, very low pitch, solemn, long resonant ring"
+    },
+    "page_turn": {
+      "source": "sfx",
+      "seconds": 0.7,
+      "prompt": "Single page of a thick old book turned, crisp papery rustle"
+    },
+    "chapter_done": {
+      "source": "sfx",
+      "seconds": 1.8,
+      "prompt": "Story chapter finished, gentle kalimba and wooden flute phrase resolving to a warm soft final chime"
     }
   }
 }

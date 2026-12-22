@@ -24,7 +24,10 @@ with loop offset 0. Loops are a whole number of bars. The end is already crossfa
 `campfire` is a one-shot; overlap plays or crossfade it for a bed.
 
 **Fixes in post-processing.** Optional manifest keys, free to change: `seam_lift` (dB) raises a dip just before a loop
-point, `highpass` (Hz) removes inaudible rumble from an effect.
+point, `highpass` (Hz) removes inaudible rumble from an effect. `"loop": [start, end]` (seconds in the raw take) sets
+the loop points by hand where the automatic search is not good enough. `morning_boss` needs it: it swells from a quiet
+opening to a huge finish and dissolves back into the opening at the loop point, so its first seconds are much quieter
+than its -18 LUFS average.
 
 **Levels.** Music is -18 LUFS. Every effect peaks at -3 dB, tiny ones included, so turn `ui_hover`, `card_hover` and
 `footsteps` well down in the mix.
@@ -34,13 +37,39 @@ The checks are numeric (length, level, clipping, silence, seam). They cannot say
 
 ## Licence
 
-Made with ElevenLabs on a paid Starter plan, apart from the `synth` sounds, which this repository's own code makes.
-Checked in December 2026, not legal advice: the [Music Terms](https://elevenlabs.io/music-terms) allow commercial use on
-Starter without attribution, but not in a "Studio Game". An Indie Game is exempt: under $500,000 lifetime revenue for the
-game, from a developer or publisher with under $1,000,000 a year from games. Past that, a different plan is needed.
-Output may not be offered to third parties as a music library, so **do not put the music under the open-source licence
-of the code**: it is here as part of this game only. Sound effects fall under the general
-[terms of service](https://elevenlabs.io/terms-of-use).
+Made with ElevenLabs on a paid plan, apart from the `synth` sounds, which this repository's own code makes. The first
+takes were made on Starter; the account is on **Creator** now. Terms read on 2026-12-22; a summary, not legal advice.
+
+**Music** ([Music Terms](https://elevenlabs.io/music-terms), last updated 9 October 2026)
+- Creator allows "all online and offline commercial use", except film, TV, radio and "Studio Games". No attribution is
+  required. Streaming distribution of the music is permitted, which it is not on Starter.
+- An **Indie Game** is not a Studio Game: under $500,000 revenue since first release, all versions and DLC together, and
+  made or published by an entity with under $1,000,000 from all games in its last financial year (net of store fees and
+  refunds, affiliates included). A game that outgrows this has 60 days to get a plan that covers Studio Games; in the
+  table only the full Enterprise Music plan does. Copies distributed before then may keep the music.
+- Creator is "For Individual Use Only". Companies need Scale, Business or Enterprise, depending on their size.
+- After an upgrade, output already in the account falls under the new plan. After a downgrade or cancellation, output
+  keeps the plan that was in effect when it was made.
+- Output may not be put into a "Music Library": any collection made available to others to use, license, download or put
+  into their own content, paid or not.
+- Prompts may not name artists, songwriters, songs, albums, publishers or labels, or quote lyrics.
+
+**Sound effects** ([ElevenCreative Terms](https://elevenlabs.io/creative-terms), Exhibit 4, last updated 18 December 2026,
+on top of the general [terms of service](https://elevenlabs.io/terms-of-use), last updated 9 October 2026)
+- May be used, changed and distributed inside games, and commercially on a plan that allows commercial use; paid plans
+  do. The exhibit has no revenue limit and no Studio Game rule.
+- Only combined with other material: not sold, licensed or distributed on their own, as isolated files or samples, or as
+  part of a sound library.
+
+**So do not put the music or the sound effects under the open-source licence of the code**: they are here as part of this
+game only.
+
+**Unclear**
+- Whether `.ogg` files lying openly in a public repository count as a "Music Library" or as "isolated audio files". The
+  terms do not mention source repositories. Ask ElevenLabs, or keep the audio out of a public repository.
+- Whether "Individual Use Only" fits several people making the game together, or a sole trader. It is not defined there.
+- Whether takes made through the API count as "output in your account" for the upgrade rule. Starter and Creator have the
+  same rights for use in a game, so this matters only for streaming the Starter-era music.
 
 ## Prompts
 
@@ -67,6 +96,11 @@ Added to every effect prompt: “close, dry, retro fantasy video game sound effe
 | `shop_rest` | 44 | Cosy campfire and shop music. D major, 76 BPM, 3/4 waltz. Fingerpicked nylon guitar, soft accordion, wood flute gently playing the motif D-F#-A-G-A, music box, light triangle-wave bass. Warm, sleepy, safe, a little funny. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
 | `victory` | 10 | Short victory fanfare sting for a pixel art fantasy adventure game. Chiptune-tinged orchestral folk in D major, 100 BPM: wood flute and square-wave lead play a rising five-note motif D-F#-A-G-A, answered by warm brass, marimba and hand drums, ending on one bright held final chord. Triumphant, warm, a little wry. |
 | `defeat` | 10 | Short defeat sting for a pixel art fantasy adventure game. D minor, 66 BPM: lone wood flute plays the motif D-F-A-G-A falling and slowing, over low strings, one soft bell and a fading triangle-wave bass, ending on a quiet held chord. Sad, gentle, dignified, a little wry. |
+| `hollow_star` | 44 | Card battle music inside a hollow fallen star, a cathedral of cooled light and floating stones. D lydian drifting to B minor, 80 BPM, 4/4. Glass harmonica and bowed glass, slow wordless choir pads, crystal bells playing the motif D-F#-A-G-A, a soft pulsing triangle-wave bass and gentle heartbeat drum, slow glittering chiptune arpeggio. Awe and wonder, vast, luminous, weightless, never menacing. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
+| `morning_boss` | 46 | Final boss battle music against a huge gentle bird of dawn that does not know its strength. D major, 120 BPM, 4/4. Opens tender but moving, with harp, felt piano, wood flute on the motif D-F#-A-G-A and a light hand drum pulse; strings and a square-wave lead join; then it becomes huge, with full orchestra, soaring horns on the motif, taiko, wordless choir and bright chiptune arpeggios; in the last four bars it settles back to the tender opening texture so the piece repeats. Hopeful, radiant, brave, moving, never dark. Seamless game loop: starts at once, constant tempo, no final chord, no fade. |
+| `endless` | 44 | Card battle music for an endless climb that goes round again and again. D dorian, 116 BPM, 4/4. Interlocking marimba ostinato over tribal percussion: log drums, djembe, low toms, shakers and wooden claps; plucked upright bass, wood flute fragments of the motif D-F-A-G-A, small square-wave accents. Driving, patient, hypnotic, determined. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
+| `journal` | 42 | Very quiet solo kalimba with a little soft felt piano, for reading an old journal by candlelight. D major, 66 BPM, 4/4. Slow, sparse, simple melody around the motif D-F#-A-G-A over a gentle constant rocking accompaniment. Only kalimba and felt piano: no drums, no strings, no other instruments. Intimate, tender, close, unhurried. Seamless game loop: begins at once, the same quiet level throughout, no intro, no build-up, no ending, no fade. |
+| `ending` | 44 | Ending music of a pixel art adventure, the morning after the long climb, coming home. The hopeful main theme heard again, slower and warmer. D major, 84 BPM, 4/4. Wood flute sings the motif D-F#-A-G-A, a soft square-wave lead answers, over warm strings, plucked folk guitar, marimba, soft horns and light hand drums. Warm, grateful, full circle, a little wry. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
 
 ### sfx
 
@@ -127,3 +161,14 @@ Added to every effect prompt: “close, dry, retro fantasy video game sound effe
 | `shiny` | 0.7 | Small shiny metal trinket picked up, bright glinting tinkle |
 | `bond_up` | 1.6 | Friendship level up, warm rising marimba and wooden flute flourish ending in a bright 8-bit chime |
 | `unlock` | 1.3 | New item unlocked, cheerful rising 8-bit arpeggio chime with a sparkling, ringing last note |
+| `mammoth_trumpet` | 1.6 | Woolly mammoth trumpeting, big, warm and slightly shy, brassy elephant call |
+| `stomp` | 0.9 | Huge mammoth foot stomps the ground once, deep heavy thud with a little gravel |
+| `rumble_break` | 2 | Avalanche breaks loose, sharp crack of rock and ice, then a crashing roar of boulders |
+| `knit` | 0.9 | Two wooden knitting needles clicking quickly together, soft woolly rustle |
+| `remember` | 1.5 | Soft low brass bell struck once, then a warm hazy shimmer swells and fades like a memory returning |
+| `duo` | 1.4 | Two friends join forces, two marimba notes one after the other in warm harmony, then a ringing bright 8-bit chime chord |
+| `council_vote` | 0.6 | Small smooth stone dropped into a wooden bowl, single clear clack |
+| `council_reveal` | 1.5 | Stones tumble out onto a wooden table, quick drum tap, then one bright revealing chime |
+| `toll` | 3 | One toll of a huge deep old church bell, very low pitch, solemn, long resonant ring |
+| `page_turn` | 0.7 | Single page of a thick old book turned, crisp papery rustle |
+| `chapter_done` | 1.8 | Story chapter finished, gentle kalimba and wooden flute phrase resolving to a warm soft final chime |

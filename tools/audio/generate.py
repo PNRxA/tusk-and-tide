@@ -223,17 +223,14 @@ def features(x):
     return out - out.mean(axis=0)
 
 
-def make_loop(x, xfade=1.0):
-    """Find the two most alike moments near the head and tail, and crossfade the tail into the head there.
-
-    The file ends on the samples that lead into its own first sample, so the wrap is continuous.
-    """
+def find_loop(x):
+    """The two most alike moments (in samples) near the head and tail."""
     # Drop a quiet intro and a final fade or ring-out.
     size = SR // 4
     env = np.convolve(rms_frames(x, size), np.ones(4) / 4, "same")
     solid = np.nonzero(env > np.median(env) * 0.5)[0]
-    x = x[max(0, solid[0] - 1) * size:(solid[-1] + 1) * size]
-    xf = int(SR * xfade)
+    start = max(0, solid[0] - 1) * size
+    x = x[start:(solid[-1] + 1) * size]
     f = features(x)
     w = int(2.0 * SR / HOP)
     head = range(0, int(8 * SR / HOP), 2)
@@ -248,7 +245,18 @@ def make_loop(x, xfade=1.0):
             score += LENGTH_BONUS * (e - s) * HOP / SR  # mild preference for keeping more music
             if score > best[0]:
                 best = (score, s * HOP, e * HOP)
-    _, s, e = best
+    return start + best[1], start + best[2]
+
+
+def make_loop(x, xfade=1.0, at=None):
+    """Find the two most alike moments near the head and tail, and crossfade the tail into the head there.
+
+    The file ends on the samples that lead into its own first sample, so the wrap is continuous.
+    `at` (manifest "loop": [start, end], seconds in the raw take) names the two moments instead: for a piece that
+    swells and settles, or one whose best match is not a whole number of phrases.
+    """
+    xf = int(SR * xfade)
+    s, e = (int(SR * t) for t in at) if at else find_loop(x)
     # Refine to the sample: align waveforms within +-25 ms.
     m = x.mean(axis=1)
     r = SR // 40
@@ -263,7 +271,7 @@ def make_loop(x, xfade=1.0):
     # Equal power for unrelated audio, equal gain for identical audio.
     gain = 1 / np.sqrt(t ** 2 + (1 - t) ** 2 + 2 * c * t * (1 - t))
     body[-xf:] = (b * (1 - t) + a * t) * gain
-    print(f"  loop {s / SR:.2f}s -> {e / SR:.2f}s, similarity {best[0] - LENGTH_BONUS * (e - s) / SR:.2f}, wave corr {c:.2f}")
+    print(f"  loop {s / SR:.2f}s -> {e / SR:.2f}s, wave corr {c:.2f}")
     return body
 
 
@@ -349,7 +357,7 @@ def build(e):
     if e["kind"] == "music":
         x = decode(RAW / f"{e['id']}.mp3", 2)
         if e.get("loop"):
-            x = make_loop(x)
+            x = make_loop(x, at=e["loop"] if isinstance(e["loop"], list) else None)
             if e.get("seam_lift"):
                 x = lift_seam(x, e["seam_lift"])
         else:
