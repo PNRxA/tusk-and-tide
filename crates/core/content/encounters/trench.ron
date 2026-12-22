@@ -1,0 +1,33 @@
+[
+    // Easy
+    (id: "tr_gulper", name: "Mostly Mouth", act: 2, region: "trench", tier: Easy, enemies: ["gulper"]),
+    (id: "tr_vent_crab", name: "Mind the Chimney", act: 2, region: "trench", tier: Easy, enemies: ["vent_crab"]),
+    (id: "tr_knight", name: "Ten Arms, One Lance", act: 2, region: "trench", tier: Easy, enemies: ["ammonite_knight"]),
+    (id: "tr_pages", name: "Nobody Told Them", act: 2, region: "trench", tier: Easy, enemies: ["drowned_page", "drowned_page"]),
+    (id: "tr_isopod", name: "It Is All Downhill", act: 2, region: "trench", tier: Easy, enemies: ["isopod_roller"]),
+    (id: "tr_ray", name: "Through You", act: 2, region: "trench", tier: Easy, enemies: ["ghost_ray"]),
+    // Normal
+    (id: "tr_gulper_shrimp", name: "Fresh Is Best", act: 2, region: "trench", tier: Normal, enemies: ["glass_shrimp", "gulper"]),
+    (id: "tr_squid_ray", name: "Lights in the Walls", act: 2, region: "trench", tier: Normal, enemies: ["ghost_ray", "lamp_squid"]),
+    (id: "tr_choir_worm", name: "Funeral Music", act: 2, region: "trench", tier: Normal, enemies: ["sea_lily_choir", "bone_worm"]),
+    (id: "tr_knight_page", name: "The Knight and His Page", act: 2, region: "trench", tier: Normal, enemies: ["drowned_page", "ammonite_knight"]),
+    (id: "tr_shrimps", name: "A Glass House", act: 2, region: "trench", tier: Normal, enemies: ["glass_shrimp", "glass_shrimp"]),
+    (id: "tr_worm_crab", name: "Whale Fall", act: 2, region: "trench", tier: Normal, enemies: ["vent_crab", "bone_worm"], weight: 6),
+    (id: "tr_two_choirs", name: "Call and Response", act: 2, region: "trench", tier: Normal, enemies: ["sea_lily_choir", "sea_lily_choir"]),
+    (id: "tr_squid_choir", name: "Evening Performance", act: 2, region: "trench", tier: Normal, enemies: ["lamp_squid", "sea_lily_choir"]),
+    (id: "tr_isopod_page", name: "Running Late", act: 2, region: "trench", tier: Normal, enemies: ["drowned_page", "isopod_roller"]),
+    (id: "tr_household", name: "The Household Staff", act: 2, region: "trench", tier: Normal, enemies: ["drowned_page", "drowned_page", "drowned_page"]),
+    (id: "tr_ray_worm", name: "Something Old, Something Blue", act: 2, region: "trench", tier: Normal, enemies: ["ghost_ray", "bone_worm"]),
+    (id: "tr_vent_shrimp", name: "Shrimp Boil", act: 2, region: "trench", tier: Normal, enemies: ["glass_shrimp", "vent_crab"], weight: 6),
+    // Elite
+    (id: "tr_dunkleosteus", name: "A Door With a Temper", act: 2, region: "trench", tier: Elite, enemies: ["dunkleosteus"]),
+    (id: "tr_mistress", name: "The Choir Mistress", act: 2, region: "trench", tier: Elite, enemies: ["choir_mistress"]),
+    (id: "tr_bell", name: "The Hoarfrost Bell", act: 2, region: "trench", tier: Elite, enemies: ["the_hoarfrost_bell"]),
+    // Boss
+    (id: "tr_king", name: "The King of the Deep", act: 2, region: "trench", tier: Boss, enemies: ["king_of_the_deep"]),
+    (id: "tr_pale_shark", name: "The Pale Shark", act: 2, region: "trench", tier: Boss, enemies: ["the_pale_shark"]),
+    // Event
+    (id: "ev_bell_answers", name: "Something Answers the Bell", act: 2, region: "trench", tier: Event, enemies: ["the_hoarfrost_bell"]),
+    (id: "ev_encore", name: "Nobody Leaves During the Hymn", act: 2, region: "trench", tier: Event, enemies: ["sea_lily_choir", "sea_lily_choir"]),
+    (id: "ev_whale_guests", name: "The Other Guests", act: 2, region: "trench", tier: Event, enemies: ["bone_worm", "bone_worm"]),
+]
