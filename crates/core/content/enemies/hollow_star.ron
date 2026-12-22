@@ -109,15 +109,15 @@
             (id: "flutter", name: "The Lid Flutters", intent: Attack, effects: [Damage(amount: N(8), times: N(3))]),
             // A bird the size of a cathedral, very pleased to see you.
             (id: "waking", name: "It Wakes", intent: DefendBuff, effects: [Remove(status: "crack_of_light", to: Me), Cleanse(to: Me), Apply(status: "might", amount: N(2), to: Me), Block(amount: N(30)), Apply(status: "does_not_know_its_strength", amount: N(1), to: Me)]),
-            (id: "hello", name: "Says Hello", intent: Attack, effects: [Damage(amount: N(29))]),
+            (id: "hello", name: "Says Hello", intent: Attack, effects: [Damage(amount: N(32))]),
             (id: "stretch", name: "Stretches, Indoors", intent: Attack, effects: [Damage(amount: N(9), times: N(3))]),
-            (id: "tuck_in", name: "Tucks Everybody In", intent: AttackDebuff, effects: [Damage(amount: N(19)), Apply(status: "subtraction", amount: N(1), to: AllFoes), Apply(status: "next_block", amount: N(6), to: AllFoes)]),
+            (id: "tuck_in", name: "Tucks Everybody In", intent: AttackDebuff, effects: [Damage(amount: N(21)), Apply(status: "subtraction", amount: N(1), to: AllFoes), Apply(status: "next_block", amount: N(6), to: AllFoes)]),
             (id: "sing", name: "Sings for Somebody", intent: Summon, effects: [Summon(enemy: "unspent_wish"), Block(amount: N(26))]),
             // Light itself, on its way.
-            (id: "rise", name: "The Sun Comes Up", intent: Buff, effects: [Remove(status: "does_not_know_its_strength", to: Me), Cleanse(to: Me), Apply(status: "risen", amount: N(20), to: Me), Apply(status: "first_light", amount: N(1), to: AllFoes)]),
+            (id: "rise", name: "The Sun Comes Up", intent: Buff, effects: [Remove(status: "does_not_know_its_strength", to: Me), Cleanse(to: Me), Apply(status: "risen", amount: N(23), to: Me), Apply(status: "first_light", amount: N(1), to: AllFoes)]),
             (id: "daybreak", name: "Daybreak", intent: Attack, effects: [Damage(amount: StatusOf(Me, "risen"))]),
             (id: "every_window", name: "In at Every Window", intent: Attack, effects: [Damage(amount: N(6), times: N(4))]),
-            (id: "long_shadows", name: "Long Shadows", intent: AttackDebuff, effects: [Damage(amount: N(19)), Apply(status: "weary", amount: N(1), to: AllFoes)]),
+            (id: "long_shadows", name: "Long Shadows", intent: AttackDebuff, effects: [Damage(amount: N(22)), Apply(status: "weary", amount: N(1), to: AllFoes)]),
         ],
         ai: Phases(start: Open(["dream", "stir"], Cycle(["flutter", "golden_tears", "stir", "dream"])), phases: [
             (below_pct: 68, transition: "waking", sprite: "first_morning_waking", ai: Cycle(["stretch", "tuck_in", "sing", "hello"])),

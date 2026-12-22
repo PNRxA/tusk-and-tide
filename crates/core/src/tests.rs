@@ -1565,3 +1565,34 @@ fn every_council_can_end_every_way() {
         assert_eq!(seen.len(), all, "{} has an ending nobody can reach", e.id);
     }
 }
+
+/// The Hollow Star shows what it does: every announced hit lands for the announced damage, in every phase.
+#[test]
+fn the_hollow_star_never_lies() {
+    for (encounter, phases) in [("hs_wish_eater", 2), ("hs_the_understudy", 1), ("hs_first_morning", 3)] {
+        for party in [1u32, 3] {
+            let mut r = Run::with_content(RunConfig::new("T", "lies", 0, Mode::Standard), crate::content::content());
+            for i in 1..=party { r.add_player(i, "P", CLASSES[i as usize + 1]); }
+            r.fight(Some(encounter.into()));
+            let mut hits = 0;
+            for phase in 0..phases {
+                let u = foe(&mut r, 0);
+                u.hp = u.max_hp * [99, 60, 30][phase] / 100;
+                for _ in 0..9 {
+                    for f in combat(&mut r).units.iter_mut() { if f.player.is_some() { (f.max_hp, f.hp) = (9999, 9999); f.statuses.clear(); } else { f.hp = f.hp.max(f.max_hp * 25 / 100); } }
+                    let it = foe(&mut r, 0).id;
+                    // What the first player sees once everybody else is done.
+                    for i in 2..=party { end(&mut r, i); }
+                    let RoomView::Combat { combat: c } = r.view(1).room else { panic!() };
+                    let i = c.enemies[0].intent.clone().unwrap();
+                    let me = hero(&mut r, 1).id;
+                    let ev = r.apply(1, Command::EndTurn { ready: true }).unwrap();
+                    let got: Vec<i32> = ev.iter().filter_map(|e| match e { GameEvent::Damage { from: Some(f), to, amount, blocked, attack: true } if *f == it && *to == me => Some(amount + blocked), _ => None }).collect();
+                    assert_eq!(got, i.damage.map_or(vec![], |d| vec![d; i.times as usize]), "{encounter}, phase {phase}, {}", i.name);
+                    hits += got.len();
+                }
+            }
+            assert!(hits > 9);
+        }
+    }
+}

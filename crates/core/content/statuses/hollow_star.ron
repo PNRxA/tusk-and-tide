@@ -97,9 +97,9 @@
         kind: Buff,
         stacks: false,
         hooks: [
-            (on: DamageDealt, once_per_turn: true, effects: [Apply(status: "weary", amount: N(1), to: Me)]),
+            (on: TurnEnd, when: IntendsAttack(Me), effects: [Apply(status: "weary", amount: N(1), to: Me)]),
         ],
-        text: "It only wanted to say hello. The first time each turn that it hurts somebody, it is so sorry that it gains 1 Weary.",
+        text: "It only wanted to say hello. At the end of a turn in which it attacked, it is so sorry that it gains 1 Weary.",
         icon: "enormous soft golden wing with one ruffled feather",
     ),
     (
@@ -107,8 +107,8 @@
         name: "Risen",
         kind: Buff,
         hooks: [
-            (on: TurnStart, effects: [Apply(status: "risen", amount: N(2), to: Me)]),
-            (on: TurnEnd, effects: [LoseHp(amount: Mul(CountOf(AllFoes), 9), to: Me)]),
+            // After its move: the Daybreak that was announced is the one that comes.
+            (on: TurnEnd, effects: [Apply(status: "risen", amount: N(2), to: Me), LoseHp(amount: Mul(CountOf(AllFoes), 9), to: Me)]),
         ],
         text: "The base damage of its Daybreak is {n}, and grows by 2 each turn. It is spending itself: at the end of its turn it loses 9 HP for each hero still standing.",
         icon: "half sun over a line gold",
