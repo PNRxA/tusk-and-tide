@@ -1,6 +1,6 @@
 //! Plays whole runs with bots and reports balance numbers.
 //! `cargo run --release -p tt-core --example simulate -- [runs] [players] [greedy|planner|random] [extinction] [brief|full] [first seed]`
-//! `TT_STORY=5` is a hero whose story is told (default 0), `TT_LOADOUT=dino_nest` another start, `TT_MODS=one_price,big_hands` rules of a Custom run.
+//! `TT_STORY=5` is a hero whose story is told (default 0), with `TT_BARE=1` without the keepsake, `TT_LOADOUT=dino_nest` another start, `TT_MODS=one_price,big_hands` rules of a Custom run.
 //! `TT_CLASS=Hyrax` plays that hero alone, for the same seeds before and after a change; `TT_LOADOUT=mammoth_keeper` picks a start.
 use std::collections::BTreeMap;
 use tt_core::{bot, model::{REGIONS, Rand, stream}, protocol::{Climber, Command, Mode, StoryProgress}, run::*};
@@ -73,7 +73,7 @@ fn play(i: u32, party: usize, think: Bot, ext: i32, st: &mut Stats) {
     for n in 0..party {
         let c = classes[(i as usize + n) % classes.len()];
         team.push(format!("{c:?}"));
-        run.add_climber(n as u32 + 1, "Bot", &Climber { loadout: std::env::var("TT_LOADOUT").unwrap_or_default(), story: StoryProgress { chapter, ..StoryProgress::default() }, ..Climber::new(c) });
+        run.add_climber(n as u32 + 1, "Bot", &Climber { loadout: std::env::var("TT_LOADOUT").unwrap_or_default(), story: StoryProgress { chapter, keepsake: std::env::var_os("TT_BARE").is_none(), ..StoryProgress::default() }, ..Climber::new(c) });
     }
     // (key, turn, party hp at the start)
     let mut fight: Option<((i32, String, String), i32, i64)> = None;

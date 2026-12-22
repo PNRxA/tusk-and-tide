@@ -6,9 +6,9 @@
         pool: Dino,
         rarity: Starter,
         hooks: [
-            (on: CombatEnd, effects: [Heal(amount: N(6))]),
+            (on: CombatEnd, effects: [Heal(amount: N(5))]),
         ],
-        text: "At the end of combat, heal 6 HP.",
+        text: "At the end of combat, heal 5 HP.",
         flavor: "Still beating. Slowly. Out of spite.",
         icon: "heart-shaped amber lump with a warm glow inside",
     ),

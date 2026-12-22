@@ -44,7 +44,7 @@
     (
         id: "long_night",
         name: "The Long Night",
-        hp: (704, 724),
+        hp: (770, 790),
         start: [("keep_block", 1)],
         hooks: [
             (on: CombatStart, effects: [Block(amount: N(40))]),

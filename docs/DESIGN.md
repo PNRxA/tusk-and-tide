@@ -57,7 +57,7 @@ Humour comes from character, never memes. Everything is original: no names, text
 ### Dino: Rexa, the Last Rex (80 HP). "Small arms. Big plans."
 Archetypes: **Fury** (`fury`: builds up when dealing or losing HP; spenders cash it in), **Apex** (Might scaling, multi-hit bites, heavy costs),
 **Hatchery** (cards tagged `egg` with Retain that hatch by `TransformSelf` in-hand after turns, or are cracked by other cards, into powerful hatchlings).
-Starter: 5 Bite (`bite`, 6 dmg), 4 Tuck (`tuck`, 5 block), 1 Roar (`roar`). Relic `amber_heart`: heal 6 after combat.
+Starter: 5 Bite (`bite`, 6 dmg), 4 Tuck (`tuck`, 5 block), 1 Roar (`roar`). Relic `amber_heart`: heal 5 after combat.
 ### Seal: Marlow, Knight of the Floe (72 HP). "Honour. Duty. Herring."
 Archetypes: **Tides** (exclusive group `tide`: `high_tide` / `low_tide`; shifting between them is rewarded), **Frost** (`chill` -> stun, shatter),
 **Shoal** (cards tagged `fish`, 0-cost `herring` tokens; retain, block and balance).
@@ -67,7 +67,7 @@ Archetypes: **Colony** (`colony`: cousins that nip a random enemy each turn end;
 **Venom/Tusk** (many cheap hits, `venom`, discard/draw cycling).
 Starter: 4 Nip (`nip`), 4 Scurry (`scurry`), 1 Sentinel Call (`sentinel_call`), 1 Sunpatch (`sunpatch`). Relic `warm_stone`.
 
-### Ptero: Kite, Not Technically a Dinosaur (62 HP). "Pterosaur. It's a whole different branch. There's a chart."
+### Ptero: Kite, Not Technically a Dinosaur (60 HP). "Pterosaur. It's a whole different branch. There's a chart."
 A lanky, vain young pterosaur with an oversized crest, aviator scarf and a satchel of stolen shiny things. Colours: magenta/plum, cream belly; card frames plum + brass. Low HP, high tempo.
 Archetypes: **Altitude** (`altitude`, at most 10: +1 Block from cards per stack, unblocked hits cost 2; cards tagged `dive` spend it all), **Gale** (draw, discard; `gust` n: the next n cards drawn this turn cost 1 less;
 `fair_wind`: Gust next turn), **Magpie** (cards tagged `shiny`: 0-cost Exhaust trinkets `shiny_button`, `shiny_spoon`, `shiny_tooth`, `shiny_compass`, and payoffs for them).

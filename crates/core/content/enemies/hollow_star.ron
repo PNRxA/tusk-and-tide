@@ -96,7 +96,7 @@
     (
         id: "the_first_morning",
         name: "The First Morning",
-        hp: (704, 724),
+        hp: (770, 790),
         start: [("crack_of_light", 1)],
         hooks: [
             (on: CombatStart, effects: [Block(amount: N(40))]),

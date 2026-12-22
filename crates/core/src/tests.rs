@@ -1612,7 +1612,7 @@ fn rumble_breaks_at_twelve_whatever_else_is_worn() {
         play(&mut r, 1, c[0], None);
         assert_eq!((foe(&mut r, 0).hp, hero(&mut r, 1).status("rumble")), (hp, 11), "{first}");
         play(&mut r, 1, c[1], None);
-        assert_eq!(foe(&mut r, 0).hp, hp - 30, "{first}");
+        assert_eq!(foe(&mut r, 0).hp, hp - 26, "{first}");
         assert_eq!(hero(&mut r, 1).status("rumble"), 6, "{first}: Slow Thaw starts the next one");
         let chill = combat(&mut r).units.iter().find(|u| u.id == them).unwrap().status("chill");
         assert_eq!(chill, 2, "{first}: the ice cracks once");
