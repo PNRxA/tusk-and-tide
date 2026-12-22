@@ -157,9 +157,9 @@ def dleg(c, x, y, g, s, ramp, foot=1.0, step=0.0, claw=True, sickle=False, **kw)
     h = g - y
     ax, ay = x + s * 0.5 + step, g - h * 0.24
     fx = x - s * 0.1 + step
-    c.part(limb([(x, y, s), (x - s * 0.55 + step * .5, y + h * 0.45, s * 0.52), (ax, ay, s * 0.33), (fx, g - s * 0.32, s * 0.32)]), ramp, **kw)
     L = s * 1.15 * foot
-    c.part(limb([(fx + s * .2, g - s * .34, s * .34), (fx - L, g - s * .28, s * .28)], smooth=False), ramp, line=None, shadow=0, **kw)
+    c.part(limb([(x, y, s), (x - s * 0.55 + step * .5, y + h * 0.45, s * 0.52), (ax, ay, s * 0.33), (fx, g - s * 0.32, s * 0.32)])
+           | limb([(fx + s * .2, g - s * .34, s * .34), (fx - L, g - s * .28, s * .28)], smooth=False), ramp, **kw)
     if claw:
         for k in range(3):
             c.stamp(fx - L - s * .2 + k * max(2, L * .42), g - 2, ["w", "W"])

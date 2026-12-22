@@ -406,6 +406,8 @@ class Canvas:
     # -- drawing
     def part(self, shape, ramp, lo=1, hi=5, amb=0.0, puff=1.0, tex=None, line="sel", shadow=1, flat=None, behind=False, con=1.0,
              fixed=False, tuft=0, tdir=(1, 1), nooutline=False):
+        if amb <= -0.25 and hi == 5:
+            hi = 3          # limbs on the far side never catch the light
         m, h = self.ras(shape)
         if tuft:
             m = self._tuft(m, tuft, tdir)
