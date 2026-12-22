@@ -209,7 +209,7 @@
         moves: [
             (id: "sweep", name: "Horn Sweep", intent: Attack, effects: [Damage(amount: N(11))]),
             (id: "graze", name: "Graze", intent: AttackDefend, effects: [Damage(amount: N(6)), Block(amount: N(10)), Apply(status: "plating", amount: N(2), to: Me)]),
-            (id: "paw", name: "Paw the Ground", intent: Buff, effects: [@M(poise, Mul(CountOf(AllFoes), 22))]),
+            (id: "paw", name: "Paw the Ground", intent: Buff, effects: [Apply(status: "poise", amount: Mul(CountOf(AllFoes), 22), to: Me)]),
             (id: "charge", name: "Landslide Charge", intent: Attack, effects: [Damage(amount: N(28)), Remove(status: "poise", to: Me)]),
         ],
         ai: Cycle(["sweep", "graze", "paw", "charge"]),
