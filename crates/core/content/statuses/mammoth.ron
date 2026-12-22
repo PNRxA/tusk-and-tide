@@ -1,0 +1,5 @@
+[
+    // Placeholders: Hilda's designer replaces this file.
+    (id: "rumble", name: "Rumble", kind: Buff, max: 12, hooks: [(on: StatusGained, when: All([StatusIs("rumble"), StatusAtLeast(Me, "rumble", 12)]), effects: [Remove(status: "rumble", to: Me), RawDamage(amount: N(12), to: AllFoes)])], text: "At {max} it breaks: 12 damage to all enemies, and back to 0.", icon: "cracked ground"),
+    (id: "wool", name: "Wool", kind: Buff, modifiers: [KeepBlockPerStack(1)], text: "Up to {n} of your Block stays at the start of your turn.", icon: "ball of teal wool"),
+]

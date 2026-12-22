@@ -94,6 +94,9 @@ pub struct Fighter {
     /// Cards drawn (beyond the opening hand) and discarded by effects this turn.
     #[serde(default)] pub drawn: i32,
     #[serde(default)] pub dropped: i32,
+    /// Cards played this turn and last turn, as they were then. Repeats of last turn's cards do not count.
+    #[serde(default)] pub plays: Vec<Card>,
+    #[serde(default)] pub before: Vec<Card>,
     pub echo: Vec<(i32, CardFilter)>,
     pub pending: Option<Pending>,
     pub queue: VecDeque<Task>,
@@ -133,13 +136,18 @@ pub struct Combat {
     #[serde(default)] pub held: Vec<PlayerId>,
     /// Time passes although nobody present can act: play one more round.
     #[serde(default)] pub nudged: bool,
+    /// Later loops: enemy attacks that hit more than once hit this much more often.
+    #[serde(default)] pub extra_hits: i32,
+    /// Statuses every hero starts with, and (turn, Might): from then on enemies grow stronger each turn.
+    #[serde(default)] pub hero_start: Vec<(Id, i32)>,
+    #[serde(default)] pub restless: Vec<(i32, i32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome { Ongoing, Won, Lost }
 
 /// How hard the enemies of this fight are.
-pub struct Setup { pub hp_pct: i32, pub damage_pct: i32, pub start: Vec<(Id, i32)> }
+pub struct Setup { pub hp_pct: i32, pub damage_pct: i32, pub extra_hits: i32, pub start: Vec<(Id, i32)>, pub hero_start: Vec<(Id, i32)>, pub restless: Vec<(i32, i32)> }
 
 /// Mutable access to a fight plus the bits of the run it touches.
 pub struct Fight<'a> {
@@ -169,7 +177,7 @@ impl Combat {
     pub fn new(def: &EncounterDef, rng: Rand, party: i32) -> Combat {
         Combat {
             encounter: def.id.clone(), tier: def.tier, turn: 0, side: Side::Players, units: vec![], fighters: vec![], next_unit: 1, party: party.max(1),
-            hp_pct: 100, enemy_damage_pct: 0, slain: 0, killed_by: None, rng, departed: 0, held: vec![], nudged: false,
+            hp_pct: 100, enemy_damage_pct: 0, slain: 0, killed_by: None, rng, departed: 0, held: vec![], nudged: false, extra_hits: 0, hero_start: vec![], restless: vec![],
         }
     }
     pub fn fighter(&self, p: PlayerId) -> Option<&Fighter> { self.fighters.iter().find(|f| f.player == p) }
@@ -216,6 +224,9 @@ impl Fight<'_> {
     pub fn begin(&mut self, def: &EncounterDef, setup: Setup) {
         self.c.hp_pct = setup.hp_pct;
         self.c.enemy_damage_pct = setup.damage_pct;
+        self.c.extra_hits = setup.extra_hits;
+        self.c.hero_start = setup.hero_start;
+        self.c.restless = setup.restless;
         for p in self.waiting() { self.seat(p); }
         for f in &mut self.c.fighters { f.fresh = false; }
         for id in &def.enemies {
@@ -252,9 +263,10 @@ impl Fight<'_> {
         self.c.units.push(unit);
         self.c.fighters.push(Fighter {
             player: pid, unit: id, fresh: true, energy: 0, hand: vec![], draw, discard: vec![], exhaust: vec![], limbo: vec![], ready: false, ended: false,
-            played: 0, attacks: 0, skills: 0, drawn: 0, dropped: 0, echo: vec![], pending: None, queue: VecDeque::new(),
+            played: 0, attacks: 0, skills: 0, drawn: 0, dropped: 0, plays: vec![], before: vec![], echo: vec![], pending: None, queue: VecDeque::new(),
         });
         if lifts > 0 { self.set_status(id, "might", lifts); }
+        for (s, n) in self.c.hero_start.clone() { self.set_status(id, &s, n); }
     }
 
     /// Latecomers get what living enemies gave everybody at the start of the fight.
@@ -371,8 +383,10 @@ impl Fight<'_> {
         }
         for u in self.c.foes() {
             self.choose_move(u);
-            if self.c.turn >= tune::RESTLESS_TURN {
-                self.set_status(u, "might", tune::RESTLESS_MIGHT);
+            let mut might: i32 = self.c.restless.iter().filter(|r| self.c.turn >= r.0).map(|r| r.1).sum();
+            if self.c.turn >= tune::RESTLESS_TURN { might += tune::RESTLESS_MIGHT; }
+            if might > 0 {
+                self.set_status(u, "might", might);
                 self.ev.push(GameEvent::Popup { unit: u, text: "Restless".into() });
             }
         }

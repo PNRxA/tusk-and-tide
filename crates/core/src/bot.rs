@@ -26,11 +26,11 @@ fn any_unit(c: &Combat, rng: &mut Rand) -> Option<UnitId> { let v: Vec<UnitId> =
 
 fn nonsense(rng: &mut Rand) -> Command {
     let n = *pick(rng, &[0, 1, 2, 3, 5, 8, 40, u32::MAX]).unwrap_or(&0);
-    match rng.random_range(0..14) {
+    match rng.random_range(0..16) {
         0 => Command::PlayCard { card: n, target: Some(n) }, 1 => Command::UsePotion { slot: n, target: Some(n) }, 2 => Command::DiscardPotion { slot: 9 },
         3 => Command::GivePotion { slot: 0, to: n }, 4 => Command::EndTurn { ready: false }, 5 => Command::Choose { picks: vec![n, n] }, 6 => Command::VoteNode { node: n },
         7 => Command::TakeReward { index: n }, 8 => Command::BuyItem { index: n }, 9 => Command::BuyRemoval, 10 => Command::Rest { action: RestAction::Mend { to: n } },
-        11 => Command::PickEventOption { index: n }, 12 => Command::OpenChest, _ => Command::Choose { picks: vec![] },
+        11 => Command::PickEventOption { index: n }, 12 => Command::OpenChest, 13 => Command::VoteToll { index: n }, 14 => Command::VoteRest, _ => Command::Choose { picks: vec![] },
     }
 }
 
@@ -40,7 +40,7 @@ fn worth(run: &Run, c: &Card) -> i32 {
 }
 
 /// Themes a deck can be built around: statuses and tags.
-const THEMES: [&str; 14] = ["fury", "might", "egg", "hatchling", "swell", "chill", "fish", "colony", "bask", "venom", "Discard(", "altitude", "gust", "shiny"];
+const THEMES: [&str; 17] = ["fury", "might", "egg", "hatchling", "swell", "chill", "fish", "colony", "bask", "venom", "Discard(", "altitude", "gust", "shiny", "rumble", "wool", "memory"];
 fn themes(run: &Run, id: &str) -> Vec<&'static str> {
     let Some(d) = run.db.cards.get(id) else { return vec![] };
     let all = format!("{:?}{:?}{:?}", d.effects, d.hooks, d.tags);
@@ -123,6 +123,13 @@ fn outside(run: &Run, p: &Player, rng: &mut Rand, careful: bool) -> Command {
             }
             None => Command::Proceed,
         },
+        Room::Toll(offer) => {
+            // Climb on for as long as it goes well.
+            if careful && run.loop_ >= 20 { return Command::VoteRest; }
+            if !careful && rng.random_range(0..3) == 0 { return Command::VoteRest; }
+            if let Some(v) = run.players.iter().filter_map(|o| o.here.vote).find(|v| (*v as usize) < offer.len()) { return Command::VoteToll { index: v }; }
+            Command::VoteToll { index: rng.random_range(0..offer.len().max(1)) as u32 }
+        }
         Room::Treasure => if p.here.opened { Command::Proceed } else { Command::OpenChest },
         _ => Command::Proceed,
     }
@@ -275,7 +282,7 @@ pub fn longest_turn(class: Class, deck: &[Id], relics: &[Id], cap: usize, tries:
     for t in 0..tries {
         let seed = format!("loop{t}");
         let mut rng = stream(&seed, "bot");
-        let mut run = Run::new(RunConfig { code: String::new(), seed, extinction: 0, daily: false });
+        let mut run = Run::new(RunConfig::new("", &seed, 0, Mode::Standard));
         run.add_player(1, "Bot", class);
         let cards: Vec<Card> = deck.iter().map(|id| run.new_card(id, 1)).collect();
         let p = &mut run.players[0];

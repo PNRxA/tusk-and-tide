@@ -54,3 +54,13 @@ pub const MAX_PLAYS: i32 = 60;
 /// From this turn on every enemy gains Might each turn, so no fight can stall forever.
 pub const RESTLESS_TURN: i32 = 40;
 pub const RESTLESS_MIGHT: i32 = 4;
+
+/// How much stronger enemies of an Endless run are from the second climb on: (HP in percent, extra attack damage in
+/// percent, extra hits of attacks that hit more than once). `land` is the act the region was made for, `act` where it is climbed now.
+/// Grows in a straight line, so numbers stay readable however far anybody gets.
+pub fn loop_growth(loop_: i32, act: i32, land: i32) -> (i32, i32, i32) {
+    // What a fight of each act is worth next to one of act 3.
+    let (hp, damage) = match land { ..=1 => (270, 190), 2 => (150, 130), _ => (100, 100) };
+    let steps = 3 * (loop_ - 1) + act.clamp(1, 3);
+    (hp * (100 + 14 * steps) / 100, damage * (100 + 6 * steps) / 100 - 100, loop_ / 4)
+}

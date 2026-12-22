@@ -1,6 +1,7 @@
 //! Content schema: every card, status, relic, potion, enemy, encounter and event is DATA in
 //! `content/**.ron`, expressed in this vocabulary. Rules text is generated from it, so text can
 //! never disagree with behaviour. RON `implicit_some` is enabled.
+use crate::protocol::NodeKind;
 use serde::{Deserialize, Serialize};
 
 pub type Id = String;
@@ -9,9 +10,9 @@ macro_rules! data { ($($i:item)*) => { $(#[derive(Clone, Debug, PartialEq, Seria
 macro_rules! tag { ($($i:item)*) => { $(#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)] $i)* } }
 
 tag! {
-    pub enum Class { Dino, Seal, Hyrax, Ptero }
+    pub enum Class { Dino, Seal, Hyrax, Ptero, Mammoth }
     /// Which pool a card/relic/potion is drawn from.
-    pub enum Pool { Dino, Seal, Hyrax, Neutral, Status, Curse, Ptero }
+    pub enum Pool { Dino, Seal, Hyrax, Neutral, Status, Curse, Ptero, Mammoth }
     pub enum CardKind { Attack, Skill, Power, Status, Curse }
     pub enum Rarity { Starter, Common, Uncommon, Rare, Boss, Shop, Event, Special }
     pub enum Keyword { Exhaust, Ethereal, Innate, Retain, Unplayable }
@@ -76,6 +77,10 @@ data! {
         CardsDrawnThisTurn,
         /// Cards discarded by effects this turn (the end-of-turn discard does not count).
         CardsDiscardedThisTurn,
+        /// Cards matching the filter played this turn before this one, e.g. `PlayedThisTurn(CostAtLeast(2))`.
+        PlayedThisTurn(CardFilter),
+        /// The same for the whole of your last turn.
+        PlayedLastTurn(CardFilter),
         /// Times this very card instance was played this combat (before this play).
         TimesPlayed,
         /// Unblocked damage dealt by the previous Damage effect of this card/hook.
@@ -96,6 +101,8 @@ data! {
         Id(Id),
         Pool(Pool),
         CostAtMost(i32),
+        /// Costs this much or more now (X cards: what was spent).
+        CostAtLeast(i32),
         /// Cards carrying this `tags` entry, e.g. "egg", "claw", "fish".
         Tag(String),
         Upgradable,
@@ -128,6 +135,8 @@ data! {
         StatusIs(Id),
         /// At least n players in the run (living or not).
         Party(i32),
+        /// Somebody in the fight plays this hero (living or not).
+        Hero(Class),
         Not(Box<Cond>),
         All(Vec<Cond>),
         Any(Vec<Cond>),
@@ -169,6 +178,9 @@ data! {
         ModifyCost { pick: Pick, by: i32, #[serde(default = "hand")] from: Pile, #[serde(default = "any")] filter: CardFilter, #[serde(default)] combat: bool },
         /// Play the top n cards of the draw pile at random targets.
         PlayTop { count: Amount, #[serde(default)] exhaust: bool },
+        /// Play copies of the last n cards matching the filter from your previous turn again, free and at random targets.
+        /// The copies are gone afterwards. Never repeats a card that has this effect itself.
+        RepeatLastTurn { #[serde(default = "one")] count: Amount, #[serde(default = "any")] filter: CardFilter },
         /// The next n cards matching the filter this turn are played twice.
         Echo { count: Amount, #[serde(default = "any")] filter: CardFilter },
         /// This card instance costs `by` more (or less) this turn, or this combat.
@@ -204,6 +216,8 @@ tag! {
         /// The owner played a card / a specific kind. Filter with `Cond::CardIs`.
         CardPlayed,
         CardDrawn, CardDiscarded, CardExhausted,
+        /// An effect moved one of the owner's cards from the discard or Exhaust pile to their hand or draw pile.
+        CardReturned,
         /// Draw pile reshuffled.
         Shuffled,
         /// The owner's attack dealt unblocked damage (Trigger = amount, Source = victim). Once per hit.
@@ -230,6 +244,8 @@ tag! {
         InHandTurnEnd,
         /// This card itself was drawn / discarded (by an effect) / exhausted.
         ThisDrawn, ThisDiscarded, ThisExhausted,
+        /// This card came back from the discard or Exhaust pile by an effect (see `CardReturned`).
+        ThisReturned,
         // --- Relic hooks only, outside combat (use `run` effects) ---
         RoomEntered, RestTaken, ShopEntered, CardAdded, ChestOpened, GoldGained,
     }
@@ -263,11 +279,15 @@ data! {
         DamageTakenCap(i32),
         /// Block is not lost at turn start (value: max kept, 0 = all).
         KeepBlock(i32),
+        /// Up to this much Block per stack stays at turn start (Wool: `KeepBlockPerStack(1)`). Adds to `KeepBlock(n)`.
+        KeepBlockPerStack(i32),
         EnergyPerTurn(i32),
         DrawPerTurn(i32),
         /// Extra cards on turn 1.
         OpeningDraw(i32),
         CardCost(CardFilter, i32),
+        /// Every card with a number for a cost costs exactly this, before other changes.
+        EveryCardCosts(i32),
         /// Every card the owner draws costs this much more (negative: less) for the turn, and uses up 1 stack.
         /// Statuses only.
         DrawnCost(i32),
@@ -285,7 +305,7 @@ data! {
         /// Hand is retained at end of turn.
         RetainHand,
         // run-level (relics)
-        PotionSlots(i32), CardRewardChoices(i32), ShopDiscountPct(i32), RestHealPct(i32), GoldPct(i32),
+        PotionSlots(i32), /** at most 6 in all */ CardRewardChoices(i32), ShopDiscountPct(i32), RestHealPct(i32), GoldPct(i32),
         /// Boss relic drawbacks etc.
         NoRest, NoSmith, NoGold, NoPotions,
     }
@@ -320,6 +340,9 @@ data! {
         pub art: Art,
         /// Only offered in runs with 2+ players.
         #[serde(default)] pub coop_only: bool,
+        /// A duo card: only offered while somebody else in the party plays this hero. Id `duo_{owner}_{partner}`,
+        /// Uncommon, tag `duo`, in the owner's pool, `unlock` 0.
+        #[serde(default)] pub duo: Option<Class>,
         /// Bond with the picker's class needed before this is offered: 0 = always, up to 5.
         #[serde(default)] pub unlock: i32,
         /// Overrides generated rules text; use only when generated text would be unreadable.
@@ -430,6 +453,9 @@ data! {
         GoldAtLeast(i32), HpAtLeast(i32), HasRelic(Id), HasPotion, HasCard(CardFilter), IsClass(Class), Party(i32),
         /// Room for a potion, and allowed to carry one.
         PotionSlot,
+        /// The player's story has this flag (see `RunEffect::Flag`).
+        Flag(Id),
+        Not(Box<RunCond>),
         All(Vec<RunCond>),
     }
 
@@ -453,6 +479,8 @@ data! {
         LoseRelic(Id),
         Potion(Id),
         RandomPotion,
+        /// A random potion for every empty slot.
+        FillPotions,
         LosePotions,
         /// Whole party enters this fight afterwards (any player choosing it is enough).
         Fight { encounter: Id, #[serde(default)] rewards: Vec<RunEffect> },
@@ -462,6 +490,8 @@ data! {
         If(RunCond, Vec<RunEffect>),
         /// Applies to every player rather than just the chooser.
         Party(Vec<RunEffect>),
+        /// Story chapters: remember something for later chapters. Kept in the player's profile.
+        Flag(Id),
     }
 
     pub struct EventOption {
@@ -472,7 +502,13 @@ data! {
         #[serde(default)] pub effects: Vec<RunEffect>,
         pub result: String,
     }
-    pub struct EventPage { pub id: Id, pub text: String, pub options: Vec<EventOption> }
+    pub struct EventPage {
+        pub id: Id,
+        pub text: String,
+        /// Story chapters: a paragraph added below the text for every flag the player has.
+        #[serde(default)] pub if_flag: Vec<(Id, String)>,
+        pub options: Vec<EventOption>,
+    }
     pub struct EventDef {
         pub id: Id,
         pub name: String,
@@ -485,7 +521,148 @@ data! {
         pub pages: Vec<EventPage>,
         /// Scene art hint: "bg subject", see DESIGN.md.
         pub art: String,
+        /// Chapter 1..=4 of a hero's story. It takes the place of the common event, for that player alone, once the
+        /// chapters before it are done and `acts`, `region` and `requires` (that player's own) allow it. Leaving the last
+        /// page finishes the chapter. No `Fight` and no `Party` in here: team-mates are at another event.
+        #[serde(default)] pub story: Option<(Class, i32)>,
+        /// Parties of two or more decide together. One page, options without `requires`, `Fight` or `Page`.
+        #[serde(default)] pub council: Option<Council>,
     }
+
+    /// How a council decides. Everybody picks one option with `PickEventOption`; nothing happens until the last one has.
+    pub enum Council {
+        /// The option with the most votes happens to everybody, ties by lot: its `effects` for each player, its `result` for all.
+        /// Whoever voted for something else also gets `consolation`, and reads `outvoted` below the result.
+        Vote { consolation: Vec<RunEffect>, outvoted: String },
+        /// Everybody chooses unseen. Each player gets the `effects` and reads the `result` of their own option,
+        /// and then what the first outcome that fits says.
+        Secret { outcomes: Vec<Verdict> },
+    }
+    pub struct Verdict {
+        /// All of these must hold. Empty = always, for the last one.
+        #[serde(default)] pub when: Vec<Count>,
+        pub text: String,
+        /// For everybody who chose.
+        #[serde(default)] pub everyone: Vec<RunEffect>,
+        /// For those who chose this option (from 0).
+        #[serde(default)] pub choosers: Vec<(i32, Vec<RunEffect>)>,
+    }
+    /// Counting the choices of a secret council. Options are numbered from 0.
+    pub enum Count {
+        All(i32), Nobody(i32), AtLeast(i32, i32), Exactly(i32, i32),
+        /// More than any other option.
+        Most(i32),
+        /// Everybody chose the same, whatever it was / no two chose the same.
+        Alike, AllDifferent,
+    }
+
+    /// One rule of a run, in `modifiers.ron`. A modifier taken twice (tolls) applies twice.
+    pub enum Rule {
+        /// Percent on top, for one tier or for all.
+        EnemyHpPct(i32, #[serde(default)] Option<Tier>),
+        EnemyDamagePct(i32, #[serde(default)] Option<Tier>),
+        /// Every enemy starts its fights with this status; every hero.
+        EnemyStart(Id, i32),
+        HeroStart(Id, i32),
+        /// Every boss of acts 1-3 is followed by the act's other boss.
+        SecondBoss,
+        /// From this turn on every enemy gains this much Might each turn.
+        Restless(i32, i32),
+        /// Enemies come from every region of the act.
+        MixedRegions,
+        /// A passive rule for every hero, as if from a relic. Not for `DrawnCost`.
+        Hero(Modifier),
+        /// Once for everybody who takes a seat. A toll does it to everybody who is there when it is taken.
+        Start(Vec<RunEffect>),
+        /// Starting Gold instead of the usual.
+        StartGold(i32),
+        /// The starting deck is this many random cards of the hero's pool instead.
+        RandomDeck(i32),
+        /// For everybody, on every floor / at the start of every act after the first.
+        EachFloor(Vec<RunEffect>),
+        EachAct(Vec<RunEffect>),
+        /// After every boss.
+        AfterBoss(Vec<RunEffect>),
+        /// Percent on top of the Gold that fights pay.
+        FightGoldPct(i32),
+        /// Added to the chance of a potion after a fight, in percent points.
+        PotionChance(i32),
+        /// Added to the chance of rare cards, in percent points.
+        RareChance(i32),
+        /// Every card found in rewards and shops has this rarity / is upgraded.
+        CardRarity(Rarity),
+        CardsUpgraded,
+        /// Elites leave one more relic.
+        ExtraEliteRelic,
+        /// Rooms of the first kind are of the second instead, written as on the wire: `Swap(shop, event)`. Not for `boss`.
+        Swap(NodeKind, NodeKind),
+        /// Share of missing HP healed between acts, instead of the usual.
+        ActHealPct(i32),
+        /// No card removal in shops.
+        NoRemoval,
+        /// All Gold is one purse. Parties only.
+        SharedPurse,
+    }
+
+    pub struct ModifierDef {
+        pub id: Id,
+        pub name: String,
+        /// Says exactly what the rules do.
+        pub text: String,
+        pub feel: Feel,
+        /// Added to the 100% a score is multiplied by.
+        #[serde(default)] pub score_pct: i32,
+        /// Only one modifier of a group can be picked.
+        #[serde(default)] pub group: Option<Id>,
+        /// Short visual description for tools/art.
+        pub icon: String,
+        /// Offered between loops of an Endless run rather than at the start.
+        #[serde(default)] pub toll: bool,
+        /// Tolls: how often it can be taken. 0 = any number of times.
+        #[serde(default = "once")] pub max: i32,
+        /// Does nothing for a hero alone: never in Daily or Weekly runs.
+        #[serde(default)] pub party_only: bool,
+        pub rules: Vec<Rule>,
+    }
+
+    pub struct LoadoutDef {
+        pub id: Id,
+        pub class: Class,
+        pub name: String,
+        /// How it plays, one or two sentences.
+        pub text: String,
+        pub deck: Vec<(Id, i32)>,
+        /// A Starter relic.
+        pub relic: Id,
+        /// Added to the hero's max HP.
+        #[serde(default)] pub hp: i32,
+        /// Bond needed. The one at 0 is the classic, id `{class}_classic`.
+        #[serde(default)] pub bond: i32,
+    }
+
+    /// A hero's story in `stories.ron`; its chapters 1-4 are events with `story: (class, n)`.
+    pub struct StoryDef {
+        /// `dino`, `seal`, `hyrax`, `ptero`, `mammoth`, or `morning` for the ending shared by all.
+        pub id: Id,
+        /// None for `morning`, which has no chapters.
+        #[serde(default)] pub class: Option<Class>,
+        /// The thread, as the Journal heads it.
+        pub name: String,
+        /// Shown under the hero's name once the story is over.
+        #[serde(default)] pub title: String,
+        /// Relic of chapter 4 (rarity Starter), carried from the start of every later run. The chapter itself gives it too: `Relic(id)`.
+        #[serde(default)] pub keepsake: Option<Id>,
+        /// Names of chapters 1-5 and what the Journal shows of them besides their text.
+        #[serde(default)] pub chapters: Vec<ChapterDef>,
+        /// Chapter 5: shown when the hero wins with 1-4 done. Pages to leaf through, no choices.
+        pub ending: Vec<EndingPage>,
+    }
+    pub struct ChapterDef { pub name: String, /** one line for the Journal */ pub summary: String }
+    pub struct EndingPage { pub text: String, /** paragraphs for flags, as in `EventPage` */ #[serde(default)] pub if_flag: Vec<(Id, String)> }
+}
+
+tag! {
+    pub enum Feel { Harder, Easier, Strange }
 }
 
 impl Trigger {
@@ -507,6 +684,7 @@ impl Amount {
 
 fn one() -> Amount { Amount::N(1) }
 fn three() -> i32 { 3 }
+fn once() -> i32 { 1 }
 fn all_foes() -> Who { Who::AllFoes }
 fn target() -> Who { Who::Target }
 fn me() -> Who { Who::Me }

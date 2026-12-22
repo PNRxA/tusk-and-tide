@@ -1,0 +1,4 @@
+[
+    // Placeholder: Hilda's designer replaces this file.
+    (id: "grandmothers_bell", name: "Grandmother's Bell", pool: Mammoth, rarity: Starter, hooks: [(on: CombatStart, effects: [Apply(status: "wool", amount: N(4), to: Me)])], text: "Start every fight with 4 Wool.", flavor: "It has never once been late.", icon: "brass bell on a teal ribbon"),
+]

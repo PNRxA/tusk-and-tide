@@ -12,6 +12,7 @@ mod dev;
 mod loot;
 pub mod map;
 pub mod model;
+pub mod modes;
 pub mod protocol;
 pub mod run;
 pub mod schema;

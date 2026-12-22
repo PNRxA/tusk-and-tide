@@ -1,5 +1,5 @@
 //! Serialisable state shared by the run and combat layers.
-use crate::{content::Content, protocol::*, schema::*, validate::STARTERS};
+use crate::{content::Content, protocol::*, schema::*};
 use rand::{Rng, SeedableRng, seq::SliceRandom};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
@@ -42,21 +42,23 @@ pub fn weighted(rng: &mut Rand, w: &[i32]) -> Option<usize> {
 }
 pub fn percent(rng: &mut Rand, pct: i32) -> bool { rng.random_range(0..100) < pct }
 
-pub fn class_pool(c: Class) -> Pool { match c { Class::Dino => Pool::Dino, Class::Seal => Pool::Seal, Class::Hyrax => Pool::Hyrax, Class::Ptero => Pool::Ptero } }
-pub fn class_hp(c: Class) -> i32 { match c { Class::Dino => 80, Class::Seal => 72, Class::Hyrax => 75, Class::Ptero => 62 } }
-pub fn class_sprite(c: Class) -> &'static str { match c { Class::Dino => "dino", Class::Seal => "seal", Class::Hyrax => "hyrax", Class::Ptero => "ptero" } }
+pub fn class_pool(c: Class) -> Pool { match c { Class::Dino => Pool::Dino, Class::Seal => Pool::Seal, Class::Hyrax => Pool::Hyrax, Class::Ptero => Pool::Ptero, Class::Mammoth => Pool::Mammoth } }
+pub fn class_hp(c: Class) -> i32 { match c { Class::Dino => 80, Class::Seal => 72, Class::Hyrax => 75, Class::Ptero => 62, Class::Mammoth => 92 } }
+pub fn class_sprite(c: Class) -> &'static str { match c { Class::Dino => "dino", Class::Seal => "seal", Class::Hyrax => "hyrax", Class::Ptero => "ptero", Class::Mammoth => "mammoth" } }
 
 /// Every hero, in the order they are listed.
-pub const CLASSES: [Class; 4] = [Class::Dino, Class::Seal, Class::Hyrax, Class::Ptero];
+pub const CLASSES: [Class; 5] = [Class::Dino, Class::Seal, Class::Hyrax, Class::Ptero, Class::Mammoth];
 
 /// (act, id, name). The first of each act is the original one, where content without a region belongs.
-pub const REGIONS: [(i32, &str, &str); 7] = [
+pub const REGIONS: [(i32, &str, &str); 8] = [
     (1, "fernwild", "Fernwild"), (1, "saltmarsh", "The Saltmarsh"),
     (2, "frostbite", "Frostbite Shelf"), (2, "trench", "The Sunless Trench"),
     (3, "emberpeak", "Emberpeak"), (3, "boneyard", "The Boneyard"),
-    (4, "long_night", "The Long Night"),
+    (4, "long_night", "The Long Night"), (4, "hollow_star", "The Hollow Star"),
 ];
 pub fn home_region(act: i32) -> &'static str { REGIONS.iter().find(|r| r.0 == act.clamp(1, 4)).map_or("", |r| r.1) }
+/// The act a region belongs to. In a loop it can be climbed as another one.
+pub fn region_act(id: &str) -> i32 { REGIONS.iter().find(|r| r.1 == id).map_or(1, |r| r.0) }
 pub fn region_name(id: &str) -> &'static str { REGIONS.iter().find(|r| r.1 == id).map_or("", |r| r.2) }
 impl EncounterDef {
     pub fn region(&self) -> &str { self.region.as_deref().unwrap_or(home_region(self.act)) }
@@ -84,6 +86,8 @@ pub struct Card {
     #[serde(default, skip_serializing_if = "Option::is_none")] pub paid: Option<i32>,
     /// Exhausts once it has finished resolving.
     #[serde(default, skip_serializing_if = "no")] pub doomed: bool,
+    /// A memory of a card played last turn: gone once it has resolved.
+    #[serde(default, skip_serializing_if = "no")] pub ghost: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub hooks: Vec<HookState>,
 }
 
@@ -115,7 +119,7 @@ pub fn face(def: &'static CardDef, up: i32) -> Face {
 
 impl Card {
     pub fn new(uid: CardUid, id: &str, up: i32) -> Card {
-        Card { uid, id: id.into(), up, cost_turn: 0, cost_combat: 0, free: false, paid: None, grow: 0, played: 0, doomed: false, hooks: vec![] }
+        Card { uid, id: id.into(), up, cost_turn: 0, cost_combat: 0, free: false, paid: None, grow: 0, played: 0, doomed: false, ghost: false, hooks: vec![] }
     }
     pub fn face(&self, db: &'static Content) -> Option<Face> { db.cards.get(&self.id).map(|d| face(d, self.up)) }
     pub fn upgradable(&self, db: &'static Content) -> bool {
@@ -138,6 +142,7 @@ impl Card {
             CardFilter::Id(id) => self.id == *id,
             CardFilter::Pool(p) => d.pool == *p,
             CardFilter::CostAtMost(n) => self.own_cost(db).is_some_and(|c| c <= *n),
+            CardFilter::CostAtLeast(n) => self.own_cost(db).is_some_and(|c| c >= *n),
             CardFilter::Tag(t) => d.tags.contains(t),
             CardFilter::Upgradable => self.upgradable(db),
             CardFilter::Not(f) => !self.matches(db, f),
@@ -188,6 +193,10 @@ pub struct Here {
     pub rested: bool,
     /// Event page id; None once an option ended the event.
     pub page: Option<Id>,
+    /// This player's own event instead of the room's: a chapter of their story.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub chapter: Option<Id>,
+    /// Won with chapters 1-4 told: show the epilogue.
+    #[serde(default, skip_serializing_if = "no")] pub ending: bool,
     /// Text shown after the last option.
     pub result: Option<String>,
     pub opened: bool,
@@ -205,6 +214,13 @@ pub struct Player {
     pub class: Class,
     /// Bond level: which cards, relics and potions may be offered. Never lowers what is already owned.
     #[serde(default = "crate::bond::everything")] pub bond: i32,
+    /// Loadout id. Empty in old saves: the classic.
+    #[serde(default)] pub loadout: Id,
+    #[serde(default)] pub story: StoryProgress,
+    /// (loop, act) of every chapter told in this run.
+    #[serde(default)] pub told: Vec<(i32, i32)>,
+    /// The run's modifiers and tolls, for their `Rule::Hero` parts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub rules: Vec<Id>,
     pub connected: bool,
     pub hp: i32,
     pub max_hp: i32,
@@ -234,14 +250,15 @@ impl Player {
     pub fn new(id: PlayerId, name: &str, class: Class, seat: u32, seed: &str) -> Player {
         let hp = class_hp(class);
         Player {
-            id, name: name.chars().take(24).collect(), class, bond: crate::bond::MAX, connected: true, hp, max_hp: hp, gold: 99,
+            id, name: name.chars().take(24).collect(), class, bond: crate::bond::MAX, loadout: Id::new(), story: StoryProgress::default(), told: vec![], rules: vec![], connected: true, hp, max_hp: hp, gold: 99,
             deck: vec![], relics: vec![], potions: vec![None; 3], choices: VecDeque::new(), questions: 0, catching_up: false,
             removals: 0, lifts: 0, potion_chance: 40, rare_pity: -5, here: Here::default(), tally: Tally::default(),
             rng: stream(seed, &format!("player{seat}")), draw_rng: stream(seed, &format!("draw{seat}")),
         }
     }
     pub fn modifiers(&self, db: &'static Content) -> impl Iterator<Item = &'static Modifier> + use<'_> {
-        self.relics.iter().filter_map(|r| db.relics.get(&r.id)).flat_map(|d| d.modifiers.iter())
+        let rules = self.rules.iter().filter_map(|r| db.modifiers.get(r)).flat_map(|d| d.rules.iter()).filter_map(|r| match r { Rule::Hero(m) => Some(m), _ => None });
+        self.relics.iter().filter_map(|r| db.relics.get(&r.id)).flat_map(|d| d.modifiers.iter()).chain(rules)
     }
     /// Sum of one numeric relic modifier.
     pub fn sum(&self, db: &'static Content, f: impl Fn(&Modifier) -> Option<i32>) -> i32 { self.modifiers(db).filter_map(f).sum() }
@@ -261,7 +278,19 @@ impl Player {
     /// Drop the front choice; what comes next is a new question.
     pub fn next_question(&mut self) -> Option<RunChoice> { self.questions += 1; self.choices.pop_front() }
     pub fn has_relic(&self, id: &str) -> bool { self.relics.iter().any(|r| r.id == id) }
-    pub fn starter(class: Class) -> (&'static [(&'static str, usize)], &'static str) {
-        STARTERS.iter().find(|s| s.0 == class).map(|s| (s.1, s.2)).unwrap_or((&[], ""))
+}
+
+impl Content {
+    /// The loadouts of a hero, the classic first.
+    pub fn loadouts_of(&self, class: Class) -> Vec<&LoadoutDef> {
+        let mut v: Vec<&LoadoutDef> = self.loadouts.values().filter(|l| l.class == class).collect();
+        v.sort_by_key(|l| l.bond);
+        v
     }
+    /// What this player starts with: the loadout asked for, or the classic when it is unknown, locked or another hero's.
+    pub fn loadout(&self, class: Class, id: &str, bond: i32) -> Option<&LoadoutDef> {
+        let all = self.loadouts_of(class);
+        all.iter().find(|l| l.id == id && l.bond <= bond).or(all.first()).copied()
+    }
+    pub fn story_of(&self, class: Class) -> Option<&StoryDef> { self.stories.values().find(|s| s.class == Some(class)) }
 }

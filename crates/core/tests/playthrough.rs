@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use tt_core::{bot, compendium, content, model::{CLASSES, Rand, stream}, protocol::*, run::*, validate};
 
 fn new_run(seed: &str, party: u32, ext: i32, daily: bool) -> Run {
-    let mut r = Run::new(RunConfig { code: "TEST".into(), seed: seed.into(), extinction: ext, daily });
-    for i in 1..=party { r.add_player(i, "Bot", CLASSES[(i as usize + seed.len()) % 4]); }
+    let mut r = Run::new(RunConfig::new("TEST", seed, ext, if daily { Mode::Daily } else { Mode::Standard }));
+    for i in 1..=party { r.add_player(i, "Bot", CLASSES[(i as usize + seed.len()) % CLASSES.len()]); }
     r
 }
 fn save(r: &Run) -> String { serde_json::to_string(r).unwrap() }
@@ -68,7 +68,7 @@ fn fuzz() {
             let why = format!("{seed} step {n}");
             let ids = r.players();
             match rng.random_range(0..400) {
-                0 if ids.len() < 4 => { r.add_player(next_id, "Late", CLASSES[next_id as usize % 4]); next_id += 1; }
+                0 if ids.len() < 4 => { r.add_player(next_id, "Late", CLASSES[next_id as usize % CLASSES.len()]); next_id += 1; }
                 1 if ids.len() > 1 => { r.remove_player(ids[rng.random_range(0..ids.len())]); }
                 2..6 if ids.len() > 1 => { r.set_connected(ids[rng.random_range(0..ids.len())], false); }
                 6..12 => for id in ids { r.set_connected(id, true); },
@@ -154,6 +154,29 @@ fn saves_of_the_first_version_play_on() {
             if r.summary().act == act { assert_eq!(r.region(), home); }
             check(&r, what);
         }
+    }
+}
+
+/// Real saves of the version before modifiers were data: twists by name, `daily` instead of a mode, no loadouts.
+#[test]
+fn saves_with_twists_play_on() {
+    let road: Run = serde_json::from_str(include_str!("saves/before_morning_road.json")).unwrap();
+    assert_eq!((road.view(1).mode, road.summary().score_pct), (Mode::Standard, 100));
+    let fight: Run = serde_json::from_str(include_str!("saves/before_morning_fight.json")).unwrap();
+    let v = fight.view(1);
+    assert_eq!((v.mode, v.act), (Mode::Daily, 1));
+    assert_eq!(v.twists.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["lean_times", "big_game", "long_teeth"]);
+    for (what, mut r) in [("road", road), ("fight", fight)] {
+        let before = r.summary();
+        assert!(!r.is_over() && !before.players.is_empty());
+        let mut rng: Rand = stream(what, "bot");
+        for step in 0.. {
+            if r.is_over() { break; }
+            assert!(step < 60_000, "{what} never ends");
+            for id in r.players() { let c = bot::greedy(&r, id, &mut rng); let _ = r.apply(id, c); }
+            check(&r, what);
+        }
+        assert!(r.summary().floors >= before.floors);
     }
 }
 

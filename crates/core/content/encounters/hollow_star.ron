@@ -1,0 +1,5 @@
+[
+    // Placeholders: the Hollow Star's designer replaces this file.
+    (id: "hs_wish_eater", name: "The Wish Eater", act: 4, tier: Elite, region: "hollow_star", enemies: ["wish_eater"]),
+    (id: "hs_first_morning", name: "The First Morning", act: 4, tier: Boss, region: "hollow_star", enemies: ["the_first_morning"]),
+]

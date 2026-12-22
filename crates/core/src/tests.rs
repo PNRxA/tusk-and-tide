@@ -57,6 +57,7 @@ const ENCOUNTERS: &str = r#"[
   (id: "brute", name: "Brute", act: 1, tier: Easy, enemies: ["brute"]), (id: "boss", name: "Boss", act: 1, tier: Boss, enemies: ["boss"]), (id: "slime", name: "Slime", act: 1, tier: Easy, enemies: ["slime"]),
 ]"#;
 const POTIONS: &str = r#"[ (id: "tea", name: "Tea", pool: Neutral, rarity: Common, effects: [Heal(amount: N(10))], text: "x", icon: "x"), (id: "bomb", name: "Bomb", pool: Neutral, rarity: Common, targeting: Enemy, effects: [Damage(amount: N(20))], text: "x", icon: "x") ]"#;
+const LOADOUTS: &str = r#"[ (id: "dino_classic", class: Dino, name: "x", text: "x", deck: [("bite", 5), ("tuck", 4), ("roar", 1)], relic: "amber_heart"), (id: "ptero_classic", class: Ptero, name: "x", text: "x", deck: [("peck", 4), ("tuck_wings", 4), ("updraft", 1), ("swoop", 1)], relic: "brass_goggles") ]"#;
 const EVENTS: &str = r#"[ (id: "hello", name: "Hello", acts: [0], art: "x", pages: [
    (id: "one", text: "First.", options: [
       (label: "a", hint: "", effects: [Page("two")], result: ""),
@@ -73,14 +74,14 @@ fn world() -> &'static Content {
     static W: OnceLock<Content> = OnceLock::new();
     W.get_or_init(|| {
         let core = include_str!("../content/statuses/core.ron");
-        let (c, e) = Content::parse_files(&[("cards/x", CARDS), ("statuses/core", core), ("statuses/x", STATUSES), ("enemies/x", ENEMIES), ("relics/x", RELICS), ("encounters/x", ENCOUNTERS), ("potions/x", POTIONS), ("events/x", EVENTS)]);
+        let (c, e) = Content::parse_files(&[("cards/x", CARDS), ("statuses/core", core), ("statuses/x", STATUSES), ("enemies/x", ENEMIES), ("relics/x", RELICS), ("encounters/x", ENCOUNTERS), ("potions/x", POTIONS), ("events/x", EVENTS), ("loadouts.ron", LOADOUTS)]);
         assert!(e.is_empty(), "{e:?}");
         c
     })
 }
 
 fn start(party: u32) -> Run {
-    let mut r = Run::with_content(RunConfig { code: "T".into(), seed: "seed".into(), extinction: 0, daily: false }, world());
+    let mut r = Run::with_content(RunConfig::new("T", "seed", 0, Mode::Standard), world());
     for i in 1..=party { r.add_player(i, "P", Class::Dino); }
     r
 }
@@ -674,7 +675,7 @@ fn texts() {
 fn real(party: u32, encounter: &str) -> Run {
     let db = crate::content::content();
     assert!(db.encounters.contains_key(encounter));
-    let mut r = Run::with_content(RunConfig { code: "T".into(), seed: "seed".into(), extinction: 0, daily: false }, db);
+    let mut r = Run::with_content(RunConfig::new("T", "seed", 0, Mode::Standard), db);
     for i in 1..=party { r.add_player(i, "P", Class::Dino); }
     r.fight(Some(encounter.into()));
     for i in 1..=party { fighter(&mut r, i).hand.clear(); }
@@ -953,7 +954,7 @@ fn leaving_is_not_a_revival() {
 #[test]
 fn effects_wait_for_the_deck_choice_before_them() {
     let db = crate::content::content();
-    let setup = || { let mut r = Run::with_content(RunConfig { code: "T".into(), seed: "s".into(), extinction: 0, daily: false }, db); r.add_player(1, "P", Class::Dino); r };
+    let setup = || { let mut r = Run::with_content(RunConfig::new("T", "s", 0, Mode::Standard), db); r.add_player(1, "P", Class::Dino); r };
     let mut r = setup();
     r.give_relic(1, "strange_seed");
     r.finish_call();
@@ -1130,14 +1131,14 @@ fn new_world() -> &'static Content {
         fights += "(id: \"bully\", name: \"x\", act: 1, tier: Event, enemies: [\"bully\"]), (id: \"gull\", name: \"x\", act: 1, tier: Event, enemies: [\"gull\"])]";
         let events = r#"[ (id: "hello", name: "x", acts: [0], art: "x", pages: []), (id: "all", name: "x", art: "x", pages: []), (id: "marsh", name: "x", acts: [1], region: "saltmarsh", art: "x", pages: []) ]"#;
         let (c, e) = Content::parse_files(&[("cards/x", CARDS), ("cards/y", MORE_CARDS), ("statuses/core", core), ("statuses/x", STATUSES), ("statuses/y", MORE_STATUSES), ("enemies/x", ENEMIES), ("enemies/y", MORE_ENEMIES),
-            ("relics/x", RELICS), ("relics/y", MORE_RELICS), ("encounters/x", &fights), ("potions/x", POTIONS), ("events/x", events)]);
+            ("relics/x", RELICS), ("relics/y", MORE_RELICS), ("encounters/x", &fights), ("potions/x", POTIONS), ("events/x", events), ("loadouts.ron", LOADOUTS)]);
         assert!(e.is_empty(), "{e:?}");
         c
     })
 }
 fn new_start(seed: &str, party: u32, bond: i32, daily: bool) -> Run {
-    let mut r = Run::with_content(RunConfig { code: "T".into(), seed: seed.into(), extinction: 0, daily }, new_world());
-    for i in 1..=party { r.add_player_with(i, "Kite", Class::Ptero, bond); }
+    let mut r = Run::with_content(RunConfig::new("T", seed, 0, if daily { Mode::Daily } else { Mode::Standard }), new_world());
+    for i in 1..=party { r.add_climber(i, "Kite", &Climber { bond, ..Climber::new(Class::Ptero) }); }
     r
 }
 fn new_fight(party: u32, encounter: &str) -> Run { let mut r = new_start("s", party, 5, false); r.fight(Some(encounter.into())); r }
@@ -1177,7 +1178,7 @@ fn saves_from_before_the_expansion_load() {
     assert_eq!((back.region(), back.view(1).act_name.as_str()), ("fernwild", "Fernwild"));
     assert!(back.players.iter().all(|p| p.bond == crate::bond::MAX));
     let old_msg = r#"{"t":"join_room","code":"ABCDE","class":"Seal"}"#;
-    assert_eq!(serde_json::from_str::<ClientMsg>(old_msg).unwrap(), ClientMsg::JoinRoom { code: "ABCDE".into(), class: Class::Seal, bond: 5 });
+    assert_eq!(serde_json::from_str::<ClientMsg>(old_msg).unwrap(), ClientMsg::JoinRoom { code: "ABCDE".into(), class: Class::Seal, bond: 5, loadout: Id::new(), story: StoryProgress::default() });
 }
 
 #[test]
@@ -1208,7 +1209,7 @@ fn bond_decides_what_is_offered() {
 #[test]
 fn everyone_is_offered_by_their_own_bond() {
     let mut r = new_start("two", 1, 5, false);
-    r.add_player_with(2, "New", Class::Ptero, 0);
+    r.add_climber(2, "New", &Climber { bond: 0, ..Climber::new(Class::Ptero) });
     let mut seen = [false; 2];
     for _ in 0..40 { for i in [0, 1] { seen[i] |= r.roll_cards(i as u32 + 1, None, Some(Rarity::Common), false, 0).iter().any(|c| c.id == "fancy"); } }
     assert_eq!(seen, [true, false]);
@@ -1221,7 +1222,7 @@ fn bond_levels() {
     assert_eq!((progress(0), progress(200), progress(-5), progress(9000)), ((0, 0, 150), (1, 50, 250), (0, 0, 150), (5, 0, 0)));
     for class in CLASSES {
         assert_eq!(unlocked_at(class, 0), Unlocks::default());
-        for level in 1..=MAX { let u = unlocked_at(class, level); assert!(u.cards.len() + u.relics.len() + u.potions.len() >= 4, "{class:?} {level}: {u:?}"); }
+        for level in 1..=MAX { let u = unlocked_at(class, level); assert!(u.cards.len() + u.relics.len() + u.potions.len() >= if class == Class::Mammoth { 2 } else { 4 }, "{class:?} {level}: {u:?}"); }
     }
 }
 
@@ -1320,7 +1321,7 @@ fn the_validator_refuses_cards_that_never_run_out() {
 
 /// A fight of the shipped content.
 fn real_as(party: u32, class: Class, encounter: &str) -> Run {
-    let mut r = Run::with_content(RunConfig { code: "T".into(), seed: "real".into(), extinction: 0, daily: false }, crate::content::content());
+    let mut r = Run::with_content(RunConfig::new("T", "real", 0, Mode::Standard), crate::content::content());
     for i in 1..=party { r.add_player(i, "P", class); }
     r.fight(Some(encounter.into()));
     for i in 1..=party { hero(&mut r, i).statuses.clear(); }

@@ -1,34 +1,36 @@
 //! A whole run: seats, map, rooms, and the command interface the server uses.
-use crate::{combat::*, content::{Content, content}, map::Map, model::*, protocol::*, schema::*, tune, view::*};
+use crate::{combat::*, content::{Content, content}, map::Map, model::*, modes::*, protocol::*, schema::*, tune, view::*};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct RunConfig { pub code: String, pub seed: String, pub extinction: i32, pub daily: bool }
+pub struct RunConfig {
+    pub code: String, pub seed: String, pub extinction: i32,
+    /// Old saves said `daily: true` or `false`.
+    #[serde(alias = "daily", deserialize_with = "mode_or_daily")] pub mode: Mode,
+    /// Modifier ids of a Custom run. Daily and Weekly runs work out their own.
+    #[serde(default)] pub modifiers: Vec<Id>,
+    /// Custom: go on after act 4.
+    #[serde(default)] pub endless: bool,
+}
+impl RunConfig {
+    pub fn new(code: &str, seed: &str, extinction: i32, mode: Mode) -> RunConfig { RunConfig { code: code.into(), seed: seed.into(), extinction, mode, modifiers: vec![], endless: false } }
+}
+fn mode_or_daily<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Mode, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Any { Daily(bool), Mode(Mode) }
+    Ok(match Any::deserialize(d)? { Any::Daily(true) => Mode::Daily, Any::Daily(false) => Mode::Standard, Any::Mode(m) => m })
+}
+/// Old saves named twists like the variants of an enum: `BigGame` is `big_game` now.
+fn modifiers_or_twists<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Id>, D::Error> {
+    let snake = |s: String| s.char_indices().flat_map(|(i, c)| (i > 0 && c.is_uppercase()).then_some('_').into_iter().chain(c.to_lowercase())).collect();
+    Ok(Vec::<String>::deserialize(d)?.into_iter().map(snake).collect())
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CmdError { pub code: String, pub message: String }
 pub(crate) fn err<T>(code: &str, message: &str) -> Result<T, CmdError> { Err(CmdError { code: code.into(), message: message.into() }) }
-
-/// Rule twists of daily runs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Twist { BigGame, LongTeeth, Heirloom, Brambles, HeadStart, Haunted, LeanTimes, Pantry }
-impl Twist {
-    pub const ALL: [Twist; 8] = [Twist::BigGame, Twist::LongTeeth, Twist::Heirloom, Twist::Brambles, Twist::HeadStart, Twist::Haunted, Twist::LeanTimes, Twist::Pantry];
-    pub fn view(self) -> TwistView {
-        let (name, text) = match self {
-            Twist::BigGame => ("Big Game", "Enemies have 20% more HP. Fights pay 50% more Gold."),
-            Twist::LongTeeth => ("Long Teeth", "Enemy attacks deal 15% more damage. Everyone starts with 12 more max HP."),
-            Twist::Heirloom => ("Heirloom", "Everyone starts with a random rare relic."),
-            Twist::Brambles => ("Brambles", "Every enemy starts each fight with 2 Thorns."),
-            Twist::HeadStart => ("Head Start", "Everyone starts with two upgraded cards."),
-            Twist::Haunted => ("Haunted", "Everyone starts with a boss relic and two curses."),
-            Twist::LeanTimes => ("Lean Times", "Everyone starts with no Gold, but may remove two cards."),
-            Twist::Pantry => ("Full Pantry", "Everyone starts with full potion slots."),
-        };
-        TwistView { name: name.into(), text: text.into() }
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Room {
@@ -39,6 +41,8 @@ pub enum Room {
     Rest,
     Event(Id),
     Treasure,
+    /// Between loops: these tolls are on offer.
+    Toll(Vec<Id>),
     Over { victory: bool, killed_by: Option<String> },
 }
 
@@ -61,7 +65,15 @@ pub struct Run {
     pub(crate) players: Vec<Player>,
     pub(crate) seats: u32,
     pub(crate) uid: CardUid,
-    pub(crate) twists: Vec<Twist>,
+    /// Modifiers and tolls, in the order they came.
+    #[serde(alias = "twists", deserialize_with = "modifiers_or_twists")] pub(crate) mods: Vec<Id>,
+    /// Endless: how often the mountain has been climbed, and the regions of this climb.
+    #[serde(default, rename = "loop")] pub(crate) loop_: i32,
+    #[serde(default)] pub(crate) route: Vec<String>,
+    /// What everybody has under `Rule::SharedPurse`.
+    #[serde(default)] pub(crate) common: i32,
+    /// The council in this room has decided.
+    #[serde(default)] pub(crate) decided: Option<Decided>,
     /// Normal fights so far this act.
     pub(crate) fights: i32,
     pub(crate) seen_events: Vec<Id>,
@@ -87,14 +99,12 @@ pub(crate) fn not_fighting(held: bool) -> &'static str { if held { "You sit this
 impl Run {
     pub fn new(cfg: RunConfig) -> Run { Run::with_content(cfg, content()) }
 
-    pub fn with_content(mut cfg: RunConfig, db: &'static Content) -> Run {
-        cfg.extinction = cfg.extinction.clamp(0, 15);
+    pub fn with_content(cfg: RunConfig, db: &'static Content) -> Run {
+        let cfg = cfg.settle(db);
         let seed = cfg.seed.clone();
-        let mut twist_rng = stream(&seed, "twists");
-        let twists = if cfg.daily { sample(&mut twist_rng, &Twist::ALL, 3) } else { vec![] };
         let mut run = Run {
             db, act: 0, region: String::new(), floor: 0, map: Map { nodes: vec![], at: None, visited: vec![] }, boss: String::new(), encore: None, room: Room::Map, players: vec![], seats: 0, uid: 0,
-            twists, fights: 0, seen_events: vec![], seen_fights: vec![], brawl: None, purse: vec![], slain: [0; 3],
+            mods: cfg.modifiers.clone(), loop_: 0, route: vec![], common: 0, decided: None, fights: 0, seen_events: vec![], seen_fights: vec![], brawl: None, purse: vec![], slain: [0; 3],
             map_rng: stream(&seed, "map"), fight_rng: stream(&seed, "combat"), event_rng: stream(&seed, "events"), ev: vec![], depth: 0, quiet: false, cfg,
         };
         run.next_act();
@@ -120,50 +130,54 @@ impl Run {
         match &self.room { Room::Combat(c) => Some(((self.act, format!("{:?}", c.tier), c.encounter.clone()), c.turn)), _ => None }
     }
     pub fn is_over(&self) -> bool { matches!(self.room, Room::Over { .. }) }
-    pub fn twists(&self) -> Vec<TwistView> { self.twists.iter().map(|t| t.view()).collect() }
-    pub(crate) fn has_twist(&self, t: Twist) -> bool { self.twists.contains(&t) }
+    pub fn twists(&self) -> Vec<TwistView> { twist_views(self.db, &self.mods) }
+    pub fn config(&self) -> &RunConfig { &self.cfg }
     pub fn players(&self) -> Vec<PlayerId> { self.players.iter().map(|p| p.id).collect() }
     fn ids(&self) -> Vec<PlayerId> { self.players() }
 
     // ------------------------------------------------------------ seats
 
     /// Seat a player at any time. Latecomers get cards, relics and gold to match the party.
-    pub fn add_player(&mut self, id: PlayerId, name: &str, class: Class) -> Vec<GameEvent> { self.add_player_with(id, name, class, crate::bond::MAX) }
+    pub fn add_player(&mut self, id: PlayerId, name: &str, class: Class) -> Vec<GameEvent> { self.add_climber(id, name, &Climber::new(class)) }
 
-    /// The same for a player who has not unlocked everything (see `bond`). Daily runs ignore it.
-    pub fn add_player_with(&mut self, id: PlayerId, name: &str, class: Class, bond: i32) -> Vec<GameEvent> {
+    /// The same for a player with their own Bond, loadout and story. Daily and Weekly runs ignore those.
+    pub fn add_climber(&mut self, id: PlayerId, name: &str, who: &Climber) -> Vec<GameEvent> {
         if self.players.len() >= MAX_PLAYERS || self.is_over() || self.pr(id).is_some() { return vec![]; }
         let db = self.db;
+        let class = who.class;
         let ext = self.cfg.extinction;
+        let shared = self.cfg.mode.shared();
         let avg = |f: &dyn Fn(&Player) -> i32| if self.players.is_empty() { None } else { Some(self.players.iter().map(f).sum::<i32>() / self.players.len() as i32) };
-        let mut gold = avg(&|p| p.gold).filter(|_| self.floor > 0).unwrap_or(tune::START_GOLD);
-        if self.floor == 0 && self.has_twist(Twist::LeanTimes) { gold = 0; }
+        let own = self.rules().find_map(|r| match r { Rule::StartGold(n) => Some(*n), _ => None }).unwrap_or(tune::START_GOLD);
+        let gold = match avg(&|p| p.gold).filter(|_| self.floor > 0) { Some(n) => n, None if self.has_rule(&Rule::SharedPurse) => own + self.common, None => own };
         let mut p = Player::new(id, name, class, self.seats, &self.cfg.seed);
         self.seats += 1;
         p.gold = gold;
-        p.bond = if self.cfg.daily { crate::bond::MAX } else { bond.clamp(0, crate::bond::MAX) };
-        if self.has_twist(Twist::LongTeeth) { p.max_hp += 12; }
+        p.bond = if shared { crate::bond::MAX } else { who.bond.clamp(0, crate::bond::MAX) };
+        if !shared { p.story = honest(who.story.clone()); }
+        let loadout = db.loadout(class, if shared { "" } else { &who.loadout }, p.bond);
+        if let Some(l) = loadout { p.loadout.clone_from(&l.id); p.max_hp = (p.max_hp + l.hp).max(1); }
+        p.rules.clone_from(&self.mods);
+        // Rules that change max HP come before Extinction takes its share.
+        let start = self.rule_effects(|r| match r { Rule::Start(e) => Some(e), _ => None });
+        for e in &start { if let RunEffect::MaxHp(n) = e { p.max_hp = (p.max_hp + n).max(1); } }
         if ext >= 14 { p.max_hp -= p.max_hp / 12; }
-        p.hp = if ext >= 6 && self.floor == 0 { p.max_hp * 9 / 10 } else { p.max_hp };
-        let (deck, relic) = Player::starter(class);
-        for (card, n) in deck { for _ in 0..*n { if db.cards.contains_key(*card) { self.uid += 1; p.deck.push(Card::new(self.uid, card, 0)); } } }
-        if db.relics.contains_key(relic) { p.relics.push(Relic { id: relic.into(), hooks: vec![] }); }
+        p.hp = if ext >= 6 && self.floor == 0 { (p.max_hp * 9 / 10).max(1) } else { p.max_hp };
+        for (card, n) in loadout.map_or(&[][..], |l| &l.deck) { for _ in 0..*n { if db.cards.contains_key(card) { self.uid += 1; p.deck.push(Card::new(self.uid, card, 0)); } } }
+        if let Some(l) = loadout && db.relics.contains_key(&l.relic) { p.relics.push(Relic { id: l.relic.clone(), hooks: vec![] }); }
+        if let Some(k) = db.story_of(class).and_then(|s| s.keepsake.as_ref()) && p.story.chapter >= 4 && p.story.keepsake && !p.has_relic(k) { p.relics.push(Relic { id: k.clone(), hooks: vec![] }); }
         self.players.push(p);
+        let deck = self.rule_sum(|r| match r { Rule::RandomDeck(n) => Some(*n), _ => None });
+        if deck > 0 {
+            if let Some(p) = self.p(id) { p.deck.clear(); }
+            for _ in 0..deck { self.effects(id, &[RunEffect::RandomCard { pool: None, rarity: None }]); }
+        }
         self.resize_potions(id);
         self.ev.push(GameEvent::PlayerJoined { player: id, name: name.chars().take(24).collect(), class });
 
         let mut extra = vec![];
         if ext >= 10 { extra.push(RunEffect::RandomCard { pool: Some(Pool::Curse), rarity: None }); }
-        for t in self.twists.clone() {
-            match t {
-                Twist::Heirloom => extra.push(RunEffect::RandomRelic(Some(Rarity::Rare))),
-                Twist::HeadStart => extra.push(RunEffect::UpgradeRandom(2)),
-                Twist::Haunted => extra.extend([RunEffect::RandomRelic(Some(Rarity::Boss)), RunEffect::RandomCard { pool: Some(Pool::Curse), rarity: None }, RunEffect::RandomCard { pool: Some(Pool::Curse), rarity: None }]),
-                Twist::LeanTimes => extra.push(RunEffect::RemoveCards(2)),
-                Twist::Pantry => extra.extend(vec![RunEffect::RandomPotion; self.pr(id).map_or(0, |p| p.potions.len())]),
-                Twist::BigGame | Twist::LongTeeth | Twist::Brambles => {}
-            }
-        }
+        extra.extend(start.into_iter().filter(|e| !matches!(e, RunEffect::MaxHp(_))));
         for _ in 0..self.floor / 6 { extra.push(RunEffect::RandomRelic(None)); }
         for _ in 0..self.floor / 2 { extra.push(RunEffect::CardReward { pool: None, rarity: None, upgraded: false }); }
         if self.act > 1 { extra.push(RunEffect::UpgradeCards(2 * (self.act - 1))); }
@@ -194,7 +208,13 @@ impl Run {
     /// Give one player their private share of the current room.
     fn welcome(&mut self, id: PlayerId) {
         match &self.room {
-            Room::Event(e) => { let page = self.db.events.get(e).and_then(|e| e.pages.first()).map(|p| p.id.clone()); if let Some(p) = self.p(id) { p.here.page = page; } }
+            // A council that has decided has nothing left to ask.
+            Room::Event(_) if self.decided.is_some() => {}
+            Room::Event(e) => {
+                let own = self.pr(id).and_then(|p| self.next_chapter(p)).map(|e| e.id.clone());
+                let page = self.db.events.get(own.as_ref().unwrap_or(e)).and_then(|e| e.pages.first()).map(|p| p.id.clone());
+                if let Some(p) = self.p(id) { p.here.page = page; p.here.chapter = own; }
+            }
             Room::Shop => self.stock_shop(id),
             Room::Treasure => self.fill_chest(id),
             _ => {}
@@ -230,7 +250,9 @@ impl Run {
 
     pub(crate) fn finish_call(&mut self) -> Vec<GameEvent> {
         // An empty party freezes the run; the next player to join picks it up.
+        self.share_purse();
         if !self.players.is_empty() { self.settle(); }
+        self.share_purse();
         std::mem::take(&mut self.ev)
     }
 
@@ -305,11 +327,18 @@ impl Run {
                 if let Some(p) = self.p(id) { p.here.vote = Some(node); }
                 Ok(())
             }
+            Command::VoteToll { .. } | Command::VoteRest => {
+                let Room::Toll(offer) = &self.room else { return err("not_now", "There is no toll to pay here.") };
+                let vote = match cmd { Command::VoteToll { index } if (index as usize) < offer.len() => index, Command::VoteRest => REST, _ => return err("bad_pick", "That is not one of the tolls.") };
+                if let Some(p) = self.p(id) { p.here.vote = Some(vote); }
+                Ok(())
+            }
             Command::TakeReward { index } => self.take_reward(id, index as usize),
             Command::BuyItem { index } => if matches!(self.room, Room::Shop) { self.buy(id, index as usize) } else { err("not_now", "There is no shop here.") },
             Command::BuyRemoval => {
                 if !matches!(self.room, Room::Shop) { return err("not_now", "There is no shop here."); }
                 let price = self.removal_cost(p);
+                if self.has_rule(&Rule::NoRemoval) { return err("not_allowed", "Nobody removes cards on this climb."); }
                 if p.here.removal_used { return err("sold", "Only one card per visit."); }
                 if p.gold < price { return err("poor", "Not enough Gold."); }
                 if p.deck.is_empty() { return err("no_card", "Your deck is empty."); }
@@ -421,6 +450,7 @@ impl Run {
             Class::Ptero => v.push(opt(RestAction::Dig, "Scavenge", "Find 30 Gold and a random potion.".into(), true)),
             Class::Seal => v.push(opt(RestAction::Dig, "Go Diving", "Find 30 Gold and a random potion.".into(), true)),
             Class::Hyrax => v.push(opt(RestAction::Dig, "Dig a Burrow", "Find 30 Gold and a random potion.".into(), true)),
+            Class::Mammoth => v.push(opt(RestAction::Dig, "Dig up Roots", "Find 30 Gold and a random potion.".into(), true)),
         }
         v
     }
@@ -447,8 +477,7 @@ impl Run {
     // ------------------------------------------------------------ events
 
     pub(crate) fn page(&self, p: &Player) -> Option<&'static EventPage> {
-        let Room::Event(e) = &self.room else { return None };
-        self.db.events.get(e)?.pages.iter().find(|x| Some(&x.id) == p.here.page.as_ref())
+        self.event_of(p)?.pages.iter().find(|x| Some(&x.id) == p.here.page.as_ref())
     }
 
     fn event_option(&mut self, id: PlayerId, i: usize) -> Result<(), CmdError> {
@@ -456,9 +485,16 @@ impl Run {
         let Some(page) = self.pr(id).and_then(|p| self.page(p)) else { return err("done", "This is over.") };
         let Some(o) = page.options.get(i) else { return err("bad_pick", "That is not one of the options.") };
         if o.requires.as_ref().is_some_and(|c| !self.holds(id, c)) { return err("not_allowed", "You cannot do that."); }
+        if self.debating() {
+            if let Some(p) = self.p(id) { p.here.vote = Some(i as u32); }
+            return Ok(());
+        }
         let out = self.effects(id, &o.effects);
         let text = out.result.or((!o.result.is_empty()).then(|| o.result.clone()));
-        if let Some(p) = self.p(id) { p.here.page = out.page; p.here.result = text; }
+        let Some(p) = self.p(id) else { return Ok(()) };
+        p.here.page = out.page;
+        p.here.result = text;
+        if p.here.page.is_none() && p.here.chapter.is_some() { self.advance_story(id); }
         Ok(())
     }
 
@@ -480,12 +516,7 @@ impl Run {
                     let a = self.awaited();
                     if a.is_empty() || a.iter().any(|p| p.here.vote.is_none()) { return; }
                     let votes: Vec<u32> = a.iter().filter_map(|p| p.here.vote).collect();
-                    let count = |n: &u32| votes.iter().filter(|v| *v == n).count();
-                    let best = votes.iter().map(count).max().unwrap_or(0);
-                    let mut top: Vec<u32> = votes.iter().filter(|v| count(v) == best).copied().collect();
-                    top.sort_unstable();
-                    top.dedup();
-                    let Some(node) = pick(&mut self.map_rng, &top).copied() else { return };
+                    let Some(node) = majority(&mut self.map_rng, &votes) else { return };
                     self.enter(node);
                 }
                 Room::Combat(_) => match self.with_fight(|f| f.settle()) {
@@ -497,6 +528,18 @@ impl Run {
                     }
                     _ => return,
                 },
+                Room::Toll(_) => {
+                    let a = self.awaited();
+                    let votes: Vec<u32> = a.iter().filter_map(|p| p.here.vote).collect();
+                    if a.is_empty() || votes.len() < a.len() { return; }
+                    self.pass_toll(&votes);
+                }
+                Room::Event(_) if self.debating() => {
+                    let a = self.awaited();
+                    if a.is_empty() || a.iter().any(|p| p.here.vote.is_none() || !p.choices.is_empty()) { return; }
+                    self.decide_council();
+                    return;
+                }
                 _ => {
                     let a = self.awaited();
                     if a.is_empty() || a.iter().any(|p| !p.here.done || !p.choices.is_empty()) { return; }
@@ -512,11 +555,13 @@ impl Run {
         self.map.visited.push(node);
         self.floor += 1;
         for p in &mut self.players { p.here = Here::default(); }
+        self.decided = None;
         self.ev.push(GameEvent::RoomEntered { kind });
-        for p in self.ids() { self.fire(p, Trigger::RoomEntered, self.floor, None); }
+        let toll = self.rule_effects(|r| match r { Rule::EachFloor(e) => Some(e), _ => None });
+        for p in self.ids() { self.fire(p, Trigger::RoomEntered, self.floor, None); self.effects(p, &toll); }
         match kind {
             NodeKind::Combat => {
-                let tier = if self.fights < tune::EASY_FIGHTS && self.act < 4 { Tier::Easy } else { Tier::Normal };
+                let tier = if self.fights < tune::EASY_FIGHTS && self.act < 4 && self.loop_ == 0 { Tier::Easy } else { Tier::Normal };
                 self.fights += 1;
                 let id = self.draw_encounter(tier);
                 self.fight(id);
@@ -542,8 +587,7 @@ impl Run {
     }
 
     pub(crate) fn draw_encounter(&mut self, tier: Tier) -> Option<Id> {
-        let act = self.act;
-        let all: Vec<&EncounterDef> = self.db.encounters.values().filter(|e| e.act == act && e.region() == self.region() && e.tier == tier).collect();
+        let all: Vec<&EncounterDef> = self.db.encounters.values().filter(|e| self.lives_here(e) && e.tier == tier).collect();
         let fresh: Vec<&EncounterDef> = all.iter().filter(|e| !self.seen_fights.contains(&e.id)).copied().collect();
         let v = if fresh.is_empty() { all } else { fresh };
         let w: Vec<i32> = v.iter().map(|e| e.weight.unwrap_or(10)).collect();
@@ -553,9 +597,9 @@ impl Run {
     }
 
     pub(crate) fn draw_event(&mut self) -> Option<Id> {
-        let act = self.act;
+        let party = self.awaited().len() > 1;
         let ok = |e: &&EventDef, seen: bool| {
-            (e.acts.is_empty() || e.acts.contains(&act)) && e.region.as_deref().is_none_or(|r| r == self.region()) && !e.acts.contains(&0) && (seen || !self.seen_events.contains(&e.id))
+            self.fits_here(e) && !e.acts.contains(&0) && e.story.is_none() && (party || e.council.is_none()) && (seen || !self.seen_events.contains(&e.id))
                 && e.requires.as_ref().is_none_or(|c| self.players.iter().any(|p| self.holds(p.id, c)))
         };
         let mut v: Vec<Id> = self.db.events.values().filter(|e| ok(e, false)).map(|e| e.id.clone()).collect();
@@ -581,13 +625,19 @@ impl Run {
         let mut damage = tune::coop_damage_pct(def.act, party);
         if ext >= hp_at { hp += hp * tune::EXT_HP_PCT / 100; }
         if ext >= dmg_at { damage += tune::EXT_DAMAGE_PCT; }
-        if self.has_twist(Twist::BigGame) { hp += hp / 5; }
-        if self.has_twist(Twist::LongTeeth) { damage += 15; }
-        let start = if self.has_twist(Twist::Brambles) { vec![("thorns".to_string(), 2)] } else { vec![] };
+        let here = |t: &Option<Tier>| t.is_none_or(|t| t == def.tier || (t == Tier::Normal && !matches!(def.tier, Tier::Elite | Tier::Boss)));
+        hp += scale(hp, self.rule_sum(|r| match r { Rule::EnemyHpPct(n, t) if here(t) => Some(*n), _ => None }).max(-90));
+        damage += self.rule_sum(|r| match r { Rule::EnemyDamagePct(n, t) if here(t) => Some(*n), _ => None });
+        let (more, harder, extra_hits) = loop_growth(self.loop_, self.act, def.act);
+        hp = scale(hp, more);
+        damage = scale(100 + damage, 100 + harder) - 100;
+        let start = self.rules().filter_map(|r| match r { Rule::EnemyStart(s, n) => Some((s.clone(), *n)), _ => None }).collect();
+        let hero_start = self.rules().filter_map(|r| match r { Rule::HeroStart(s, n) => Some((s.clone(), *n)), _ => None }).collect();
+        let restless = self.rules().filter_map(|r| match r { Rule::Restless(t, n) => Some((*t, *n)), _ => None }).collect();
         let rng = stream(&format!("{}:{}", self.cfg.seed, self.fight_rng.random::<u64>()), "fight");
         self.ev.push(GameEvent::CombatStarted { encounter: def.name.clone(), tier: def.tier });
         self.room = Room::Combat(Box::new(Combat::new(def, rng, party)));
-        self.with_fight(|f| f.begin(def, Setup { hp_pct: hp, damage_pct: damage, start }));
+        self.with_fight(|f| f.begin(def, Setup { hp_pct: hp, damage_pct: damage, extra_hits, start, hero_start, restless }));
     }
 
     fn won(&mut self) {
@@ -603,20 +653,23 @@ impl Run {
                 self.ev.push(GameEvent::PlayerRevived { player: p });
             }
         }
-        if tier == Tier::Boss && self.act >= 4 { return self.over(true, None); }
+        if tier == Tier::Boss && self.act >= 4 && !self.cfg.endless { return self.over(true, None); }
         self.room = Room::Rewards { boss: tier == Tier::Boss };
         let purse = std::mem::take(&mut self.purse);
+        let after = self.rule_effects(|r| match r { Rule::AfterBoss(e) => Some(e), _ => None });
         for p in self.ids() {
             if let Some(x) = self.p(p) { x.here = Here::default(); }
             self.fire(p, Trigger::CombatEnd, 1, None);
             self.fight_rewards(p, tier);
+            if tier == Tier::Boss { self.effects(p, &after); }
             self.effects(p, &purse);
         }
     }
 
-    fn over(&mut self, victory: bool, killed_by: Option<String>) {
+    pub(crate) fn over(&mut self, victory: bool, killed_by: Option<String>) {
         self.room = Room::Over { victory, killed_by };
         for p in &mut self.players { p.choices.clear(); }
+        if victory { self.endings(); }
         self.ev.push(GameEvent::RunOver { victory });
     }
 
@@ -636,25 +689,50 @@ impl Run {
         self.room = Room::Map;
         if boss {
             if let Some(id) = self.encore.take() { self.floor += 1; return self.fight(Some(id)); }
-            self.next_act();
+            if self.act >= 4 { self.crossroads(); } else { self.next_act(); }
         }
     }
 
     pub(crate) fn next_act(&mut self) {
         self.act += 1;
+        if self.act > 4 { self.begin_loop(); }
         self.fights = 0;
         self.seen_fights.clear();
-        self.region = self.draw_region();
+        self.region = match self.route.get(self.act as usize - 1) { Some(r) => r.clone(), None => self.draw_region() };
         self.map = Map::generate(&mut self.map_rng, self.act, self.cfg.extinction >= 1);
-        let bosses: Vec<Id> = self.db.encounters.values().filter(|e| e.act == self.act && e.region() == self.region() && e.tier == Tier::Boss).map(|e| e.id.clone()).collect();
+        for r in self.rules().collect::<Vec<_>>() {
+            // No elite waits before row 5, whatever it takes the place of.
+            if let Rule::Swap(a, b) = r { for n in &mut self.map.nodes { if n.kind == *a && *a != NodeKind::Boss && (*b != NodeKind::Elite || n.row >= 5 || self.act >= 4) { n.kind = *b; } } }
+        }
+        let bosses: Vec<Id> = self.db.encounters.values().filter(|e| self.lives_here(e) && e.tier == Tier::Boss).map(|e| e.id.clone()).collect();
         let order = sample(&mut self.map_rng, &bosses, 2);
         self.boss = order.first().cloned().unwrap_or_default();
-        self.encore = if self.act == 3 && self.cfg.extinction >= 15 { order.get(1).cloned() } else { None };
-        if self.act > 1 {
-            let pct = if self.cfg.extinction >= 5 { tune::ACT_HEAL_PCT.1 } else { tune::ACT_HEAL_PCT.0 };
-            for p in self.ids() { let n = self.pr(p).map_or(0, |p| (p.max_hp - p.hp) * pct / 100); self.hp(p, n); }
+        self.encore = if (self.act == 3 && self.cfg.extinction >= 15) || (self.act <= 3 && self.has_rule(&Rule::SecondBoss)) { order.get(1).cloned() } else { None };
+        if self.act > 1 || self.loop_ > 0 {
+            let usual = if self.cfg.extinction >= 5 { tune::ACT_HEAL_PCT.1 } else { tune::ACT_HEAL_PCT.0 };
+            let pct = self.rules().find_map(|r| match r { Rule::ActHealPct(n) => Some(*n), _ => None }).unwrap_or(usual);
+            let dues = self.rule_effects(|r| match r { Rule::EachAct(e) => Some(e), _ => None });
+            for p in self.ids() { let n = self.pr(p).map_or(0, |p| (p.max_hp - p.hp) * pct / 100); self.hp(p, n); self.effects(p, &dues); }
         }
         self.ev.push(GameEvent::ActStarted { act: self.act, name: region_name(self.region()).into() });
+    }
+
+    /// The mountain again: three regions of acts 1 to 3 in any order, then one of the last two.
+    fn begin_loop(&mut self) {
+        self.act = 1;
+        self.loop_ += 1;
+        let all: Vec<String> = REGIONS.iter().filter(|r| r.0 < 4 && self.usable(r.0, r.1)).map(|r| r.1.to_string()).collect();
+        self.route = sample(&mut self.map_rng, &all, 3);
+        self.ev.push(GameEvent::LoopStarted { loop_: self.loop_ });
+    }
+
+    /// Is this fight met in the current region? With `MixedRegions` in its siblings too.
+    fn lives_here(&self, e: &EncounterDef) -> bool { e.act == self.land() && (e.region() == self.region() || self.has_rule(&Rule::MixedRegions)) }
+
+    /// Does the content have fights of every kind for a region?
+    fn usable(&self, act: i32, region: &str) -> bool {
+        let tiers: &[Tier] = if act >= 4 { &[Tier::Elite, Tier::Boss] } else { &[Tier::Easy, Tier::Normal, Tier::Elite, Tier::Boss] };
+        tiers.iter().all(|t| self.db.encounters.values().any(|e| e.act == act && e.region() == region && e.tier == *t))
     }
 
     pub fn region(&self) -> &str { if self.region.is_empty() { home_region(self.act) } else { &self.region } }
@@ -662,8 +740,7 @@ impl Run {
     /// One of the act's regions, each as likely as the other. Content without fights for one never goes there.
     fn draw_region(&mut self) -> String {
         let act = self.act.clamp(1, 4);
-        let usable = |r: &str| [Tier::Easy, Tier::Normal, Tier::Elite, Tier::Boss].iter().all(|t| self.db.encounters.values().any(|e| e.act == act && e.region() == r && e.tier == *t));
-        let v: Vec<&str> = REGIONS.iter().filter(|r| r.0 == act && usable(r.1)).map(|r| r.1).collect();
+        let v: Vec<&str> = REGIONS.iter().filter(|r| r.0 == act && self.usable(act, r.1)).map(|r| r.1).collect();
         if v.len() < 2 { return v.first().copied().unwrap_or(home_region(act)).into(); }
         pick(&mut self.map_rng, &v).copied().unwrap_or_default().into()
     }
@@ -682,21 +759,23 @@ impl Run {
                 potions: me.map(|p| p.potions.iter().map(|x| x.as_ref().map(|x| potion_view(db, x, !p.has_mod(db, &Modifier::NoPotions) && (fight.is_some() || db.potions.get(x).is_some_and(Run::works_outside))))).collect()).unwrap_or_default(),
                 choice: me.and_then(|p| self.choice_view(p)).or(fight.and_then(|l| l.ask_view(id))),
                 removal_cost: me.map_or(tune::REMOVAL_COST, |p| self.removal_cost(p)),
+                story: me.map(|p| p.story.clone()).unwrap_or_default(),
             },
             players: self.players.iter().map(|p| self.summary_of(p)).collect(),
             map: MapView {
                 nodes: self.map.nodes.clone(), at: self.map.at, visited: self.map.visited.clone(), options: if matches!(self.room, Room::Map) { self.map.options() } else { vec![] },
-                votes: self.players.iter().filter_map(|p| p.here.vote.map(|v| (p.id, v))).collect(),
+                votes: if matches!(self.room, Room::Map) { self.players.iter().filter_map(|p| p.here.vote.map(|v| (p.id, v))).collect() } else { vec![] },
             },
             room: self.room_view(id, fight),
-            twists: self.twists(),
+            twists: self.twists(), mode: self.cfg.mode, endless: self.cfg.endless, loop_: self.loop_, score_pct: score_pct(self.db, &self.mods),
         }
     }
 
     /// Done here, with nothing left to answer.
     fn is_ready(&self, p: &Player) -> bool {
         !p.connected || (p.choices.is_empty() && match &self.room {
-            Room::Map => p.here.vote.is_some(),
+            Room::Map | Room::Toll(_) => p.here.vote.is_some(),
+            Room::Event(_) if self.debating() => p.here.vote.is_some(),
             Room::Combat(c) => c.fighter(p.id).is_some_and(|f| (f.ready && f.pending.is_none()) || !c.alive(f.unit)),
             _ => p.here.done,
         })
@@ -704,7 +783,9 @@ impl Run {
 
     fn summary_of(&self, p: &Player) -> PlayerSummary {
         let ready = self.is_ready(p);
+        let (title, alt) = self.honours(p);
         PlayerSummary {
+            loadout: p.loadout.clone(), title, alt,
             id: p.id, name: p.name.clone(), class: p.class, hp: p.hp, max_hp: p.max_hp, gold: p.gold, connected: p.connected, ready,
             relics: p.relics.iter().map(|r| relic_view(self.db, r)).collect(), potions: p.potions.clone(), deck_size: p.deck.len() as i32,
             deck: p.deck.iter().map(|c| plain_card(self.db, c)).collect(),
@@ -753,32 +834,41 @@ impl Run {
                 items: here.stock.iter().map(|s| ShopItem { price: s.price, sale: s.sale, sold: s.sold, item: match &s.goods {
                     Goods::Card(c) => ChoiceOption::Card { card: plain_card(db, c) }, Goods::Relic(r) => ChoiceOption::Relic { relic: relic_id_view(db, r) }, Goods::Potion(x) => ChoiceOption::Potion { potion: potion_view(db, x, false) },
                 } }).collect(),
-                removal_cost: me.map_or(tune::REMOVAL_COST, |p| self.removal_cost(p)), removal_available: me.is_some_and(|p| !p.here.removal_used && !p.deck.is_empty()),
+                removal_cost: me.map_or(tune::REMOVAL_COST, |p| self.removal_cost(p)), removal_available: me.is_some_and(|p| !p.here.removal_used && !p.deck.is_empty()) && !self.has_rule(&Rule::NoRemoval),
             },
             Room::Rest => RoomView::Rest { actions: me.map(|p| self.rest_options(p)).unwrap_or_default(), taken: here.rested },
             Room::Event(e) => {
-                let def = db.events.get(e);
+                let def = me.map_or_else(|| db.events.get(e), |p| self.event_of(p));
+                let flags = me.map_or(&[][..], |p| &p.story.flags);
                 let page = me.and_then(|p| self.page(p));
                 // The outcome of the last option comes first, then the new page.
                 let mut text = here.result.clone().unwrap_or_default();
-                if let Some(p) = page { if !text.is_empty() { text += "\n\n"; } text += &p.text; }
+                if let Some(p) = page { if !text.is_empty() { text += "\n\n"; } text += &flagged(&p.text, &p.if_flag, flags); }
                 RoomView::Event {
-                    id: e.clone(), name: def.map_or(e.clone(), |d| d.name.clone()), art: def.map_or(String::new(), |d| d.art.clone()), text,
+                    id: def.map_or(e.clone(), |d| d.id.clone()), name: def.map_or(e.clone(), |d| d.name.clone()), art: def.map_or(String::new(), |d| d.art.clone()), text,
                     options: page.map(|p| p.options.iter().map(|o| EventOptionView { label: o.label.clone(), hint: o.hint.clone(), enabled: o.requires.as_ref().is_none_or(|c| self.holds(id, c)) }).collect()).unwrap_or_default(),
-                    done: page.is_none(),
+                    done: page.is_none(), chapter: def.and_then(|d| d.story).map(|s| s.1), council: self.council_view(id),
                 }
             }
             Room::Treasure => RoomView::Treasure { opened: here.opened, relic: here.chest_relic.as_ref().filter(|_| here.opened).map(|r| relic_id_view(db, r)), gold: if here.opened { here.chest_gold } else { 0 } },
-            Room::Over { victory, .. } => RoomView::Over { victory: *victory, summary: self.summary() },
+            Room::Toll(offer) => RoomView::Toll {
+                next: self.loop_ + 1, options: twist_views(db, offer),
+                votes: self.players.iter().filter_map(|p| Some((p.id, p.here.vote.filter(|v| *v != REST)?))).collect(), rest: self.players.iter().filter(|p| p.here.vote == Some(REST)).map(|p| p.id).collect(),
+            },
+            Room::Over { victory, .. } => RoomView::Over { victory: *victory, summary: self.summary(), ending: me.and_then(|p| self.ending_view(p)) },
         }
     }
 
     pub fn summary(&self) -> RunSummary {
         let (victory, killed_by) = match &self.room { Room::Over { victory, killed_by } => (*victory, killed_by.clone()), _ => (false, None) };
-        let base = self.floor * 5 + self.slain[0] * 2 + self.slain[1] * 20 + self.slain[2] * 60 + (self.act - 1) * 25 + if victory { 250 } else { 0 };
+        // A mountain climbed to the top is worth the same whether the run ends there or goes on. At the crossroads that climb is not counted in `loop_` yet.
+        let climbed = self.loop_ + i32::from(victory || matches!(self.room, Room::Toll(_)));
+        let base = self.floor * 5 + self.slain[0] * 2 + self.slain[1] * 20 + self.slain[2] * 60 + (self.loop_ * 3 + self.act - 1) * 25 + climbed * 250;
+        let base = base + base * self.cfg.extinction * 6 / 100;
+        let pct = score_pct(self.db, &self.mods);
         RunSummary {
-            score: base + base * self.cfg.extinction * 6 / 100, floors: self.floor, act: self.act, enemies_slain: self.slain[0], elites_slain: self.slain[1], bosses_slain: self.slain[2],
-            extinction: self.cfg.extinction, killed_by, daily: self.cfg.daily, seed: self.cfg.seed.clone(),
+            score: scale(base, pct), bond_score: scale(base, pct.min(100)), score_pct: pct, modifiers: self.twists(), mode: self.cfg.mode, endless: self.cfg.endless, loop_: self.loop_, region: self.region().into(), floors: self.floor, act: self.act, enemies_slain: self.slain[0], elites_slain: self.slain[1], bosses_slain: self.slain[2],
+            extinction: self.cfg.extinction, killed_by, daily: self.cfg.mode == Mode::Daily, seed: self.cfg.seed.clone(),
             players: self.players.iter().map(|p| PlayerStats {
                 id: p.id, name: p.name.clone(), class: p.class, damage_dealt: p.tally.damage_dealt, damage_taken: p.tally.damage_taken, block_gained: p.tally.block_gained,
                 cards_played: p.tally.cards_played, healing: p.tally.healing, deck: p.deck.iter().map(|c| plain_card(self.db, c)).collect(), relics: p.relics.iter().map(|r| relic_view(self.db, r)).collect(),

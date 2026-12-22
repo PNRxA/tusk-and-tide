@@ -103,7 +103,7 @@ fn collect(dir: &str, party: usize, runs: usize, first: usize, ext: i32) {
     let seeds: Vec<usize> = (first..first + runs).collect();
     let ends = spread(&seeds, |i| {
         let seed = format!("arena{i}");
-        let mut r = Run::new(RunConfig { code: "SIM".into(), seed: seed.clone(), extinction: ext, daily: false });
+        let mut r = Run::new(RunConfig::new("SIM", &seed, ext, Mode::Standard));
         for n in 0..party { r.add_player(n as u32 + 1, "Bot", CLASSES[(i + n) % CLASSES.len()]); }
         let mut saved = vec![];
         play(&mut r, &seed, |r| {

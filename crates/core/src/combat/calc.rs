@@ -102,6 +102,8 @@ impl<'a> Look<'a> {
             Amount::SkillsPlayedThisTurn => f.map_or(0, |f| f.skills),
             Amount::CardsDrawnThisTurn => f.map_or(0, |f| f.drawn),
             Amount::CardsDiscardedThisTurn => f.map_or(0, |f| f.dropped),
+            Amount::PlayedThisTurn(flt) => f.map_or(0, |f| f.plays.iter().filter(|c| c.matches(self.db, flt)).count() as i32),
+            Amount::PlayedLastTurn(flt) => f.map_or(0, |f| f.before.iter().filter(|c| c.matches(self.db, flt)).count() as i32),
             Amount::TimesPlayed => ctx.times_played,
             Amount::LastDamage => ctx.last_damage,
             Amount::LastCards => ctx.last_cards,
@@ -129,6 +131,7 @@ impl<'a> Look<'a> {
             Cond::CardIs(f) => ctx.subject.as_ref().is_some_and(|c| c.matches(self.db, f)),
             Cond::StatusIs(s) => ctx.status.as_ref() == Some(s),
             Cond::Party(n) => self.players.len() as i32 >= *n,
+            Cond::Hero(class) => self.c.fighters.iter().any(|f| self.player(f.player).is_some_and(|p| p.class == *class)),
             Cond::Not(c) => !self.cond(c, ctx, roll),
             Cond::All(v) => v.iter().all(|c| self.cond(c, ctx, roll)),
             Cond::Any(v) => v.iter().any(|c| self.cond(c, ctx, roll)),
@@ -157,7 +160,13 @@ impl<'a> Look<'a> {
     pub fn base_damage(self, a: &Amount, ctx: &Ctx) -> i32 {
         let n = self.amount(a, ctx) + ctx.grow + ctx.bonus;
         let enemy = self.unit(ctx.me).is_some_and(|u| u.player.is_none());
-        if enemy && self.c.enemy_damage_pct > 0 && n > 0 { n + (n * self.c.enemy_damage_pct / 100).max(1) } else { n }
+        let pct = self.c.enemy_damage_pct;
+        if !enemy || n <= 0 || pct == 0 { n } else if pct > 0 { n + scale(n, pct).max(1) } else { (n + scale(n, pct)).max(1) }
+    }
+    /// Hits of an attack. Enemies of later loops add some to those that hit more than once.
+    pub fn hits(self, times: &Amount, ctx: &Ctx) -> i32 {
+        let n = self.amount(times, ctx);
+        if n > 1 && self.unit(ctx.me).is_some_and(|u| u.player.is_none()) { n + self.c.extra_hits } else { n }
     }
 
     /// Outgoing half of the damage formula, in 1/10000ths.
@@ -225,8 +234,10 @@ impl<'a> Look<'a> {
 
     /// None = X or unplayable.
     pub fn cost(self, f: &Fighter, card: &Card) -> Option<i32> {
-        let own = card.own_cost(self.db)?;
+        let mut own = card.own_cost(self.db)?;
         if card.free { return Some(0); }
+        let fixed = self.mods(f.unit).into_iter().find_map(|(m, _)| match m { Modifier::EveryCardCosts(n) => Some(*n), _ => None });
+        if let Some(n) = fixed && matches!(card.face(self.db)?.cost, Cost::E(_)) { own = (n + card.cost_turn + card.cost_combat).max(0); }
         let delta = self.sum(f.unit, |m| match m { Modifier::CardCost(flt, v) if card.matches(self.db, flt) => Some(*v), _ => None });
         Some(own.saturating_add(delta).clamp(0, 99))
     }
@@ -276,7 +287,7 @@ impl<'a> Look<'a> {
             match e {
                 Effect::Damage { amount, times, .. } => {
                     let n = self.hit(ctx.me, viewer, self.base_damage(amount, ctx), None, CtxKind::Move);
-                    let t = self.amount(times, ctx).max(0).saturating_mul(mult);
+                    let t = self.hits(times, ctx).max(0).saturating_mul(mult);
                     match out {
                         None => *out = Some((n, t)),
                         Some((d, k)) if *d == n => *k += t,

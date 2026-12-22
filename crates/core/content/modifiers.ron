@@ -1,0 +1,15 @@
+[
+    // ------------------------------------------------ the first eight
+    (id: "big_game", name: "Big Game", text: "Enemies have 20% more HP. Fights pay 50% more Gold.", feel: Harder, score_pct: 10, icon: "mammoth silhouette with a coin", rules: [EnemyHpPct(20), FightGoldPct(50)]),
+    (id: "long_teeth", name: "Long Teeth", text: "Enemy attacks deal 15% more damage. Everyone starts with 12 more max HP.", feel: Harder, score_pct: 5, icon: "two long fangs", rules: [EnemyDamagePct(15), Start([MaxHp(12)])]),
+    (id: "heirloom", name: "Heirloom", text: "Everyone starts with a random rare relic.", feel: Easier, score_pct: -15, icon: "ring on a cushion", rules: [Start([RandomRelic(Rare)])]),
+    (id: "brambles", name: "Brambles", text: "Every enemy starts each fight with 2 Thorns.", feel: Harder, score_pct: 10, icon: "thorny vine", rules: [EnemyStart("thorns", 2)]),
+    (id: "head_start", name: "Head Start", text: "Everyone starts with two upgraded cards.", feel: Easier, score_pct: -5, icon: "two cards with an arrow up", rules: [Start([UpgradeRandom(2)])]),
+    (id: "haunted", name: "Haunted", text: "Everyone starts with a boss relic and two curses.", feel: Strange, score_pct: -5, icon: "small ghost holding a crown", rules: [Start([RandomRelic(Boss), RandomCard(pool: Curse), RandomCard(pool: Curse)])]),
+    (id: "lean_times", name: "Lean Times", text: "Everyone starts with no Gold, but may remove two cards.", feel: Strange, score_pct: 0, icon: "empty purse", rules: [StartGold(0), Start([RemoveCards(2)])]),
+    (id: "pantry", name: "Full Pantry", text: "Everyone starts with full potion slots.", feel: Easier, score_pct: -5, icon: "shelf of jars", rules: [Start([FillPotions])]),
+    // ------------------------------------------------ tolls
+    (id: "toll_thick_hides", name: "Thick Hides", text: "Enemies have 15% more HP.", feel: Harder, score_pct: 10, toll: true, max: 0, icon: "plated hide", rules: [EnemyHpPct(15)]),
+    (id: "toll_sharp_teeth", name: "Sharp Teeth", text: "Enemy attacks deal 10% more damage.", feel: Harder, score_pct: 10, toll: true, max: 0, icon: "row of teeth", rules: [EnemyDamagePct(10)]),
+    (id: "toll_old_bones", name: "Old Bones", text: "Everyone loses 8 max HP.", feel: Harder, score_pct: 10, toll: true, max: 0, icon: "cracked bone", rules: [Start([MaxHp(-8)])]),
+]

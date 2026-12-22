@@ -13,13 +13,13 @@ pub fn plain_card(db: &'static Content, card: &Card) -> CardView {
     CardView {
         uid: card.uid, id: card.id.clone(), name: card_name(f.def, card.up), pool: f.def.pool, kind: f.def.kind, rarity: f.def.rarity, upgrades: card.up,
         cost: cost_number(f.cost), base_cost: cost_number(f.cost), text: card_text(db, &f, card.up, None), keywords: f.keywords.to_vec(), targeting: f.targeting,
-        playable: false, why: None, flavor: f.def.flavor.clone(), glow: false, tags: f.def.tags.clone(),
+        playable: false, why: None, flavor: f.def.flavor.clone(), glow: false, tags: f.def.tags.clone(), duo: f.def.duo,
     }
 }
 fn missing(card: &Card) -> CardView {
     CardView {
         uid: card.uid, id: card.id.clone(), name: card.id.clone(), pool: Pool::Neutral, kind: CardKind::Skill, rarity: Rarity::Special, upgrades: 0, cost: -2, base_cost: -2,
-        text: String::new(), keywords: vec![], targeting: Targeting::None, playable: false, why: Some("Unknown card".into()), flavor: None, glow: false, tags: vec![],
+        text: String::new(), keywords: vec![], targeting: Targeting::None, playable: false, why: Some("Unknown card".into()), flavor: None, glow: false, tags: vec![], duo: None,
     }
 }
 
@@ -50,7 +50,7 @@ impl Look<'_> {
             uid: card.uid, id: card.id.clone(), name: card_name(face.def, card.up), pool: face.def.pool, kind: face.def.kind, rarity: face.def.rarity, upgrades: card.up,
             cost: match face.cost { Cost::X if card.free => 0, Cost::E(_) => self.cost(f, card).unwrap_or(0), c => cost_number(c) }, base_cost: cost_number(face.cost),
             text: card_text(self.db, &face, card.up, Some(Live { look: self, ctx, card })), keywords: face.keywords.to_vec(), targeting: face.targeting,
-            playable: why.is_none(), why: why.map(Into::into), flavor: face.def.flavor.clone(), glow, tags: face.def.tags.clone(),
+            playable: why.is_none(), why: why.map(Into::into), flavor: face.def.flavor.clone(), glow, tags: face.def.tags.clone(), duo: face.def.duo,
         }
     }
 
@@ -65,7 +65,7 @@ impl Look<'_> {
         let f = self.fighter(u.id);
         let away = u.player.and_then(|p| self.player(p)).is_some_and(|p| !p.connected);
         UnitView {
-            id: u.id, name: u.name.clone(), sprite: u.form.as_ref().unwrap_or(&u.sprite).clone(), player: u.player, hp: u.hp, max_hp: u.max_hp, block: u.block, alive: u.alive,
+            id: u.id, name: u.name.clone(), sprite: if u.player.and_then(|p| self.player(p)).is_some_and(|p| p.story.alt && p.story.chapter >= 5) { format!("{}_alt", u.sprite) } else { u.form.as_ref().unwrap_or(&u.sprite).clone() }, player: u.player, hp: u.hp, max_hp: u.max_hp, block: u.block, alive: u.alive,
             statuses: u.statuses.iter().filter_map(|s| {
                 let d = self.db.statuses.get(&s.id)?;
                 Some(StatusView { id: s.id.clone(), name: d.name.clone(), kind: d.kind, amount: s.n, text: status_text(d, s.n, self.chill_limit(u), self.heal_pct(u.id), self.crowd(u.id)), show_amount: d.stacks })

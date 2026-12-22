@@ -17,14 +17,15 @@ impl Run {
         let solo = self.players.len() < 2;
         let bond = self.pr(pid).map_or(0, |p| p.bond);
         self.db.cards.values().filter(|c| {
-            c.pool == pool && c.unlock <= bond && !(solo && c.coop_only) && kind.is_none_or(|k| c.kind == k) && !not.contains(&c.id)
+            c.pool == pool && c.unlock <= bond && !(solo && c.coop_only) && kind.is_none_or(|k| c.kind == k) && !not.contains(&c.id) && c.duo.is_none_or(|d| self.players.iter().any(|o| o.id != pid && o.class == d))
                 && match rarity { Some(r) => c.rarity == r, None => matches!(c.rarity, Rarity::Common | Rarity::Uncommon | Rarity::Rare) || matches!(pool, Pool::Curse | Pool::Status) }
         }).map(|c| c.id.clone()).collect()
     }
 
     fn roll_rarity(&mut self, pid: PlayerId, extra_rare: i32) -> Rarity {
+        let more = self.rule_sum(|r| match r { Rule::RareChance(n) => Some(*n), _ => None });
         let Some(p) = self.p(pid) else { return Rarity::Common };
-        let rare = (tune::CARD_RARITY.2 + p.rare_pity + extra_rare).clamp(0, 100);
+        let rare = (tune::CARD_RARITY.2 + p.rare_pity + extra_rare + more).clamp(0, 100);
         let r = p.rng.random_range(0..100);
         if r < rare { p.rare_pity = -5; Rarity::Rare } else if r < rare + tune::CARD_RARITY.1 { Rarity::Uncommon } else { p.rare_pity = (p.rare_pity + 1).min(40); Rarity::Common }
     }
@@ -33,8 +34,10 @@ impl Run {
     pub(crate) fn roll_cards(&mut self, pid: PlayerId, pool: Option<Pool>, rarity: Option<Rarity>, upgraded: bool, extra_rare: i32) -> Vec<Card> {
         let Some(p) = self.pr(pid) else { return vec![] };
         let pool = pool.unwrap_or(class_pool(p.class));
+        let rarity = self.forced_rarity().or(rarity);
+        let upgraded = upgraded || self.has_rule(&Rule::CardsUpgraded);
         let n = (3 + p.sum(self.db, |m| match m { Modifier::CardRewardChoices(n) => Some(*n), _ => None })).clamp(1, 6);
-        let up_chance = match self.act { 1 => 0, 2 => 25, _ => 50 } / if self.cfg.extinction >= 12 { 2 } else { 1 };
+        let up_chance = match self.act + 3 * self.loop_ { 1 => 0, 2 => 25, _ => 50 } / if self.cfg.extinction >= 12 { 2 } else { 1 };
         let mut ids: Vec<Id> = vec![];
         for _ in 0..n {
             let r = match rarity { Some(r) => r, None => self.roll_rarity(pid, extra_rare) };
@@ -220,6 +223,11 @@ impl Run {
             }
             RunEffect::Potion(id) => self.find_potion(pid, id),
             RunEffect::RandomPotion => if let Some(id) = self.roll_potion(pid) { self.find_potion(pid, &id); },
+            RunEffect::FillPotions => {
+                let free = self.pr(pid).map_or(0, |p| p.potions.iter().filter(|s| s.is_none()).count());
+                for _ in 0..free { if let Some(id) = self.roll_potion(pid) { self.give_potion(pid, &id); } }
+            }
+            RunEffect::Flag(f) => if let Some(p) = self.p(pid) && !p.story.flags.contains(f) { p.story.flags.push(f.clone()); },
             RunEffect::LosePotions => if let Some(p) = self.p(pid) { p.potions.iter_mut().for_each(|s| *s = None); },
             RunEffect::Fight { encounter, rewards } => if db.encounters.contains_key(encounter) && self.brawl.is_none() { self.brawl = Some((encounter.clone(), rewards.clone())); },
             RunEffect::Page(id) => out.page = Some(id.clone()),
@@ -253,6 +261,8 @@ impl Run {
             RunCond::IsClass(c) => p.class == *c,
             RunCond::Party(n) => self.players.len() as i32 >= *n,
             RunCond::PotionSlot => p.potions.iter().any(Option::is_none) && !p.has_mod(self.db, &Modifier::NoPotions),
+            RunCond::Flag(f) => p.story.flags.contains(f),
+            RunCond::Not(c) => !self.holds(pid, c),
             RunCond::All(v) => v.iter().all(|c| self.holds(pid, c)),
         }
     }
@@ -403,16 +413,20 @@ impl Run {
     pub(crate) fn fight_rewards(&mut self, pid: PlayerId, tier: Tier) {
         let db = self.db;
         let poor = self.cfg.extinction >= 13;
-        let rich = self.has_twist(Twist::BigGame);
+        let rich = self.rule_sum(|r| match r { Rule::FightGoldPct(n) => Some(*n), _ => None }).max(-100);
+        let lucky = self.rule_sum(|r| match r { Rule::PotionChance(n) => Some(*n), _ => None });
+        let spoils = 1 + self.rules().filter(|r| **r == Rule::ExtraEliteRelic).count();
         let Some(p) = self.p(pid) else { return };
         let mut gold = match tier { Tier::Elite => p.rng.random_range(25..=35), Tier::Boss => p.rng.random_range(95..=105), _ => p.rng.random_range(10..=20) };
         if poor { gold = gold * 3 / 4; }
-        if rich { gold = gold * 3 / 2; }
+        gold += gold * rich / 100;
         let mut out = vec![];
         if !p.has_mod(db, &Modifier::NoGold) { out.push(Reward::Gold(gold)); }
-        let potion = !p.has_mod(db, &Modifier::NoPotions) && percent(&mut p.rng, p.potion_chance);
+        let potion = !p.has_mod(db, &Modifier::NoPotions) && percent(&mut p.rng, p.potion_chance + lucky);
         p.potion_chance = (p.potion_chance + if potion { -10 } else { 10 }).clamp(0, 100);
-        if tier == Tier::Elite && let Some(r) = self.roll_relic(pid, None, &[]) { out.push(Reward::Relic(r)); }
+        let mut found: Vec<Id> = vec![];
+        if tier == Tier::Elite { for _ in 0..spoils { if let Some(r) = self.roll_relic(pid, None, &found) { found.push(r); } } }
+        out.extend(found.into_iter().map(Reward::Relic));
         if potion && let Some(x) = self.roll_potion(pid) { out.push(Reward::Potion(x)); }
         let cards = match tier { Tier::Boss => self.roll_cards(pid, None, Some(Rarity::Rare), false, 0), Tier::Elite => self.roll_cards(pid, None, None, false, 7), _ => self.roll_cards(pid, None, None, false, 0) };
         out.push(Reward::Card(cards));
@@ -461,7 +475,7 @@ impl Run {
         let shelf = [Some(CardKind::Attack), Some(CardKind::Attack), Some(CardKind::Skill), Some(CardKind::Skill), Some(CardKind::Power), None, None];
         for kind in shelf {
             let pool = if kind.is_some() { own } else { Pool::Neutral };
-            let r = self.roll_rarity(pid, 6);
+            let r = self.forced_rarity().unwrap_or(self.roll_rarity(pid, 6));
             let mut v = self.card_pool(pid, pool, Some(r), kind, &ids);
             if v.is_empty() { v = self.card_pool(pid, pool, None, kind, &ids); }
             let Some(id) = self.p(pid).and_then(|p| pick(&mut p.rng, &v).cloned()) else { continue };
@@ -470,7 +484,8 @@ impl Run {
             let Some(p) = self.p(pid) else { return };
             let mut price = match rarity { Rarity::Rare => p.rng.random_range(135..=165), Rarity::Uncommon => p.rng.random_range(68..=82), _ => p.rng.random_range(45..=55) };
             if pool == Pool::Neutral { price = price * 6 / 5; }
-            let c = self.new_card(&id, 0);
+            let mut c = self.new_card(&id, 0);
+            if self.has_rule(&Rule::CardsUpgraded) && c.upgradable(db) { c.up = 1; }
             stock.push(Stock { goods: Goods::Card(c), price, sale: false, sold: false });
         }
         // One class card is half price.

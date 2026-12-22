@@ -1,0 +1,7 @@
+[
+    (id: "dino_classic", class: Dino, name: "The First Bite", text: "A bit of everything, and Roar to keep it coming.", deck: [("bite", 5), ("tuck", 4), ("roar", 1)], relic: "amber_heart"),
+    (id: "seal_classic", class: Seal, name: "The Oath", text: "Turn the tide and be paid for it.", deck: [("flipper_slap", 4), ("blubber", 4), ("ebb", 1), ("flow", 1)], relic: "old_buoy"),
+    (id: "hyrax_classic", class: Hyrax, name: "Family Outing", text: "A few cousins, a warm rock.", deck: [("nip", 4), ("scurry", 4), ("sentinel_call", 1), ("sunpatch", 1)], relic: "warm_stone"),
+    (id: "ptero_classic", class: Ptero, name: "First Flight", text: "Climb, then come down on somebody.", deck: [("peck", 4), ("tuck_wings", 4), ("updraft", 1), ("swoop", 1)], relic: "brass_goggles"),
+    (id: "mammoth_classic", class: Mammoth, name: "Sunday Best", text: "Heavy feet, warm wool and a good memory.", deck: [("trunk_swat", 4), ("woolly_hug", 4), ("heavy_step", 1), ("recollect", 1)], relic: "grandmothers_bell"),
+]

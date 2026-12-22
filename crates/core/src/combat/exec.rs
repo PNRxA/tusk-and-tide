@@ -39,6 +39,8 @@ pub enum Op {
     /// Put a played card where it belongs.
     CardDone { player: PlayerId, uid: CardUid },
     PlayTop { player: PlayerId, exhaust: bool },
+    /// Play a memory of last turn's card.
+    Relive { player: PlayerId, card: Card },
 }
 
 /// Work left to do; the next op is last.
@@ -166,6 +168,7 @@ impl Fight<'_> {
                 f.played += 1;
                 f.attacks += i32::from(kind == Some(CardKind::Attack));
                 f.skills += i32::from(kind == Some(CardKind::Skill));
+                if !card.ghost && f.plays.len() < 200 { f.plays.push(card.clone()); }
                 if let Some(c) = f.card_mut(card.uid) { c.played += 1; }
                 let unit = f.unit;
                 if let Some(p) = self.player(player) { p.tally.cards_played += 1; }
@@ -173,6 +176,11 @@ impl Fight<'_> {
             }
             Op::CardDone { player, uid } => self.card_done(player, uid),
             Op::PlayTop { player, exhaust } => self.play_top(player, exhaust),
+            Op::Relive { player, card } => {
+                if self.c.foes().is_empty() { return; }
+                let card = Card { uid: self.new_uid(), free: true, ghost: true, doomed: false, paid: None, cost_turn: 0, ..card };
+                self.play_free(player, card);
+            }
         }
     }
 
@@ -193,6 +201,7 @@ impl Fight<'_> {
             f.skills = 0;
             f.drawn = 0;
             f.dropped = 0;
+            f.before = std::mem::take(&mut f.plays);
             f.echo.clear();
             for c in f.hand.iter_mut().chain(&mut f.draw).chain(&mut f.discard) { for h in &mut c.hooks { h.turn = false; } }
         }
@@ -208,7 +217,8 @@ impl Fight<'_> {
     }
 
     fn expire_block(&mut self, id: UnitId) {
-        let keep = self.look().mods(id).into_iter().filter_map(|(m, _)| match m { Modifier::KeepBlock(0) => Some(BIG), Modifier::KeepBlock(n) => Some(*n), _ => None }).max().unwrap_or(0);
+        let keep = self.look().mods(id).into_iter().filter_map(|(m, _)| match m { Modifier::KeepBlock(0) => Some(BIG), Modifier::KeepBlock(n) => Some(*n), _ => None }).max().unwrap_or(0)
+            .saturating_add(self.look().sum(id, |m| match m { Modifier::KeepBlockPerStack(n) => Some(*n), _ => None }).max(0));
         if let Some(u) = self.unit(id) { u.block = u.block.min(keep); }
     }
 
@@ -329,7 +339,7 @@ impl Fight<'_> {
         let Some(i) = f.limbo.iter().position(|c| c.uid == uid) else { return };
         let mut c = f.limbo.remove(i);
         let Some(face) = c.face(db) else { return };
-        if face.def.kind == CardKind::Power { return; }
+        if face.def.kind == CardKind::Power || c.ghost { return; }
         let gone = c.doomed || face.keywords.contains(&Keyword::Exhaust);
         c.doomed = false;
         c.free = false;
@@ -345,13 +355,19 @@ impl Fight<'_> {
     }
 
     fn play_top(&mut self, p: PlayerId, exhaust: bool) {
-        let db = self.db;
         if self.c.foes().is_empty() { return; }
         self.reshuffle_if_empty(p);
         let Some(f) = self.fighter(p) else { return };
         let Some(mut c) = f.draw.pop() else { return };
         c.doomed |= exhaust;
         c.free = true;
+        self.play_free(p, c);
+    }
+
+    /// Play a card that is in no pile, for nothing and at a random target.
+    fn play_free(&mut self, p: PlayerId, c: Card) {
+        let db = self.db;
+        let Some(f) = self.fighter(p) else { return };
         let (unit, energy) = (f.unit, f.energy.max(0));
         let Some(face) = c.face(db) else { return };
         let targets = self.look().targets(face.targeting, unit);
@@ -486,7 +502,7 @@ impl Fight<'_> {
                     && self.look().mods(me).iter().any(|(m, _)| matches!(m, Modifier::CantPlay(CardFilter::Any | CardFilter::Kind(CardKind::Attack))));
                 if pacified { return None; }
                 let base = self.look().base_damage(amount, &f.ctx);
-                let times = num(self, times, f).clamp(0, 99);
+                let times = self.look().hits(times, &f.ctx).clamp(0, 99);
                 f.swing = Some(Swing { base, times, to: to.clone() });
                 self.swing(f);
             }
@@ -588,7 +604,7 @@ impl Fight<'_> {
                 let bond = self.player(p)?.bond;
                 let solo = self.players.len() < 2;
                 let ids: Vec<&Id> = self.db.cards.values().filter(|c| {
-                    c.pool == *pool && c.unlock <= bond && kind.is_none_or(|k| c.kind == k) && !(solo && c.coop_only)
+                    c.pool == *pool && c.unlock <= bond && kind.is_none_or(|k| c.kind == k) && !(solo && c.coop_only) && c.duo.is_none_or(|d| self.players.iter().any(|o| o.id != p && o.class == d))
                         && (matches!(pool, Pool::Status | Pool::Curse) || matches!(c.rarity, Rarity::Common | Rarity::Uncommon | Rarity::Rare))
                 }).map(|c| &c.id).collect();
                 let rng = &mut self.player(p)?.draw_rng;
@@ -609,6 +625,14 @@ impl Fight<'_> {
                 let player = own?;
                 // Counts as a trigger for the runaway guard, so chains of these end.
                 if self.steps < STEP_LIMIT { for _ in 0..n { self.fired.push(Op::PlayTop { player, exhaust: *exhaust }); } }
+            }
+            Effect::RepeatLastTurn { count, filter } => {
+                let (n, player, db) = (num(self, count, f).clamp(0, 10), own?, self.db);
+                let x = self.c.fighter(player)?;
+                let mut last: Vec<Card> = x.before.iter().rev().filter(|c| c.matches(db, filter) && !c.face(db).is_some_and(|x| repeats(x.effects))).take(n as usize).cloned().collect();
+                last.reverse();
+                f.ctx.last_cards = last.len() as i32;
+                if self.steps < STEP_LIMIT { for card in last { self.fired.push(Op::Relive { player, card }); } }
             }
             Effect::Echo { count, filter } => {
                 let n = num(self, count, f);
@@ -1031,10 +1055,15 @@ impl Fight<'_> {
                 PickAct::Exhaust | PickAct::Move(Pile::Exhaust) => self.exhaust_card(p, uid),
                 PickAct::Move(to) => {
                     if to == Pile::Hand && x.hand.len() >= HAND_MAX { continue; }
+                    let back = matches!(to, Pile::Hand | Pile::Draw) && x.discard.iter().chain(&x.exhaust).any(|c| c.uid == uid);
                     let Some(c) = self.take_card(p, uid) else { continue };
                     let id = c.id.clone();
-                    if let Some(x) = self.fighter(p) { x.pile_mut(to).push(c); }
+                    if let Some(x) = self.fighter(p) { x.pile_mut(to).push(c.clone()); }
                     self.ev.push(GameEvent::CardMoved { player: p, card: uid, id, to });
+                    if back {
+                        self.fire_card(Trigger::ThisReturned, p, uid);
+                        self.fire(Trigger::CardReturned, unit, Info { card: Some(c), ..Info::default() });
+                    }
                 }
                 PickAct::Upgrade => if let Some(c) = x.card_mut(uid) && c.upgradable(db) { c.up += 1; },
                 PickAct::Duplicate => {
@@ -1051,4 +1080,14 @@ impl Fight<'_> {
             f.ctx.last_cards += 1;
         }
     }
+}
+
+/// Does this card repeat others? Such a card is never repeated itself.
+fn repeats(v: &[Effect]) -> bool {
+    v.iter().any(|e| match e {
+        Effect::RepeatLastTurn { .. } => true,
+        Effect::If { then, otherwise, .. } => repeats(then) || repeats(otherwise),
+        Effect::Repeat { effects, .. } => repeats(effects),
+        _ => false,
+    })
 }

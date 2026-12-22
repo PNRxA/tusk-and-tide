@@ -2,7 +2,7 @@
 //! `cargo run --release -p tt-core --example simulate -- [runs] [players] [greedy|planner|random] [extinction] [brief|full] [first seed]`
 //! `TT_CLASS=Hyrax` plays that hero alone, for the same seeds before and after a change.
 use std::collections::BTreeMap;
-use tt_core::{bot, model::{REGIONS, Rand, stream}, protocol::Command, run::*};
+use tt_core::{bot, model::{REGIONS, Rand, stream}, protocol::{Command, Mode}, run::*};
 
 type Bot = fn(&Run, u32, &mut Rand) -> Command;
 
@@ -62,7 +62,7 @@ fn main() {
 fn play(i: u32, party: usize, think: Bot, ext: i32, st: &mut Stats) {
     let seed = format!("sim{i}");
     let mut rng: Rand = stream(&seed, "bot");
-    let mut run = Run::new(RunConfig { code: "SIM".into(), seed, extinction: ext, daily: false });
+    let mut run = Run::new(RunConfig::new("SIM", &seed, ext, Mode::Standard));
     let only = std::env::var("TT_CLASS").ok();
     let classes: Vec<_> = tt_core::model::CLASSES.into_iter().filter(|c| only.as_ref().is_none_or(|o| *o == format!("{c:?}"))).collect();
     let mut team = vec![];

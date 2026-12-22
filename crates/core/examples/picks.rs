@@ -2,7 +2,7 @@
 //! same class that picked up something else at the same height. Set TT_BLIND=1 so that bots draft at random.
 //! `TT_BLIND=1 cargo run --release -p tt-core --example picks -- [runs] [extinction] [players]`
 use std::collections::BTreeMap;
-use tt_core::{bot, content::content, model::{Rand, stream}, run::*};
+use tt_core::{bot, content::content, model::{Rand, stream}, protocol::Mode, run::*};
 
 struct Got { class: String, what: String, height: i32, end: f64 }
 
@@ -41,7 +41,7 @@ fn main() {
 fn play(i: u32, ext: i32, party: u32, out: &mut Vec<Got>) {
     let seed = format!("picks{i}");
     let mut rng: Rand = stream(&seed, "bot");
-    let mut run = Run::new(RunConfig { code: "SIM".into(), seed, extinction: ext, daily: false });
+    let mut run = Run::new(RunConfig::new("SIM", &seed, ext, Mode::Standard));
     let classes = tt_core::model::CLASSES;
     for n in 0..party { run.add_player(n + 1, "Bot", classes[((i + n) % 4) as usize]); }
     let mut had: Vec<Vec<String>> = run.state_players().iter().map(own).collect();

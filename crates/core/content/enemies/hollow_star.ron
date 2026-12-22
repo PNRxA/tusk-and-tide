@@ -1,0 +1,5 @@
+[
+    // Placeholders: the Hollow Star's designer replaces this file.
+    (id: "wish_eater", name: "The Wish Eater", hp: (270, 284), moves: [(id: "flutter", name: "Flutter", intent: Attack, effects: [Damage(amount: N(4), times: N(5))]), (id: "dust", name: "Dust", intent: AttackDebuff, effects: [Damage(amount: N(17)), Apply(status: "weary", amount: N(1), to: AllFoes)])], ai: Cycle(["flutter", "dust"]), lore: "Placeholder."),
+    (id: "the_first_morning", name: "The First Morning", hp: (704, 724), moves: [(id: "glow", name: "Glow", intent: Attack, effects: [Damage(amount: N(8), times: N(3))]), (id: "blaze", name: "Blaze", intent: Attack, effects: [Damage(amount: N(26))])], ai: Cycle(["glow", "blaze"]), lore: "Placeholder."),
+]

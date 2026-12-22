@@ -4,7 +4,7 @@
 use crate::{bond::everything, schema::*};
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 pub const MAX_PLAYERS: usize = 4;
 pub type PlayerId = u32;
 /// Combatants: players and enemies share one id space inside a combat.
@@ -19,18 +19,26 @@ wire! {
     pub enum ClientMsg {
         /// First frame. `token` resumes an earlier identity (and its seat in a room).
         Hello { version: u32, name: String, #[serde(default)] token: Option<String> },
-        CreateRoom { class: Class, extinction: i32, #[serde(default)] seed: Option<String>, public: bool, #[serde(default)] daily: bool, /** Bond with this class, see `bond` */ #[serde(default = "everything")] bond: i32 },
+        /// Every message with a `class` also says what this player brings: Bond with it (see `bond`), the loadout id
+        /// (empty, unknown or locked = the classic) and how far that hero's story has come.
+        /// `extinction`, `seed`, `modifiers` and `endless` only matter for modes that let the host choose them, see `Mode`.
+        CreateRoom {
+            class: Class, #[serde(default)] extinction: i32, #[serde(default)] seed: Option<String>, public: bool, #[serde(default)] mode: Mode, #[serde(default)] modifiers: Vec<Id>, #[serde(default)] endless: bool,
+            #[serde(default = "everything")] bond: i32, #[serde(default)] loadout: Id, #[serde(default)] story: StoryProgress,
+        },
         /// Works at any time, including mid-run (drop-in).
-        JoinRoom { code: String, class: Class, #[serde(default = "everything")] bond: i32 },
+        JoinRoom { code: String, class: Class, #[serde(default = "everything")] bond: i32, #[serde(default)] loadout: Id, #[serde(default)] story: StoryProgress },
         /// Join any open public room or create one.
-        QuickPlay { class: Class, #[serde(default = "everything")] bond: i32 },
+        QuickPlay { class: Class, #[serde(default = "everything")] bond: i32, #[serde(default)] loadout: Id, #[serde(default)] story: StoryProgress },
         ListRooms,
         LeaveRoom,
         // lobby
-        SetClass { class: Class, #[serde(default = "everything")] bond: i32 },
+        SetClass { class: Class, #[serde(default = "everything")] bond: i32, #[serde(default)] loadout: Id, #[serde(default)] story: StoryProgress },
         SetReady { ready: bool },
         SetExtinction { level: i32 },
         SetPublic { public: bool },
+        /// Host, `Custom` only: the whole choice at once. The seed is empty for a random one. Everybody has to ready up again.
+        SetRules { modifiers: Vec<Id>, endless: bool, #[serde(default)] seed: Option<String> },
         // social
         Chat { text: String },
         /// Emote id shown over the sender: wave, thanks, help, wow, sad, laugh, attack, defend.
@@ -43,6 +51,8 @@ wire! {
         ReturnToLobby,
         /// The best Daily Climbs of a UTC day, "2026-12-31". Works in or out of a room.
         GetDaily { date: String },
+        /// The best Weekly Climbs of an ISO week, "2026-W52".
+        GetWeekly { week: String },
     }
 
     /// In-run commands, applied by `Run::apply`.
@@ -58,12 +68,17 @@ wire! {
         /// Answer `PlayerView.choice`. Indices into its options.
         Choose { picks: Vec<u32> },
         VoteNode { node: u32 },
+        /// Between loops: go on, with this toll of `RoomView::Toll`.
+        VoteToll { index: u32 },
+        /// Between loops: stay here and win. Happens only when everybody present wants it.
+        VoteRest,
         /// Take a non-card reward by index, or open a card reward (which sets `choice`).
         TakeReward { index: u32 },
         BuyItem { index: u32 },
         /// Shop card removal service.
         BuyRemoval,
         Rest { action: RestAction },
+        /// In a council this is the vote. It can be changed until the last player has voted.
         PickEventOption { index: u32 },
         OpenChest,
         /// Done in this room (rewards, shop, rest, event, chest). Party moves on when all are done.
@@ -102,15 +117,18 @@ wire! {
         TurnTimer { waiting_for: Vec<PlayerId>, seconds: u32 },
         /// Best first, at most 100 each. `mine` is the asker's own entry, ranked even when it is not in the list.
         Daily { date: String, solo: Vec<DailyEntry>, party: Vec<DailyEntry>, mine: Option<DailyEntry> },
+        /// Like `Daily`. Unlimited attempts, the best one counts.
+        Weekly { week: String, solo: Vec<DailyEntry>, party: Vec<DailyEntry>, mine: Option<DailyEntry> },
         Error { code: String, message: String },
     }
 
     /// One finished Daily Climb. `mine.players.len() > 1` tells the party board from the solo one.
     pub struct DailyEntry { /** from 1 */ pub rank: u32, pub score: i32, pub floors: i32, pub victory: bool, pub players: Vec<DailyPlayer> }
     pub struct DailyPlayer { pub name: String, pub class: Class }
-    pub struct RoomInfo { pub code: String, pub host: String, pub players: u32, pub max_players: u32, pub act: i32, pub floor: i32, pub extinction: i32, pub started: bool }
-    pub struct LobbyView { pub code: String, pub host: PlayerId, pub players: Vec<LobbyPlayer>, pub extinction: i32, pub public: bool, pub daily: bool, pub seed: Option<String> }
-    pub struct LobbyPlayer { pub id: PlayerId, pub name: String, pub class: Class, pub ready: bool, pub connected: bool }
+    pub struct RoomInfo { pub code: String, pub host: String, pub players: u32, pub max_players: u32, pub act: i32, pub floor: i32, pub extinction: i32, pub started: bool, #[serde(default)] pub mode: Mode }
+    pub struct LobbyView { pub code: String, pub host: PlayerId, pub players: Vec<LobbyPlayer>, pub extinction: i32, pub public: bool, /** `mode` is Daily */ pub daily: bool, pub seed: Option<String>,
+        #[serde(default)] pub mode: Mode, /** all rules of the run to come, in every mode that has them */ #[serde(default)] pub modifiers: Vec<TwistView>, #[serde(default)] pub endless: bool, /** what the score is multiplied by */ #[serde(default)] pub score_pct: i32 }
+    pub struct LobbyPlayer { pub id: PlayerId, pub name: String, pub class: Class, pub ready: bool, pub connected: bool, /** loadout id */ #[serde(default)] pub loadout: Id, #[serde(default)] pub title: Option<String>, /** wears the other colours: sprite `{id}_alt` */ #[serde(default)] pub alt: bool }
 
     // ---------------------------------------------------------------- views
 
@@ -119,7 +137,7 @@ wire! {
         pub seed: String,
         pub act: i32,
         pub act_name: String,
-        /// Region id: fernwild, saltmarsh, frostbite, trench, emberpeak, boneyard, long_night.
+        /// Region id: fernwild, saltmarsh, frostbite, trench, emberpeak, boneyard, long_night, hollow_star.
         #[serde(default)] pub region: String,
         /// Total floors climbed in the run.
         pub floor: i32,
@@ -131,14 +149,30 @@ wire! {
         pub players: Vec<PlayerSummary>,
         pub map: MapView,
         pub room: RoomView,
-        /// Rule changes of a daily run.
+        /// Active modifiers and tolls, in the order they came.
         #[serde(default)] pub twists: Vec<TwistView>,
+        #[serde(default)] pub mode: Mode,
+        /// Endless, by mode or by the switch in Custom.
+        #[serde(default)] pub endless: bool,
+        /// Times the whole mountain has been climbed: 0 at first.
+        #[serde(default, rename = "loop")] pub loop_: i32,
+        /// What the score is multiplied by.
+        #[serde(default)] pub score_pct: i32,
     }
-    pub struct TwistView { pub name: String, pub text: String }
+    pub struct TwistView {
+        #[serde(default)] pub id: Id, pub name: String, pub text: String, #[serde(default)] pub score_pct: i32, #[serde(default)] pub toll: bool,
+        /** times taken */ #[serde(default)] pub count: i32,
+    }
 
     pub struct PlayerSummary {
         pub id: PlayerId, pub name: String, pub class: Class,
         pub hp: i32, pub max_hp: i32, pub gold: i32,
+        /// Loadout id.
+        #[serde(default)] pub loadout: Id,
+        /// Earned at the end of the hero's story.
+        #[serde(default)] pub title: Option<String>,
+        /// Wears the other colours: sprite `{id}_alt`.
+        #[serde(default)] pub alt: bool,
         pub connected: bool,
         /// Finished with the current room / ready to end turn / voted.
         pub ready: bool,
@@ -158,6 +192,8 @@ wire! {
         pub choice: Option<ChoiceView>,
         /// Cards the player may reach by shops' removal etc.
         pub removal_cost: i32,
+        /// How far this player's story has come, chapters finished in this run included.
+        #[serde(default)] pub story: StoryProgress,
     }
 
     /// Everything needed to draw a card; numbers already include current modifiers.
@@ -180,6 +216,8 @@ wire! {
         pub glow: bool,
         /// Card families shown on the type line: "bite", "egg", "fish"...
         #[serde(default)] pub tags: Vec<String>,
+        /// The hero a duo card goes with.
+        #[serde(default)] pub duo: Option<Class>,
     }
 
     pub struct RelicView { pub id: Id, pub name: String, pub text: String, pub flavor: String, pub rarity: Rarity, pub counter: Option<i32>, pub used_up: bool }
@@ -214,10 +252,32 @@ wire! {
         Rewards { rewards: Vec<RewardView>, /** after boss: moving to next act */ boss: bool },
         Shop { items: Vec<ShopItem>, removal_cost: i32, removal_available: bool },
         Rest { actions: Vec<RestOption>, taken: bool },
-        Event { id: Id, name: String, art: String, text: String, options: Vec<EventOptionView>, /** options empty + done => show Proceed */ done: bool },
+        /// `id` is this player's own event: a story chapter can differ from what team-mates see.
+        Event {
+            id: Id, name: String, art: String, text: String, options: Vec<EventOptionView>, /** options empty + done => show Proceed */ done: bool,
+            /** chapter of the player's story, 1..=4 */ #[serde(default)] chapter: Option<i32>, #[serde(default)] council: Option<CouncilView>,
+        },
         Treasure { opened: bool, relic: Option<RelicView>, gold: i32 },
-        Over { victory: bool, summary: RunSummary },
+        /// Endless, after the last boss: pick a toll and climb again as loop `next`, or rest here. Votes are open and can be changed.
+        Toll { next: i32, options: Vec<TwistView>, votes: Vec<(PlayerId, u32)>, /** who wants to stay */ rest: Vec<PlayerId> },
+        /// `ending`: chapter 5 of this player's story.
+        Over { victory: bool, summary: RunSummary, #[serde(default)] ending: Option<EndingView> },
     }
+
+    pub struct CouncilView {
+        /// "vote" or "secret".
+        pub kind: String,
+        /// Who has made up their mind.
+        pub voted: Vec<PlayerId>,
+        /// This player's choice so far.
+        pub mine: Option<u32>,
+        /// Everybody's choice, once it is decided.
+        pub reveal: Vec<(PlayerId, u32)>,
+        /// Vote: the option that won.
+        pub winner: Option<u32>,
+    }
+    /// The epilogue of a story; the picture is `ending_{id}.png`.
+    pub struct EndingView { /** story id: dino, seal... */ pub id: Id, pub name: String, pub title: String, pub pages: Vec<String> }
 
     pub struct RestOption { pub action: RestAction, pub name: String, pub text: String, pub enabled: bool }
     pub struct EventOptionView { pub label: String, pub hint: String, pub enabled: bool }
@@ -246,7 +306,7 @@ wire! {
     pub struct UnitView {
         pub id: UnitId,
         pub name: String,
-        /// Enemy def id (or its current phase's sprite), or "dino" / "seal" / "hyrax" / "ptero".
+        /// Enemy def id (or its current phase's sprite), or "dino" / "seal" / "hyrax" / "ptero" / "mammoth", with `_alt` in the other colours.
         pub sprite: String,
         pub player: Option<PlayerId>,
         pub hp: i32, pub max_hp: i32, pub block: i32,
@@ -262,6 +322,9 @@ wire! {
     pub struct RunSummary {
         pub score: i32, pub floors: i32, pub act: i32, pub enemies_slain: i32, pub elites_slain: i32, pub bosses_slain: i32,
         pub extinction: i32, pub killed_by: Option<String>, pub daily: bool, pub seed: String,
+        #[serde(default)] pub mode: Mode, #[serde(default)] pub endless: bool, #[serde(default, rename = "loop")] pub loop_: i32, #[serde(default)] pub region: String,
+        /// `score` includes it. `bond_score` is what counts for Bond: the same with at most 100%.
+        #[serde(default)] pub score_pct: i32, #[serde(default)] pub bond_score: i32, #[serde(default)] pub modifiers: Vec<TwistView>,
         pub players: Vec<PlayerStats>,
     }
     pub struct PlayerStats { pub id: PlayerId, pub name: String, pub class: Class, pub damage_dealt: i32, pub damage_taken: i32, pub block_gained: i32, pub cards_played: i32, pub healing: i32, pub deck: Vec<CardView>, pub relics: Vec<RelicView> }
@@ -271,6 +334,14 @@ wire! {
     pub enum GameEvent {
         RoomEntered { kind: NodeKind },
         ActStarted { act: i32, name: String },
+        /// The mountain begins again.
+        LoopStarted { #[serde(rename = "loop")] loop_: i32 },
+        /// A toll was taken.
+        TollTaken { id: Id, name: String },
+        /// The council has decided: play the reveal.
+        CouncilDecided { winner: Option<u32> },
+        /// This player finished a chapter: keep `chapter` and `flags` in the profile, whatever becomes of the run.
+        StoryAdvanced { player: PlayerId, class: Class, chapter: i32, flags: Vec<Id> },
         CombatStarted { encounter: String, tier: Tier },
         TurnStarted { side: String, turn: i32 },
         CardPlayed { player: PlayerId, unit: UnitId, card: Box<CardView>, target: Option<UnitId> },
@@ -309,6 +380,37 @@ wire! {
         CombatWon,
         RunOver { victory: bool },
     }
+}
+
+/// `Standard`: seed and Extinction. `Daily` and `Weekly`: everything given by the date, everybody unlocked, classic loadouts,
+/// no stories. `Custom`: modifiers, Extinction, seed, and Endless as a switch. `Endless`: like Standard, over and over.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Mode { #[default] Standard, Daily, Weekly, Custom, Endless }
+impl Mode {
+    /// Same rules for everybody: no Bond, no loadouts, no stories.
+    pub fn shared(self) -> bool { matches!(self, Mode::Daily | Mode::Weekly) }
+}
+
+/// How far a player's story with one hero has come. The client keeps it, the server trusts it like Bond.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StoryProgress {
+    /// Chapters finished, 0..=5.
+    pub chapter: i32,
+    pub flags: Vec<Id>,
+    /// Carry the keepsake of chapter 4 from the start.
+    pub keepsake: bool,
+    /// Wear the other colours. Only after chapter 5.
+    pub alt: bool,
+}
+impl Default for StoryProgress { fn default() -> Self { StoryProgress { chapter: 0, flags: vec![], keepsake: true, alt: false } } }
+
+/// Who takes a seat, and what they bring along.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Climber { pub class: Class, #[serde(default = "everything")] pub bond: i32, #[serde(default)] pub loadout: Id, #[serde(default)] pub story: StoryProgress }
+impl Climber {
+    /// Everything unlocked, the classic loadout, no story yet.
+    pub fn new(class: Class) -> Climber { Climber { class, bond: everything(), loadout: Id::new(), story: StoryProgress::default() } }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

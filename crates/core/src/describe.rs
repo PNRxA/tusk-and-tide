@@ -102,6 +102,8 @@ impl Writer<'_> {
             Amount::SkillsPlayedThisTurn => term(if self.hook { "Skill played this turn" } else { "other Skill played this turn" }.into()),
             Amount::CardsDrawnThisTurn => term("extra card drawn this turn".into()),
             Amount::CardsDiscardedThisTurn => term("card discarded this turn".into()),
+            Amount::PlayedThisTurn(f) => term(format!("{}{} played this turn", if self.hook { "" } else { "other " }, self.noun(f, 1))),
+            Amount::PlayedLastTurn(f) => term(format!("{} played last turn", self.noun(f, 1))),
             Amount::TimesPlayed => term("time already played this fight".into()),
             Amount::LastDamage => term("unblocked damage dealt".into()),
             Amount::LastCards => term(self.counted.get().into()),
@@ -158,6 +160,7 @@ impl Writer<'_> {
             CardFilter::Tag(t) => many(capital(t)),
             CardFilter::CostAtMost(0) => format!("{} costing [b]0[/b]", many("card".into())),
             CardFilter::CostAtMost(n) => format!("{} costing {} or less", many("card".into()), b(*n)),
+            CardFilter::CostAtLeast(n) => format!("{} costing {} or more", many("card".into()), b(*n)),
             CardFilter::Not(x) => match &**x {
                 CardFilter::Id(id) if id == self.own => many("other card".into()),
                 CardFilter::Kind(k) => many(format!("non-{k:?}")),
@@ -342,6 +345,12 @@ impl Writer<'_> {
                 let what = if one { "the top card".into() } else { format!("the top {n} cards") };
                 Clause::whole(format!("Play {what} of your draw pile{}{tail}", match (exhaust, one) { (true, true) => " and [kw=exhaust]Exhaust[/kw] it", (true, false) => " and [kw=exhaust]Exhaust[/kw] them", _ => "" }))
             }
+            Effect::RepeatLastTurn { count, filter } => {
+                self.counted.set("card repeated");
+                if self.is_one(count) { return Clause::whole(format!("Play the last {} of your previous turn again", self.noun(filter, 1))); }
+                let (n, tail) = self.plain(count);
+                Clause::whole(format!("Play the last {n} {} of your previous turn again{tail}", self.noun(filter, 2)))
+            }
             Effect::Echo { count, filter } => {
                 if self.is_one(count) { return Clause::whole(format!("Your next {} this turn is played twice", self.noun(filter, 1))); }
                 let (n, tail) = self.plain(count);
@@ -446,6 +455,8 @@ impl Writer<'_> {
                 Amount::CardsDrawnThisTurn => format!("you drew {}+ extra cards this turn", b(*n)),
                 Amount::CardsDiscardedThisTurn => if *n == 1 { "you discarded a card this turn".into() } else { format!("you discarded {}+ cards this turn", b(*n)) },
                 Amount::CardsMatching(p, f) => if *n == 1 { let s = self.noun(f, 1); format!("you have {} {s} in your {}", article(&s), pile(*p)) } else { format!("you have {}+ {} in your {}", b(*n), self.noun(f, 2), pile(*p)) },
+                Amount::PlayedThisTurn(f) => if *n == 1 { let s = self.noun(f, 1); format!("you played {} {s} this turn", if self.hook { article(&s) } else { "another" }) } else { format!("you played {}+ {}{} this turn", b(*n), if self.hook { "" } else { "other " }, self.noun(f, 2)) },
+                Amount::PlayedLastTurn(f) => if *n == 1 { let s = self.noun(f, 1); format!("you played {} {s} last turn", article(&s)) } else { format!("you played {}+ {} last turn", b(*n), self.noun(f, 2)) },
                 Amount::CardsInPile(p) => format!("you have {}+ cards in your {}", b(*n), pile(*p)),
                 Amount::LastDamage if *n == 1 => "this deals unblocked damage".into(),
                 Amount::LastDamage => format!("this deals {}+ unblocked damage", b(*n)),
@@ -464,6 +475,7 @@ impl Writer<'_> {
             Cond::CardIs(f) => { let s = self.noun(f, 1); format!("it is {} {s}", article(&s)) }
             Cond::StatusIs(s) => format!("it is {}", self.status(s)),
             Cond::Party(n) => format!("{}+ players are here", b(*n)),
+            Cond::Hero(c) => format!("{} is in your party", hero_name(*c)),
             Cond::Not(c) => match &**c {
                 Cond::Has(w, s) => format!("{} no {}", has(w), self.status(s)),
                 Cond::HasBlock(w) => format!("{} no {}", has(w), block()),
@@ -512,6 +524,8 @@ impl Writer<'_> {
                 Trigger::ThisDrawn => "When drawn".into(),
                 Trigger::ThisDiscarded => "When discarded by an effect".into(),
                 Trigger::ThisExhausted => "When [kw=exhaust]Exhausted[/kw]".into(),
+                Trigger::ThisReturned => "When it comes back from your discard or Exhaust pile".into(),
+                Trigger::CardReturned => "In hand, when a card comes back from your discard or Exhaust pile".into(),
                 Trigger::CardPlayed => match &h.when {
                     Some(Cond::CardIs(f)) => { let s = self.noun(f, 1); format!("In hand, when you play {} {s}", article(&s)) }
                     _ => "In hand, when you play a card".into(),
@@ -530,6 +544,8 @@ impl Writer<'_> {
         }).collect()
     }
 }
+
+pub fn hero_name(c: Class) -> &'static str { match c { Class::Dino => "Rexa", Class::Seal => "Marlow", Class::Hyrax => "Pip", Class::Ptero => "Kite", Class::Mammoth => "Hilda" } }
 
 fn pile(p: Pile) -> &'static str { match p { Pile::Hand => "hand", Pile::Draw => "draw pile", Pile::Discard => "discard pile", Pile::Exhaust => "Exhaust pile" } }
 
@@ -573,7 +589,7 @@ fn enemy_effects(db: &'static Content, v: &[Effect], live: Option<(Look, &Unit, 
         out.push(match e {
             Effect::Damage { amount, times, to } => {
                 let (n, tail) = match (&live, &ctx) { (Some((l, u, viewer)), Some(c)) => (b(l.hit(u.id, Some(*viewer), l.base_damage(amount, c), None, CtxKind::Move)), String::new()), _ => w.plain(amount) };
-                let t = match (&live, &ctx) { (Some((l, _, _)), Some(c)) => w.times(&Amount::N(l.amount(times, c))), _ => w.times(times) };
+                let t = match (&live, &ctx) { (Some((l, _, _)), Some(c)) => w.times(&Amount::N(l.hits(times, c))), _ => w.times(times) };
                 let who = match to { Who::Target | Who::AllFoes => String::new(), t => format!(" to {}", whom(t)) };
                 format!("Deals {n} damage{who}{t}{tail}.")
             }
