@@ -13,7 +13,8 @@ CLASS = dict(Dino="ember", Seal="blue", Hyrax="gold", Neutral="steel", Status="a
 GROUNDED = "stomp egg cracked_egg hatchling hyrax hyrax_group burrow rock iceberg lava ash bed meal mushroom wave spike sunbeam banner ice_shard whirlpool".split()
 SOLO = GROUNDED + "scale shield helmet eye sun moon crown roar hands net bite heart mirror drum lantern hourglass scroll cards bubble smoke footprints pearl".split()
 # recolours that still read as the same thing
-ALT = dict(claw=dict(Dino=["green", "clay", "teal"], Seal=["steel"], Hyrax=["fur"], Neutral=["stone", "green"], Curse=["violet"]), tail=dict(Dino=["green", "teal", "clay"], Hyrax=["fur"]), stomp=dict(Dino=["green", "clay", "teal"]), roar=dict(Dino=["green", "teal", "clay"]),
+ALT = dict(eye=dict(Seal=["blue"], Hyrax=["gold"], Curse=["violet"], Neutral=["ember", "red"], Status=["red"]), bite=dict(Seal=["steel"], Hyrax=["clay"], Neutral=["stone"]), wave=["teal", "blue"],
+           claw=dict(Dino=["green", "clay", "teal"], Seal=["steel"], Hyrax=["fur"], Neutral=["stone", "green"], Curse=["violet"]), tail=dict(Dino=["green", "teal", "clay"], Hyrax=["fur"]), stomp=dict(Dino=["green", "clay", "teal"], Hyrax=["fur"]), roar=dict(Dino=["green", "teal", "clay"], Hyrax=["fur"]),
            scale=dict(Dino=["green", "ember", "teal"], Seal=["blue", "teal"]), hatchling=dict(Dino=["green", "teal", "violet"]), feather=["red", "blue", "teal", "violet"], heart=["red", "pink"], fish=["ember", "teal", "violet", "pink"], shield=["steel", "red", "teal", "green"],
            potion=["pink", "teal", "green", "violet"], mushroom=["red", "violet", "teal"], berry=["violet", "red", "blue"], shell=["pink", "clay", "teal"], banner=["red", "blue", "green"], bubble=["teal", "blue"], spiral=["violet", "teal", "ember"], leaf=["green", "moss", "ember"], bolt=["gold", "blue"], drum=["red", "teal"], whistle=["ember", "teal"], egg=["bone"])
 
@@ -50,8 +51,9 @@ def fx_front(c, fx, rng, pool):
     W, H = c.w, c.h; k = H / 40; c.at(0, 0)
     if fx in ("slash", "triple_slash"):
         for i in ((0,) if fx == "slash" else (-11, 0, 11)):
-            o = i * k; a = [(W * .8 + o, -2), (W * .56 + o, H * .5), (W * .2 + o, H + 1)]; b = [(W * .2 + o, H + 1), (W * .47 + o, H * .44), (W * .8 + o, -2)]
-            m = c.P(smooth(a) + smooth(b)); c.edge(m, tone("red", 2)); c.flat(m, tone("bone", 5)); c.flat(c.L(a, .6, 1.3 * k, .6), tone("red", 4))
+            o = i * k; L = .7 if fx == "triple_slash" and i else 1; mx, my = W * .5 + o, H * .5; q = lambda t, b: (mx + (W * .33 * t + b * k) * L, my - (H * .54 * t - b * .8 * k) * L)
+            t = 1.3 if fx == "triple_slash" else 2; a = [q(1, 0), q(0, t), q(-1, 0)]; b = [q(-1, 0), q(0, -t), q(1, 0)]
+            m = c.P(smooth(a) + smooth(b)); c.edge(m, tone("red", 2)); c.flat(m, tone("bone", 5)); c.flat(c.L(a, .6, 1.1 * k, .6), tone("red", 4))
     elif fx == "impact":
         for a in (20, 75, 160, 215, 330): r = math.radians(a + rng.uniform(-10, 10)); c.flat(c.L([(W / 2 + 19 * k * math.cos(r), H / 2 + 15 * k * math.sin(r)), (W / 2 + 27 * k * math.cos(r), H / 2 + 21 * k * math.sin(r))], 2 * k, .8), tone("bone", 5))
     elif fx in ("sparkle", "glow"):
@@ -96,7 +98,7 @@ def art(d, idx=0, w=66, h=40):
 # ------------------------------------------------------------------ frames
 FW, FH = 78, 108
 WIN = (6, 17)           # art window origin
-TXT = (6, 62, 72, 101)  # rules text box
+TXT = (5, 63, 73, 103)  # rules text box
 
 
 def window(c, kind):
@@ -134,17 +136,17 @@ def frame(pool, kind):
     # class ornaments
     if pool == "dino":
         for sx, x in ((1, 0), (-1, FW)):
-            c.paint(c.P([(x, 58), (x + sx * 6, 60), (x, 65)]), "ivory", rr=2); c.paint(c.P([(x, 50), (x + sx * 5, 52.5), (x, 56)]), "ivory", rr=2)
-            c.paint(c.P([(x + sx * 1, FH - 1), (x + sx * 1, FH - 12), (x + sx * 12, FH - 1)]), "ivory", rr=3)
+            c.paint(c.P([(x, 56), (x + sx * 5, 58), (x, 62)]), "ivory", rr=2); c.paint(c.P([(x, 49), (x + sx * 4, 51), (x, 54)]), "ivory", rr=2)
+            c.paint(c.P([(x + sx * 1, FH - 1), (x + sx * 1, FH - 9), (x + sx * 9, FH - 1)]), "ivory", rr=3)
         c.paint(c.P([(FW - 1, 1), (FW - 11, 1), (FW - 1, 11)]), "ivory", rr=3)
     elif pool == "seal":
         for sx, x in ((1, 0), (-1, FW)):
-            c.paint(c.B([(x + sx * 1, FH - 1), (x + sx * 1, FH - 15), (x + sx * 5, FH - 10), (x + sx * 9, FH - 7), (x + sx * 16, FH - 1)]), "teal", rr=4); c.paint(c.E(x + sx * 4.5, FH - 4.5, 2.4), "white", light=.2)
+            c.paint(c.B([(x + sx * 1, FH - 1), (x + sx * 1, FH - 11), (x + sx * 4, FH - 7), (x + sx * 8, FH - 4.5), (x + sx * 13, FH - 1)]), "teal", rr=4); c.paint(c.E(x + sx * 4.5, FH - 4, 2), "white", light=.2)
             c.paint(c.E(x + sx * 3.5, 58, 2.6), "white", light=.2)
         c.paint(c.E(FW - 4.5, 4.5, 2.8), "white", light=.2)
     elif pool == "hyrax":
         for sx, x in ((1, 0), (-1, FW)):
-            for a, L in ((-78, 13), (-42, 13), (-10, 13)):
+            for a, L in ((-80, 11), (-45, 8), (-10, 11)):
                 with c.sub(x + sx * 2, FH - 2, rot=(a + 90 if sx > 0 else -a - 90)): c.paint(c.P(smooth([(-2.6, 0), (-2.8, -L * .55), (0, -L)]) + smooth([(0, -L), (2.8, -L * .55), (2.6, 0)])), "green", rr=3)
         c.paint(c.B([(FW - 1, 1), (FW - 12, 2), (FW - 8, 8), (FW - 1, 11)]), "green", rr=4); c.paint(c.E(FW - 4, 4, 2.4), "ember", light=.2)
     elif pool == "curse":
@@ -152,11 +154,18 @@ def frame(pool, kind):
             c.paint(c.L([(x + sx * 1, FH - 22), (x + sx * 5, FH - 12), (x + sx * 2, FH - 5), (x + sx * 12, FH - 3)], 3.4, 3, 1), "night", light=.3); c.paint(c.L([(x + sx * 2, 48), (x + sx * 5, 57), (x + sx * 1, 64)], 3, 1), "night", light=.3)
     else:
         for x, y in ((4, FH - 5), (FW - 4.5, FH - 5), (FW - 4.5, 4.5), (4, 58), (FW - 4.5, 58)): c.paint(c.E(x, y, 1.9), "gold" if pool == "neutral" else "stone", light=.1)
-    # kind plate
-    m = c.P([(19, 58), (23, 53.5), (55, 53.5), (59, 58), (55, 62.5), (23, 62.5)]); c.paint(m, tr if tr != "steel" else "blue", rr=2, light=-.25, hi=4); c.flat(c.P([(22, 58), (25, 55), (53, 55), (56, 58), (53, 61), (25, 61)]), tone(tr if tr != "steel" else "blue", 1))
-    c.a[n & ~nd.binary_dilation(c.down(m))] = 0
+    c.a[n] = 0
     c.a[~c.down(rr(c, 0, 0, FW, FH, 4))] = 0
     return c.img()
+
+
+def plate(kind):
+    """24x10 three-slice for the "Kind - Tag" label: 8px caps, stretch the middle."""
+    c = Cv(24, 10, 0, 0); R = {"Skill": "blue"}.get(kind, TRIM[kind]); m = c.P([(1, 5), (5, 1), (19, 1), (23, 5), (19, 9), (5, 9)]); c.paint(m, R, rr=2, light=-.2, hi=4); c.flat(c.P([(3.5, 5), (6.5, 2), (17.5, 2), (20.5, 5), (17.5, 8), (6.5, 8)]), tone(R, 1)); return c.img()
+
+
+def slice3(im, w, cap=8):
+    o = Image.new("RGBA", (w, im.height)); o.paste(im.crop((cap, 0, im.width - cap, im.height)).resize((w - 2 * cap, im.height), 0), (cap, 0)); o.paste(im.crop((0, 0, cap, im.height)), (0, 0)); o.paste(im.crop((im.width - cap, 0, im.width, im.height)), (w - cap, 0)); return o
 
 
 def gem(r, s=11):
@@ -195,6 +204,7 @@ def frames():
         for k in ("Attack", "Skill", "Power"): out[f"{p}_{k.lower()}"] = frame(p, k)
     out["status_status"] = frame("status", "Status"); out["curse_curse"] = frame("curse", "Curse")
     for r in "starter common uncommon rare boss shop event special".split(): out["gem_" + r] = gem(r)
+    for k in TRIM: out["plate_" + k.lower()] = plate(k)
     out["energy"] = energy("ember"); out["back"] = back(); out["glow"] = glow_frame()
     for p, R in (("dino", "red"), ("seal", "blue"), ("hyrax", "green"), ("neutral", "steel")): out["energy_" + p] = energy(R)
     d = ASSETS / "cards/frames"; d.mkdir(parents=True, exist_ok=True)
@@ -211,8 +221,13 @@ def compose(d, artim, title=None, text=(), cost=None):
         w = dr.textlength(s, font=f); X = round(x - w / 2)
         if sh: [dr.text((X + a, y + b), s, font=f, fill=sh) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1))]
         dr.text((X, y), s, font=f, fill=col)
-    ctr(title or d["name"], 44, 5, F, tone("bone", 5)); ctr(k, 39, 54, F, tone("bone", 4)); im.alpha_composite(Image.open(ASSETS / f"cards/frames/gem_{d['rarity'].lower()}.png"), (34, 97))
-    n = len(text); [ctr(t, 39, 82 - n * 4.5 + i * 9 - 1, F, tone("bone", 5)) for i, t in enumerate(text)]
+    ctr(title or d["name"], 45, 5, F, tone("bone", 5)); lab = " - ".join([k] + [t.title() for t in d.get("tags", [])]); w = int(dr.textlength(lab, font=F)); w = min(76, w + 14 + (w % 2)); im.alpha_composite(slice3(Image.open(ASSETS / f"cards/frames/plate_{k.lower()}.png"), w), (39 - w // 2, 53)); ctr(lab, 39, 54, F, tone("bone", 5))
+    im.alpha_composite(Image.open(ASSETS / f"cards/frames/gem_{d['rarity'].lower()}.png"), (34, 12))
+    if isinstance(text, str):
+        L = [""]
+        for wd in text.split(): L = L[:-1] + [(L[-1] + " " + wd).strip()] if dr.textlength((L[-1] + " " + wd).strip(), font=F) <= 69 else L + [wd]
+        text = L
+    n = len(text); q = 9 if n < 5 else 7 if n == 5 else 6; y0 = 83 - (n * q - (q - 6)) / 2 - 1; [ctr(t, 39, round(y0 + i * q), F, tone("bone", 5)) for i, t in enumerate(text)]
     if cost is not None: e = f"energy_{p}"; e = ASSETS / f"cards/frames/{e}.png"; e = e if e.exists() else ASSETS / "cards/frames/energy.png"; im.alpha_composite(Image.open(e), (0, 0)); ctr(str(cost), 10, 1, D, tone("bone", 5), tone("night", 0))
     return im
 
