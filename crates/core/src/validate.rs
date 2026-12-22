@@ -27,13 +27,10 @@ pub const CORE_STATUSES: [&str; 20] = [
 #[derive(Clone, Copy, PartialEq)]
 enum Owner { Card { aimed: bool }, Enemy, Passive }
 
-/// Content of the first expansion is still being written: what it lacks is only worth a warning.
-const PENDING: bool = true;
-
-struct V<'a> { c: &'a Content, at: String, r: Report, /** errors count as warnings */ soft: bool, /** card being checked */ own: Id }
+struct V<'a> { c: &'a Content, at: String, r: Report, /** card being checked */ own: Id }
 
 pub fn validate(c: &Content) -> Report {
-    let mut v = V { c, at: String::new(), r: Report::default(), soft: false, own: Id::new() };
+    let mut v = V { c, at: String::new(), r: Report::default(), own: Id::new() };
     v.cards();
     v.statuses();
     v.relics();
@@ -47,7 +44,7 @@ pub fn validate(c: &Content) -> Report {
 }
 
 impl V<'_> {
-    fn err(&mut self, m: impl std::fmt::Display) { if self.soft { return self.warn(m); } self.r.errors.push(format!("{}: {m}", self.at)); }
+    fn err(&mut self, m: impl std::fmt::Display) { self.r.errors.push(format!("{}: {m}", self.at)); }
     fn warn(&mut self, m: impl std::fmt::Display) { self.r.warnings.push(format!("{}: {m}", self.at)); }
 
     fn status(&mut self, id: &str) { if !self.c.statuses.contains_key(id) { self.err(format!("unknown status `{id}`")); } }
@@ -283,7 +280,6 @@ impl V<'_> {
             if !REGIONS.iter().any(|r| r.0 == e.act && r.1 == e.region()) { self.err(format!("act {} has no region `{}`", e.act, e.region())); }
         }
         for (act, region, _) in REGIONS {
-            self.soft = PENDING && region != home_region(act);
             let need: &[(Tier, usize)] = if act == 4 { &[(Tier::Elite, 1), (Tier::Boss, 1)] } else { &[(Tier::Easy, 5), (Tier::Normal, 10), (Tier::Elite, 3), (Tier::Boss, 2)] };
             for (tier, n) in need {
                 self.at = format!("encounters {region} {tier:?}");
@@ -291,7 +287,6 @@ impl V<'_> {
                 if have < *n { self.err(format!("needs at least {n}, has {have}")); }
             }
         }
-        self.soft = false;
     }
 
     fn run_cond(&mut self, c: &RunCond) {
@@ -349,15 +344,12 @@ impl V<'_> {
             let n = self.c.events.values().filter(|e| (e.acts.is_empty() || e.acts.contains(&act)) && e.region.as_deref().is_none_or(|r| r == region)).count();
             if n < 5 { self.err(format!("{region} needs at least 5 events, has {n}")); }
             let own = self.c.events.values().filter(|e| e.region.as_deref() == Some(region)).count();
-            self.soft = PENDING;
             if region != home_region(act) && own < 5 { self.err(format!("{region} needs at least 5 events of its own, has {own}")); }
-            self.soft = false;
         }
     }
 
     fn pools(&mut self) {
         for (class, deck, relic) in STARTERS {
-            self.soft = PENDING && class == Class::Ptero;
             self.at = format!("starter {class:?}");
             for (c, _) in deck { self.card(c); }
             self.relic(relic);
@@ -368,7 +360,6 @@ impl V<'_> {
                 if n < 4 { self.err(format!("needs at least 4 solo-legal cards, has {n}")); }
             }
         }
-        self.soft = false;
         self.at = "relic pool".into();
         for (r, need) in [(Rarity::Common, 5), (Rarity::Uncommon, 5), (Rarity::Rare, 5), (Rarity::Boss, 4), (Rarity::Shop, 1)] {
             let n = self.c.relics.values().filter(|x| x.pool == Pool::Neutral && x.rarity == r && !x.coop_only).count();

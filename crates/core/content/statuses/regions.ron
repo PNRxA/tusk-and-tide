@@ -296,7 +296,7 @@
         hooks: [
             (on: Attacked, every: 3, effects: [Remove(status: "insubstantial", to: Me)]),
         ],
-        text: "Takes at most 2 damage from each hit, and Pass Through ignores Block. Every 3rd hit makes it solid again.",
+        text: "Takes at most 2 damage from each hit, and Pass Through ignores Block. After {every:3} hits it is solid again.",
         icon: "ghost teal",
     ),
     (
@@ -685,7 +685,7 @@
             (on: TurnStart, effects: [Apply(status: "sleeping_mountain", amount: N(-1), to: Me)]),
             (on: HpLost, every: 8, effects: [Apply(status: "sleeping_mountain", amount: N(-1), to: Me)]),
         ],
-        text: "Wakes in {n} turns. Every 8th time it loses HP, it wakes a turn sooner. Asleep, it takes 50% less damage from attacks.",
+        text: "Wakes in {n} turns. Every {every:8} times it loses HP, it wakes a turn sooner. Asleep, it takes 50% less damage from attacks.",
         icon: "rock blue",
     ),
     (
