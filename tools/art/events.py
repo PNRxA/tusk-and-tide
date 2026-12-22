@@ -472,7 +472,7 @@ def _(c):
 
 @ev("one_umbrella")
 def _(c):
-    c.dark(110); c.f(c.R(0, 112, W, H), "moss0"); c.streaks(.84, .99, ("teal", 3), 16); c.spr("ptero", 169, 129, flip=True); c.spr("dino", 86, 126); c.spr("seal", 140, 126, flip=True); c.spr("hyrax", 114, 132); c.p(c.L([(116, 40), (117, 96)], 4), "ivory")
+    c.dark(110); c.f(c.R(0, 112, W, H), "moss0"); c.streaks(.84, .99, ("teal", 3), 16); c.spr("ptero", 176, 132, flip=True); c.spr("dino", 86, 126); c.spr("seal", 140, 126, flip=True); c.spr("hyrax", 114, 132); c.p(c.L([(116, 40), (117, 96)], 4), "ivory")
     m = c.P(smooth([(26, 56), (52, 24), (104, 6), (160, 10), (204, 36), (218, 62)]) + smooth([(218, 62), (180, 50), (150, 56), (118, 46), (88, 56), (60, 48), (26, 56)])); c.p(m, "green"); c.l([(40, 46), (110, 18), (206, 52)], 2, "fern5"); [c.l([(x, y), (x + a, y + 26)], 1.3, "fern2") for x, y, a in ((78, 28, -14), (108, 20, -4), (140, 24, 8), (170, 34, 14))]; q = random.Random(7); k = c.down(m); under = np.cumsum(k, 0) > 0; t = Cv(W, H, 0, 0)
     for _ in range(170): x, y, L = q.uniform(-10, W + 10), q.uniform(-10, H), q.uniform(5, 11); t.flat(t.L([(x, y), (x - L * .3, y + L)], 1), tone("steel", 4))
     c.put((t.a[..., 3] > 0) & ~under, tone("steel", 4), 190); [c.f(c.ring(q.uniform(0, W), q.uniform(118, 133), 5, 1.6, 1), "steel3") for _ in range(12)]; [c.f(c.E(x, y, 1.4, 2.2), "blue5") for x, y in ((26, 64), (218, 70), (90, 62), (150, 62))]
