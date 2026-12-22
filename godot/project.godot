@@ -23,6 +23,7 @@ Fx="*res://scripts/autoload/fx.gd"
 Ui="*res://scripts/autoload/ui.gd"
 Game="*res://scripts/autoload/game.gd"
 Router="*res://scripts/autoload/router.gd"
+Net="*res://scripts/autoload/net.gd"
 
 [display]
 
@@ -115,8 +116,10 @@ card_10={
 
 [rendering]
 
+environment/defaults/default_clear_color=Color(0.043, 0.039, 0.118, 1)
 textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 2d/snap/snap_2d_transforms_to_pixel=true
 2d/snap/snap_2d_vertices_to_pixel=true

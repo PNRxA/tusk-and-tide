@@ -373,7 +373,9 @@ impl TtClient {
     /// seats: [{id, name, class}]}`, or `{}`. Resume it with `start_local()`.
     #[func]
     fn local_save() -> VarDictionary {
-        tt_server::saved_runs(&local_dir()).first().map(dict_of).unwrap_or_default()
+        let Some(mut run) = tt_server::saved_runs(&local_dir()).into_iter().next() else { return VarDictionary::new() };
+        run.seats.iter_mut().for_each(|s| s.token_hash.clear());
+        dict_of(&run)
     }
 
     /// Abandon the saved local run. Only while no local game is running; otherwise use `leave_room()`.

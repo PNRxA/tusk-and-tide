@@ -30,11 +30,11 @@ test: ## Rust tests
 	cargo test --workspace
 
 lint: ## What CI checks
-	cargo fmt --all --check
+	cargo fmt -p tt-server -p tt-client --check
 	cargo clippy --workspace --all-targets -- -D warnings
 
 fmt: ## Format
-	cargo fmt --all
+	cargo fmt -p tt-server -p tt-client
 
 smoke: ext ## Load the extension in headless Godot and play a little
 	scripts/smoke.sh

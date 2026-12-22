@@ -530,19 +530,26 @@ async fn health_and_connection_caps() {
 /// A client that never reads must not hold up its room.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stuck_client_is_dropped() {
-    let s = server(fast(Config { send_queue: 8, ..Config::default() }));
+    // Pings are far off, so only the full queue can give it away.
+    let s = server(fast(Config { send_queue: 8, heartbeat: Duration::from_secs(300), ..Config::default() }));
     let (mut a, code) = Bot::run_with(&s, "Lively", Class::Dino, "stuck").await;
+    a.play(|b| matches!(b.v().room, RoomView::Map)).await;
     let stuck = Bot::join(&s, "Stuck", Class::Seal, &code).await;
     let id = stuck.id;
     a.wait_for("both", |v| v.players.len() == 2).await;
-    let end = Instant::now() + Duration::from_secs(60);
-    // Every refused-or-not vote makes updates that `stuck` never reads.
-    while connected(a.v(), id) == Some(true) {
-        assert!(Instant::now() < end, "never dropped");
-        a.send(ClientMsg::SetPublic { public: true }).await;
-        let cmd = a.think().unwrap_or(Command::EndTurn { ready: false });
-        a.cmd(cmd).await;
-        a.until("an answer", |_, m| matches!(m, ServerMsg::Update { .. } | ServerMsg::Error { .. })).await;
+    // Changing one's vote over and over makes updates that `stuck` never reads.
+    let mut votes = 0;
+    while connected(a.v(), id) == Some(true) && matches!(a.v().room, RoomView::Map) {
+        assert!(votes < 5000, "never dropped");
+        let node = a.v().map.options[votes % a.v().map.options.len()];
+        votes += 1;
+        a.cmd(Command::VoteNode { node }).await;
+        a.until("an answer", |_, m| matches!(m, ServerMsg::Update { .. })).await;
     }
+    println!("dropped after {votes} updates of {} bytes", serde_json::to_string(a.v()).unwrap().len());
+    // With the stuck client gone the vote carries, and the game goes on.
+    a.wait_for("the drop", |v| connected(v, id) == Some(false)).await;
+    let floor = a.v().floor;
+    a.play(|b| b.v().floor > floor).await;
     drop(stuck);
 }
