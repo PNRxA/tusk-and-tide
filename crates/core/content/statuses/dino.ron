@@ -1,6 +1,6 @@
 // Rexa's statuses: Fury, short bursts, and the standing effects behind her Powers.
 [
-    (id: "fury", name: "Fury", kind: Buff, can_go_negative: true,
+    (id: "fury", name: "Fury", kind: Buff,
         hooks: [
             (on: HpLost, effects: [Apply(status: "fury", amount: N(1), to: Me)]),
             (on: DamageDealt, once_per_turn: true, effects: [Apply(status: "fury", amount: N(1), to: Me)]),
