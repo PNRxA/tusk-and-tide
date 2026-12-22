@@ -27,7 +27,7 @@ Humour comes from character, never memes. Everything is original: no names, text
 - **All players act simultaneously** in one shared player phase; the server serialises commands. When every living, connected
   player is ready, players' TurnEnd hooks run, then enemies act in order. Un-readying is allowed until then.
 - Enemy attacks hit **every living player**; `Who::RandomFoe` etc. for single-target ones. Intent damage is shown per viewer.
-- Enemy HP and attack damage grow with the party (x2.1 / x3 / x4 HP, +15% / +32% / +46% damage for 2 / 3 / 4 players; exact numbers in `crates/core/src/tune.rs`), fixed when combat starts. Enemy block-gains scale x(1+0.5 per extra).
+- Enemy HP and attack damage grow with the party (about x2.2 / x3.3 / x4.4 HP, +23% / +40% / +55% damage for 2 / 3 / 4 players; exact numbers in `crates/core/src/tune.rs`), fixed when combat starts. Enemy block-gains scale x(1+0.5 per extra).
 - A player at 0 HP is **downed** (out of the fight, hand discarded). If the fight is won they return with 1 HP + 15% max HP.
   If all are downed the run ends. Disconnected players: hidden ready=true, take damage as usual but only half.
 - Rewards, shops, events, chests and rest actions are **personal**; every player gets their own. Map path = vote; majority wins,
@@ -55,10 +55,10 @@ Starter: 5 Bite (`bite`, 6 dmg), 4 Tuck (`tuck`, 5 block), 1 Roar (`roar`). Reli
 Archetypes: **Tides** (exclusive group `tide`: `high_tide` / `low_tide`; shifting between them is rewarded), **Frost** (`chill` -> stun, shatter),
 **Shoal** (cards tagged `fish`, 0-cost `herring` tokens; retain, block and balance).
 Starter: 4 Flipper Slap (`flipper_slap`), 4 Blubber (`blubber`), 1 Ebb (`ebb`), 1 Flow (`flow`). Relic `old_buoy`.
-### Hyrax: Pip, of the Thousand Cousins (66 HP). "Technically, an elephant."
-Archetypes: **Colony** (`colony`: cousins that nip a random enemy each turn end; can be sacrificed or huddled for block), **Bask** (`bask`: sun stored turn to turn, spent for burst/energy),
+### Hyrax: Pip, of the Thousand Cousins (70 HP). "Technically, an elephant."
+Archetypes: **Colony** (`colony`: cousins that nip a random enemy each turn end; can be sacrificed or huddled for block), **Bask** (`bask`: sun stored turn to turn; 5+ scorches a foe each turn end; spent for burst/energy),
 **Venom/Tusk** (many cheap hits, `venom`, discard/draw cycling).
-Starter: 5 Nip (`nip`), 5 Scurry (`scurry`), 1 Sentinel Call (`sentinel_call`), 1 Sunpatch (`sunpatch`). Relic `warm_stone`.
+Starter: 4 Nip (`nip`), 4 Scurry (`scurry`), 1 Sentinel Call (`sentinel_call`), 1 Sunpatch (`sunpatch`). Relic `warm_stone`.
 
 ## Run structure
 Blessing (event act 0, "The Tortoise Who Remembers") -> Act 1 **Fernwild** -> Act 2 **Frostbite Shelf** -> Act 3 **Emberpeak** -> Act 4 **The Long Night** (short: rest, shop, elite, final boss).

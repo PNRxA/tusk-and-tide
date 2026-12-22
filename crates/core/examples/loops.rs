@@ -19,18 +19,20 @@ fn main() {
             let mut rng = stream(&format!("{class:?}{lap}"), "evolve");
             let mut deck: Vec<Id> = (0..size).map(|_| cards[rng.random_range(0..cards.len())].clone()).collect();
             let mut own: Vec<Id> = (0..relics).map(|_| shiny[rng.random_range(0..shiny.len())].clone()).collect();
-            let mut top = 0;
+            let mut top: Vec<Id> = vec![];
             for _ in 0..rounds {
                 let (mut d, mut o) = (deck.clone(), own.clone());
                 for _ in 0..rng.random_range(1..3) { let i = rng.random_range(0..size); d[i] = cards[rng.random_range(0..cards.len())].clone(); }
                 if relics > 0 && rng.random_range(0..3) == 0 { let i = rng.random_range(0..relics); o[i] = shiny[rng.random_range(0..shiny.len())].clone(); }
                 if d.iter().any(|x| d.iter().filter(|y| *y == x).count() > 3) || o.iter().any(|x| o.iter().filter(|y| *y == x).count() > 1) { continue; }
                 let n = bot::longest_turn(class, &d, &o, CAP, 3);
-                if n >= top { (top, deck, own) = (n, d, o); }
-                if top >= CAP { break; }
+                if n.len() >= top.len() { (top, deck, own) = (n, d, o); }
+                if top.len() >= CAP { break; }
             }
             deck.sort(); own.sort();
-            println!("{class:?} {lap}: {top} cards in a turn\n   {}\n   {}", deck.join(" "), own.join(" "));
+            let mut plays: std::collections::BTreeMap<&Id, usize> = Default::default();
+            for x in &top { *plays.entry(x).or_default() += 1; }
+            println!("{class:?} {lap}: {} cards in a turn\n   {}\n   {}\n   played {plays:?}", top.len(), deck.join(" "), own.join(" "));
         }
     }); });
 }

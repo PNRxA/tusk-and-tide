@@ -30,9 +30,9 @@
         pool: Hyrax,
         rarity: Starter,
         hooks: [
-            (on: CombatStart, effects: [Apply(status: "bask", amount: N(3), to: Me)]),
+            (on: CombatStart, effects: [Apply(status: "bask", amount: N(3), to: Me), Apply(status: "colony", amount: N(1), to: Me)]),
         ],
-        text: "At the start of each combat, gain 3 Bask.",
+        text: "At the start of each combat, gain 3 Bask and 1 Colony.",
         flavor: "Reserved. There is a cousin on it, or there is about to be.",
         icon: "smooth round orange stone with heat lines",
     ),

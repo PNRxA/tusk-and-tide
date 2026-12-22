@@ -107,6 +107,9 @@ impl Run {
     #[doc(hidden)]
     pub fn party_hp(&self) -> i64 { self.players.iter().map(|p| i64::from(p.hp)).sum::<i64>() / self.players.len().max(1) as i64 }
     /// ((act, tier, encounter), turn) of the current fight.
+    /// Everything about the players, for balance tools.
+    #[doc(hidden)]
+    pub fn state_players(&self) -> &[Player] { &self.players }
     #[doc(hidden)]
     pub fn fight_info(&self) -> Option<((i32, String, String), i32)> {
         match &self.room { Room::Combat(c) => Some(((self.act, format!("{:?}", c.tier), c.encounter.clone()), c.turn)), _ => None }

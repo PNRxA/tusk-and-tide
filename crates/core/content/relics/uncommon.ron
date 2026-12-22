@@ -17,9 +17,9 @@
         pool: Neutral,
         rarity: Uncommon,
         hooks: [
-            (on: Attacked, once_per_turn: true, effects: [Apply(status: "exposed", amount: N(1), to: Source)]),
+            (on: Attacked, once_per_turn: true, effects: [Apply(status: "exposed", amount: N(2), to: Source)]),
         ],
-        text: "The first time each turn you are attacked, apply 1 Exposed to the attacker.",
+        text: "The first time each turn you are attacked, apply 2 Exposed to the attacker.",
         flavor: "Shows you as you are. Worse for some than others.",
         icon: "polished black glass hand mirror",
     ),
@@ -113,9 +113,9 @@
         pool: Neutral,
         rarity: Uncommon,
         hooks: [
-            (on: CardPlayed, when: CardIs(CostAtMost(0)), every: 4, effects: [Energy(amount: N(1), to: Me)]),
+            (on: CardPlayed, when: CardIs(CostAtMost(0)), every: 4, once_per_turn: true, effects: [Energy(amount: N(1), to: Me)]),
         ],
-        text: "Every 4th 0-cost card you play, gain 1 Energy.",
+        text: "Every 4th 0-cost card you play, gain 1 Energy, once per turn.",
         flavor: "Plays the same tune in any wind: hers.",
         icon: "hanging chime of shells and tiny bones",
     ),

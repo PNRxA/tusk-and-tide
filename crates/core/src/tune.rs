@@ -5,10 +5,10 @@ use crate::schema::Tier;
 /// party-wide buffs make each extra player worth more than the last.
 pub fn coop_hp_pct(tier: Tier, n: i32) -> i32 {
     let big = matches!(tier, Tier::Elite | Tier::Boss);
-    match n { ..=1 => 0, 2 => if big { 110 } else { 100 }, 3 => if big { 210 } else { 195 }, _ => if big { 315 } else { 290 } }
+    match n { ..=1 => 0, 2 => if big { 125 } else { 114 }, 3 => if big { 235 } else { 218 }, _ => if big { 350 } else { 322 } }
 }
 /// Extra enemy attack damage in percent, for a party of `n`.
-pub fn coop_damage_pct(n: i32) -> i32 { match n { ..=1 => 0, 2 => 15, 3 => 32, _ => 46 } }
+pub fn coop_damage_pct(n: i32) -> i32 { match n { ..=1 => 0, 2 => 23, 3 => 40, _ => 55 } }
 /// Extra enemy Block per player after the first, in percent.
 pub const COOP_BLOCK_PCT: i32 = 50;
 

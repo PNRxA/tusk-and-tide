@@ -19,7 +19,7 @@ fn main() {
     let ext: i32 = arg(4).and_then(|x| x.parse().ok()).unwrap_or(0);
     let brief = arg(5).is_some();
     let next = std::sync::atomic::AtomicU32::new(0);
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(3));
     let parts: Vec<Stats> = std::thread::scope(|s| {
         let h: Vec<_> = (0..threads).map(|_| s.spawn(|| {
             let mut st = Stats::default();

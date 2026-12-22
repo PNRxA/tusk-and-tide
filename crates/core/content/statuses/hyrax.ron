@@ -3,10 +3,11 @@
   // Resources
   (id: "colony", name: "Colony", kind: Buff,
    hooks: [(on: TurnEnd, effects: [Repeat(times: Stacks, effects: [
-     RawDamage(amount: Add([N(2), StatusOf(Me, "burly_cousins")]), to: RandomFoe)])])],
-   text: "{n} cousins. At the end of your turn each nips a random enemy for 2 damage.", icon: "three tiny hyraxes brown"),
+     RawDamage(amount: Add([N(3), StatusOf(Me, "burly_cousins")]), to: RandomFoe)])])],
+   text: "{n} cousins. At the end of your turn each nips a random enemy for 3 damage.", icon: "three tiny hyraxes brown"),
   (id: "bask", name: "Bask", kind: Buff,
-   text: "{n} stored sunlight. It keeps from turn to turn. Some cards spend it, others reward a hoard.", icon: "smiling sun gold"),
+   hooks: [(on: TurnEnd, when: StatusAtLeast(Me, "bask", 5), effects: [RawDamage(amount: N(4), to: RandomFoe)])],
+   text: "Stored sunlight. At 5 or more, a random enemy takes 4 damage at the end of your turn. Some cards spend it.", icon: "smiling sun gold"),
 
   // Powers
   (id: "burly_cousins", name: "Burly Cousins", kind: Buff,

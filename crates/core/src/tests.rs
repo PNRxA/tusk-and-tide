@@ -426,7 +426,7 @@ fn a_downed_watcher_can_move_an_abandoned_fight_along() {
     // Half damage while away.
     let was = hero(&mut r, 2).hp;
     end(&mut r, 1);
-    assert_eq!(was - hero(&mut r, 2).hp, (11 * 3 / 2) / 2);
+    assert_eq!(was - hero(&mut r, 2).hp, ((10 + 10 * crate::tune::coop_damage_pct(2) / 100) * 3 / 2) / 2);
 }
 
 #[test]

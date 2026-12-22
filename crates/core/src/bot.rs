@@ -39,6 +39,24 @@ fn worth(run: &Run, c: &Card) -> i32 {
     (match d.rarity { Rarity::Rare => 30, Rarity::Uncommon => 22, Rarity::Common => 15, Rarity::Starter => 4, _ => 8 }) + c.up * 6 - if matches!(d.pool, Pool::Curse | Pool::Status) { 60 } else { 0 }
 }
 
+/// Themes a deck can be built around: statuses and tags.
+const THEMES: [&str; 11] = ["fury", "might", "egg", "hatchling", "swell", "chill", "fish", "colony", "bask", "venom", "Discard("];
+fn themes(run: &Run, id: &str) -> Vec<&'static str> {
+    let Some(d) = run.db.cards.get(id) else { return vec![] };
+    let all = format!("{:?}{:?}{:?}", d.effects, d.hooks, d.tags);
+    THEMES.into_iter().filter(|t| all.contains(t)).collect()
+}
+/// How well a card goes with the rest of the deck.
+fn fit(run: &Run, p: &Player, c: &Card) -> i32 {
+    let mine = themes(run, &c.id);
+    if mine.is_empty() { return 4; }
+    let same = |t: &str| p.deck.iter().filter(|x| themes(run, &x.id).contains(&t)).count().min(4) as i32;
+    2 * mine.iter().map(|t| same(t)).max().unwrap_or(0) - 3 * (p.deck.iter().filter(|x| x.id == c.id).count() as i32 - 1).max(0)
+}
+
+/// Draft at random, to compare cards fairly (see the `picks` example).
+fn blind() -> bool { static B: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *B.get_or_init(|| std::env::var_os("TT_BLIND").is_some()) }
+
 /// Answer a pending pick, in or out of combat.
 fn choice(run: &Run, p: &Player, rng: &mut Rand) -> Option<Command> {
     let picks = if let Some(c) = p.choices.front() {
@@ -48,7 +66,9 @@ fn choice(run: &Run, p: &Player, rng: &mut Rand) -> Option<Command> {
         let noise: Vec<i32> = order.iter().map(|_| rng.random_range(0..10)).collect();
         // Best first for gains, worst first for losses.
         let sign = if matches!(c, RunChoice::Remove { .. } | RunChoice::Transform { .. }) { 1 } else { -1 };
-        if !cards.is_empty() { order.sort_by_key(|i| sign * worth(run, &cards[*i]) + noise[*i]); }
+        let blind = blind();
+        if blind && matches!(c, RunChoice::Cards { .. }) { order.sort_by_key(|i| noise[*i]); }
+        else if !cards.is_empty() { order.sort_by_key(|i| sign * (worth(run, &cards[*i]) + fit(run, p, &cards[*i])) + noise[*i]); }
         let n = if matches!(c, RunChoice::Cards { .. }) && p.deck.len() > 26 { min } else { max };
         order.into_iter().take(n as usize).map(|i| i as u32).collect()
     } else {
@@ -109,9 +129,16 @@ fn outside(run: &Run, p: &Player, rng: &mut Rand, careful: bool) -> Command {
 }
 
 /// Tries every play one step ahead and keeps the best. Plays like a decent beginner.
-pub fn greedy(run: &Run, id: PlayerId, rng: &mut Rand) -> Command { think(run, id, 0, rng).1 }
+pub fn greedy(run: &Run, id: PlayerId, rng: &mut Rand) -> Command { think(&lean(run), id, 0, None, rng).1 }
 /// Looks at the best few plays, and what each could be followed by. Plays like someone who has read the cards.
-pub fn planner(run: &Run, id: PlayerId, rng: &mut Rand) -> Command { think(run, id, 2, rng).1 }
+pub fn planner(run: &Run, id: PlayerId, rng: &mut Rand) -> Command { think(&lean(run), id, 2, None, rng).1 }
+
+/// A copy without what fights do not need, as it will be copied a lot.
+fn lean(run: &Run) -> Run {
+    let mut run = run.clone();
+    if matches!(run.room, Room::Combat(_)) { run.map.nodes.clear(); run.map.visited.clear(); run.seen_events.clear(); run.seen_fights.clear(); }
+    run
+}
 
 fn options(run: &Run, id: PlayerId, rng: &mut Rand) -> Option<Vec<Command>> {
     let p = run.pr(id)?;
@@ -145,69 +172,100 @@ fn options(run: &Run, id: PlayerId, rng: &mut Rand) -> Option<Vec<Command>> {
     Some(tries)
 }
 
-/// (value, best command). `depth` = further plays to look ahead.
-fn think(run: &Run, id: PlayerId, depth: usize, rng: &mut Rand) -> (f64, Command) {
+/// (value, best command). `depth` = further plays to look ahead, `known` = what stopping here is worth.
+fn think(run: &Run, id: PlayerId, depth: usize, known: Option<f64>, rng: &mut Rand) -> (f64, Command) {
     let Some(p) = run.pr(id) else { return (0.0, Command::Proceed) };
     let Some(tries) = options(run, id, rng) else {
-        return (score(run, id), choice(run, p, rng).unwrap_or_else(|| if matches!(run.room, Room::Combat(_)) { Command::EndTurn { ready: true } } else { outside(run, p, rng, true) }));
+        return (after_turn(run, id, rng), choice(run, p, rng).unwrap_or_else(|| if matches!(run.room, Room::Combat(_)) { Command::EndTurn { ready: true } } else { outside(run, p, rng, true) }));
     };
     let pending = matches!(&run.room, Room::Combat(c) if c.fighter(id).is_some_and(|f| f.pending.is_some()));
-    let mut seen: Vec<(f64, Command, Run)> = vec![];
+    // What the turn is worth if it ends here, against which every play has to prove itself.
+    let stop = if pending { None } else { Some((known.unwrap_or_else(|| after_turn(run, id, rng)) + 0.1, Command::EndTurn { ready: true })) };
+    let mut seen: Vec<(f64, f64, Command, Run)> = vec![];
     for cmd in tries {
         let mut next = run.clone();
         if next.apply(id, cmd.clone()).is_err() { continue; }
-        seen.push((score(&next, id) + rng.random_range(0.0..0.1), cmd, next));
+        let cost = if matches!(cmd, Command::UsePotion { .. }) { 8.0 } else { 0.0 };
+        let now = after_turn(&next, id, rng) - cost;
+        seen.push((now + to_come(&next, id) + rng.random_range(0.0..0.1), now, cmd, next));
     }
-    let stop = if pending { None } else { Some((score(run, id) + 0.2, Command::EndTurn { ready: true })) };
     seen.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let plays = seen.into_iter().take(if depth > 0 { 4 } else { 1 }).map(|(s, cmd, next)| (if depth > 0 { think(&next, id, depth - 1, rng).0.max(s) } else { s }, cmd));
+    let plays = seen.into_iter().take([1, 3, 4][depth.min(2)]).map(|(s, now, cmd, next)| (if depth > 0 { think(&next, id, depth - 1, Some(now), rng).0 } else { s }, cmd));
     plays.chain(stop).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((0.0, Command::Choose { picks: vec![] }))
 }
 
-fn score(run: &Run, id: PlayerId) -> f64 {
-    let c = match &run.room { Room::Combat(c) => c, Room::Over { victory, .. } => return if *victory { 1e6 } else { -1e6 }, _ => return 1e5 + f64::from(run.pr(id).map_or(0, |p| p.hp)) };
+/// A guess at what the Energy and cards still in hand can add this turn.
+fn to_come(run: &Run, id: PlayerId) -> f64 {
+    let Room::Combat(c) = &run.room else { return 0.0 };
+    let Some(f) = c.fighter(id) else { return 0.0 };
     let look = Look { c, players: &run.players, db: run.db };
+    let mut costs: Vec<i32> = f.hand.iter().filter(|x| look.why_not(f, x).is_none()).map(|x| look.cost(f, x).unwrap_or(0).max(0)).collect();
+    costs.sort_unstable();
+    let (mut left, mut s) = (f.energy, 0.0);
+    for n in costs { if n > left { break; } left -= n; s += 2.0 + 4.0 * f64::from(n); }
+    s
+}
+
+/// Worth of a position: the turn is ended on a copy, so everything that happens at the end of it
+/// (cousins, Venom, Plating, the enemies' answer) counts for exactly what it does.
+fn after_turn(run: &Run, id: PlayerId, rng: &mut Rand) -> f64 {
+    if !matches!(run.room, Room::Combat(_)) { return score(run, id); }
+    let mut next = run.clone();
+    for _ in 0..6 {
+        let asked = matches!(&next.room, Room::Combat(c) if c.fighter(id).is_some_and(|f| f.pending.is_some()));
+        if !asked { break; }
+        let Some(cmd) = next.pr(id).and_then(|p| choice(&next, p, rng)) else { break };
+        if next.apply(id, cmd).is_err() { break; }
+    }
+    if let Room::Combat(c) = &mut next.room {
+        // Team-mates are assumed to be done.
+        for f in &mut c.fighters { if f.player != id { f.pending = None; f.queue.clear(); f.ready = true; } }
+    }
+    let _ = next.apply(id, Command::EndTurn { ready: true });
+    if matches!(next.room, Room::Over { victory: false, .. }) { return score(run, id) - 1000.0; }
+    score(&next, id)
+}
+
+/// Worth of a position at the start of a turn.
+fn score(run: &Run, id: PlayerId) -> f64 {
+    let c = match &run.room { Room::Combat(c) => c, Room::Over { victory, .. } => return if *victory { 1e6 } else { -1e6 }, _ => return 1e5 + 1.6 * f64::from(run.pr(id).map_or(0, |p| p.hp)) };
     let mut s = 0.0;
-    let foes = c.foes();
     let party = f64::from(c.party);
-    let boss = c.tier == Tier::Boss || c.tier == Tier::Elite;
-    for f in &foes {
-        let Some(u) = c.unit(*f) else { continue };
+    let foes: Vec<&Unit> = c.units.iter().filter(|u| u.alive && u.player.is_none()).collect();
+    // Turns the fight should still take: what lasting effects are worth hangs on it.
+    let left = (foes.iter().map(|u| f64::from(u.hp + u.block)).sum::<f64>() / (15.0 * party)).clamp(1.0, 8.0);
+    for u in &foes {
         s -= (f64::from(u.hp) + 0.9 * f64::from(u.block)) / party.sqrt() + 14.0;
         let v = f64::from(u.status("venom"));
-        s += (v * (v + 1.0) / 2.0).min(v * 5.0).min(f64::from(u.hp)) * 0.8;
+        s += (v * (v + 1.0) / 2.0).min(v * left).min(f64::from(u.hp)) * 0.85;
         s += f64::from(u.status("exposed").min(3)) * 3.0 + f64::from(u.status("weary").min(3)) * 3.0 + f64::from(u.status("chill")) * 2.0 + f64::from(u.status("stunned").min(1)) * 14.0;
-        s += f64::from(u.status("burning")) * 1.4 - f64::from(u.status("might")) * 4.0;
+        s += f64::from(u.status("burning")) * 1.4 - f64::from(u.status("might")) * 1.5 * left;
         s -= f64::from(u.status("dodge")) * 8.0 + f64::from(u.status("intangible")) * 8.0 + f64::from(u.status("ward")) * 3.0;
     }
-    let Some(f) = c.fighter(id) else { return s };
     for x in &c.fighters {
         let Some(u) = c.unit(x.unit) else { continue };
         let w = if x.player == id { 1.0 } else { 0.5 };
-        if !u.alive { s -= 80.0 * w; continue; }
-        let mut incoming = 0;
-        for e in &foes { if let Some(e) = c.unit(*e) && look.can_act(e.id) && let Some((n, t)) = look.threat(e, Some(x.unit)) { incoming += n * t; } }
-        let through = (incoming - u.block - u.status("plating")).max(0);
-        let hp = f64::from(u.hp - through);
-        s += w * (1.6 * hp + if hp <= 0.0 { -200.0 } else { 0.0 });
-        s += w * 0.1 * f64::from(u.block.min(incoming));
+        if !u.alive { s -= 280.0 * w; continue; }
+        s += w * 1.6 * f64::from(u.hp) + w * 0.4 * f64::from(u.block);
         for st in &u.statuses {
             let n = f64::from(st.n);
             s += w * match st.id.as_str() {
-                "might" | "hide" => n * if boss { 6.0 } else { 3.5 }, "colony" => n * 5.0, "bask" => n * 1.3, "fury" => n * 1.1, "swell" => n * 1.2, "thorns" => n * 2.5, "dodge" => n * 5.0, "intangible" => n * 15.0,
-                "next_energy" => n * 4.0, "next_draw" => n * 2.5, "next_block" => n * 0.6, "regen" => n * 2.0, "plating" => n * 3.0, "ward" => n * 3.0, "bloodrush" => n * 0.5,
-                "exposed" | "brittle" | "weary" => -3.0 * n, "venom" => -3.0 * n, "burning" => -1.5 * n, "chill" => -1.5 * n,
-                _ => match run.db.statuses.get(&st.id).map(|d| (d.kind, d.decay)) { Some((StatusKind::Buff, Decay::None)) => (if boss { 12.0 } else { 6.0 }) + n.min(5.0), Some((StatusKind::Debuff, _)) => -4.0, _ => 1.0 },
+                "might" => n * 2.2 * left, "hide" => n * 1.5 * left, "colony" => n * f64::from(2 + u.status("burly_cousins")) * left * 0.9,
+                "bask" => n * 1.6, "fury" => n * 1.1, "swell" => n * 1.2, "thorns" => n * 1.2 * left, "dodge" => n * 7.0, "intangible" => n * 15.0,
+                "next_energy" => n * 4.0, "next_draw" => n * 2.5, "next_block" => n * 0.8, "regen" => n * 2.0, "plating" => n * 1.1 * left, "ward" => n * 3.0,
+                "exposed" | "brittle" | "weary" => -3.0 * n, "venom" => -0.8 * n * (n + 1.0), "burning" => -1.5 * n, "chill" => -1.5 * n,
+                _ => match run.db.statuses.get(&st.id).map(|d| (d.kind, d.decay)) { Some((StatusKind::Buff, Decay::None)) => 2.4 * left + n.min(5.0), Some((StatusKind::Debuff, _)) => -4.0, _ => 1.0 },
             };
         }
     }
-    s + f64::from(f.energy) * 0.9 + f.hand.len() as f64 * 0.7
+    let Some(f) = c.fighter(id) else { return s };
+    s + f64::from(f.energy) * 4.0 + f.hand.len() as f64 * 1.5
 }
 
 /// How many cards one player gets to play in a turn with this deck against a foe that never dies,
-/// up to `cap`. Tries a few times, always playing the cheapest card it can. Finds endless combos.
-pub fn longest_turn(class: Class, deck: &[Id], relics: &[Id], cap: usize, tries: u64) -> usize {
-    let mut best = 0;
+/// up to `cap`: the cards of its longest turn. Tries a few times, always playing the cheapest card it can. Finds endless combos.
+pub fn longest_turn(class: Class, deck: &[Id], relics: &[Id], cap: usize, tries: u64) -> Vec<Id> {
+    let mut best = vec![];
     for t in 0..tries {
         let seed = format!("loop{t}");
         let mut rng = stream(&seed, "bot");
@@ -215,15 +273,16 @@ pub fn longest_turn(class: Class, deck: &[Id], relics: &[Id], cap: usize, tries:
         run.add_player(1, "Bot", class);
         let cards: Vec<Card> = deck.iter().map(|id| run.new_card(id, 1)).collect();
         let p = &mut run.players[0];
-        (p.deck, p.max_hp, p.hp) = (cards, 9999, 9999);
+        (p.deck, p.hp) = (cards, p.max_hp);
         p.relics.extend(relics.iter().map(|id| Relic { id: id.clone(), hooks: vec![] }));
         run.fight(run.db.encounters.values().find(|e| e.tier == Tier::Boss).map(|e| e.id.clone()));
-        let mut plays = 0;
+        let mut plays: Vec<Id> = vec![];
         let mut turn = 1;
         for _ in 0..cap * 4 {
             let Room::Combat(c) = &mut run.room else { break };
             for u in &mut c.units { if u.player.is_none() { u.max_hp = 90_000; u.hp = 90_000; } }
-            if c.turn != turn { turn = c.turn; plays = 0; if turn > 4 { break; } }
+            if c.turn != turn { turn = c.turn; plays.clear(); if turn > 4 { break; } }
+            let Room::Combat(c) = &run.room else { break };
             let look = Look { c, players: &run.players, db: run.db };
             let Some(f) = c.fighter(1) else { break };
             let cmd = if f.pending.is_some() { choice(&run, &run.players[0], &mut rng).unwrap_or(Command::Proceed) }
@@ -234,9 +293,9 @@ pub fn longest_turn(class: Class, deck: &[Id], relics: &[Id], cap: usize, tries:
                     Command::PlayCard { card: x.uid, target: targets.first().copied() }
                 })
             };
-            let play = matches!(cmd, Command::PlayCard { .. });
-            if run.apply(1, cmd).is_ok() && play { plays += 1; best = best.max(plays); }
-            if plays >= cap { return cap; }
+            let card = match &cmd { Command::PlayCard { card, .. } => f.card(*card).map(|x| x.id.clone()), _ => None };
+            if run.apply(1, cmd).is_ok() && let Some(card) = card { plays.push(card); if plays.len() > best.len() { best.clone_from(&plays); } }
+            if plays.len() >= cap { return plays; }
         }
     }
     best
