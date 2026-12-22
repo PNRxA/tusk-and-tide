@@ -191,7 +191,7 @@
             (id: "stoke", name: "Stoke the Core", intent: AttackBuff, effects: [Damage(amount: N(12)), Apply(status: "core_heat", amount: Add([N(15), Mul(CountOf(AllFoes), 7)]), to: Me)]),
             (id: "stomp", name: "Stomp", intent: Attack, effects: [Damage(amount: N(22))]),
             (id: "stoke_more", name: "Stoke Higher", intent: DefendBuff, effects: [Block(amount: N(18)), Apply(status: "core_heat", amount: Add([N(15), Mul(CountOf(AllFoes), 7)]), to: Me)]),
-            (id: "meltdown", name: "Meltdown", intent: Attack, effects: [RawDamage(amount: StatusOf(Me, "core_heat"), to: AllFoes), Remove(status: "core_heat", to: Me)]),
+            (id: "meltdown", name: "Meltdown", intent: Attack, effects: [Damage(amount: StatusOf(Me, "core_heat")), Remove(status: "core_heat", to: Me)]),
         ],
         ai: Cycle(["stoke", "stomp", "stoke_more", "meltdown"]),
         lore: "Built to hold the mountain shut. Nobody told it which side.",

@@ -1,0 +1,74 @@
+[
+    // Events that need company.
+    (
+        id: "rope_bridge",
+        name: "Someone Has to Hold the Rope",
+        acts: [1, 2, 3],
+        requires: Party(2),
+        art: "cave frayed rope bridge over a dark gorge, one figure holding the rope",
+        pages: [
+            (id: "start", text: "The bridge is mostly a suggestion. If somebody stands on this side and takes the weight of the rope, everybody else can cross, and there is something shining on the far ledge. You all look at the rope. Then you all look at each other.", options: [
+                (label: "Hold the rope", hint: "Lose 10 HP. Every player gains 45 Gold.", requires: HpAtLeast(11), effects: [Hp(-10), Party([Gold(45)])], result: "It takes the skin off, and you do not say so until everyone is over. They knew. They bring you back your share, and rather more than your share of the credit."),
+                (label: "Cross, and shout encouragement", hint: "Upgrade a random card.", effects: [UpgradeRandom(1)], result: "\"You are doing so well!\" you call from the middle, with your eyes shut."),
+                (label: "Cross, and grab the shiny thing for yourself", hint: "Gain a random relic. Every player loses 5 HP.", effects: [RandomRelic(None), Party([Hp(-5)])], result: "The ledge goes. The bridge nearly goes. Nobody says anything at supper, and they do it very loudly."),
+            ]),
+        ],
+    ),
+    (
+        id: "campfire_stories",
+        name: "Everyone Tells One",
+        acts: [1, 2, 3],
+        requires: Party(2),
+        art: "night three companions around a campfire telling stories, long shadows",
+        pages: [
+            (id: "start", text: "The wood is damp, the night is long and nobody can sleep with that thing in the sky. \"Everyone tells one,\" someone says. \"A true one.\" The fire settles down to listen.", options: [
+                (label: "Tell the funny one", hint: "Every player heals 8 HP.", effects: [Party([Hp(8)])], result: "You have told it before. You do the voices. It is worth it for the bit where somebody laughs soup out of their nose."),
+                (label: "Tell the one you never tell", hint: "Remove a card from your deck. Every player gains 2 max HP.", effects: [RemoveCards(1), Party([MaxHp(2)])], result: "Nobody says anything for a while. Then someone moves over until your shoulders touch, and stays there."),
+                (label: "Tell the frightening one", hint: "Choose a card. Every player gains 25 Gold and loses 3 HP.", effects: [CardReward(), Party([Gold(25), Hp(-3)])], result: "\"And the paw,\" you whisper, \"was *already inside the burrow*.\" The screams wake a dragonfly. In the scramble a purse is found."),
+            ]),
+        ],
+    ),
+    (
+        id: "vault_of_hands",
+        name: "The Door With Several Handprints",
+        acts: [1, 2, 3],
+        requires: Party(2),
+        art: "cave huge stone door carved with a claw print, a flipper print and a tiny paw print glowing",
+        pages: [
+            (id: "start", text: "The door has a claw print, a flipper print and a very small paw print pressed into the stone. Someone built this for exactly the kind of company that you are in. Above it is carved: GIVE, AND THE OTHERS GET.", options: [
+                (label: "Give blood", hint: "Lose 14 HP. Every player gains a random common relic.", requires: HpAtLeast(15), effects: [Hp(-14), Party([RandomRelic(Common)])], result: "The door drinks, and is satisfied, and opens a drawer for each of you. It opens yours last. It calls you \"generous\", in a voice like a hill."),
+                (label: "Give gold", hint: "Lose 90 Gold. Every player upgrades 2 random cards.", requires: GoldAtLeast(90), effects: [Gold(-90), Party([UpgradeRandom(2)])], result: "The coins go in one at a time. With each one, somebody behind you says \"oh!\""),
+                (label: "Give nothing, but push hard", hint: "Upgrade a random card. Add a Guilt to your deck.", effects: [UpgradeRandom(1), AddCard("guilt")], result: "It opens a crack. You get your arm in. Everybody watches you do it."),
+                (label: "Hold somebody's coat", hint: "Heal 6 HP.", effects: [Hp(6)], result: "It is a job. Somebody has to do it."),
+            ]),
+        ],
+    ),
+    (
+        id: "one_umbrella",
+        name: "One Umbrella",
+        acts: [1, 2, 3],
+        requires: Party(2),
+        art: "swamp heavy rain at night with friends squeezed under one giant leaf",
+        pages: [
+            (id: "start", text: "It is raining frogs. They are small and apologetic, but there are a great many of them. You have one leaf between you, and it is a leaf for one.", options: [
+                (label: "Give it to the others", hint: "Lose 6 HP. Every player heals 10 HP and gains a random potion.", effects: [Hp(-6), Party([Hp(10), RandomPotion])], result: "You are hit by some forty frogs. By the end you have been introduced to most of them. They have a cousin who does bottles."),
+                (label: "Everyone squeezes in", hint: "Every player heals 5 HP.", effects: [Party([Hp(5)])], result: "It does not work at all. Everybody is soaked, everybody is squashed, and later on everybody will say it was their favourite night."),
+                (label: "Catch the frogs", hint: "Gain a random relic. Lose 6 HP.", effects: [Hp(-6), RandomRelic(None)], result: "One of them was carrying something. It seems relieved to be asked."),
+            ]),
+        ],
+    ),
+    (
+        id: "three_way_oath",
+        name: "An Oath, With Snacks",
+        acts: [2, 3],
+        requires: Party(2),
+        art: "sunset three companions holding a claw a flipper and a paw together over a flat stone",
+        pages: [
+            (id: "start", text: "There is a flat stone at the top of the pass where people swear things. It has seen treaties, weddings and one extremely serious pact about a sandwich. Somebody puts a hand on it. It gets quiet, in the way it gets before you say something you mean.", options: [
+                (label: "Swear it", hint: "Lose 8 max HP. Gain a Three-Way Pact.", effects: [MaxHp(-8), Relic("three_way_pact")], result: "The stone is warm for a moment. There is wax on the contract, and none of you brought any wax."),
+                (label: "Swear to be the one in front", hint: "Lose 15% of your max HP. Every player gains 4 max HP.", requires: HpAtLeast(20), effects: [HpPct(-15), Party([MaxHp(4)])], result: "\"You are always in front,\" somebody says. \"Your stride is stupid.\" But they are gripping your hand quite hard."),
+                (label: "Swear about the sandwich", hint: "Heal 12 HP. Every player gains 20 Gold.", effects: [Hp(12), Party([Gold(20)])], result: "It is a good sandwich. It is divided with terrible, trembling precision. Under the last crust there is some change."),
+            ]),
+        ],
+    ),
+]

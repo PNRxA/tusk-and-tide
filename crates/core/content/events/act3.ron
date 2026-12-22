@@ -1,0 +1,158 @@
+[
+    // Act 3: Emberpeak.
+    (
+        id: "exhibition_match",
+        name: "Exhibition Match",
+        acts: [3],
+        art: "volcano round arena of black rock with banners and a roaring crowd of lizards",
+        pages: [
+            (id: "start", text: "The arena is carved into the side of the volcano, and it is sold out. \"Challenger's fallen ill!\" says a newt with a clipboard. \"Well, fallen in. Can you fight, or can you at least fall over convincingly?\"", options: [
+                (label: "Fight properly", hint: "Fight a Pachy Monk and a Basalt Hound. Win 100 Gold and an upgraded card.", effects: [Fight(encounter: "ev_arena", rewards: [Gold(100), CardReward(upgraded: true)])], result: "The gate goes up. The hound is wearing a little cape."),
+                (label: "Fall over convincingly", hint: "Lose 10 HP. Gain 80 Gold.", requires: HpAtLeast(11), effects: [Hp(-10), Gold(80)], result: "You are magnificent. You die for eleven minutes. Someone throws a rose, and someone throws the vase."),
+                (label: "Sell roasted nuts", hint: "Gain 45 Gold. Heal 8 HP.", effects: [Gold(45), Hp(8)], result: "You eat more than you sell, but nobody else in here has made a profit since spring."),
+            ]),
+        ],
+    ),
+    (
+        id: "two_chests",
+        name: "The Second Chest on the Left",
+        acts: [3],
+        art: "cave two identical treasure chests side by side in a glowing lava cave",
+        pages: [
+            (id: "start", text: "Two chests, side by side. They are identical in every way, except that the one on the left is breathing. When you look at it, it stops. When you look away, someone whispers, \"Pick me.\"", options: [
+                (label: "Open the right-hand chest", hint: "Gain 70 Gold.", effects: [Gold(70)], result: "Money, in a box, with no teeth. How quickly we take things for granted."),
+                (label: "Open the left-hand chest", hint: "Fight a Molten Mimic. Win a random rare relic.", effects: [Fight(encounter: "ev_mimic", rewards: [RandomRelic(Rare)])], result: "\"Yay,\" says the chest."),
+                (label: "Feed the left-hand chest", hint: "Remove a card. Gain a random potion.", effects: [RemoveCards(1), RandomPotion], result: "It chews thoughtfully and then coughs up something it had been saving. You part as friends, at arm's length."),
+            ]),
+        ],
+    ),
+    (
+        id: "witch_cottage",
+        name: "The Witch Is In",
+        acts: [3],
+        art: "volcano crooked hut on stilts over a lava lake, green smoke, cauldron light in window",
+        pages: [
+            (id: "start", text: "The sign on the door says NO SALESMEN, NO HEROES. Below that, in fresh paint: UNLESS YOU HAVE BROUGHT THE THING. \"Well?\" says a voice like a drawer of knives. \"Have you brought the thing?\"", options: [
+                (label: "\"What thing would you like?\"", hint: "Ask about her prices.", effects: [Page("prices")], result: ""),
+                (label: "\"I am the thing.\"", hint: "Fight the Ash Witch. Win a random rare relic and 80 Gold.", requires: HpAtLeast(40), effects: [Fight(encounter: "ev_witch_pact", rewards: [RandomRelic(Rare), Gold(80)])], result: "\"Oh, *good*,\" says the witch, and rolls up a sleeve."),
+                (label: "Post a coin through the letterbox and run", hint: "Lose 20 Gold. Upgrade a random card.", requires: GoldAtLeast(20), effects: [Gold(-20), UpgradeRandom(1)], result: "A curse chases you down the path, realises that you paid, and turns into a small helpful spell in mid-air."),
+            ]),
+            (id: "prices", text: "The door opens the width of one yellow eye. \"I will have your health, your temper or your future,\" says the witch. \"I am out of jars, so only the one. You can have something off the shelf for it.\"", options: [
+                (label: "Your health", hint: "Lose 10 max HP. Gain a random rare relic.", effects: [MaxHp(-10), RandomRelic(Rare)], result: "She has it out of you before you finish nodding. It is smaller than you expected, and pink."),
+                (label: "Your temper", hint: "Transform 3 cards.", effects: [TransformCards(3)], result: "You had not known how much of you was made of it. You say \"thank you\", and mean it, and are appalled."),
+                (label: "Your future", hint: "Upgrade 3 cards. Add an Extinction Omen to your deck.", effects: [UpgradeCards(3), AddCard("extinction_omen")], result: "She holds it up to the light. \"Hm,\" she says, and gives you a bit extra."),
+                (label: "\"Do you take cash?\"", hint: "Lose 120 Gold. Gain a random uncommon relic.", requires: GoldAtLeast(120), effects: [Gold(-120), RandomRelic(Uncommon)], result: "\"Nobody ever *asks*,\" says the witch, quite moved."),
+            ]),
+        ],
+    ),
+    (
+        id: "ant_loan",
+        name: "The First Bank of the Colony",
+        acts: [3],
+        art: "cave fire ants queueing at a stone bank counter lit by lava, tiny vault",
+        pages: [
+            (id: "start", text: "Four million ants cannot be wrong, says the sign, and they would like to lend you some money. The manager has six pens and uses all of them. \"Sign here. And here. And here, here, here and here.\"", options: [
+                (label: "Take out a loan", hint: "Gain 180 Gold. Then discuss repayment.", effects: [Gold(180), Page("terms")], result: ""),
+                (label: "Open a savings account", hint: "Lose 50 Gold. Gain 8 max HP.", requires: GoldAtLeast(50), effects: [Gold(-50), MaxHp(8)], result: "The interest is paid in kindness. You did not think you would like that as much as you do."),
+                (label: "Ask for a job", hint: "Lose 12 HP. Gain 90 Gold.", requires: HpAtLeast(13), effects: [Hp(-12), Gold(90)], result: "You carry leaves for one shift. The leaves are on fire. By the end of it you have a nickname and a pension."),
+            ]),
+            (id: "terms", text: "\"Now,\" says the manager, once the bag is in your hands. \"Repayment. It can be a little every night, or it can be tonight, in full, with colleagues present.\" There is a sound of a great many feet being placed carefully.", options: [
+                (label: "A little every night", hint: "Add a Greed and a Guilt to your deck.", effects: [AddCard("greed"), AddCard("guilt")], result: "\"A pleasure,\" says the manager, and gives you a calendar. Every day on it is circled."),
+                (label: "Default", hint: "Fight three Fire Ant Soldiers. Win an upgraded card.", effects: [Fight(encounter: "ev_ant_debt", rewards: [CardReward(upgraded: true)])], result: "Six pens go down, very neatly, in a row."),
+                (label: "Give half of it back", hint: "Lose 110 Gold.", requires: GoldAtLeast(110), effects: [Gold(-110)], result: "The manager weeps a little. It is the fastest anyone has ever understood banking."),
+            ]),
+        ],
+    ),
+    (
+        id: "brothers_cave",
+        name: "Scratches on the Wall",
+        acts: [3],
+        art: "cave claw drawings on cave wall of two small dinosaurs under a big star",
+        pages: [
+            (id: "start", text: "It is a small cave, for something so large to have grown up in. There are two sets of claw marks up the wall, measuring height, side by side. One set stops. The other goes on up, and across the ceiling, and does not look like measuring any more.", options: [
+                (label: "Add your own mark at the bottom", hint: "Gain 7 max HP.", effects: [MaxHp(7)], result: "You scratch it in under the two of them. There is a gap at that height, as though it had been left."),
+                (label: "Take the scale stuck in the wall", hint: "Gain A Brother's Scale. Add a Dread to your deck.", effects: [Relic("brothers_scale"), AddCard("dread")], result: "It is black, and under the black it is green. It is still very slightly warm."),
+                (label: "Finish the drawing", hint: "Rexa only. Upgrade 3 cards.", requires: IsClass(Dino), effects: [UpgradeCards(3)], result: "Rexa draws for a long time with her small, careful arms. When she has done, there are two of them again, and the star is only a star."),
+                (label: "Leave it as it is", hint: "Heal 12 HP.", effects: [Hp(12)], result: "You sit with it a while. Some rooms only want someone to sit in them."),
+            ]),
+        ],
+    ),
+    (
+        id: "hot_spring",
+        name: "The Good Hot Spring",
+        acts: [3],
+        art: "volcano steaming turquoise pool among black rocks with towels and sleepy lizards",
+        pages: [
+            (id: "start", text: "Of the mountain's nine hundred hot springs, eight hundred and ninety-nine will kill you. A lizard with a towel on its head waves you over to this one. \"House rules,\" it says. \"No splashing, no prophecies.\"", options: [
+                (label: "Get in", hint: "Heal 30% of your max HP.", effects: [HpPct(30)], result: "You make a noise that you have not made since the egg."),
+                (label: "Get in and do not get out", hint: "Heal to full. Lose 7 max HP.", effects: [MaxHp(-7), HpPct(100)], result: "You come out wrinkled, boneless and at peace with everybody. Some of you has dissolved. You decide it was the bad bit."),
+                (label: "Borrow a towel, permanently", hint: "Gain a random common relic. Add an Itch to your deck.", effects: [RandomRelic(Common), AddCard("itch")], result: "There was something folded up in it. There were also several things living in it."),
+            ]),
+        ],
+    ),
+    (
+        id: "silent_monastery",
+        name: "The Monastery of the One Headbutt",
+        acts: [3],
+        art: "volcano stone monastery on a cliff with a huge cracked bronze bell and dome-headed monks",
+        pages: [
+            (id: "start", text: "The monks do not speak. They ring the bell at dawn, with their heads, and spend the day recovering. An acolyte hands you a slate. It says: WHAT WOULD YOU LIKE TO PUT DOWN?", options: [
+                (label: "Everything", hint: "Remove 2 cards from your deck. Lose 5 max HP.", effects: [MaxHp(-5), RemoveCards(2)], result: "It takes all day. The acolyte carries the things away one at a time, with great respect, and drops them into the volcano."),
+                (label: "My guard", hint: "Lose 14 HP. Upgrade 2 cards.", requires: HpAtLeast(15), effects: [Hp(-14), UpgradeCards(2)], result: "The abbot demonstrates the One Headbutt. You learn a great deal about it, all at once."),
+                (label: "Ring the bell", hint: "50%: gain a random uncommon relic. 50%: lose 8 HP and add a Clumsy to your deck.", effects: [Roll([(1, "It rings true. High up in the tower, something that has been stuck for a century comes loose and falls into your arms.", [RandomRelic(Uncommon)]), (1, "You ring as well. You go on ringing after the bell stops.", [Hp(-8), AddCard("clumsy")])])], result: "The acolyte wipes the slate and writes: SAME TIME TOMORROW?"),
+            ]),
+        ],
+    ),
+    (
+        id: "ember_smith",
+        name: "The Smith Who Works in the Heart",
+        acts: [3],
+        art: "volcano huge salamander blacksmith at an anvil in front of a river of lava",
+        pages: [
+            (id: "start", text: "\"Hold this,\" says the salamander, and hands you something white-hot. She did not notice that you are not a salamander. She has not looked up. \"What needs doing?\"", options: [
+                (label: "\"Just the one thing. Quickly.\"", hint: "Lose 8 HP. Upgrade 2 cards.", requires: HpAtLeast(9), effects: [Hp(-8), UpgradeCards(2)], result: "She does two things. \"Buy one, get one,\" she says, and only then sees your hands."),
+                (label: "\"Make me another of these.\"", hint: "Lose 60 Gold. Duplicate a card in your deck.", requires: GoldAtLeast(60), effects: [Gold(-60), DuplicateCard], result: "She cannot tell which was the first one either. She says that is how you know it worked."),
+                (label: "\"Melt it all down.\"", hint: "Transform 2 cards. Upgrade 2 random cards. Lose 5 max HP.", effects: [MaxHp(-5), TransformCards(2), UpgradeRandom(2)], result: "You stand a bit too close to the crucible, and the crucible takes a bit of you to be going on with."),
+            ]),
+        ],
+    ),
+    (
+        id: "glass_garden",
+        name: "The Glass Garden",
+        acts: [3],
+        art: "volcano garden of black obsidian flowers glittering in red light",
+        pages: [
+            (id: "start", text: "Where the lava met the rain, it flowered. There are obsidian roses here, and obsidian ferns, and an obsidian bee about to land. Everything has an edge. The gardener has a great many small bandages, and beams at you.", options: [
+                (label: "Pick a rose", hint: "Lose 7 HP. Choose a rare card.", requires: HpAtLeast(8), effects: [Hp(-7), CardReward(rarity: Rare)], result: "You hardly feel it. That is how you know it is a good one."),
+                (label: "Do some weeding", hint: "Remove a card from your deck. Lose 5 HP.", requires: HpAtLeast(6), effects: [Hp(-5), RemoveCards(1)], result: "The weeds are also glass, and also beautiful. You learn that a weed is only a matter of opinion and a trowel."),
+                (label: "Free the bee", hint: "Heal 15 HP.", effects: [Hp(15)], result: "You breathe on it, and go on breathing. It takes a while. It lands, at last, on you."),
+            ]),
+        ],
+    ),
+    (
+        id: "star_crater",
+        name: "Where a Bit Came Down",
+        acts: [3],
+        art: "night small smoking crater with a tiny glowing star huddled in the middle",
+        pages: [
+            (id: "start", text: "It is a very small star, sitting in a very small crater, with its points pulled in. The big one hangs over the summit and does not seem to have noticed. \"I fell off,\" says the star. \"Are we there yet?\"", options: [
+                (label: "Offer to carry it", hint: "Gain a Borrowed Star.", requires: HpAtLeast(20), effects: [Relic("borrowed_star")], result: "It weighs nothing, and hums. It would like to be home by a certain hour. It is not clear on which hour, or what happens after it."),
+                (label: "Ask it about the big one", hint: "Upgrade 2 random cards. Add an Extinction Omen to your deck.", effects: [UpgradeRandom(2), AddCard("extinction_omen")], result: "It tells you. You wish that it had not told you in so much detail, or with such pride."),
+                (label: "Tuck it in and wait with it", hint: "Lose 30 Gold. Heal 20 HP.", requires: GoldAtLeast(30), effects: [Gold(-30), Hp(20)], result: "You tell it the one about the snail. Toward dawn it goes out, all at once, like someone falling asleep in the middle of a word."),
+            ]),
+        ],
+    ),
+    (
+        id: "toll_bridge",
+        name: "The Bridge That Charges",
+        acts: [3],
+        art: "volcano grumpy stone bridge with a carved face over a lava river",
+        pages: [
+            (id: "start", text: "\"Toll,\" says the bridge. It is not a troll. It does not have a troll. It is the bridge that would like the money. \"I hold up everyone,\" it says, \"and who holds me up?\"", options: [
+                (label: "Pay the toll", hint: "Lose 75 Gold. Gain a random uncommon relic from lost property.", requires: GoldAtLeast(75), effects: [Gold(-75), RandomRelic(Uncommon)], result: "\"Exact change,\" says the bridge, softly, and opens a small door in its side that it has not opened in years."),
+                (label: "Hold it up for a while", hint: "Lose 13 HP. Gain 6 max HP.", requires: HpAtLeast(14), effects: [Hp(-13), MaxHp(6)], result: "You get underneath and push. Nothing about it helps, structurally. The bridge does not stop talking about it for the rest of its life."),
+                (label: "Jump", hint: "50%: nothing happens. 50%: lose 16 HP.", effects: [Roll([(1, "You clear it by a tail.", []), (1, "You clear most of it.", [Hp(-16)])])], result: "\"That,\" says the bridge, \"is why there is a bridge.\""),
+            ]),
+        ],
+    ),
+]

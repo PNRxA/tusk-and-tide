@@ -1,0 +1,48 @@
+[
+    // Events that can turn up in any act.
+    (
+        id: "mask_seller",
+        name: "The Mask Seller",
+        acts: [1, 2, 3],
+        art: "sunset hooded peddler with a cart of painted masks all smiling",
+        pages: [
+            (id: "start", text: "The peddler has forty masks and no face to speak of. \"Try one,\" says the peddler, or possibly one of the masks. \"No charge. We only ask that you are careful when you take it off. If you take it off.\"", options: [
+                (label: "Try the smiling one", hint: "Gain the Smiling Mask. Lose 5 max HP.", effects: [MaxHp(-5), Relic("smiling_mask")], result: "It fits. It fits so well that you have to check, twice, that you are not the one who is smiling."),
+                (label: "Try the one that looks like you", hint: "Transform a card. Upgrade a random card.", effects: [TransformCards(1), UpgradeRandom(1)], result: "You take it off again and hand it back. You are fairly sure that you handed back the mask."),
+                (label: "Sell the peddler your frown", hint: "Gain 55 Gold. Add a Doubt to your deck.", effects: [Gold(55), AddCard("doubt")], result: "It goes on the cart between a scowl and a wince. You spend the evening unable to disapprove of anything, including yourself."),
+                (label: "Make your excuses", hint: "Nothing happens.", result: "Forty masks turn to watch you go. All of them look pleased for you."),
+            ]),
+        ],
+    ),
+    (
+        id: "tortoise_again",
+        name: "The Tortoise, Further Up",
+        acts: [2, 3],
+        art: "plain ancient tortoise with a garden on its shell, already ahead on the path",
+        pages: [
+            (id: "start", text: "It is the tortoise. It is ahead of you. It is eating a flower with every sign of having been here all day. \"I do not hurry,\" it says. \"I just remember being here already. You look tired. You did at this point.\"", options: [
+                (label: "\"Do I make it?\"", hint: "It thinks about how to put this.", effects: [Page("answer")], result: ""),
+                (label: "Rest against its shell", hint: "Heal 25% of your max HP.", effects: [HpPct(25)], result: "It has a heartbeat about once an hour. You hear two."),
+                (label: "Weed the garden on its back", hint: "Lose 7 HP. Upgrade a card.", requires: HpAtLeast(8), effects: [Hp(-7), UpgradeCards(1)], result: "It is steep and there are bees. \"To the left,\" says the tortoise, for an hour and a half. \"Ah. Yes. There.\""),
+            ]),
+            (id: "answer", text: "\"One of you does,\" the tortoise says. \"I forget which one of you it was. There have been so many of you, and you all have such good faces.\" It pushes something toward you with its beak. \"You dropped this. Will drop this.\"", options: [
+                (label: "Take it", hint: "Gain A Remembered Thing. Add a Dread to your deck.", effects: [Relic("tortoise_scale"), AddCard("dread")], result: "You do remember it, now that it is in your hand. You remember dropping it, too, and what was coming."),
+                (label: "Leave it for the next one", hint: "Gain 5 max HP. Remove a card from your deck.", effects: [MaxHp(5), RemoveCards(1)], result: "\"Now that,\" says the tortoise, very slowly, \"is new.\""),
+            ]),
+        ],
+    ),
+    (
+        id: "weather_vendor",
+        name: "Assorted Weather",
+        acts: [1, 2, 3],
+        art: "sky market stall hung with jars, each holding a tiny storm, sun or snow cloud",
+        pages: [
+            (id: "start", text: "The stall is hung with jars. There is a different sky in each of them, and every one of them is annoyed about it. \"All fresh,\" says the stallholder, who is wearing a coat, a sunhat and one snowshoe.", options: [
+                (label: "An hour of nice sunshine", hint: "Lose 35 Gold. Heal 30% of your max HP.", requires: GoldAtLeast(35), effects: [Gold(-35), HpPct(30)], result: "You sit in it. It moves along with you, politely, until teatime."),
+                (label: "A bit of everything", hint: "Lose 55 Gold. Gain 3 random potions.", requires: GoldAtLeast(55), effects: [Gold(-55), RandomPotion, RandomPotion, RandomPotion], result: "\"Do not let them talk to each other,\" the stallholder says, holding on to the hat."),
+                (label: "Shoplift a thunderhead", hint: "Gain a random common relic. Lose 9 HP.", requires: HpAtLeast(10), effects: [Hp(-9), RandomRelic(Common)], result: "You find out why it was at the back. You also find what was stuck to it."),
+                (label: "Just browsing", hint: "Nothing happens.", result: "\"Everyone is just browsing,\" sighs the stallholder, \"until it rains.\""),
+            ]),
+        ],
+    ),
+]

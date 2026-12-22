@@ -1,0 +1,167 @@
+[
+    // Act 2: Frostbite Shelf.
+    (
+        id: "osric_vigil",
+        name: "The Knight in the Ice",
+        acts: [2],
+        art: "ice armoured seal knight frozen upright inside a wall of blue ice, sword raised",
+        pages: [
+            (id: "start", text: "A knight stands inside the ice with his sword raised and his eyes open. The plaque says SIR OSRIC OF THE FLOE, HE HELD. It does not say what he held, or whether he has stopped.", options: [
+                (label: "Salute", hint: "Marlow only. Gain 6 max HP and upgrade 2 cards.", requires: IsClass(Seal), effects: [MaxHp(6), UpgradeCards(2)], result: "Marlow holds the salute until his flipper shakes. Just before he drops it, so does Osric."),
+                (label: "Read the small print on the plaque", hint: "Look closer.", effects: [Page("plaque")], result: ""),
+                (label: "Chip him out", hint: "Fight the Drowned Knight. Win a random rare relic.", requires: HpAtLeast(35), effects: [Fight(encounter: "ev_osric", rewards: [RandomRelic(Rare)])], result: "The ice lets go of him all at once, as if it had been waiting for someone to ask."),
+                (label: "Leave him to it", hint: "Nothing happens.", result: "He is still holding. You find that you walk a bit straighter for the rest of the day."),
+            ]),
+            (id: "plaque", text: "Under the name, in much smaller letters: HE WOULD LIKE SOMEBODY ELSE TO HAVE A TURN. A gauntlet has been left on a hook beside it. It is your size. It appears to be everybody's size.", options: [
+                (label: "Take a watch", hint: "Lose 12 HP. Choose a rare card.", requires: HpAtLeast(20), effects: [Hp(-12), CardReward(rarity: Rare)], result: "You hold until morning. Nothing comes. You are prouder of it than of anything you have actually fought."),
+                (label: "Hang something on the hook", hint: "Remove a card from your deck.", effects: [RemoveCards(1)], result: "It looks right there. Someone else can carry it for a while."),
+            ]),
+        ],
+    ),
+    (
+        id: "cold_egg_vigil",
+        name: "Sitting With the Egg",
+        acts: [2],
+        art: "ice circle of robed penguins around a large pale blue egg on a cushion",
+        pages: [
+            (id: "start", text: "Forty penguins stand around a pale blue egg, in silence, in shifts. One of them shuffles over. \"Brother Halvard has a bad hip,\" she whispers. \"Could you do the four o'clock?\"", options: [
+                (label: "Do the four o'clock", hint: "Lose 10 HP. Gain a Shard of the Cold Egg.", requires: HpAtLeast(16), effects: [Hp(-10), Relic("cold_egg_shard")], result: "The cold goes in through the feet and comes out through your opinions. At five a piece of shell drops into your lap. Everyone pretends not to be jealous."),
+                (label: "Ask what is in it", hint: "Upgrade a random card. Add a Doubt to your deck. Gain 60 Gold.", effects: [UpgradeRandom(1), AddCard("doubt"), Gold(60)], result: "Forty heads turn. Nobody has ever asked. They pay you, quite a lot, never to ask again."),
+                (label: "Steal it", hint: "Fight three Penguin Zealots. Win a Shard of the Cold Egg and 60 Gold.", effects: [Fight(encounter: "ev_egg_heist", rewards: [Relic("cold_egg_shard"), Gold(60)])], result: "You get it as far as the door. It is heavier than an egg, and louder."),
+                (label: "Politely decline", hint: "Nothing happens.", result: "\"That is all right,\" she says. \"Nobody ever wants the four o'clock.\""),
+            ]),
+        ],
+    ),
+    (
+        id: "lighthouse",
+        name: "The Lighthouse With Legs",
+        acts: [2],
+        art: "sea leaning lighthouse on a rock at night, dark lamp, giant crab legs below",
+        pages: [
+            (id: "start", text: "The lamp is out and the lighthouse has moved since the map was drawn. On the ground floor there is a ledger, last entry: \"Fog. Something under the foundations again. Asked it to keep still. It said please.\"", options: [
+                (label: "Light the lamp", hint: "Lose 9 HP. Gain a random uncommon relic.", requires: HpAtLeast(15), effects: [Hp(-9), RandomRelic(Uncommon)], result: "You climb four hundred steps and burn most of an eyebrow. Far out on the ice, somebody you will never meet turns toward home."),
+                (label: "Sleep in the keeper's bed", hint: "Heal 30% of your max HP. Add a Homesick to your deck.", effects: [HpPct(30), AddCard("homesick")], result: "The whole building rocks you, very gently, to and fro. You dream of somewhere with a door."),
+                (label: "Raid the stores", hint: "Gain 2 random potions.", effects: [RandomPotion, RandomPotion], result: "The keeper labelled everything, but in a private system. One jar says \"NOT AGAIN\"."),
+            ]),
+        ],
+    ),
+    (
+        id: "herring_market",
+        name: "The Herring Exchange",
+        acts: [2],
+        art: "ice busy market of penguins and seals shouting around crates of silver fish",
+        pages: [
+            (id: "start", text: "Fish are not sold here. Fish are discussed, speculated upon and, once a day, thrown. A penguin with ink on both flippers grabs you by the shoulder. \"Are you buying or are you a commodity?\"", options: [
+                (label: "Buy low", hint: "Lose 50 Gold. 70%: gain 120 Gold. 30%: gain nothing.", requires: GoldAtLeast(50), effects: [Gold(-50), Roll([(7, "Someone sneezes and the price of cod doubles. You sell to the person who sneezed.", [Gold(120)]), (3, "The market discovers that there are other fish in the sea.", [])])], result: "A bell rings. Everyone sits down on the floor, exhausted."),
+                (label: "Eat your investment", hint: "Lose 30 Gold. Heal 22 HP.", requires: GoldAtLeast(30), effects: [Gold(-30), Hp(22)], result: "You are the first person to eat a fish in this building in nine years. There is a scattering of applause."),
+                (label: "Sell the family recipe", hint: "Marlow only. Gain 130 Gold. Lose 4 max HP.", requires: IsClass(Seal), effects: [Gold(130), MaxHp(-4)], result: "\"Herring,\" Marlow tells them, \"and then more herring.\" There is a stampede. He feels slightly less himself."),
+                (label: "Sell a rumour", hint: "Gain 45 Gold. Add an Itch to your deck.", effects: [Gold(45), AddCard("itch")], result: "\"Mackerel,\" you murmur, to nobody. By the time you reach the door, two firms have gone under and something has got into your coat."),
+            ]),
+        ],
+    ),
+    (
+        id: "narwhal_insult",
+        name: "An Affair of Horn",
+        acts: [2],
+        art: "ice narwhal duelist with a frilled collar standing on an ice floe, bowing",
+        pages: [
+            (id: "start", text: "\"You, there!\" A narwhal in a lace collar blocks the only bridge. \"You have looked at me in a manner. I demand satisfaction, or failing that, a really good insult. It has been a very slow week.\"", options: [
+                (label: "Duel", hint: "Fight a Narwhal Duelist. Win an upgraded card and 50 Gold.", effects: [Fight(encounter: "ev_duel", rewards: [CardReward(upgraded: true), Gold(50)])], result: "\"Oh, thank you,\" breathes the narwhal, and salutes you with real feeling."),
+                (label: "Try an insult", hint: "See whether it lands.", effects: [Page("insult")], result: ""),
+                (label: "Apologise at length", hint: "Lose 25 Gold. Remove a card from your deck.", requires: GoldAtLeast(25), effects: [Gold(-25), RemoveCards(1)], result: "You apologise for the look, the week and one or two things from your childhood. You both feel much better. The narwhal charges for the hour."),
+            ]),
+            (id: "insult", text: "The narwhal closes its eyes and lifts its chin, ready. Behind it a small crowd of cod has gathered. You have one good breath, and a choice of subject.", options: [
+                (label: "The horn", hint: "\"Is that a tooth, or did you lose an argument with a unicorn?\" 60%: gain 100 Gold. 40%: lose 12 HP.", requires: HpAtLeast(13), effects: [Roll([(3, "Silence. Then it laughs so hard it has to hold on to the bridge.", [Gold(100)]), (2, "It *is* a tooth. It is a sore subject and also, you discover, a sore object.", [Hp(-12)])])], result: "The cod disperse, talking it over."),
+                (label: "The collar", hint: "Safe. Gain a random potion.", effects: [RandomPotion], result: "\"My mother made it,\" says the narwhal, and after that it is all rather awkward. It gives you a drink to make you go."),
+                (label: "The heritage", hint: "Pip only. Gain a random uncommon relic.", requires: IsClass(Hyrax), effects: [RandomRelic(Uncommon)], result: "\"*My* cousin,\" Pip begins, \"has *two*.\" Eleven minutes later the narwhal surrenders its belongings."),
+            ]),
+        ],
+    ),
+    (
+        id: "wolf_fire",
+        name: "A Fire With Wolves Around It",
+        acts: [2],
+        art: "night circle of large grey wolves sitting around a small campfire in snow",
+        pages: [
+            (id: "start", text: "There is one fire on this side of the glacier, and there are wolves around it. The biggest one shuffles over to make a gap exactly your size. It does not say anything. It does not have to: this is a question.", options: [
+                (label: "Sit down", hint: "Lose 30 Gold. Heal 18 HP.", requires: GoldAtLeast(30), effects: [Gold(-30), Hp(18)], result: "You share what you have. In the morning they have gone, and somebody has put a paw on your blanket to stop it blowing away."),
+                (label: "Challenge for a place", hint: "Fight two Pack Wolves. Win a Wolf-Tooth Charm.", effects: [Fight(encounter: "ev_pack_trial", rewards: [Relic("wolf_tooth_charm")])], result: "The whole circle sits up straighter. This, it turns out, was the right answer. It is not the easy one."),
+                (label: "Howl", hint: "Lose 6 HP. Upgrade a card.", effects: [Hp(-6), UpgradeCards(1)], result: "It is not a good howl. They work on it with you until your throat gives out."),
+                (label: "Walk on in the dark", hint: "Nothing happens.", result: "The gap stays open behind you for as long as you can see the fire."),
+            ]),
+        ],
+    ),
+    (
+        id: "ice_fishing",
+        name: "A Small Hole in the Ice",
+        acts: [2],
+        art: "ice small round hole in thick ice with a fishing line and a folding stool",
+        pages: [
+            (id: "start", text: "Someone has left a stool, a line and a neat round hole. The water in it is black and goes down a very long way. After a minute the line twitches.", options: [
+                (label: "Pull it up", hint: "Gain 30 Gold. Then decide whether to keep going.", effects: [Gold(30), Page("second")], result: ""),
+                (label: "Cut the line", hint: "Heal 10 HP.", effects: [Hp(10)], result: "You feel it go, all that way down, and you feel lighter too."),
+            ]),
+            (id: "second", text: "A purse. A perfectly good purse, with thirty Gold in it, tied to the hook in a bow. The line has already gone down again by itself. It twitches. It is a stronger twitch.", options: [
+                (label: "Pull again", hint: "65%: gain a random relic. 35%: lose 11 HP.", requires: HpAtLeast(12), effects: [Roll([(13, "A parcel this time, gift-wrapped. The label says FOR A PATIENT PERSON.", [RandomRelic(None), Page("third")]), (7, "It pulls back. You spend a very bad minute under the ice, being looked at.", [Hp(-11)])])], result: "You sit on the stool until you stop shaking."),
+                (label: "Stop there", hint: "Keep what you have.", result: "You tie the purse's own string back on the hook, in a bow. It seems only right."),
+            ]),
+            (id: "third", text: "The hole is slightly wider than it was. The stool has shuffled a little closer to it. The line is not twitching any more. It is quite taut, and quite still, like somebody holding their breath.", options: [
+                (label: "One more", hint: "50%: gain a random rare relic. 50%: lose 25% of your max HP and gain a Dread.", requires: HpAtLeast(25), effects: [Roll([(1, "Something puts it into your hands, very gently, and closes your fingers around it.", [RandomRelic(Rare)]), (1, "\"MY TURN,\" says the hole.", [HpPct(-25), AddCard("dread")])])], result: "When you look back there is no hole. There is a stool, on the ice, facing you."),
+                (label: "Get up from the stool", hint: "Keep what you have.", result: "It takes you three tries. The stool is disappointed, but it understands."),
+            ]),
+        ],
+    ),
+    (
+        id: "shipwreck",
+        name: "The Good Ship Probably",
+        acts: [2],
+        art: "sea wooden ship crushed in pack ice, tilted mast, lantern still lit",
+        pages: [
+            (id: "start", text: "The PROBABLY went into the ice ninety winters ago, and the ice has been chewing ever since. One lantern is still lit in the hold. The beams groan. You have time to carry out one thing.", options: [
+                (label: "The captain's chest", hint: "Gain 110 Gold. Add a Greed to your deck.", effects: [Gold(110), AddCard("greed")], result: "It comes with a note: \"WHOEVER TAKES THIS, IT WAS NEVER ENOUGH.\" You are already counting it."),
+                (label: "The ship's cook's cabinet", hint: "Gain 5 max HP and a random potion.", effects: [MaxHp(5), RandomPotion], result: "Pickles. Ninety-year-old pickles, still furious. You have never felt so alive."),
+                (label: "The figurehead", hint: "Gain a random common relic. Lose 7 HP.", effects: [Hp(-7), RandomRelic(Common)], result: "She comes free at the last moment, with most of the ceiling. You could swear she helped."),
+                (label: "The lantern", hint: "Transform a card.", effects: [TransformCards(1)], result: "It goes out as you cross the rail. In the dark, one of the things you are carrying is not what it was."),
+            ]),
+        ],
+    ),
+    (
+        id: "warm_igloo",
+        name: "Somebody's Igloo",
+        acts: [2],
+        art: "ice cosy igloo at dusk with warm light, laundry line and tiny doormat",
+        pages: [
+            (id: "start", text: "The doormat says WIPE THEM. Inside there is a lamp, a pan of soup, and three beds in three sizes. Nobody is home. The soup is exactly the right temperature, which is suspicious only if you have heard the story.", options: [
+                (label: "Soup", hint: "Heal 16 HP.", effects: [Hp(16)], result: "It is very good soup. You wash the bowl. You put it back slightly to the left of where it was, and worry about that for days."),
+                (label: "Soup, bed and the good blanket", hint: "Heal 40% of your max HP. Add a Guilt to your deck.", effects: [HpPct(40), AddCard("guilt")], result: "You sleep like a stone and wake to find a fourth bed being built, by three very kind and very tired bears."),
+                (label: "Leave a gift on the table", hint: "Lose 40 Gold. Upgrade 2 random cards.", requires: GoldAtLeast(40), effects: [Gold(-40), UpgradeRandom(2)], result: "You are a hundred yards off when a voice calls \"You forgot your lunch!\" There is advice written on the wrapping."),
+            ]),
+        ],
+    ),
+    (
+        id: "whale_song",
+        name: "A Song Under the Ice",
+        acts: [2],
+        art: "deep vast whale shape passing beneath translucent ice with sound rings",
+        pages: [
+            (id: "start", text: "It comes up through your feet before it reaches your ears: one note, held longer than you can hold a thought. Somewhere under the shelf, something the size of a street is singing to nobody. It leaves gaps. They might be for answers.", options: [
+                (label: "Listen to the end", hint: "Upgrade a card. Lose 5 HP to the cold.", effects: [Hp(-5), UpgradeCards(1)], result: "The last verse is about a light in the sky, and is sung in the past tense. You are not sure whose past."),
+                (label: "Sing back", hint: "Transform 2 cards.", effects: [TransformCards(2)], result: "There is a pause. Then your own song comes back, corrected."),
+                (label: "Tap out a rude rhythm", hint: "Gain 50 Gold. Add a Clumsy to your deck.", effects: [Gold(50), AddCard("clumsy")], result: "The ice cracks across in one long delighted snort. Coins come up in the spray. So do you."),
+            ]),
+        ],
+    ),
+    (
+        id: "bottle_shore",
+        name: "Post for the Wrong Address",
+        acts: [2],
+        art: "beach frozen shore littered with dozens of glass bottles holding messages",
+        pages: [
+            (id: "start", text: "Every bottle that was ever thrown into the sea has washed up here, by the thousand. Most of the messages say HELP. One says \"never mind, got a boat\". The one by your foot is addressed to you, in handwriting you know.", options: [
+                (label: "Open yours", hint: "Choose a card. It arrives upgraded.", effects: [CardReward(upgraded: true)], result: "It is from you, and it is dated next year. It is mostly practical."),
+                (label: "Answer someone else's", hint: "Lose 6 HP. Gain 4 max HP and 35 Gold.", effects: [Hp(-6), MaxHp(4), Gold(35)], result: "You spend the night writing \"it is going to be all right\" with cold hands. The tide takes all of them out by morning, and pays the postage."),
+                (label: "Collect the empties", hint: "Gain 2 random potions. Add an Itch to your deck.", effects: [RandomPotion, RandomPotion, AddCard("itch")], result: "Not all of them are empty. Not all of them are sealed."),
+            ]),
+        ],
+    ),
+]

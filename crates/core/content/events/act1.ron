@@ -1,0 +1,156 @@
+[
+    // Act 1: Fernwild.
+    (
+        id: "quiet_nest",
+        name: "The Quiet Nest",
+        acts: [1],
+        art: "jungle large nest of ferns holding three speckled eggs, one glowing faintly",
+        pages: [
+            (id: "start", text: "Three eggs sit in a nest the size of a cartwheel. They are still warm, which means whoever was sitting on them has only just gone. In the ferns, something large is trying to be quiet about coming back.", options: [
+                (label: "Keep them warm until she returns", hint: "Lose 6 HP. Upgrade a card.", effects: [Hp(-6), UpgradeCards(1)], result: "She arrives teeth first, sees what you are doing, and stops. You are bitten once, on principle, and then shown a better way to sit."),
+                (label: "Take one and run", hint: "Fight Mother Beardog. Win a random uncommon relic.", effects: [Fight(encounter: "ev_nest_guard", rewards: [RandomRelic(Uncommon)])], result: "You get eleven steps. It is a generous number, and she gave it to you."),
+                (label: "Sing the hatching song", hint: "Rexa only. Gain 5 max HP and choose a card.", requires: IsClass(Dino), effects: [MaxHp(5), CardReward()], result: "Rexa has not sung it for a very long time. Two of the eggs hum the second part back."),
+                (label: "Back away slowly", hint: "Nothing happens.", result: "You leave exactly as you arrived. The ferns breathe out."),
+            ]),
+        ],
+    ),
+    (
+        id: "sap_spring",
+        name: "The Sap Spring",
+        acts: [1],
+        art: "jungle golden tree sap pouring from a split trunk into a glowing pool",
+        pages: [
+            (id: "start", text: "Sap runs from a split in the oldest tree in the wood and gathers in a slow gold pool. A great many small things have stopped here for a drink over the years. You can still see all of them.", options: [
+                (label: "Drink, carefully", hint: "Heal 25% of your max HP.", effects: [HpPct(25)], result: "It tastes like a summer nobody else remembers. You keep your feet moving the entire time."),
+                (label: "Reach for the shiny thing at the bottom", hint: "Gain a random relic. Add a Fossil Curse to your deck.", effects: [RandomRelic(None), AddCard("fossil_curse")], result: "You get your arm back. You do not get all of the sap off it."),
+                (label: "Pry out the big lump", hint: "Fight the Amber Golem. Win a random rare relic.", requires: HpAtLeast(30), effects: [Fight(encounter: "ev_amber_wakes", rewards: [RandomRelic(Rare)])], result: "The lump opens an eye. Inside the eye is a mosquito. The mosquito also opens an eye."),
+            ]),
+        ],
+    ),
+    (
+        id: "courier",
+        name: "A Perfectly Honest Courier",
+        acts: [1],
+        art: "jungle feathered oviraptor with a bulging sack, smiling nervously on a path",
+        pages: [
+            (id: "start", text: "\"Deliveries!\" says the oviraptor, holding a sack that is moving. \"All paid for. All addressed. To, ah.\" It looks at you. It looks at the sack. \"To you, if you have sixty Gold.\"", options: [
+                (label: "Pay for your own parcel", hint: "Lose 60 Gold. Gain a random relic.", requires: GoldAtLeast(60), effects: [Gold(-60), RandomRelic(None)], result: "It has your name on it. The ink is still wet, but it does have your name on it."),
+                (label: "Ask to see the paperwork", hint: "Fight two Egg Thieves. Win 80 Gold and a random potion.", effects: [Fight(encounter: "ev_thief_ring", rewards: [Gold(80), RandomPotion])], result: "\"Colleague!\" shouts the courier. A second courier falls out of a tree with a second sack."),
+                (label: "Give it a parcel of your own", hint: "Remove a card from your deck. Lose 25 Gold for postage.", requires: GoldAtLeast(25), effects: [Gold(-25), RemoveCards(1)], result: "It weighs the parcel, writes down an address and leaves. You will never see any of them again, which was the idea."),
+                (label: "Not today, thank you", hint: "Nothing happens.", result: "\"We will try again when you are out,\" it promises."),
+            ]),
+        ],
+    ),
+    (
+        id: "mushroom_court",
+        name: "The Mushroom Court",
+        acts: [1],
+        art: "jungle ring of tall mushrooms like judges in robes with a tiny throne",
+        pages: [
+            (id: "start", text: "You have stepped into a ring of mushrooms, and the ring has closed. The tallest one clears something that is not a throat. \"You are charged,\" it says, \"with standing. How do you plead?\"", options: [
+                (label: "\"Guilty. I stand all the time.\"", hint: "Accept the sentence. It could go either way.", effects: [Page("sentence")], result: ""),
+                (label: "Bribe the jury", hint: "Lose 45 Gold. Upgrade a card.", requires: GoldAtLeast(45), effects: [Gold(-45), UpgradeCards(1)], result: "The jury confers, damply. You are found charming on all counts."),
+                (label: "Contempt of court", hint: "Fight three Spore Puffs. Win the Mushroom Crown.", effects: [Fight(encounter: "ev_mushroom_court", rewards: [Relic("mushroom_crown")])], result: "\"Order!\" cries the judge, and then a word that is mostly spores."),
+            ]),
+            (id: "sentence", text: "A long silence. Something drips. \"The court is moved by your honesty,\" says the judge. \"It has two sentences left over from this morning. You may choose.\"", options: [
+                (label: "Community service", hint: "Lose 8 HP. Remove a card from your deck.", effects: [Hp(-8), RemoveCards(1)], result: "You spend a day turning compost. By evening you cannot think what you were so worried about."),
+                (label: "A stern talking-to", hint: "Transform a card.", effects: [TransformCards(1)], result: "It lasts six hours and is mostly about drainage. You leave a slightly different animal."),
+                (label: "Appeal", hint: "Even odds: 90 Gold, or add a Guilt to your deck.", effects: [Roll([(1, "The appeal is upheld. Damages are awarded, in very old coins.", [Gold(90)]), (1, "The appeal is denied. You feel, somehow, that they were right.", [AddCard("guilt")])])], result: "The ring opens. Court is adjourned until somebody else stands in it."),
+            ]),
+        ],
+    ),
+    (
+        id: "mirror_pool",
+        name: "The Pool That Waves Back",
+        acts: [1],
+        art: "jungle still forest pool with a reflection that is waving",
+        pages: [
+            (id: "start", text: "Your reflection is already there when you arrive. It waves first. It looks well: rested, a little taller, with somewhere to be. It holds out its hand, palm up, in the way of somebody proposing a swap.", options: [
+                (label: "Swap something", hint: "Transform 2 cards.", effects: [TransformCards(2)], result: "The water is cold up to the elbow. When you look at what you are holding, your reflection is already walking off with yours."),
+                (label: "Ask for another of the same", hint: "Duplicate a card in your deck. Lose 7 HP.", effects: [Hp(-7), DuplicateCard], result: "It nods, reaches up and pulls. It does not check whether you were ready."),
+                (label: "Throw a coin in", hint: "Lose 15 Gold. Heal 12 HP.", requires: GoldAtLeast(15), effects: [Gold(-15), Hp(12)], result: "Your reflection catches it, looks delighted, and stops copying you for the rest of the day."),
+            ]),
+        ],
+    ),
+    (
+        id: "big_footprint",
+        name: "One Very Big Footprint",
+        acts: [1],
+        art: "swamp enormous three-toed footprint filled with rainwater like a pond",
+        pages: [
+            (id: "start", text: "The rain has filled a footprint and made a pond of it. There are frogs, and reeds, and a small jetty that somebody has built. The other footprints lead uphill, toward the mountain. None of them lead back.", options: [
+                (label: "Have a bath", hint: "Heal 20 HP.", effects: [Hp(20)], result: "The frogs make room. You float on your back in the place where somebody once stood, and look at the star."),
+                (label: "Follow the footprints a little way", hint: "Lose 5 HP. Choose a card. Upgrade a random card.", effects: [Hp(-5), CardReward(), UpgradeRandom(1)], result: "You try to match the stride and pull something. After a while, though, you start to see why they walked like that."),
+                (label: "Measure it against your own foot", hint: "Rexa only. Gain 40 Gold and a random common relic.", requires: IsClass(Dino), effects: [Gold(40), RandomRelic(Common)], result: "It is her size exactly. He always was careless with his things: there are some still trodden into the toe."),
+            ]),
+        ],
+    ),
+    (
+        id: "snail_race",
+        name: "The Snail Derby",
+        acts: [1],
+        art: "jungle two giant snails at a starting line with tiny flags and a crowd of beetles",
+        pages: [
+            (id: "start", text: "Beetles in the hundreds line a strip of bare earth. At one end stand two snails, trembling with speed. \"Last bets!\" calls a beetle in a hat. \"The race started on Tuesday, so be quick.\"", options: [
+                (label: "Bet 40 on Old Lightning", hint: "60%: win 90 Gold. 40%: win nothing.", requires: GoldAtLeast(40), effects: [Gold(-40), Roll([(3, "Old Lightning by a whole eyestalk. The crowd goes wild, quietly, over the course of an hour.", [Gold(90)]), (2, "Old Lightning stops for a leaf. It is, to be fair, an excellent leaf.", [])])], result: "The beetle in the hat is already taking names for the return leg."),
+                (label: "Bet 40 on Something Damp", hint: "25%: win a random relic. 75%: win nothing.", requires: GoldAtLeast(40), effects: [Gold(-40), Roll([(1, "Something Damp finds a downhill bit. Nobody has ever collected on this bet before, and the beetles have to go and look for the prize.", [RandomRelic(None)]), (3, "Something Damp goes the wrong way, with tremendous spirit.", [])])], result: "The crowd discusses what might have been."),
+                (label: "Give the favourite a nudge", hint: "Gain 60 Gold. Add a Guilt to your deck.", effects: [Gold(60), AddCard("guilt")], result: "Nobody saw. The snail saw. The snail will remember, in about a week."),
+                (label: "Watch until sunset", hint: "Heal 8 HP.", effects: [Hp(8)], result: "They cover almost a yard. It is the best afternoon you have had since the sky broke."),
+            ]),
+        ],
+    ),
+    (
+        id: "berry_thicket",
+        name: "Berries of Uncertain Character",
+        acts: [1],
+        art: "jungle bush heavy with berries in three colours: red, blue and glowing violet",
+        pages: [
+            (id: "start", text: "One bush, three kinds of berry. The red ones have been pecked by birds. The blue ones have been avoided by birds. Under the violet ones there is a bird, lying on its back, looking thrilled.", options: [
+                (label: "Eat the red ones", hint: "Heal 14 HP.", effects: [Hp(14)], result: "They taste red. You feel fine. There is a lot to be said for it."),
+                (label: "Eat the blue ones", hint: "65%: gain 6 max HP. 35%: lose 9 HP.", effects: [Roll([(13, "Sour, then sweet, then a kind of low hum in the bones.", [MaxHp(6)]), (7, "The birds, it turns out, had held a meeting about this.", [Hp(-9)])])], result: "You wipe your mouth and make a note about blue."),
+                (label: "Eat the violet ones", hint: "Upgrade 2 random cards. Add a Clumsy to your deck.", effects: [UpgradeRandom(2), AddCard("clumsy")], result: "You understand everything about the mountain for six minutes. Afterwards your feet are still explaining it to you."),
+                (label: "Pocket some for later", hint: "Gain a random potion.", effects: [RandomPotion], result: "You squash them into a bottle. The bird gives you a slow, encouraging wink."),
+            ]),
+        ],
+    ),
+    (
+        id: "moss_library",
+        name: "The Standing Library",
+        acts: [1],
+        art: "jungle circle of standing stones covered in moss and carved writing",
+        pages: [
+            (id: "start", text: "The stones here are covered in writing, and the writing is covered in moss. Someone has cleaned just enough of one stone to read: \"IF YOU CAN READ THIS, YOU ARE LEANING ON THE NEXT CHAPTER.\"", options: [
+                (label: "Scrape the moss off and read on", hint: "Lose 5 HP. Upgrade 2 random cards.", effects: [Hp(-5), UpgradeRandom(2)], result: "It is a long book, and it does not come off under the claws without a fight. Chapter nine is about you."),
+                (label: "Leave a page of your own", hint: "Lose 30 Gold. Remove a card from your deck.", requires: GoldAtLeast(30), effects: [Gold(-30), RemoveCards(1)], result: "You pay the moss to grow over it. It takes the money. You decide not to wonder what for."),
+                (label: "Copy out the good bit", hint: "Choose an uncommon card.", effects: [CardReward(rarity: Uncommon)], result: "You copy it out twice, because the first time your elbow was on the verb."),
+            ]),
+        ],
+    ),
+    (
+        id: "fallen_giant",
+        name: "The Fallen Giant",
+        acts: [1],
+        art: "jungle huge moss-covered dinosaur skeleton with trees growing through the ribs",
+        pages: [
+            (id: "start", text: "You have been walking through a wood for some time before you realise that the pale trees are ribs. Something enormous lay down here to rest and was too polite to get up again. There are flowers in both its eyes.", options: [
+                (label: "Say a few words", hint: "Heal 10 HP. Remove a card from your deck. Lose 3 max HP.", requires: HpAtLeast(20), effects: [MaxHp(-3), Hp(10), RemoveCards(1)], result: "You talk for longer than you meant to. Some of it was about the giant."),
+                (label: "Take a rib for the road", hint: "Lose 6 HP. Choose an upgraded card.", effects: [Hp(-6), CardReward(upgraded: true)], result: "It comes away with a noise like a gate. You apologise for a mile and a half."),
+                (label: "Search the ribcage", hint: "Even odds: a random common relic, or 35 Gold and a Dread.", effects: [Roll([(1, "Something was swallowed whole, long ago, and never complained.", [RandomRelic(Common)]), (1, "Coins, mostly. And a very old feeling, which comes with you.", [Gold(35), AddCard("dread")])])], result: "The wind goes through the ribs behind you, and it is almost a tune."),
+            ]),
+        ],
+    ),
+    (
+        id: "hyrax_census",
+        name: "The Census of Cousins",
+        acts: [1],
+        art: "jungle solemn hyrax with a huge scroll and quill at a tiny desk on a rock",
+        pages: [
+            (id: "start", text: "A hyrax sits behind a very small desk with a very long scroll. \"Name,\" she says. \"Relation to elephant.\" Behind you there is, suddenly, a queue.", options: [
+                (label: "\"I'm Pip.\"", hint: "Pip only. Gain 1 random relic. The queue is all cousins.", requires: IsClass(Hyrax), effects: [RandomRelic(Uncommon)], result: "\"You were due at a christening,\" she says. \"And a wedding. And here is what your uncle left you.\" You sign for it in nineteen places."),
+                (label: "Fill in the form honestly", hint: "Upgrade a card. Lose 20 Gold in fees.", requires: GoldAtLeast(20), effects: [Gold(-20), UpgradeCards(1)], result: "By section twelve you have had to think quite hard about who you are. It helps."),
+                (label: "Claim to be a cousin", hint: "60%: gain 70 Gold in back-payments. 40%: lose 8 HP.", effects: [Roll([(3, "She looks at you for a long time. \"Welcome home,\" she says, and opens the cash box.", [Gold(70)]), (2, "\"Then you will know the greeting,\" she says. You do not know the greeting. The greeting is biting.", [Hp(-8)])])], result: "The scroll rolls up. The queue rolls forward."),
+                (label: "Leave the queue", hint: "Nothing happens.", result: "It closes behind you like water."),
+            ]),
+        ],
+    ),
+]
