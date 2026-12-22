@@ -537,8 +537,8 @@ impl Run {
                 Room::Event(_) if self.debating() => {
                     let a = self.awaited();
                     if a.is_empty() || a.iter().any(|p| p.here.vote.is_none() || !p.choices.is_empty()) { return; }
+                    // Once more round: what it did may ask questions that nobody can answer.
                     self.decide_council();
-                    return;
                 }
                 _ => {
                     let a = self.awaited();

@@ -11,6 +11,9 @@ const EVENTS: &str = r#"[
         (when: [All(0)], text: "All shared.", everyone: [Gold(50)]),
         (when: [Exactly(1, 1)], text: "One was greedy.", choosers: [(1, [Gold(80)]), (0, [Gold(1)])]),
         (text: "Too greedy.")]), pages: [(id: "a", text: "well?", options: [(label: "share", hint: "", result: ""), (label: "take", hint: "", effects: [Gold(2)], result: "")])]),
+    (id: "workbench", name: "x", acts: [2], art: "x", council: Vote(consolation: [Gold(5)], outvoted: "Outvoted."), pages: [(id: "a", text: "well?", options: [
+        (label: "a", hint: "", effects: [UpgradeCards(1), Gold(7)], result: "x"), (label: "b", hint: "", effects: [RemoveCards(1), Gold(7)], result: "x"),
+        (label: "c", hint: "", effects: [TransformCards(1), Gold(7)], result: "x"), (label: "d", hint: "", effects: [DuplicateCard, Gold(7)], result: "x")])]),
     (id: "d1", name: "x", story: (Dino, 1), art: "x", pages: [(id: "a", text: "one", options: [(label: "go", hint: "", effects: [Flag("kind"), Page("b")], result: "")]), (id: "b", text: "more", options: [(label: "bye", hint: "", result: "gone")])]),
     (id: "d2", name: "x", story: (Dino, 2), art: "x", pages: [(id: "a", text: "two", if_flag: [("kind", "She remembers you."), ("rude", "No.")], options: [(label: "bye", hint: "", result: "gone")])]),
     (id: "d3", name: "x", story: (Dino, 3), acts: [3], art: "x", pages: [(id: "a", text: "three", options: [(label: "bye", hint: "", result: "gone")])]),
@@ -420,6 +423,27 @@ fn councils_never_hang() {
         r.set_connected(1, true);
         option(&mut r, 1, 1);
         assert!(!r.debating());
+    }
+}
+
+/// Upgrade, remove, transform and copy with nothing to do it to: no question, and what follows still happens.
+#[test]
+fn councils_ask_nothing_that_cannot_be_answered() {
+    for i in 0..4 {
+        for upgraded in [false, true] {
+            if upgraded && i > 0 { continue; }
+            let mut r = run(Mode::Standard, &[], 2);
+            at(&mut r, "workbench");
+            if let Some(p) = r.p(1) { if upgraded { for c in &mut p.deck { c.up = 1; } } else { p.deck.clear(); } }
+            let gold = golds(&r);
+            option(&mut r, 1, i);
+            option(&mut r, 2, i);
+            assert!(r.view(1).me.choice.is_none(), "option {i}, upgraded: {upgraded}");
+            assert_eq!(golds(&r)[0], gold[0] + 7);
+            r.apply(1, Command::Proceed).unwrap();
+            let c = r.view(2).me.choice.expect("the other one has cards");
+            assert!(c.min == 1 && !c.options.is_empty());
+        }
     }
 }
 
