@@ -1,0 +1,234 @@
+//! Serialisable state shared by the run and combat layers.
+use crate::{content::Content, protocol::*, schema::*, validate::STARTERS};
+use rand::{Rng, SeedableRng, seq::SliceRandom};
+use rand_chacha::ChaCha8Rng;
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+
+pub type Rand = ChaCha8Rng;
+pub const HAND_MAX: usize = 10;
+/// Numbers are clamped to this so hostile or runaway maths can never overflow.
+pub const BIG: i32 = 99_999;
+
+/// Independent random stream derived from the run seed and a label.
+pub fn stream(seed: &str, label: &str) -> Rand {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in seed.bytes().chain([0xff]).chain(label.bytes()) {
+        h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    Rand::seed_from_u64(h)
+}
+
+pub fn pick<'a, T>(rng: &mut Rand, v: &'a [T]) -> Option<&'a T> {
+    if v.is_empty() { None } else { v.get(rng.random_range(0..v.len())) }
+}
+/// Up to `n` distinct elements, in random order.
+pub fn sample<T: Clone>(rng: &mut Rand, v: &[T], n: usize) -> Vec<T> {
+    let mut v = v.to_vec();
+    v.shuffle(rng);
+    v.truncate(n);
+    v
+}
+/// Index drawn by weight; None when all weights are zero.
+pub fn weighted(rng: &mut Rand, w: &[i32]) -> Option<usize> {
+    let total: i64 = w.iter().map(|x| i64::from((*x).max(0))).sum();
+    if total <= 0 { return None; }
+    let mut r = rng.random_range(0..total);
+    for (i, x) in w.iter().enumerate() {
+        r -= i64::from((*x).max(0));
+        if r < 0 { return Some(i); }
+    }
+    None
+}
+pub fn percent(rng: &mut Rand, pct: i32) -> bool { rng.random_range(0..100) < pct }
+
+pub fn class_pool(c: Class) -> Pool { match c { Class::Dino => Pool::Dino, Class::Seal => Pool::Seal, Class::Hyrax => Pool::Hyrax } }
+pub fn class_hp(c: Class) -> i32 { match c { Class::Dino => 80, Class::Seal => 72, Class::Hyrax => 66 } }
+pub fn class_sprite(c: Class) -> &'static str { match c { Class::Dino => "dino", Class::Seal => "seal", Class::Hyrax => "hyrax" } }
+
+fn zero(n: &i32) -> bool { *n == 0 }
+fn no(b: &bool) -> bool { !*b }
+
+/// Bookkeeping for `every`, `once_per_turn` and `once_per_combat`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HookState { pub count: i32, pub turn: bool, pub combat: bool }
+
+/// A card instance, in a deck or in combat.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Card {
+    pub uid: CardUid,
+    pub id: Id,
+    #[serde(default, skip_serializing_if = "zero")] pub up: i32,
+    #[serde(default, skip_serializing_if = "zero")] pub cost_turn: i32,
+    #[serde(default, skip_serializing_if = "zero")] pub cost_combat: i32,
+    #[serde(default, skip_serializing_if = "no")] pub free: bool,
+    #[serde(default, skip_serializing_if = "zero")] pub grow: i32,
+    #[serde(default, skip_serializing_if = "zero")] pub played: i32,
+    /// Exhausts once it has finished resolving.
+    #[serde(default, skip_serializing_if = "no")] pub doomed: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub hooks: Vec<HookState>,
+}
+
+/// A card definition with the instance's upgrade applied.
+#[derive(Clone, Copy)]
+pub struct Face {
+    pub def: &'static CardDef,
+    pub cost: Cost,
+    pub effects: &'static [Effect],
+    pub keywords: &'static [Keyword],
+    pub hooks: &'static [Hook],
+    pub targeting: Targeting,
+    /// Extra damage from repeated upgrades.
+    pub bonus: i32,
+}
+
+pub fn face(def: &'static CardDef, up: i32) -> Face {
+    let u = if up > 0 { def.upgrade.as_ref() } else { None };
+    Face {
+        def,
+        cost: u.and_then(|u| u.cost).unwrap_or(def.cost),
+        effects: u.and_then(|u| u.effects.as_deref()).unwrap_or(&def.effects),
+        keywords: u.and_then(|u| u.keywords.as_deref()).unwrap_or(&def.keywords),
+        hooks: u.and_then(|u| u.hooks.as_deref()).unwrap_or(&def.hooks),
+        targeting: u.and_then(|u| u.targeting).unwrap_or(def.targeting),
+        bonus: u.and_then(|u| u.endless).unwrap_or(0).saturating_mul(up.min(999)),
+    }
+}
+
+impl Card {
+    pub fn new(uid: CardUid, id: &str, up: i32) -> Card {
+        Card { uid, id: id.into(), up, cost_turn: 0, cost_combat: 0, free: false, grow: 0, played: 0, doomed: false, hooks: vec![] }
+    }
+    pub fn face(&self, db: &'static Content) -> Option<Face> { db.cards.get(&self.id).map(|d| face(d, self.up)) }
+    pub fn upgradable(&self, db: &'static Content) -> bool {
+        db.cards.get(&self.id).and_then(|d| d.upgrade.as_ref()).is_some_and(|u| self.up == 0 || (u.endless.is_some() && self.up < 99))
+    }
+    /// Cost ignoring other units' and relics' modifiers.
+    pub fn own_cost(&self, db: &'static Content) -> Option<i32> {
+        match self.face(db)?.cost {
+            Cost::E(_) if self.free => Some(0),
+            Cost::E(n) => Some((n + self.cost_turn + self.cost_combat).max(0)),
+            _ => None,
+        }
+    }
+    pub fn matches(&self, db: &'static Content, f: &CardFilter) -> bool {
+        let Some(d) = db.cards.get(&self.id) else { return false };
+        match f {
+            CardFilter::Any => true,
+            CardFilter::Kind(k) => d.kind == *k,
+            CardFilter::Id(id) => self.id == *id,
+            CardFilter::Pool(p) => d.pool == *p,
+            CardFilter::CostAtMost(n) => self.own_cost(db).is_some_and(|c| c <= *n),
+            CardFilter::Tag(t) => d.tags.contains(t),
+            CardFilter::Upgradable => self.upgradable(db),
+            CardFilter::Not(f) => !self.matches(db, f),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Relic { pub id: Id, #[serde(default)] pub hooks: Vec<HookState> }
+
+/// A decision outside the flow of a fight.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum RunChoice {
+    /// `reward` = index in the reward list this came from; skipping puts it back.
+    Cards { cards: Vec<Card>, from_reward: bool },
+    Relics { relics: Vec<Id> },
+    Remove { n: i32, paid: Option<i32> },
+    Upgrade { n: i32, smith: bool },
+    Transform { n: i32 },
+    Duplicate,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Reward { Gold(i32), Card(Vec<Card>), Relic(Id), Potion(Id) }
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Goods { Card(Card), Relic(Id), Potion(Id) }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Stock { pub goods: Goods, pub price: i32, pub sale: bool, pub sold: bool }
+
+/// A player's private state in the current room.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Here {
+    /// Pressed Proceed.
+    pub done: bool,
+    pub vote: Option<u32>,
+    pub rewards: Vec<Reward>,
+    pub stock: Vec<Stock>,
+    pub removal_used: bool,
+    pub rested: bool,
+    /// Event page id; None once an option ended the event.
+    pub page: Option<Id>,
+    /// Text shown after the last option.
+    pub result: Option<String>,
+    pub opened: bool,
+    pub chest_gold: i32,
+    pub chest_relic: Option<Id>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Tally { pub damage_dealt: i32, pub damage_taken: i32, pub block_gained: i32, pub cards_played: i32, pub healing: i32 }
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Player {
+    pub id: PlayerId,
+    pub name: String,
+    pub class: Class,
+    pub connected: bool,
+    pub hp: i32,
+    pub max_hp: i32,
+    pub gold: i32,
+    pub deck: Vec<Card>,
+    pub relics: Vec<Relic>,
+    pub potions: Vec<Option<Id>>,
+    pub choices: VecDeque<RunChoice>,
+    /// Dropped in and still picking their catch-up rewards: nobody waits for them.
+    pub catching_up: bool,
+    pub removals: i32,
+    pub lifts: i32,
+    pub potion_chance: i32,
+    /// Added to the rare chance; grows with every common seen.
+    pub rare_pity: i32,
+    pub here: Here,
+    pub tally: Tally,
+    /// Rewards, shops, events.
+    pub rng: Rand,
+    /// Shuffles and random card picks in combat.
+    pub draw_rng: Rand,
+}
+
+impl Player {
+    pub fn new(id: PlayerId, name: &str, class: Class, seat: u32, seed: &str) -> Player {
+        let hp = class_hp(class);
+        Player {
+            id, name: name.chars().take(24).collect(), class, connected: true, hp, max_hp: hp, gold: 99,
+            deck: vec![], relics: vec![], potions: vec![None; 3], choices: VecDeque::new(), catching_up: false,
+            removals: 0, lifts: 0, potion_chance: 40, rare_pity: -5, here: Here::default(), tally: Tally::default(),
+            rng: stream(seed, &format!("player{seat}")), draw_rng: stream(seed, &format!("draw{seat}")),
+        }
+    }
+    pub fn modifiers(&self, db: &'static Content) -> impl Iterator<Item = &'static Modifier> + use<'_> {
+        self.relics.iter().filter_map(|r| db.relics.get(&r.id)).flat_map(|d| d.modifiers.iter())
+    }
+    /// Sum of one numeric relic modifier.
+    pub fn sum(&self, db: &'static Content, f: impl Fn(&Modifier) -> Option<i32>) -> i32 { self.modifiers(db).filter_map(f).sum() }
+    pub fn has_mod(&self, db: &'static Content, m: &Modifier) -> bool { self.modifiers(db).any(|x| x == m) }
+    /// Gain or lose gold, returning the real change. Never goes below zero.
+    pub fn add_gold(&mut self, db: &'static Content, n: i32) -> i32 {
+        let n = if n > 0 {
+            if self.has_mod(db, &Modifier::NoGold) { return 0; }
+            let pct = self.sum(db, |m| match m { Modifier::GoldPct(p) => Some(*p), _ => None });
+            (i64::from(n) * i64::from((100 + pct).max(0)) / 100) as i32
+        } else { n };
+        let now = self.gold.saturating_add(n).clamp(0, BIG);
+        let delta = now - self.gold;
+        self.gold = now;
+        delta
+    }
+    pub fn has_relic(&self, id: &str) -> bool { self.relics.iter().any(|r| r.id == id) }
+    pub fn starter(class: Class) -> (&'static [(&'static str, usize)], &'static str) {
+        STARTERS.iter().find(|s| s.0 == class).map(|s| (s.1, s.2)).unwrap_or((&[], ""))
+    }
+}

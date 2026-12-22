@@ -10,7 +10,8 @@ pub struct Report {
 }
 
 /// (class, starter deck, starter relic). The decks are rules, so they live in code.
-pub const STARTERS: [(Class, &[(&str, usize)], &str); 3] = [
+pub type Starter = (Class, &'static [(&'static str, usize)], &'static str);
+pub const STARTERS: [Starter; 3] = [
     (Class::Dino, &[("bite", 5), ("tuck", 4), ("roar", 1)], "amber_heart"),
     (Class::Seal, &[("flipper_slap", 4), ("blubber", 4), ("ebb", 1), ("flow", 1)], "old_buoy"),
     (Class::Hyrax, &[("nip", 5), ("scurry", 5), ("sentinel_call", 1), ("sunpatch", 1)], "warm_stone"),

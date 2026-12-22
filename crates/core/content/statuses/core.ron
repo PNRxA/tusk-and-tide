@@ -31,10 +31,9 @@
    text: "Avoids the next {n} unblocked hits.", icon: "swift paw cyan"),
   (id: "stunned", name: "Stunned", kind: Debuff, decay: TurnEnd, modifiers: [Stunned],
    text: "Skips its next {n} turns.", icon: "spinning stars yellow"),
+  // The engine turns Chill into Stunned at {limit}; it rises for elites and bosses after every freeze.
   (id: "chill", name: "Chill", kind: Debuff,
-   hooks: [(on: StatusGained, when: All([StatusIs("chill"), StatusAtLeast(Me, "chill", 5)]),
-            effects: [Remove(status: "chill"), Apply(status: "stunned", amount: N(1), to: Me)])],
-   text: "At 5 Chill, loses it all and is Stunned. A chilled hero loses 1 Energy next turn instead.", icon: "snowflake blue"),
+   text: "At {limit} Chill, loses it all and is Stunned. A chilled hero loses 1 Energy next turn instead.", icon: "snowflake blue"),
   (id: "burning", name: "Burning", kind: Debuff,
    hooks: [(on: TurnEnd, effects: [
      LoseHp(amount: Stacks),

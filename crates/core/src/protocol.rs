@@ -122,7 +122,10 @@ wire! {
         pub players: Vec<PlayerSummary>,
         pub map: MapView,
         pub room: RoomView,
+        /// Rule changes of a daily run.
+        #[serde(default)] pub twists: Vec<TwistView>,
     }
+    pub struct TwistView { pub name: String, pub text: String }
 
     pub struct PlayerSummary {
         pub id: PlayerId, pub name: String, pub class: Class,

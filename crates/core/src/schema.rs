@@ -179,7 +179,9 @@ data! {
         If { cond: Cond, then: Vec<Effect>, #[serde(default)] otherwise: Vec<Effect> },
         Repeat { times: Amount, effects: Vec<Effect> },
     }
+}
 
+tag! {
     pub enum Trigger {
         CombatStart, CombatEnd,
         /// Owner's turn.
@@ -218,7 +220,9 @@ data! {
         // --- Relic hooks only, outside combat (use `run` effects) ---
         RoomEntered, RestTaken, ShopEntered, CardAdded, ChestOpened, GoldGained,
     }
+}
 
+data! {
     pub struct Hook {
         pub on: Trigger,
         #[serde(default)] pub when: Option<Cond>,
