@@ -9,7 +9,7 @@ out=$PWD/dist/$platform
 case $platform in
   linux) preset=Linux file=tusk-and-tide.x86_64 ;;
   windows) preset=Windows file=TuskAndTide.exe ;;
-  macos) preset=macOS file=TuskAndTide.zip ;;
+  macos) preset=macOS file=tusk-and-tide-macos.zip ;;
   *) echo "usage: $0 [linux|windows|macos]" >&2; exit 1 ;;
 esac
 compgen -G "godot/bin/$platform/*release*" >/dev/null || { echo "no release extension for $platform: run scripts/build-extension.sh release first" >&2; exit 1; }

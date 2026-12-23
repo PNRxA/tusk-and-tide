@@ -77,6 +77,10 @@ For the internet, put TLS in front. `deploy/compose.yaml` does it with Caddy on 
 Without TLS they type the address and port, such as `203.0.113.5:7777`. `tt-server --help` lists the limits you can set. Run one
 process per address: rooms live in memory and are saved to disk as they are played.
 
+Players can also get in with a code, without a domain or an open port, through a [Lilypad](https://github.com/PNRxA/lilypad) server: set
+`LILYPAD_SERVER` to its address and look for the code in the log. It stays the same as long as `lilypad.key` in the data directory does
+(or the file named by `LILYPAD_IDENTITY`): include it in backups, and never use it for two servers at once.
+
 ## How it is built
 
 | Path | |
@@ -98,6 +102,11 @@ make export     # a Linux build in dist/ (needs Godot's export templates)
 
 CI builds the server and the game for Linux, Windows and macOS on every push to `main`; the builds are attached to the run. They are not signed,
 so Windows and macOS will ask before opening them.
+
+**Releasing:** set the version in `Cargo.toml` and `godot/project.godot` (`scripts/version.sh` checks that they agree), then either
+run the workflow "Release" on `main` with `publish` ticked, which makes the tag and the release once everything has been built and tested, or publish a
+release with a tag such as `v1.2.0` on GitHub yourself, and the same files are attached to it. Without `publish` it is a trial that publishes nothing. For online play with a code the repository needs `LILYPAD_SERVER`, as a secret (or as a variable, but then the
+address can be read in the log). Without it the builds have no online play.
 
 ### Art and audio
 

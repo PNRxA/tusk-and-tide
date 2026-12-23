@@ -2,12 +2,16 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+  workflow_call: # release.yml
+    secrets:
+      LILYPAD_SERVER:
+        required: false
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Called by release.yml, github.workflow is "Release": such a build is never cancelled by another.
+  group: ci-${{ github.workflow == 'CI' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -30,6 +34,14 @@ jobs:
       - run: cargo fmt -p tt-server -p tt-client --check # the engine and its data keep a denser, hand-made layout
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - run: scripts/version.sh
+      # For the online part of the smoke test, already built for the tests above.
+      - run: cargo build --locked -p tt-server --example lilypad
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-lilypad
+          path: target/debug/examples/lilypad
+          if-no-files-found: error
 
   art:
     name: Art
@@ -73,6 +85,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: scripts/build-extension.sh release
+        env:
+          # A secret or a variable of the repository; empty = no online play in this build. Only a secret is kept out of the log.
+          LILYPAD_SERVER: ${{ secrets.LILYPAD_SERVER || vars.LILYPAD_SERVER }}
       - uses: actions/upload-artifact@v7
         with:
           name: extension-${{ matrix.name }}
@@ -90,12 +105,19 @@ jobs:
           pattern: extension-*
           path: godot/bin
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-lilypad
+          path: ${{ runner.temp }}
       - uses: ./.github/actions/godot
         with:
           version: ${{ env.GODOT_VERSION }}
       - name: Smoke test in headless Godot
         # The editor binary loads debug libraries; the release one will do.
+        env:
+          LILYPAD_TEST_SERVER: ${{ runner.temp }}/lilypad
         run: |
+          chmod +x "$LILYPAD_TEST_SERVER"
           cp godot/bin/linux/libtt_client.release.x86_64.so godot/bin/linux/libtt_client.debug.x86_64.so
           scripts/smoke.sh
           rm godot/bin/linux/libtt_client.debug.x86_64.so
@@ -103,6 +125,7 @@ jobs:
         run: |
           for p in linux windows; do scripts/export.sh $p; done
           tar -C dist/linux -czf dist/tusk-and-tide-linux.tar.gz .
+          (cd dist/windows && zip -r ../tusk-and-tide-windows.zip .)
       - uses: actions/upload-artifact@v7
         with:
           name: tusk-and-tide-linux
@@ -111,7 +134,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: tusk-and-tide-windows
-          path: dist/windows
+          path: dist/tusk-and-tide-windows.zip
+          if-no-files-found: error
 
   # On its own, because macOS machines can be scarce: the other downloads do not wait for one.
   extension-macos:
@@ -127,6 +151,9 @@ jobs:
           targets: x86_64-apple-darwin,aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
       - name: Build a universal library
+        env:
+          # A secret or a variable of the repository; empty = no online play in this build. Only a secret is kept out of the log.
+          LILYPAD_SERVER: ${{ secrets.LILYPAD_SERVER || vars.LILYPAD_SERVER }}
         run: |
           for t in x86_64-apple-darwin aarch64-apple-darwin; do cargo build --release --locked -p tt-client --target $t; done
           mkdir -p godot/bin/macos
@@ -155,5 +182,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: tusk-and-tide-macos
-          path: dist/macos
+          path: dist/macos/tusk-and-tide-macos.zip
           if-no-files-found: error
