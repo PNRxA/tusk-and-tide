@@ -252,6 +252,8 @@ func test_climb_council() -> void:
 	late.room.council.winner = 1
 	var r2 := await show(late)
 	check("It is decided" in labels(r2), "after a reconnect")
+	var first: Array = Game.content("events", "council_supper").get("options", [])
+	check(first.size() > 1 and Ui.plain(str(first[1])) in labels(r2) and not "Choice 2" in labels(r2), "with the names of what was chosen: %s" % [first])
 	_done = true
 
 func test_climb_toll() -> void:

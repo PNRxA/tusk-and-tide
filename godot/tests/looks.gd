@@ -386,6 +386,10 @@ func _long() -> void:
 		Game.view = v
 		await open("run")
 		await snap("long_%d" % n, 7.0)
+		if n == 1:
+			Ui.open(RelicList.new().with("Rexa's Relics", relics))
+			await snap("relic_list", 0.6)
+			Ui.close_all()
 
 ## The cards with the most to say, base and upgraded, in the hand's size and the large one.
 func _wordy() -> void:
