@@ -3,6 +3,9 @@ extends Modal
 ## The last chapter of a story: a picture, and under it the words, page by page, with nothing else about.
 ## `Ui.open(EndingScreen.new().with(room.ending))`. A press shows the rest of the page, the next one turns it.
 
+## How far each picture can move up for the words without losing anything at its top.
+const LIFT := {"dino": 84, "seal": 44, "hyrax": 60, "ptero": 18, "mammoth": 54, "morning": 80}
+
 var _pages := []
 var _at := -1
 var _text: Teller
@@ -107,6 +110,12 @@ func _forward() -> void:
 	_band.position.y = 360 - ceilf(high)
 	_band.size.y = ceilf(high)
 	_next.position = Vector2(554, 334)
+	# Faces stay above the words. What this bares at the bottom is behind the band.
+	var up := -minf(LIFT.get(str(_after.id), 0), ceilf(high) - 4)
+	if Fx.reduced:
+		_pic.position.y = up
+	else:
+		create_tween().tween_property(_pic, "position:y", up, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_refresh()
 
 func _refresh() -> void:
