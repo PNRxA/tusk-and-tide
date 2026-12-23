@@ -1,6 +1,6 @@
 use crate::{
     Config, Server,
-    door::{Doors, GuestDoor, Who},
+    door::{Doors, GuestDoor, Host, Who},
 };
 use std::{io, net::SocketAddr, path::Path, sync::mpsc, thread::JoinHandle};
 use tokio::{runtime::Handle, sync::oneshot};
@@ -51,10 +51,10 @@ impl Embedded {
 
     /// Let guests in who come through something on this computer, such as Lilypad. See [`Server::open_guests`]; here the rooms
     /// belong to the player at this computer, and guests can only join them. Tell the door which one with
-    /// [`GuestDoor::lead_to`]. It closes with the server.
-    pub fn open_guests(&self, who: Who) -> io::Result<GuestDoor> {
+    /// [`GuestDoor::lead_to`]. `host` says who we are to the guests, so that they can come back to their seats. It closes with the server.
+    pub fn open_guests(&self, who: Who, host: Host) -> io::Result<GuestDoor> {
         let _inside = self.runtime.enter();
-        self.doors.open(who, true)
+        self.doors.open(who, Some(host))
     }
 
     /// Save everything and wait for the server to finish.

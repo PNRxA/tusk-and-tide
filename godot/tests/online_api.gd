@@ -76,7 +76,7 @@ func _run() -> void:
 	var tokens: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TtProfile.data_path().path_join("tokens.json")))
 	var filed := tokens.keys()
 	filed.sort()
-	_check(filed == ["lilypad:" + code, "local"] and tokens.local != tokens["lilypad:" + code], "tokens are filed by code: %s" % [filed])
+	_check(filed.size() == 2 and filed[0].begins_with("lilypad:") and filed[0].length() == 8 + 64 and filed[1] == "local" and tokens.local != tokens[filed[0]], "tokens are filed by the host's key: %s" % [filed])
 
 	# As the title screen does it, with what it has saved.
 	var address: String = guest.server_url()

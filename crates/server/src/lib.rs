@@ -17,7 +17,7 @@ mod store;
 pub mod util;
 
 pub use config::{Config, DevBoost, TrustProxy};
-pub use door::{GuestDoor, Who};
+pub use door::{GuestDoor, Host, Who};
 pub use embedded::Embedded;
 pub use store::{RoomHeader, SavedSeat, delete_saved_rooms, saved_runs, write_atomic};
 
@@ -54,7 +54,7 @@ impl Server {
     /// as Lilypad. It listens on a loopback port of its own that only the carrier may be told. `who` says who is behind a
     /// connection; its answer is used for everything, and headers of proxies are not believed. Needs the runtime of `run`.
     pub fn open_guests(&self, who: Who) -> std::io::Result<GuestDoor> {
-        self.doors().open(who, false)
+        self.doors().open(who, None)
     }
     pub(crate) fn doors(&self) -> Doors {
         Doors(self.hub.clone())

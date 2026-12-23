@@ -186,7 +186,8 @@ impl Worker {
         }
     }
 
-    /// Sign in: with our key if we have one for this party, and with the token for this code, if any. `None`: it is not that party.
+    /// Sign in: with our key if we have one for this party, and with the token for this host, if any. `None`: it is not that party, or
+    /// somebody sits between us and it.
     fn answer(&self, party: Option<&str>, friends_nonce: &str, hosts_nonce: &str, proof: &str) -> Option<ClientMsg> {
         let (version, name, token) = (PROTOCOL_VERSION, self.name.clone(), self.token.clone());
         let mut ours = None;
@@ -195,10 +196,11 @@ impl Worker {
             if !claim.holds(Side::Host, party, proof) {
                 return None;
             }
-            ours = back.keys.lock().unwrap_or_else(PoisonError::into_inner).of(party).and_then(|key| claim.sign(Side::Friend, key));
+            ours =
+                back.keys.lock().unwrap_or_else(PoisonError::into_inner).of(party).and_then(|key| Some((claim::public(key)?, claim.sign(Side::Friend, key)?)));
         }
         Some(match ours {
-            Some(proof) => ClientMsg::Claim { version, name, proof, token },
+            Some((key, proof)) => ClientMsg::Claim { version, name, key, proof, token },
             None => ClientMsg::Hello { version, name, token },
         })
     }
@@ -230,7 +232,7 @@ impl Worker {
         let hello = ClientMsg::Hello { version: PROTOCOL_VERSION, name: self.name.clone(), token: self.token.clone() };
         let nonce = util::new_id();
         let hello = match &self.back {
-            Some(back) => ClientMsg::Knock { nonce: nonce.clone(), host: back.host.clone(), party: back.party.clone() },
+            Some(back) => ClientMsg::Knock { nonce: nonce.clone(), party: back.party.clone() },
             None => hello,
         };
         let mut knocked = false;
@@ -267,7 +269,7 @@ impl Worker {
                                 Some(ServerMsg::Door { party, nonce: theirs, proof }) if self.back.is_some() && !knocked => {
                                     knocked = true;
                                     let Some(answer) = self.answer(party.as_deref(), &nonce, theirs, proof) else {
-                                        return End::Final { code: "online_wrong_party".into(), reason: "That game is not the one it says it is. Ask your friend for the code again.".into() };
+                                        return End::Final { code: claim::WRONG.0.into(), reason: claim::WRONG.1.into() };
                                     };
                                     if let Err(e) = sink.send(text(&answer)).await { return End::Lost(friendly(&e)) }
                                     continue;
@@ -289,7 +291,7 @@ impl Worker {
                                     }
                                     Event::Message { json, typed }
                                 }
-                                Some(ServerMsg::Error { code, message }) if matches!(code.as_str(), "version_mismatch" | "replaced" | "kicked" | "bad_hello") => {
+                                Some(ServerMsg::Error { code, message }) if matches!(code.as_str(), "version_mismatch" | "replaced" | "kicked" | "bad_hello") || code == claim::WRONG.0 => {
                                     fatal = Some((code.clone(), message.clone()));
                                     continue;
                                 }

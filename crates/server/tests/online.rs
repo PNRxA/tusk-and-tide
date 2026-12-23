@@ -14,7 +14,7 @@ use tokio_tungstenite::{
     tungstenite::{self, Message, client::IntoClientRequest},
 };
 use tt_core::{protocol::*, schema::Class};
-use tt_server::{Config, Embedded, GuestDoor, Server, TrustProxy, Who};
+use tt_server::{Config, Embedded, GuestDoor, Host, Server, TrustProxy, Who};
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
@@ -130,7 +130,7 @@ async fn guests_get_nothing_that_is_for_the_player_at_home() {
     let home = Embedded::start("127.0.0.1:0".parse().unwrap(), dir.path()).unwrap();
     let mut owner = Player::enter(home.addr(), None).await.unwrap();
     let (ours, theirs) = (lily(&pad), lily(&pad));
-    let door = home.open_guests(who(&ours)).unwrap();
+    let door = home.open_guests(who(&ours), nobody()).unwrap();
     let (_hosting, code) = host(&ours, &door).await;
     let (_a, a) = join(&theirs, code).await;
     let (_b, b) = join(&theirs, code).await;
@@ -199,6 +199,10 @@ async fn a_dedicated_server_counts_guests_one_by_one_behind_a_proxy_too() {
 fn somebody() -> Who {
     Arc::new(|_| Some("2001:db8:7::1".parse().unwrap()))
 }
+/// Coming back to a seat is not what this is about.
+fn nobody() -> Host {
+    Arc::new(|| None)
+}
 /// Has the server closed the connection without a word?
 async fn turned_away(addr: SocketAddr) -> bool {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -236,7 +240,7 @@ async fn the_run_belongs_to_the_player_at_home() {
     let dir = tempfile::tempdir().unwrap();
     let start = || Embedded::start("127.0.0.1:0".parse().unwrap(), dir.path()).unwrap();
     let home = start();
-    let door = home.open_guests(somebody()).unwrap();
+    let door = home.open_guests(somebody(), nobody()).unwrap();
     let mut owner = Me::enter(home.addr(), None).await;
     owner.p.create().await;
     let room = owner.p.lobby().await.code;
@@ -310,7 +314,7 @@ async fn the_run_belongs_to_the_player_at_home() {
 async fn guests_get_into_the_hosts_room_only() {
     let dir = tempfile::tempdir().unwrap();
     let home = Embedded::start("127.0.0.1:0".parse().unwrap(), dir.path()).unwrap();
-    let door = home.open_guests(somebody()).unwrap();
+    let door = home.open_guests(somebody(), nobody()).unwrap();
     let (mut owner, mut friend) = (Me::enter(home.addr(), None).await, Me::enter(home.addr(), None).await);
     let mut rooms = vec![];
     for p in [&mut owner.p, &mut friend.p] {
@@ -328,6 +332,35 @@ async fn guests_get_into_the_hosts_room_only() {
     assert_eq!(ana.p.error().await, "no_such_room");
     ana.join(&rooms[0].to_lowercase()).await;
     assert_eq!(ana.p.lobby().await.code, rooms[0]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_host_nobody_comes_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = Embedded::start("127.0.0.1:0".parse().unwrap(), dir.path()).unwrap();
+    let us = Arc::new(Mutex::new(None));
+    let now = us.clone();
+    let door = home.open_guests(somebody(), Arc::new(move || *now.lock().unwrap())).unwrap();
+    let mut owner = Me::enter(home.addr(), None).await;
+    owner.p.create().await;
+    door.lead_to(&owner.p.lobby().await.code);
+    let knock = async || {
+        let (ws, _) = connect_async(format!("ws://{}/", door.addr())).await.unwrap();
+        let mut p = Player { ws };
+        p.send(ClientMsg::Knock { nonce: "a".repeat(32), party: None }).await;
+        while let Some(Ok(m)) = p.ws.next().await {
+            if let Message::Text(t) = m {
+                return serde_json::from_str::<ServerMsg>(&t).ok();
+            }
+        }
+        None
+    };
+    assert!(knock().await.is_none(), "turned away");
+    // Asked anew every time.
+    *us.lock().unwrap() = Some([7; 32]);
+    assert!(matches!(knock().await, Some(ServerMsg::Door { party: Some(_), .. })));
+    *us.lock().unwrap() = None;
+    assert!(knock().await.is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]

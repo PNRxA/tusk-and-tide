@@ -154,6 +154,8 @@ jobs:
     # An Intel machine: GitHub is short of ARM ones ("not acquired by Runner"), which is what macos-latest and macos-15 ask for.
     # Both halves of the universal library are cross-compiled where needed.
     runs-on: macos-15-intel
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0" # as in godot/export_presets.cfg
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable

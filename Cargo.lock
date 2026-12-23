@@ -1832,8 +1832,8 @@ dependencies = [
 
 [[package]]
 name = "lilypad"
-version = "0.1.1"
-source = "git+https://github.com/PNRxA/lilypad?tag=v0.1.1#831cf6ca8e18c393008f808d12a9dfecf332f221"
+version = "0.1.2"
+source = "git+https://github.com/PNRxA/lilypad?tag=v0.1.2#c54c97eb2f4d8631217654a51427ade7920b8751"
 dependencies = [
  "data-encoding",
  "iroh",
@@ -1877,8 +1877,8 @@ dependencies = [
 
 [[package]]
 name = "lilypad-server"
-version = "0.1.1"
-source = "git+https://github.com/PNRxA/lilypad?tag=v0.1.1#831cf6ca8e18c393008f808d12a9dfecf332f221"
+version = "0.1.2"
+source = "git+https://github.com/PNRxA/lilypad?tag=v0.1.2#c54c97eb2f4d8631217654a51427ade7920b8751"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1890,7 +1890,7 @@ dependencies = [
  "hyper-util",
  "iroh",
  "iroh-relay",
- "lilypad 0.1.1",
+ "lilypad 0.1.2",
  "noq",
  "rcgen",
  "rustls",
@@ -3951,9 +3951,9 @@ dependencies = [
  "if-addrs",
  "iroh-base",
  "libc",
- "lilypad 0.1.1",
+ "lilypad 0.1.2",
  "lilypad-server 0.1.0",
- "lilypad-server 0.1.1",
+ "lilypad-server 0.1.2",
  "rand 0.9.5",
  "rcgen",
  "rustls",
@@ -3989,8 +3989,8 @@ dependencies = [
  "futures-util",
  "getrandom 0.3.4",
  "iroh-base",
- "lilypad 0.1.1",
- "lilypad-server 0.1.1",
+ "lilypad 0.1.2",
+ "lilypad-server 0.1.2",
  "rand 0.9.5",
  "ring",
  "serde",
