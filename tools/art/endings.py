@@ -775,8 +775,9 @@ def backlit(c, side=0, lev=4):
     m = c.ramp >= 0
     sh = m & ~c.fix
     c.lev[sh] = np.maximum(c.lev[sh] - 1, 0)
-    top = m & ~_sh(m, 0, 1)
-    flank = m & ~_sh(m, -side, 0) if side else np.zeros(m.shape, bool)
+    low = c.Y > c.h - 8          # nothing shines along the ground
+    top = m & ~_sh(m, 0, 1) & ~low
+    flank = m & ~_sh(m, -side, 0) & ~low if side else np.zeros(m.shape, bool)
     c.ramp[top | flank], c.lev[top | flank] = RID["gold"], 5
     e2 = m & ~(top | flank) & (_sh(top, 0, 1) | (_sh(flank, -side, 0) if side else False))
     c.ramp[e2], c.lev[e2] = RID["ember"], lev
@@ -785,140 +786,151 @@ def backlit(c, side=0, lev=4):
     return c
 
 
-def back_hilda():
-    c = P(150, 176)
-    X, T = 74, fur(.22, 0, 3, 5, 6)
-    c.part(blob([(14, 174), (8, 140), (20, 100), (46, 76), (102, 76), (128, 100), (140, 140), (134, 174)]), "russet", tex=T, tuft=5, tdir=(0, 1))
-    j = c.part(blob([(10, 144), (20, 100), (46, 74), (102, 74), (128, 100), (138, 144), (110, 152), (74, 155), (38, 152)]), "teal", tex=bark(.06, 4))
-    for x in range(20, 134, 12):
-        y = 124 + 5 * (1 - ((x - X) / 60.0) ** 2)
-        c.mark(poly([(x - 4, y), (x, y - 5), (x + 4, y), (x, y + 5)]) - poly([(x - 1.6, y), (x, y - 2), (x + 1.6, y), (x, y + 2)]), "bone", within=j)
-    for y in (112, 137):
-        c.mark(limb([(8, y - 2, 1.2), (X, y + 6, 1.2), (140, y - 2, 1.2)]), "bone", within=j)
-    h = c.part(limb([(9, 144, 4.6), (38, 152, 5), (74, 155, 5), (110, 152, 5), (139, 144, 4.6)]), "teal", con=1.1, amb=.06)
-    for x in range(8, 142, 4):
-        c.mark(rect(x, 134, 1.4, 30), None, d=-1, within=h)
-    c.part(limb([(74, 158, 4), (78, 166, 3), (76, 174, 3)]), "russet", tuft=4, tdir=(0, 1), amb=.08)
-    c.part(limb([(44, 84, 4), (74, 91, 4.6), (104, 84, 4)]), "red", con=1.2)       # ribbon
-    for s in (-1, 1):
-        c.part(limb([(X + s * 28, 80, 5), (X + s * 46, 92, 4.4), (X + s * 62, 88, 3), (X + s * 66, 76, 1)]), "bone", con=1.15, amb=.12)
-    c.part(blob([(40, 80), (38, 48), (54, 30), (94, 30), (110, 48), (108, 80), (74, 90)]), "russet", tex=T, tuft=3, tdir=(0, 1), amb=.04)
-    for s in (-1, 1):
-        c.part(blob([(X + s * 32, 42), (X + s * 50, 42), (X + s * 60, 60), (X + s * 52, 80), (X + s * 36, 74)]), "russet", tex=T, tuft=4, tdir=(0, 1), amb=.1)
-    c.part(blob([(46, 40), (52, 16), (74, 7), (96, 16), (102, 40), (74, 45)]), "teal", con=1.1, tex=bark(.1, 4), amb=.04)
-    h = c.part(limb([(44, 41, 5), (60, 46, 5.4), (88, 46, 5.4), (104, 41, 5)]), "teal", con=1.1, amb=.14)
-    for x in range(42, 110, 5):
-        c.mark(rect(x, 34, 1.6, 20), None, d=-1, within=h)
-    c.part(ell(74, 5, 9, 8), "bone", tex=fur(.14, 1, 1, 3, 3), tuft=1, amb=.3)
+# From behind, in the measure of the figures: a 64x64 frame, feet at y 64, looking left. The hats are the ones they wear.
+NAPE = [(9, 33), (12, 21), (22, 13), (42, 13), (52, 21), (55, 33), (49, 44), (32, 48.5), (15, 44)]
+SEAT = [(13, 62), (13, 51), (22, 42), (42, 42), (51, 51), (51, 62), (42, 64), (22, 64)]
+
+
+def behind(draw, right=False, k=2):
+    from creatures.base import Big, Pose
+    c = (Big if k == 2 else Canvas)(150 * k, 100 * k, flip=right)
+    with c.at(sx=k):
+        with c.at(dx=43, dy=34):
+            draw(c, Pose())
     return c.finish()
 
 
-def back_rexa():
-    c = P(150, 140)
-    R, T = "clay", scales(.12)
-    c.part(blob([(46, 136), (44, 106), (56, 84), (76, 78), (94, 86), (106, 108), (104, 136)]), R, tex=T)
-    for x in (50, 98):
-        c.part(blob([(x - 14, 137), (x - 12, 118), (x, 110), (x + 12, 118), (x + 15, 137)]), R, tex=T, amb=.04)
-        for k in range(3):
-            c.stamp(x - 10 + k * 8, 134, ["ww", "WW"])
-    c.part(limb([(76, 112, 13), (80, 126, 11), (98, 132, 8), (122, 130, 5), (138, 120, 2)]), R, tex=T, amb=.05)
-    for x, y in ((75, 92), (75, 101), (76, 110)):
-        c.part(blob([(x - 5, y + 5), (x, y - 5, 1), (x + 5, y + 5)]), "red", con=1.1, line="sel")
-    c.part(blob([(60, 34), (40, 38), (22, 42), (12, 50), (14, 58), (30, 62), (60, 66)]), R, tex=T, amb=.02)      # snout, towards the light
-    c.part(blob([(56, 62), (30, 62), (18, 61), (22, 68), (40, 74), (60, 74)]), "bone", amb=-.05); c.line([(15, 59), (30, 62), (48, 63)], R, 0); c.px(18, 47, R, 0); c.px(19, 47, R, 0)
-    c.part(blob([(48, 66), (44, 46), (54, 28), (76, 20), (98, 28), (108, 46), (104, 66), (76, 78)]), R, tex=T, amb=.05)      # head, from behind
-    for x, y, l in ((76, 62, 9), (76, 49, 12), (76, 35, 14)):
-        c.part(blob([(x - 8, y + 5), (x - 3, y - l + 3), (x, y - l, 1), (x + 3, y - l + 3), (x + 8, y + 5)]), "red", con=1.15)
-    c.part(blob([(92, 78), (112, 70), (128, 74), (146, 60, 1), (142, 74), (150, 82, 1), (128, 86), (110, 84), (96, 88)]), "teal", con=1.1, amb=.04)
-    c.part(limb([(46, 72, 6), (62, 82, 7), (88, 82, 7), (106, 72, 6)]), "teal", con=1.15)
-    c.line([(50, 78), (64, 86), (88, 86), (102, 78)], "teal", 1, smooth=True)
-    # the first of many, on the best seat in the house
-    c.part(blob([(58, 26), (56, 12), (66, 4), (80, 6), (86, 16), (82, 28), (70, 31)]), "gold", con=1.1, amb=.06); c.part(blob([(62, 13), (50, 12), (46, 18), (50, 23), (62, 24)]), "gold", con=1.1, amb=.08)
-    c.stamp(58, 13, ["kk", "kk"])
-    c.part(blob([(54, 12, 1), (56, 0), (68, -7), (82, -1), (87, 11, 1), (80, 6, 1), (74, 12, 1), (67, 5, 1), (61, 12, 1)]), "bone", con=1.1)
-    for x, y in ((63, 0), (73, -1), (80, 4)):
-        c.mark(ell(x, y, 2, 1.8), "teal")
-    return c
+def hat(c, fn, *a, rot=0, dy=0):
+    with c.at(dy=dy, rot=rot, cx=32, cy=14):
+        fn(c, *a)
 
 
-def back_marlow():
-    c = P(150, 124)
-    R = "steel"
+def back_rexa(c, p, small_=False):
+    """The snout towards the light, the bird on the best seat in the house."""
+    from creatures.heroes import colander
+    R = "clay"
+    c.part(blob(SEAT), R, amb=.05)
+    c.part(limb([(32, 57, 7), (40, 60, 6), (52, 60.5, 4), (62, 57, 2.4), (66, 50, .9)]), R, amb=.08)
+    for x in (15, 47):
+        c.part(blob([(x - 6, 64), (x - 6, 57), (x, 53), (x + 6, 57), (x + 6, 64)]), R, amb=.06)
+    if not small_:
+        c.part(blob([(40, 46), (52, 43), (60, 46), (70, 40, 1), (66, 48), (72, 54, 1), (58, 53), (46, 53)]), "teal", con=1.15)
+        c.part(limb([(14, 46, 3.4), (24, 50, 4), (40, 50, 4), (50, 46, 3.4)]), "teal", con=1.15)
+    c.part(blob([(16, 26), (6, 28), (1, 33), (1, 39), (6, 42), (18, 43)]), R, amb=.06)
+    c.part(blob([(3, 40), (18, 41), (19, 46), (9, 46)]), "bone", amb=-.05); c.line([(2, 40), (10, 41), (18, 41)], R, 0); c.stamp(4, 31, ["kk"])
+    c.part(blob(NAPE), R, amb=.08)
+    for y, l in ((41, 6), (33, 7), (25, 8)):
+        c.part(blob([(28, y + 3), (30, y - l * .4), (32, y - l, 1), (34, y - l * .4), (36, y + 3), (32, y + 4.4)]), "red", con=1.15)
+    if small_:
+        c.part(blob([(11, 22, 1), (12, 10), (21, 1), (32, -2), (43, 1), (52, 10), (53, 22, 1), (46, 15, 1), (39, 22, 1), (32, 15, 1), (25, 22, 1), (18, 15, 1)]), "bone", con=1.15, amb=.08)
+        for x, y, a in ((22, 9, 3.2), (36, 5, 3.8), (46, 12, 2.4), (31, 13, 2)):
+            c.mark(ell(x, y, a, a * .8), "teal")
+        return
+    hat(c, colander, p, rot=-4)
+    with c.at(dx=31, dy=-11, rot=4):
+        c.part(blob([(9, 0), (17, -3, 1), (16, 3), (9, 6)]), "fur", amb=-.05)
+        c.part(blob([(-8, 6), (-10, -2), (-5, -9), (4, -8), (11, 0), (9, 7), (0, 9)]), "fur", con=1.15, amb=.1); c.part(poly([(-9, -4), (-14, -2), (-9, 0)]), "gold", con=1.1)
+        c.stamp(-7, -5, ["k"])
+
+
+def back_marlow(c, p):
+    from creatures.heroes import saucepan
+    R, W_ = "steel", dict(lo=2, amb=.22, tex=fur(.2, 1, 2), tuft=2)
     for s in (-1, 1):
-        c.part(blob([(70, 104), (70 + s * 22, 106), (70 + s * 40, 116, 1), (70 + s * 26, 123), (70, 122)]), R, amb=.02); c.line([(70 + s * 12, 114), (70 + s * 28, 116)], R, 1)
-    c.part(blob([(34, 116), (30, 84), (42, 56), (70, 46), (98, 56), (110, 84), (106, 116), (70, 121)]), R)
+        c.part(blob([(32 + s * 6, 58), (32 + s * 18, 57), (32 + s * 30, 61, 1), (32 + s * 22, 64), (32 + s * 8, 64)]), R, lo=2, amb=.05)
+    c.part(blob(SEAT), R, tdir=(1, 2), **W_)
     for s in (-1, 1):
-        c.part(limb([(70 + s * 34, 70, 8), (70 + s * 46, 88, 7), (70 + s * 48, 102, 4)]), R, amb=.02)
-    c.part(ell(41, 40, 10, 8), "bone", amb=.05); c.part(ell(35, 36, 3, 2.4), "stone", flat=0, line=None)
-    for a, b in ((22, 36), (20, 41), (24, 47)):
-        c.line([(37, 41), (a, b)], "bone", 5, w=1)
-    c.part(blob([(42, 36), (48, 16), (70, 7), (92, 16), (98, 36), (90, 54), (70, 60), (50, 54)]), R, amb=.05)
-    c.part(blob([(46, 52, 1), (70, 60), (94, 52, 1), (106, 78), (112, 112, 1), (98, 106), (86, 113, 1), (70, 106), (54, 113, 1), (42, 106), (28, 112, 1), (34, 78)]), "red", con=1.15, tex=bark(.12, 7))
-    c.part(limb([(45, 51, 3.4), (70, 60, 3.8), (95, 51, 3.4)]), "gold", con=1.2)
-    return c.finish()
+        c.part(limb([(32 + s * 17, 48, 4.4), (32 + s * 21, 55, 4), (32 + s * 20, 61, 2.6)]), R, lo=2, amb=.12)
+    c.part(ell(9, 38, 5, 4.4), "bone", lo=3, amb=.1); c.stamp(4, 34, ["kk", "kk"])
+    for a, b in ((-3, 35), (-4, 39), (-2, 43)):
+        c.line([(7, 39), (a, b)], "bone", 5)
+    c.part(blob(NAPE), R, tdir=(2, 1), **W_)
+    c.line([(20, 43), (32, 46), (44, 43)], R, 2, smooth=True, over=True)
+    hat(c, saucepan, p, rot=4)
 
 
-def back_pip():
-    c = P(110, 104)
-    R, T = "fur", fur(.2, 1, 3, 5, 5)
-    c.part(blob([(24, 101), (18, 74), (30, 50), (52, 42), (74, 50), (86, 74), (80, 101)]), R, tex=T, tuft=3, tdir=(0, 1))
-    c.part(blob([(70, 26), (90, 30), (98, 37), (92, 46), (72, 48)]), "bone", amb=.05); c.part(ell(97, 35, 3, 2.4), "stone", flat=0, line=None)
-    c.part(blob([(22, 34), (26, 16), (52, 8), (78, 16), (82, 34), (72, 50), (52, 55), (32, 50)]), R, tex=T, tuft=3, tdir=(0, 1), amb=.05)
+def back_pip(c, p):
+    """Nobody has told the cousin which way the sunrise is."""
+    from creatures.heroes_small import cousin, tin
+    F = dict(lo=2, amb=.02, tex=fur(.2, 1, 2), tuft=3)
+    c.part(blob(SEAT), "fur", tdir=(1, 2), **F)
+    c.line([(16, 46), (32, 53), (47, 57)], "red", 2, smooth=True, w=2)
+    c.part(ell(9, 37, 5, 4), "bone", lo=3, amb=.1); c.stamp(4, 34, ["kk", "kk"])
+    c.part(blob([(10, 26), (9, 15, 1), (16, 17), (20, 9, 1), (27, 12), (33, 7, 1), (39, 12), (46, 9, 1), (47, 17), (55, 16, 1), (53, 25), (59, 29, 1), (54, 34), (58, 41, 1), (49, 43), (44, 49, 1), (32, 47), (20, 49, 1), (15, 43), (6, 41, 1), (10, 34)]), "fur", tdir=(1, 2), **F)
+    for x in (10, 54):
+        c.part(ell(x, 25, 4.6, 4.8), "fur", lo=2, amb=.1)
+    for x, y in ((26, 28), (37, 26), (31, 36), (41, 36), (22, 38)):
+        c.line([(x, y), (x + 1, y + 3)], "fur", 2, over=True)
+    with c.at(dx=32, dy=14, rot=5):
+        tin(c, 0)
+    cousin(c, 49, 44, 0)
+    c.part(blob([(40, 48, 1), (57, 48, 1), (58, 58), (55, 62), (43, 62), (39, 58)]), "red", con=1.1); c.part(blob([(40, 48, 1), (57, 48, 1), (57, 53), (48, 56), (40, 53)]), "red", amb=.14); c.part(rect(46.5, 54, 3, 4), "gold", flat=4)
+
+
+def back_hilda(c, p):
+    from creatures.heroes import bell, bobble, knit
+    R, T = "russet", fur(.2, 0, 2, 4, 5)
+    c.part(blob([(10, 60), (14, 54), (50, 54), (54, 60), (50, 64), (14, 64)]), R, tex=T, tuft=2, tdir=(0, 1), amb=.05)
+    j = c.part(blob([(8, 58), (11, 48), (22, 41), (42, 41), (53, 48), (56, 58), (44, 61), (20, 61)]), "teal", tex=knit(.11), con=1.05, amb=.12)
+    c.mark(limb([(4, 54, 1), (32, 57, 1), (60, 54, 1)]), "bone", lev=4, within=j)
+    c.part(limb([(32, 58, 2), (34, 62, 1.6), (33, 65, 1.8)]), R, amb=.1, tuft=2, tdir=(0, 1))
+    c.part(limb([(12, 38, 4.6), (4, 41, 4), (-4, 37, 3.6), (-7, 28, 3)], n=12), R, amb=.14)
+    for x, y, a in ((3, 41, 90), (-3, 38, 40), (-6, 32, 10)):
+        t = math.radians(a); c.line([(x - 2.6 * math.cos(t), y - 2.6 * math.sin(t)), (x + 1 * math.cos(t), y + 1 * math.sin(t))], R, 2, over=True)
+    with c.at(dx=-7, dy=26, rot=18):
+        bell(c, "red", .9)
+    c.part(limb([(16, 42, 2.4), (10, 46, 2), (5, 44.5, 1)]), "bone", con=1.1, amb=.1)
+    c.part(blob(NAPE), R, tex=T, tuft=2, tdir=(1, 2), amb=.1)
     for s in (-1, 1):
-        c.part(ell(52 + s * 27, 16, 8, 8.6), R, amb=.06); c.part(ell(52 + s * 27, 17.4, 4.6, 5), "pink", hi=3, line=None, shadow=0, amb=-.1)
-    c.part(blob([(38, 20), (38, 6, 1), (45, 10), (50, 0, 1), (56, 9), (64, 3, 1), (67, 20), (52, 26)]), R, tex=T, amb=.08)
-    c.line([(30, 56), (52, 72), (80, 84)], "red", 2, w=3); c.line([(30, 55), (52, 71), (80, 83)], "red", 4)
-    c.part(blob([(70, 72, 1), (98, 70, 1), (101, 92), (94, 100), (74, 100), (68, 92)]), "red", con=1.1); c.part(blob([(69, 71, 1), (100, 69, 1), (100, 80), (84, 86), (70, 82)]), "red", amb=.12); c.part(rect(82, 80, 5, 7), "gold", flat=4)
-    return c.finish()
+        c.part(blob([(32 + s * 19, 22), (32 + s * 26, 19), (32 + s * 32, 26), (32 + s * 32, 37), (32 + s * 26, 44), (32 + s * 20, 38)]), R, tex=T, tuft=2, tdir=(0, 2), amb=.12)
+    for x, y in ((25, 27), (37, 25), (31, 34), (40, 36), (23, 37)):
+        c.line([(x, y), (x, y + 3)], R, 2, over=True)
+    c.part(limb([(20, 45, 2), (32, 47.5, 2.2), (44, 45, 2)]), "red", con=1.2)
+    hat(c, bobble, p, "teal", "bone", rot=5)
 
 
-def back_zero():
-    c = P(120, 120)
-    R, T = "night", fur(.2, 1, 3, 5, 5)
-    c.part(blob([(28, 117), (22, 88), (34, 64), (58, 56), (82, 64), (94, 88), (88, 117)]), R, tex=T, tuft=3, tdir=(0, 1), amb=.1)
-    c.part(blob([(40, 38), (22, 42), (12, 49), (18, 58), (40, 62)]), "steel", amb=.05); c.part(ell(13, 47, 3, 2.4), "stone", flat=0, line=None)
-    c.part(blob([(26, 48), (30, 30), (58, 20), (86, 30), (90, 48), (78, 64), (58, 69), (38, 64)]), R, tex=T, tuft=3, tdir=(0, 1), amb=.14)
-    for s in (-1, 1):
-        c.part(ell(58 + s * 28, 30, 7.6, 8.2), R, amb=.12); c.part(ell(58 + s * 28, 31.4, 4.4, 4.8), "pink", hi=3, line=None, shadow=0)
-    for x, y, h, w_ in ((58, 108, 26, 15), (58, 92, 28, 17), (58, 74, 28, 18), (57, 54, 30, 18), (58, 34, 30, 17)):
-        c.part(blob([(x - w_ / 2, y - 4), (x - w_ * .45, y - h * .45), (x + 2, y - h, 1), (x + w_ * .5, y - h * .4), (x + w_ / 2, y - 3), (x, y + 2)]), "violet", con=1.15, amb=.05)
-    c.part(limb([(34, 63, 5), (46, 70, 5.6), (72, 70, 5.6), (84, 62, 5)]), "red", con=1.15)
-    c.part(blob([(78, 66), (88, 64), (94, 86), (92, 100, 1), (86, 95), (79, 101, 1), (78, 82)]), "red", con=1.1, amb=.06)
-    for x in (42, 54, 66, 77):
-        c.line([(x, 65), (x - 1, 75)], "bone", 4, over=True, w=1)
-    for y in (88, 92):
-        c.line([(79, y), (93, y - 1)], "bone", 4)
-    return c.finish()
-
-
-def back_kite():
+def back_kite(c, p):
     """From behind, but turning their best side to the light, as always."""
-    c = P(170, 190)
-    c.M = np.array([[.9, 0, 6], [0, .9, 19], [0, 0, 1.0]])
-    R, G = "plum", 188
-    for x in (70, 86):
-        c.part(limb([(x, 146, 6), (x + 2, 166, 4), (x, G - 3, 3.4)]), R); c.part(limb([(x, G - 3, 3), (x + 12, G - 3, 2.6)], smooth=False), R)
-    c.part(blob([(56, 122), (62, 96), (78, 88), (96, 98), (100, 124), (92, 148), (64, 148)]), R, tex=fur(.1, 1, 3, 6, 6))
-    for s, x0 in ((-1, 66), (1, 92)):       # wings, worn as an opera cloak
-        X = lambda u: x0 + s * u
-        c.part(blob([(X(-4), 94, 1), (X(14), 96), (X(24), 118), (X(30), 150), (X(36), 180, 1), (X(20), 168), (X(8), 178, 1), (X(-2), 160), (X(-12), 166, 1), (X(-8), 128)]), "pink", amb=-.06)
-        c.line([(X(16), 116), (X(20), 150), (X(20), 168)], "pink", 1, over=True, w=1); c.line([(X(8), 120), (X(6), 150), (X(8), 176)], "pink", 1, over=True)
-        c.part(limb([(X(-2), 95, 7), (X(16), 104, 5), (X(23), 124, 4), (X(30), 154, 3), (X(36), 181, 1.4)]), R, amb=.06)
-    c.part(limb([(79, 98, 8), (80, 82, 7), (82, 70, 7)]), R)
-    # head in profile, looking right
-    cr = c.part(blob([(94, 40), (84, 22), (64, 12), (44, 8), (24, 4), (6, 2, 1), (6, 18), (18, 36), (38, 50), (62, 60), (84, 62)]), R, con=1.1)
-    c.mark(blob([(76, 56), (56, 34), (32, 20), (4, 0), (-6, 10), (12, 40), (44, 62), (70, 68)]), "pink", within=cr); c.mark(blob([(56, 60), (34, 44), (14, 22), (4, 0), (-8, 10), (8, 40), (36, 62)]), "gold", within=cr)
-    for q in ([(84, 30), (58, 18), (32, 12), (12, 5)], [(76, 44), (50, 32), (26, 18), (10, 6)]):
+    from creatures.heroes_small import paper_hat
+    R = "plum"
+    for x in (26, 38):
+        c.part(limb([(x, 58, 2.6), (x, 62.6, 2)]), R)
+    c.part(blob([(20, 58), (20, 48), (26, 42), (38, 42), (44, 48), (44, 58), (32, 62)]), R, lo=2)
+    for s in (-1, 1):       # wings, worn as an opera cloak
+        X = lambda u: 32 + s * u
+        c.part(blob([(X(1), 44, 1), (X(12), 43), (X(19), 50), (X(24), 64, 1), (X(16), 60), (X(9), 64, 1), (X(2), 59)]), "pink", con=1, amb=-.04)
+        c.line([(X(13), 48), (X(16), 59)], "pink", 1, over=True); c.line([(X(8), 48), (X(9), 62)], "pink", 1, over=True)
+        c.part(limb([(X(5), 45, 3), (X(14), 44.5, 2.6), (X(20), 52, 2), (X(24), 63, .9)]), R, amb=.08)
+    cr = c.part(blob([(28, 14), (42, 6), (55, 1), (64, -2), (72, -8, 1), (74, 1), (69, 13), (60, 24), (50, 34), (36, 36)]), R, lo=2, amb=.02)
+    c.mark(blob([(48, 26), (60, 12), (70, -9), (86, -8), (78, 16), (54, 40)]), "pink", within=cr); c.mark(blob([(56, 28), (66, 13), (71, -7), (86, -8), (80, 16), (60, 36)]), "gold", within=cr)
+    for q in ([(42, 12), (55, 7), (67, -2)], [(48, 19), (59, 12), (69, 2)]):
         c.line(q, R, 1, smooth=True, over=True)
-    hd = c.part(blob([(80, 32), (92, 22), (108, 24), (118, 36), (116, 54), (102, 66), (84, 64), (76, 50)]), R, amb=.06)
-    c.mark(blob([(88, 62), (104, 56), (120, 52), (120, 72), (90, 74)]), "bone", within=hd)
-    c.part(blob([(112, 32), (126, 40), (146, 50), (166, 64, 1), (142, 64), (122, 64), (110, 62), (107, 46)]), "gold", con=1.15, amb=.05); c.part(blob([(108, 62), (124, 65), (150, 67, 1), (130, 72), (112, 71)]), "gold", amb=-.1)
-    c.line([(160, 64), (142, 64), (122, 64), (110, 61), (104, 56)], "gold", 0); c.line([(128, 45), (134, 47)], "gold", 0)
-    c.stamp(100, 38, ["..kkkk..", ".kkkkkk.", "kk....kk", "k.......", "........"])        # eyes closed; warm on the lids
-    c.line([(80, 32), (94, 24), (110, 28)], "fur", 1, w=4); c.part(ell(112, 24, 8, 8), "gold", con=1.3); c.part(ell(112, 24, 5.2, 5), "teal", flat=3, line=None, shadow=0); c.stamp(109, 20, [".CC.", "CCc.", "Cc..", "...t"])
-    c.part(blob([(74, 80), (60, 84), (44, 78), (30, 86), (14, 78, 1), (22, 92), (10, 100, 1), (36, 98), (56, 96), (72, 94)]), "bone", con=1.1)
-    c.part(limb([(68, 84, 5), (82, 90, 6), (96, 84, 5)]), "bone", con=1.15, amb=.04)
-    return c
+    c.part(blob([(16, 29), (6, 34), (-6, 39), (-12, 41.5), (-9, 43.4), (6, 44), (18, 43)]), "gold", con=1.15, amb=.08); c.line([(-10, 42), (4, 41.4), (16, 40)], "gold", 0)
+    c.part(blob(NAPE), R, lo=2, amb=.06)
+    c.line([(10, 22), (24, 18), (40, 18), (53, 22)], "fur", 1, w=3, smooth=True)
+    c.part(ell(11, 20, 4, 4.6), "gold", con=1.3, amb=.05); c.part(ell(9.6, 20, 2, 3), "teal", flat=4, line=None, shadow=0)
+    c.part(blob([(40, 44), (50, 42), (58, 39), (68, 40, 1), (64, 44), (68, 49, 1), (56, 48), (46, 50)]), "bone", con=1.1)
+    c.part(limb([(16, 45, 2.8), (26, 49, 3.4), (40, 49, 3.4), (48, 45, 2.8)]), "bone", con=1.15, amb=.03)
+    with c.at(dx=31, dy=6, rot=8, sx=.92):
+        paper_hat(c)
+
+
+def back_zero(c, p):
+    F = dict(lo=2, amb=.12, tex=fur(.2, 1, 2), tuft=3)
+    c.part(blob(SEAT), "night", tdir=(1, 2), **F)
+    c.part(ell(9, 37, 5, 4), "steel", lo=3, amb=.05); c.stamp(4, 34, ["kk", "kk"])
+    c.part(blob([(10, 26), (9, 15, 1), (16, 17), (20, 9, 1), (27, 12), (37, 12), (44, 9, 1), (47, 17), (55, 16, 1), (53, 25), (59, 29, 1), (54, 34), (58, 41, 1), (49, 43), (44, 49, 1), (32, 47), (20, 49, 1), (15, 43), (6, 41, 1), (10, 34)]), "night", tdir=(1, 2), **F)
+    for x in (10, 54):
+        c.part(ell(x, 25, 4.6, 4.8), "night", lo=2, amb=.15)
+    for y, h, w_ in ((62, 13, 9), (51, 14, 10), (39, 15, 11), (27, 16, 11), (15, 17, 10)):      # the crest runs all the way down
+        c.part(blob([(32 - w_ / 2, y - 2), (32 - w_ * .45, y - h * .45), (33, y - h, 1), (32 + w_ * .5, y - h * .4), (32 + w_ / 2, y - 2), (32, y + 1)]), "violet", con=1.15, amb=.05)
+    c.part(blob([(42, 48), (51, 47), (57, 58), (57, 66, 1), (51, 63), (46, 66, 1), (43, 58)]), "red", con=1.1, amb=.04)
+    for y in (57, 61):
+        c.line([(44, y), (57, y - 1)], "bone", 5, over=True)
+    for y, w_ in ((52, 3.8), (47, 3.8)):
+        c.part(limb([(13, y - 3, w_ * .8), (32, y + 1.5, w_), (51, y - 3, w_ * .8)]), "red", con=1.15)
+        for x in range(17, 50, 8):
+            c.line([(x, y - 3), (x - 1, y + 4)], "bone", 5, over=True)
 
 
 @bg
@@ -1001,25 +1013,30 @@ def ending_morning():
     lit = m & (noise(px_, 0 * px_, 18, 13) > .45) & (c.Y - top[None, :] < 40)
     fade = 1 - (c.Y - top[None, :]) / 40.0
     k_ = lit & (fade > bayer(c)); c.ramp[k_] = RID["clay"]; c.lev[k_] = np.clip(1 + (fade[k_] * 2.4).astype(int), 1, 3)
-    who = ((back_kite, 86, 1), (back_hilda, 206, 1), (back_pip, 288, 1), (back_rexa, 426, -1), (back_marlow, 520, -1), (back_zero, 594, -1))
-    G = 322
-    for f, x, s in who:       # long shadows, coming this way
-        wd = {back_hilda: 60, back_kite: 26, back_pip: 34, back_zero: 34}.get(f, 42)
+    who = ((back_hilda, 174, 1, 50), (back_kite, 78, 1, 44), (back_pip, 264, 1, 42), (back_rexa, 408, -1, 42), (back_marlow, 500, -1, 44), (back_zero, 586, -1, 42))
+    G = 326
+    for f, x, s, wd in who:       # long shadows, coming this way
         for y in range(G - 8, H):
             t = (y - SY) / (G - SY); a, b = SX + (x - wd - SX) * t, SX + (x + wd - SX) * t
             a, b = int(max(a, 0)), int(min(b, W))
             if b > a:
                 c.ramp[y, a:b] = RID["a4near"]; c.lev[y, a:b] = np.clip(c.lev[y, a:b], 1, 3) - (y > 346)
-    for f, x, s in who:
-        o = f()
-        backlit(o, s)
-        c.blit(o, x - o.w // 2, G - o.h)
-    # a helmet and a trident, put down
-    q = P(60, 50); q.part(blob([(34, 14), (40, 3), (52, 1), (59, 9), (56, 20, 1), (46, 16)]), "red", con=1.2); q.part(blob([(8, 44, 1), (10, 24), (22, 13), (38, 15), (46, 28), (47, 44, 1)]), "gold", con=1.2); q.part(blob([(4, 30, 1), (14, 22), (30, 22), (34, 30), (20, 33)]), "steel", con=1.2); q.finish(); backlit(q, -1); c.blit(q, 540, 294)
-    q = P(130, 24); q.part(limb([(4, 16, 2), (104, 12, 2)], smooth=False), "gold", con=1.2)
-    for y in (6, 11.5, 17):
-        q.part(limb([(103, 12, 1.4), (108, y, 1.4), (124, y - .6, .9)], smooth=False), "gold")
-    q.finish(); c.blit(q, 420, 330)
+    for f, x, s, wd in who:
+        o = backlit(behind(f, right=s > 0), s)
+        c.blit(o, x - o.w // 2, G + 4 - o.h)
+    # the newest of them all has the place in the middle
+    o = backlit(behind(lambda q, p: back_rexa(q, p, True), k=1), 0)
+    c.blit(o, SX - o.w // 2, G + 4 - o.h)
+    # five weapons, put down
+    from creatures.base import Big
+    from creatures.heroes import herring, needle, pin
+    from creatures.heroes_small import fork, spoon
+    q = Big(300, 60)
+    with q.at(sx=2):
+        for fn, x, y, a in ((needle, 38, 9, 94), (spoon, 118, 8, -87), (fork, 40, 16, 88), (herring, 126, 14, -94), (pin, 72, 17, 88)):
+            with q.at(dx=x, dy=y, rot=a):
+                fn(q)
+    q.finish(); backlit(q, 0, 3); c.blit(q, SX - 150, 317)
     for k in range(90):       # motes, and what is left of the star, going home
         x, y = SX + r.gauss(0, 150), r.randint(20, 330); c.px(x, y, r.choice(("gold", "bone", "gold")), 5)
         if k % 7 == 0:
