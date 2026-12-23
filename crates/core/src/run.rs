@@ -704,7 +704,9 @@ impl Run {
             // No elite waits before row 5, whatever it takes the place of.
             if let Rule::Swap(a, b) = r { for n in &mut self.map.nodes { if n.kind == *a && *a != NodeKind::Boss && (*b != NodeKind::Elite || n.row >= 5 || self.act >= 4) { n.kind = *b; } } }
         }
-        let bosses: Vec<Id> = self.db.encounters.values().filter(|e| self.lives_here(e) && e.tier == Tier::Boss).map(|e| e.id.clone()).collect();
+        let bosses: Vec<Id> = self.db.encounters.values().filter(|e| self.lives_here(e) && e.tier == Tier::Boss)
+            // The last boss is what the last region is about: its ending has to be true.
+            .filter(|e| self.act < 4 || e.region() == self.region()).map(|e| e.id.clone()).collect();
         let order = sample(&mut self.map_rng, &bosses, 2);
         self.boss = order.first().cloned().unwrap_or_default();
         self.encore = if (self.act == 3 && self.cfg.extinction >= 15) || (self.act <= 3 && self.has_rule(&Rule::SecondBoss)) { order.get(1).cloned() } else { None };

@@ -124,6 +124,8 @@ data! {
         StatusAtLeast(Who, Id, i32),
         HasBlock(Who),
         IntendsAttack(Who),
+        /// For an enemy's own TurnEnd: was the move it just made an attack?
+        JustAttacked(Who),
         /// Did the last Damage effect kill?
         Killed,
         AtLeast(Amount, i32),

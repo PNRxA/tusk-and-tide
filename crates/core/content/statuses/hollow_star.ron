@@ -97,7 +97,7 @@
         kind: Buff,
         stacks: false,
         hooks: [
-            (on: TurnEnd, when: IntendsAttack(Me), effects: [Apply(status: "weary", amount: N(1), to: Me)]),
+            (on: TurnEnd, when: JustAttacked(Me), effects: [Apply(status: "weary", amount: N(1), to: Me)]),
         ],
         text: "It only wanted to say hello. At the end of a turn in which it attacked, it is so sorry that it gains 1 Weary.",
         icon: "enormous soft golden wing with one ruffled feather",

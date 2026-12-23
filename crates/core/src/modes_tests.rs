@@ -581,3 +581,24 @@ fn the_star_shepherd_never_lies() {
     }
     assert!(flocks.len() >= 3, "{flocks:?}");
 }
+
+/// Mixed Company mixes everything but the last boss, or the ending would be about somebody else.
+#[test]
+fn the_last_boss_stays_at_home() {
+    let (mut met, mut strangers) = (std::collections::BTreeSet::new(), 0);
+    for i in 0..40 {
+        let mut c = RunConfig::new("T", &format!("mixed{i}"), 0, Mode::Custom);
+        c.modifiers = mods(&["mixed_company"]);
+        let mut r = Run::new(c);
+        r.add_player(1, "P", Class::Dino);
+        for _ in 0..3 {
+            if r.act > 1 && r.db.encounters[&r.boss].region() != r.region() { strangers += 1; }
+            r.next_act();
+        }
+        assert_eq!(r.act, 4);
+        assert_eq!(r.db.encounters[&r.boss].region(), r.region());
+        met.insert(r.boss.clone());
+    }
+    assert_eq!(met.len(), 2);
+    assert!(strangers > 10, "earlier bosses still travel");
+}

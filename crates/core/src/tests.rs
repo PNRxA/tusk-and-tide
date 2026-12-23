@@ -1686,3 +1686,73 @@ fn telling_it_again_does_not_tell_itself() {
     play(&mut r, 1, c[0], None);
     assert!(r.view(1).me.choice.is_none() && fighter(&mut r, 1).hand.is_empty(), "there is nothing else to tell");
 }
+
+#[test]
+fn hard_to_stop_waits_for_the_next_heavy_card() {
+    for up in [0, 1] {
+        let mut r = real_as(1, Class::Mammoth, "a1_boar");
+        r.p(1).unwrap().relics.clear();
+        let c = hand(&mut r, 1, &["hard_to_stop", "winter_sleep"]);
+        fighter(&mut r, 1).hand[0].up = up;
+        fighter(&mut r, 1).energy = 5;
+        play(&mut r, 1, c[0], None);
+        assert_eq!(fighter(&mut r, 1).energy, if up == 1 { 4 } else { 3 }, "nothing back for itself");
+        let heavy = give(&mut r, 1, "hard_to_stop");
+        fighter(&mut r, 1).energy = 5;
+        play(&mut r, 1, heavy, None);
+        assert_eq!(fighter(&mut r, 1).energy, 3, "nor for another copy");
+        let boar = foe(&mut r, 0).id;
+        let heavy = r.db.cards.values().find(|c| c.pool == Pool::Mammoth && c.kind == CardKind::Attack && c.cost == Cost::E(2)).unwrap().id.clone();
+        let heavy = give(&mut r, 1, &heavy);
+        fighter(&mut r, 1).energy = 5;
+        play(&mut r, 1, heavy, Some(boar));
+        assert_eq!(fighter(&mut r, 1).energy, 5, "two copies give 2 for the first heavy card");
+    }
+}
+
+/// Below two thirds the First Morning is sorry after each attack, and hits softer the next time.
+#[test]
+fn the_first_morning_is_sorry() {
+    let mut r = real_as(1, Class::Mammoth, "hs_first_morning");
+    let mut seen = [0, 0];
+    for turn in 0..16 {
+        for f in combat(&mut r).units.iter_mut() { if f.player.is_some() { (f.max_hp, f.hp) = (9999, 9999); f.statuses.clear(); } else { f.hp = f.max_hp * 60 / 100; } }
+        let it = foe(&mut r, 0).id;
+        let knows = foe(&mut r, 0).status("does_not_know_its_strength") > 0;
+        set(&mut r, it, "weary", 0);
+        // Sometimes it cannot move at all, and has nothing to be sorry for.
+        let stunned = turn % 5 == 4;
+        if stunned { set(&mut r, it, "stunned", 1); }
+        let attack = r.view(1).room;
+        let RoomView::Combat { combat: c } = attack else { panic!() };
+        let attack = c.enemies[0].intent.as_ref().is_some_and(|i| i.damage.is_some());
+        end(&mut r, 1);
+        let want = i32::from(knows && attack && !stunned);
+        assert_eq!(foe(&mut r, 0).status("weary"), want, "turn {turn}: attack {attack}, stunned {stunned}");
+        if knows { seen[want as usize] += 1; }
+    }
+    assert!(seen[0] > 0 && seen[1] > 2, "{seen:?}");
+}
+
+/// Cards, Block and Energy won while the turn begins are for the next turn, not for nobody.
+#[test]
+fn rewards_won_as_the_turn_begins_count_next_turn() {
+    let mut r = real_as(1, Class::Mammoth, "hs_star_shepherd");
+    r.p(1).unwrap().relics.clear();
+    relic(&mut r, 1, "storm_bottle");
+    let me = hero(&mut r, 1).id;
+    let mut drawn = vec![];
+    for turn in 1..=4 {
+        // The bottle joined after the first turn began, so it goes off as the fourth does.
+        for u in combat(&mut r).units.iter_mut() { if u.player.is_some() { (u.max_hp, u.hp) = (9999, 9999); } else if u.sprite == "star_lamb" { u.hp = if turn == 3 { 1 } else { u.max_hp }; } else { u.hp = u.max_hp; } }
+        // What was there before is used up once, as ever.
+        if turn == 3 { set(&mut r, me, "next_draw", 1); }
+        let lambs = combat(&mut r).units.iter().filter(|u| u.alive && u.sprite == "star_lamb").count() as i32;
+        end(&mut r, 1);
+        drawn.push((lambs, fighter(&mut r, 1).hand.len() as i32, hero(&mut r, 1).status("next_draw")));
+    }
+    let (lambs, ..) = drawn[2];
+    assert!(lambs > 0);
+    assert_eq!((drawn[2].1, drawn[2].2), (6, lambs), "{drawn:?}");
+    assert_eq!((drawn[3].1, drawn[3].2), (5 + lambs, 0), "{drawn:?}");
+}

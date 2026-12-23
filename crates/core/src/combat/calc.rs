@@ -124,6 +124,7 @@ impl<'a> Look<'a> {
             Cond::StatusAtLeast(w, s, n) => any(w, &|u| u.status(s) >= *n),
             Cond::HasBlock(w) => any(w, &|u| u.block > 0),
             Cond::IntendsAttack(w) => any(w, &|u| self.intends_attack(u)),
+            Cond::JustAttacked(w) => any(w, &|u| self.just_attacked(u)),
             Cond::Killed => ctx.killed,
             Cond::AtLeast(a, n) => self.amount(a, ctx) >= *n,
             Cond::HandEmpty => self.fighter(ctx.me).is_none_or(|f| f.hand.is_empty()),
@@ -140,8 +141,12 @@ impl<'a> Look<'a> {
     }
 
     pub fn intends_attack(self, u: &Unit) -> bool {
-        self.next_move(u).is_some_and(|m| matches!(m.intent, Intent::Attack | Intent::AttackBuff | Intent::AttackDebuff | Intent::AttackDefend))
-            && self.can_act(u.id)
+        self.next_move(u).is_some_and(attacks) && self.can_act(u.id)
+    }
+    /// A stunned enemy keeps the move it could not make; one that changes phase has its next move already.
+    fn just_attacked(self, u: &Unit) -> bool {
+        (u.next.is_none() || self.can_act(u.id))
+            && u.last.last().and_then(|id| self.db.enemies.get(&u.sprite)?.moves.iter().find(|m| m.id == *id)).is_some_and(attacks)
     }
     pub fn next_move(self, u: &Unit) -> Option<&'static Move> {
         let id = u.next.as_ref()?;
@@ -303,3 +308,5 @@ impl<'a> Look<'a> {
         }
     }
 }
+
+fn attacks(m: &Move) -> bool { matches!(m.intent, Intent::Attack | Intent::AttackBuff | Intent::AttackDebuff | Intent::AttackDefend) }

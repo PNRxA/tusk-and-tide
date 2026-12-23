@@ -31,6 +31,9 @@ pub enum Op {
     DiscardHand(PlayerId),
     ExpireBlock(UnitId),
     Decay(UnitId, Decay),
+    /// A hero's start of turn: of the statuses that are used up now, only what was there before its hooks ran goes.
+    /// The rest was won just now and counts next turn.
+    UseUp(UnitId, Vec<(Id, i32)>),
     /// End-of-round decay of "takes more damage" debuffs on players.
     LateDecay(UnitId),
     Act(UnitId),
@@ -128,6 +131,14 @@ impl Fight<'_> {
             Op::Fire(on, unit) => self.fire(on, unit, Info::default()),
             Op::ExpireBlock(u) => self.expire_block(u),
             Op::Decay(u, d) => self.decay(u, d),
+            Op::UseUp(u, had) => {
+                self.decay(u, Decay::TurnStart);
+                for (id, n) in had {
+                    let now = self.c.unit(u).map_or(0, |x| x.status(&id));
+                    let gone = if n > 0 { n.min(now).max(0) } else { n.max(now).min(0) };
+                    self.shift_status(u, &id, -gone);
+                }
+            }
             Op::LateDecay(u) => {
                 let late: Vec<Id> = self.look().unit(u).map(|x| x.statuses.iter().map(|s| s.id.clone()).collect()).unwrap_or_default();
                 for id in late {
@@ -209,7 +220,8 @@ impl Fight<'_> {
 
     fn turn_begin(&mut self, p: PlayerId) {
         let Some(unit) = self.c.fighter(p).map(|f| f.unit).filter(|u| self.c.alive(*u)) else { return };
-        self.fired.extend([Op::Fire(Trigger::TurnStart, unit), Op::Decay(unit, Decay::TurnStart), Op::DrawHand(p), Op::Fire(Trigger::AfterDraw, unit)]);
+        let had = self.c.unit(unit).map(|u| u.statuses.iter().filter(|s| self.db.statuses.get(&s.id).is_some_and(|d| d.decay == Decay::ClearTurnStart)).map(|s| (s.id.clone(), s.n)).collect()).unwrap_or_default();
+        self.fired.extend([Op::Fire(Trigger::TurnStart, unit), Op::UseUp(unit, had), Op::DrawHand(p), Op::Fire(Trigger::AfterDraw, unit)]);
     }
 
     pub fn max_energy(&self, unit: UnitId) -> i32 {
@@ -241,7 +253,7 @@ impl Fight<'_> {
             match (d.decay, when) {
                 (Decay::TurnEnd, Decay::TurnEnd) if !self.decays_late(id, &s) => self.shift_status(id, &s, -n.signum()),
                 (Decay::TurnStart, Decay::TurnStart) => self.shift_status(id, &s, -n.signum()),
-                (Decay::ClearTurnEnd, Decay::TurnEnd) | (Decay::ClearTurnStart, Decay::TurnStart) => self.shift_status(id, &s, -n),
+                (Decay::ClearTurnEnd, Decay::TurnEnd) | (Decay::ClearTurnStart, Decay::TurnStart) if self.c.unit(id).is_none_or(|u| u.player.is_none()) => self.shift_status(id, &s, -n),
                 _ => {}
             }
         }

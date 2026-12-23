@@ -447,6 +447,7 @@ impl Writer<'_> {
             Cond::StatusAtLeast(w, s, n) => format!("{} {}+ {}", has(w), b(*n), self.status(s)),
             Cond::HasBlock(w) => format!("{} {}", has(w), block()),
             Cond::IntendsAttack(w) => format!("{} means to attack", subj(w)),
+            Cond::JustAttacked(w) => format!("{} just attacked", subj(w)),
             Cond::Killed => "this kills".into(),
             Cond::AtLeast(a, n) => match a {
                 Amount::CardsPlayedThisTurn => format!("you played {}+ {}cards this turn", b(*n), if self.hook { "" } else { "other " }),
@@ -481,6 +482,7 @@ impl Writer<'_> {
                 Cond::Has(w, s) => format!("{} no {}", has(w), self.status(s)),
                 Cond::HasBlock(w) => format!("{} no {}", has(w), block()),
                 Cond::IntendsAttack(w) => format!("{} does not mean to attack", subj(w)),
+                Cond::JustAttacked(w) => format!("{} did not just attack", subj(w)),
                 Cond::StatusAtLeast(w, s, n) => format!("{} less than {} {}", has(w), b(*n), self.status(s)),
                 Cond::AtLeast(Amount::CardsPlayedThisTurn, 1) => "this is your first card this turn".into(),
                 Cond::AtLeast(Amount::AttacksPlayedThisTurn, 1) => "this is your first Attack this turn".into(),

@@ -36,7 +36,7 @@
     (id: "somebody_elses_bag", name: "Somebody Else's Bag", text: "Everyone starts with 15 random cards of their own hero instead of the usual deck.", feel: Strange, score_pct: 5, icon: "two swapped bags", rules: [RandomDeck(15)]),
     (id: "big_hands", name: "Big Hands", text: "Heroes draw 2 more cards each turn. Enemy attacks deal 20% more damage.", feel: Strange, score_pct: 0, icon: "large paw holding seven cards", rules: [Hero(DrawPerTurn(2)), EnemyDamagePct(20)]),
     (id: "one_price", name: "One Price", text: "Every card costs 1 Energy, whatever it says. Cards for X Energy stay as they are.", feel: Strange, score_pct: 0, icon: "price tag with a one", rules: [Hero(EveryCardCosts(1))]),
-    (id: "mixed_company", name: "Mixed Company", text: "Enemies come from both regions of an act.", feel: Strange, score_pct: 0, icon: "leaf and wave side by side", rules: [MixedRegions]),
+    (id: "mixed_company", name: "Mixed Company", text: "Enemies come from both regions of an act. The last boss stays at home.", feel: Strange, score_pct: 0, icon: "leaf and wave side by side", rules: [MixedRegions]),
     (id: "potluck", name: "Potluck", text: "Every fight leaves a potion. Fights pay no Gold.", feel: Strange, score_pct: 5, icon: "pot with three ladles", rules: [PotionChance(100), FightGoldPct(-100)]),
     (id: "another_round", name: "Another Round", text: "After every boss everybody's potion slots are filled. Bosses have 15% more HP.", feel: Strange, score_pct: 0, group: "bosses", icon: "tray of bottles", rules: [AfterBoss([FillPotions]), EnemyHpPct(15, Boss)]),
     // ------------------------------------------------ tolls: taken between loops, they stay for the rest of the run
