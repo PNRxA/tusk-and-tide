@@ -26,6 +26,8 @@ pub struct RoomHandle {
 
 struct Identity {
     token_hash: String,
+    /// Their public key for the party they have a seat in, see `claim`.
+    key: Option<String>,
     /// The live connection, if any.
     out: Option<Out>,
     /// Room in which this player has a seat.
@@ -139,7 +141,7 @@ impl Hub {
                     for s in seats {
                         st.last_id = st.last_id.max(s.id);
                         st.by_token.insert(s.token_hash.clone(), s.id);
-                        st.players.insert(s.id, Identity { token_hash: s.token_hash, out: None, room: Some(code.clone()) });
+                        st.players.insert(s.id, Identity { token_hash: s.token_hash, key: s.key, out: None, room: Some(code.clone()) });
                     }
                     n += 1;
                 }
@@ -229,8 +231,14 @@ impl Hub {
 
     /// Resume the identity behind `token`, or make a new one. Idle identities are forgotten, but whoever comes back with a
     /// token stays the same person: a run and a daily board can tell.
-    pub fn sign_in(&self, token: Option<String>, out: &Out) -> Welcome {
+    /// `key_only`: a token opens no seat that has a key. It may have been read on the way, or by whoever had the host's address in
+    /// another network.
+    pub fn sign_in(&self, mut token: Option<String>, key_only: bool, out: &Out) -> Welcome {
         let mut st = lock(&self.state);
+        let known = |t: &String| st.by_token.get(&util::hash_token(t)).and_then(|id| st.players.get(id));
+        if key_only && token.as_ref().and_then(known).is_some_and(|p| p.key.is_some()) {
+            token = None;
+        }
         if let Some(token) = &token {
             let token_hash = util::hash_token(token);
             if let Some(&id) = st.by_token.get(&token_hash) {
@@ -249,21 +257,37 @@ impl Hub {
         st.last_id += 1;
         let id = st.last_id;
         st.by_token.insert(token_hash.clone(), id);
-        st.players.insert(id, Identity { token_hash: token_hash.clone(), out: Some(out.clone()), room: None });
+        st.players.insert(id, Identity { token_hash: token_hash.clone(), key: None, out: Some(out.clone()), room: None });
         Welcome { id, token, token_hash, room: None }
     }
 
-    /// The lasting name of this party.
-    pub fn party(&self, code: &str) -> Option<String> {
-        lock(&self.state).rooms.get(code).map(|r| lock(&r.meta).party.clone())
+    /// The private key of the party in this room.
+    pub fn party_key(&self, code: &str) -> Option<String> {
+        lock(&self.state).rooms.get(code).map(|r| lock(&r.meta).party.private.clone())
+    }
+    /// The room of the party with this name.
+    pub fn room_of_party(&self, name: &str) -> Option<String> {
+        lock(&self.state).rooms.iter().find(|(_, r)| lock(&r.meta).party.name == name).map(|(code, _)| code.clone())
     }
 
-    /// Give a seat in room `code` to this connection: the one for whose token hash the first of `proofs` holds. The rest is as with a token.
-    pub fn claim(&self, code: &str, proofs: &[String], holds: impl Fn(&str, &str) -> bool, out: &Out) -> Option<Welcome> {
+    /// From now on this player's seat opens to `key`, see `claim`. A key that another seat in the party has is refused: whoever
+    /// has it should come in with it, and nobody can take it away from them by naming it.
+    pub fn set_key(&self, id: PlayerId, key: &str) -> Option<RoomHandle> {
+        let mut st = lock(&self.state);
+        let code = st.players.get(&id)?.room.clone()?;
+        if st.players.iter().any(|(i, p)| *i != id && p.room.as_ref() == Some(&code) && p.key.as_deref() == Some(key)) {
+            return None;
+        }
+        st.players.get_mut(&id)?.key = Some(key.into());
+        st.rooms.get(&code).cloned()
+    }
+
+    /// Give a seat in room `code` to this connection: the one whose key `fits`. The rest is as with a token.
+    pub fn claim(&self, code: &str, fits: impl Fn(&str) -> bool, out: &Out) -> Option<Welcome> {
         let mut st = lock(&self.state);
         let room = st.rooms.get(code).cloned()?;
-        let seated = || st.players.iter().filter(|(_, p)| p.room.as_deref() == Some(code));
-        let id = proofs.iter().find_map(|proof| seated().find(|(_, p)| holds(&p.token_hash, proof)).map(|(id, _)| *id))?;
+        let mut seated = st.players.iter().filter(|(_, p)| p.room.as_deref() == Some(code));
+        let id = *seated.find(|(_, p)| p.key.as_deref().is_some_and(&fits))?.0;
         let p = st.players.get_mut(&id)?;
         if let Some(old) = p.out.replace(out.clone()) {
             old.kick("replaced", "You connected from somewhere else.");
@@ -302,14 +326,18 @@ impl Hub {
     /// Record a new seat; returns the room left behind, if it is a different one.
     pub fn seat(&self, id: PlayerId, code: &str) -> Option<RoomHandle> {
         let mut st = lock(&self.state);
-        let old = st.players.get_mut(&id)?.room.replace(code.to_string())?;
+        let p = st.players.get_mut(&id)?;
+        if p.room.as_deref() != Some(code) {
+            p.key = None; // it was for the party before
+        }
+        let old = p.room.replace(code.to_string())?;
         if old == code { None } else { st.rooms.get(&old).cloned() }
     }
 
     pub fn unseat(&self, id: PlayerId, code: &str) {
         let mut st = lock(&self.state);
         if let Some(p) = st.players.get_mut(&id).filter(|p| p.room.as_deref() == Some(code)) {
-            p.room = None;
+            (p.room, p.key) = (None, None);
         }
         forget_if_idle(&mut st, id);
     }
@@ -343,12 +371,13 @@ impl Hub {
     }
 
     /// Returns the new room and the one the player was in before (send it a `Leave`).
-    pub fn create_room(self: &Arc<Self>, opts: RoomOptions, first: Seat, ip: IpAddr) -> Result<(RoomHandle, Option<RoomHandle>), &'static str> {
+    /// `idle`: rooms with nobody in them that `ip` may have.
+    pub fn create_room(self: &Arc<Self>, opts: RoomOptions, first: Seat, ip: IpAddr, idle: usize) -> Result<(RoomHandle, Option<RoomHandle>), &'static str> {
         let id = first.id;
         let mut st = lock(&self.state);
         let owner = Some(util::ip_key(ip));
         // Whoever opens rooms and walks away from them only ever loses their own.
-        Self::make_space(&st, self.cfg.max_idle_rooms_per_ip, true, |m| m.owner == owner);
+        Self::make_space(&st, idle, true, |m| m.opened_by == owner);
         if !Self::make_space(&st, self.cfg.max_rooms, false, |_| true) {
             return Err("The server is full of rooms right now. Try again soon.");
         }
@@ -359,7 +388,7 @@ impl Hub {
             }
         };
         let r = room::Room::new(code.clone(), opts, first);
-        lock(&r.meta).owner = owner;
+        lock(&r.meta).opened_by = owner;
         let handle = self.spawn_room(r);
         st.rooms.insert(code.clone(), handle.clone());
         drop(st);
@@ -375,7 +404,7 @@ impl Hub {
         let seated: Vec<PlayerId> = st.players.iter().filter(|(_, p)| p.room.as_deref() == Some(code)).map(|(i, _)| *i).collect();
         for id in seated {
             if let Some(p) = st.players.get_mut(&id) {
-                p.room = None;
+                (p.room, p.key) = (None, None);
                 if let Some(o) = &p.out {
                     o.send_msg(&tt_core::protocol::ServerMsg::Left);
                 }

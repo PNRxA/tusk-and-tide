@@ -3,7 +3,7 @@ use crate::{
     convert::{dict_of, from_variant, to_array, to_dict},
     lan::{Announcer, Listener, Notice},
     net::{Event, Link, normalise_url},
-    online::{self, Hosted, Joined, Online, Problem, Seats},
+    online::{self, Hosted, Joined, KeyFile, Online, Problem},
     profile::News,
     profile_api as profile,
 };
@@ -95,10 +95,6 @@ pub struct TtClient {
     state: State,
     /// Which token to use and remember.
     token_key: String,
-    /// The token of who we are on this server.
-    token: String,
-    /// The lasting name of the party we are in, if it is at somebody's home.
-    party: String,
     player: i64,
     lobby: VarDictionary,
     view: VarDictionary,
@@ -121,6 +117,9 @@ pub struct TtClient {
     /// Hears about other people's.
     listener: Option<Listener>,
     online: Online,
+    /// For our seats in friends' games.
+    #[init(val = KeyFile::at(profile::data_dir().join("seats.json")))]
+    keys: KeyFile,
     /// Our local game, while friends can join it with a code.
     hosted: Option<Hosted>,
     /// What `online_host_changed` said last.
@@ -201,7 +200,7 @@ impl TtClient {
         if self.link.is_none()
             && let Some(url) = j.url()
         {
-            let back = j.way_back(read_seats());
+            let back = j.way_back(self.keys.share());
             let token = read_tokens().remove(&j.name());
             let name = std::mem::take(&mut self.join_name);
             self.generation += 1;
@@ -275,11 +274,10 @@ impl TtClient {
             return self.end_join(&p);
         }
         match e {
-            Event::Connected { player, token, claimed, resumed } => {
-                if !claimed {
+            Event::Connected { player, token, resumed } => {
+                if !token.is_empty() {
                     remember_token(&self.token_key, &token);
                 }
-                self.token = token;
                 self.state = State::Online;
                 self.player = i64::from(player);
                 self.told = after_sign_in(self.told.take());
@@ -427,16 +425,14 @@ impl TtClient {
             "turn_timer" => self.signals().turn_timer().emit(&array(&json["waiting_for"]), int(&json["seconds"])),
             "left" => {
                 let asked = std::mem::take(&mut self.leaving) | std::mem::take(&mut self.giving_up);
-                if asked {
-                    change_seats(|s| s.remove(&self.party, &self.token));
-                }
                 self.forget_room();
                 self.signals().left().emit(&GString::from(if asked { "requested" } else { "closed" }));
             }
             // The one who hosts has no need to find the way.
             "party" if self.embedded.is_none() => {
-                self.party = json["party"].as_str().unwrap_or("").into();
-                change_seats(|s| s.add(&self.party, &self.token_key, &self.token));
+                if let Some(key) = self.keys.seated(json["party"].as_str().unwrap_or("")) {
+                    self.send(ClientMsg::SeatKey { key });
+                }
                 let code = json["code"].as_str().unwrap_or("");
                 if let Some(j) = &mut self.joined
                     && j.moved(code)
@@ -548,9 +544,9 @@ impl TtClient {
 
     fn close(&mut self) {
         self.generation += 1;
+        self.embedded = None; // waits for the save to be written, first of all so that nobody is alone in there without us
         self.link = None;
         self.announcer = None; // says goodbye
-        self.embedded = None; // waits for the save to be written
         self.hosted = None; // after the server, whose goodbye goes this way
         self.joined = None;
         (self.enter, self.looking) = (None, false);
@@ -561,8 +557,7 @@ impl TtClient {
         self.latency = 0;
         self.told = None;
         self.player = 0;
-        self.token.clear();
-        self.party.clear();
+        self.keys.next_server();
         self.forget_room();
     }
 
@@ -660,23 +655,6 @@ fn remember_token(key: &str, token: &str) {
         let bytes = serde_json::to_vec(&t).unwrap_or_default();
         if let Err(e) = std::fs::create_dir_all(profile::data_dir()).and_then(|()| tt_server::write_atomic(&tokens_path(), &bytes)) {
             godot_warn!("could not save the session: {e}");
-        }
-    }
-}
-
-fn seats_path() -> PathBuf {
-    profile::data_dir().join("seats.json")
-}
-fn read_seats() -> Seats {
-    std::fs::read(seats_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
-}
-/// `f` says whether it has changed anything.
-fn change_seats(f: impl FnOnce(&mut Seats) -> bool) {
-    let mut seats = read_seats();
-    if f(&mut seats) {
-        let bytes = serde_json::to_vec(&seats).unwrap_or_default();
-        if let Err(e) = std::fs::create_dir_all(profile::data_dir()).and_then(|()| tt_server::write_atomic(&seats_path(), &bytes)) {
-            godot_warn!("could not save the seat: {e}");
         }
     }
 }
@@ -848,8 +826,9 @@ impl TtClient {
         let tokens = read_tokens();
         let mine = |r: &tt_server::RoomHeader| tokens.get(LOCAL).is_some_and(|t| r.seats_token(t));
         let Some(mut run) = tt_server::saved_runs(&local_dir()).into_iter().find(mine) else { return VarDictionary::new() };
-        run.party.clear();
-        run.seats.iter_mut().for_each(|s| (s.token_hash, s.connected) = (String::new(), false));
+        run.party_key.clear();
+        run.owner = None;
+        run.seats.iter_mut().for_each(|s| (s.token_hash, s.key, s.connected) = (String::new(), None, false));
         dict_of(&run)
     }
 

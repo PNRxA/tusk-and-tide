@@ -7,18 +7,20 @@ use crate::{
 };
 use std::{
     io,
-    net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener},
     sync::{Arc, Mutex},
 };
 use tokio::sync::oneshot;
 use tt_core::protocol::PlayerId;
 
-/// Turns the address a connection comes from into the one that counts for limits.
-pub type Who = Arc<dyn Fn(SocketAddr) -> IpAddr + Send + Sync>;
+/// Turns the address a connection comes from into the one that counts for limits. `None`: that is nobody's guest, and is not let in.
+pub type Who = Arc<dyn Fn(SocketAddr) -> Option<IpAddr> + Send + Sync>;
 
 /// Connections of one guest in a game at somebody's home. All guests together must leave room for the player at this
 /// computer among `Config::max_connections`.
 const HOME_CONNECTIONS_PER_IP: usize = 4;
+/// What all guests of a dedicated server together count as when they open rooms: each could be somebody new as often as they like.
+const GUESTS: IpAddr = IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 0));
 /// So many former codes are remembered.
 const MAX_CODES: usize = 50;
 
@@ -27,19 +29,28 @@ pub(crate) struct Door {
     guests: Option<Who>,
     /// Guests of a game at somebody's home: the code of the room the host is in, "" for none.
     home: Option<Mutex<String>>,
-    /// The codes that guests have typed to get here, the present one last. Former ones let nobody in any more, but those who have come
-    /// with them are still here, and come back through the same connection. They have all been ours and nobody else's.
-    codes: Mutex<Vec<String>>,
+    /// What guests take the host for, see `Claim::host`: the codes that they have typed to get here, the present one last. Former ones let
+    /// nobody in any more, but those who have come with them are still here, and come back through the same connection. They have all
+    /// been ours and nobody else's.
+    names: Mutex<Vec<String>>,
     /// Who is signed in through here: connection, address, player.
     inside: Mutex<Vec<(u64, IpAddr, PlayerId)>>,
 }
 
 impl Door {
     pub fn main() -> Door {
-        Door { guests: None, home: None, codes: Mutex::default(), inside: Mutex::default() }
+        Door { guests: None, home: None, names: Mutex::default(), inside: Mutex::default() }
     }
-    pub fn who(&self, from: SocketAddr) -> IpAddr {
-        self.guests.as_ref().map_or(from.ip(), |who| who(from)).to_canonical()
+    pub fn who(&self, from: SocketAddr) -> Option<IpAddr> {
+        let ip = match &self.guests {
+            Some(who) => who(from)?,
+            None => from.ip(),
+        };
+        Some(ip.to_canonical())
+    }
+    /// Whose a room is that somebody opens who has come through here, and how many with nobody in them they may have.
+    pub fn opener(&self, ip: IpAddr, cfg: &Config) -> (IpAddr, usize) {
+        if self.is_main() { (ip, cfg.max_idle_rooms_per_ip) } else { (GUESTS, cfg.max_rooms.div_ceil(4)) }
     }
     /// Guests can send any header, and there is no proxy of ours before them.
     pub fn trust(&self, cfg: &Config) -> TrustProxy {
@@ -59,8 +70,8 @@ impl Door {
     pub fn gone(&self, conn: u64) {
         lock(&self.inside).retain(|i| i.0 != conn);
     }
-    pub fn codes(&self) -> Vec<String> {
-        lock(&self.codes).clone()
+    pub fn is_known_as(&self, name: &str) -> bool {
+        lock(&self.names).iter().any(|n| n == name)
     }
     /// The main listener: LAN, and the player at this computer.
     pub fn is_main(&self) -> bool {
@@ -86,7 +97,7 @@ impl Doors {
         listener.set_nonblocking(true)?;
         let listener = tokio::net::TcpListener::from_std(listener)?;
         let addr = listener.local_addr()?;
-        let door = Arc::new(Door { guests: Some(who), home: home.then(Mutex::default), codes: Mutex::default(), inside: Mutex::default() });
+        let door = Arc::new(Door { guests: Some(who), home: home.then(Mutex::default), names: Mutex::default(), inside: Mutex::default() });
         let (open, closed) = oneshot::channel::<()>();
         let (hub, way_in) = (self.0.clone(), door.clone());
         tokio::spawn(async move {
@@ -131,13 +142,13 @@ impl GuestDoor {
         if code.is_empty() {
             return;
         }
-        let mut codes = lock(&self.door.codes);
-        if codes.last().is_none_or(|c| c != code) {
-            codes.push(code.into());
-            let spare = codes.len().saturating_sub(MAX_CODES);
-            codes.drain(..spare);
+        let mut names = lock(&self.door.names);
+        if names.last().is_none_or(|c| c != code) {
+            names.push(code.into());
+            let spare = names.len().saturating_sub(MAX_CODES);
+            names.drain(..spare);
         }
-        drop(codes);
+        drop(names);
         let Some(room) = self.door.leads_to() else { return };
         let mut told = lock(&self.told);
         if (told.0 != room || told.1 != code)

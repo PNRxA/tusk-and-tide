@@ -1,6 +1,6 @@
 //! One task per client connection: HTTP health check or WebSocket, hello, then pumping messages.
 use crate::{
-    claim::{Claim, Side},
+    claim::{self, Claim, Side},
     config::TrustProxy,
     door::Door,
     hub::{Hub, RoomHandle, Slot, Welcome},
@@ -30,8 +30,6 @@ use tokio_tungstenite::{
 use tt_core::protocol::*;
 
 /// For each step before a client is signed in.
-/// Seats that somebody may claim at once: one per person, and some that strangers have pretended to have.
-pub const MAX_PROOFS: usize = 4;
 const HANDSHAKE: Duration = Duration::from_secs(5);
 const WRITE_STALL: Duration = Duration::from_secs(10);
 
@@ -56,6 +54,11 @@ async fn welcome(hub: &Arc<Hub>, mut tcp: TcpStream, peer: IpAddr, door: &Door) 
     let head = timeout(HANDSHAKE, peek_head(&tcp)).await.ok()??;
     if !header(&head, "upgrade").is_some_and(|v| v.eq_ignore_ascii_case("websocket")) {
         let _ = timeout(HANDSHAKE, plain_http(hub, &mut tcp, &head)).await;
+        return None;
+    }
+    // Our game says nothing like this, but every page that somebody on this computer looks at can try to connect here.
+    if hub.cfg.at_home && header(&head, "origin").is_some_and(|o| o.to_ascii_lowercase().starts_with("http")) {
+        let _ = timeout(HANDSHAKE, respond(&mut tcp, &head, "403 Forbidden", "text/plain", "Not for web pages\n")).await;
         return None;
     }
     let ip = client_ip(door.trust(&hub.cfg), &head, peer);
@@ -172,6 +175,8 @@ struct Session {
     name: String,
     token_hash: String,
     ip: IpAddr,
+    /// In a game at home: from the computer it runs on.
+    local: bool,
     door: Arc<Door>,
 }
 
@@ -187,9 +192,9 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr, door: Arc<Door>) {
         while let Some(Ok(m)) = stream.next().await {
             match m {
                 Message::Text(t) if knock.is_none() => match serde_json::from_str(&t) {
-                    Ok(ClientMsg::Knock { nonce }) => {
-                        let k = Knock::new(&hub, &door, nonce);
-                        out.send_msg(&ServerMsg::Door { party: k.party.clone(), nonce: k.hosts_nonce.clone() });
+                    Ok(ClientMsg::Knock { nonce, host, party }) => {
+                        let (k, answer) = Knock::new(&hub, &door, nonce, host, party);
+                        out.send_msg(&answer);
                         knock = Some(k);
                     }
                     _ => return Some(t),
@@ -214,19 +219,20 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr, door: Arc<Door>) {
         }
         Some(Ok((name, how))) => {
             let w = match how {
-                Way::Token(token) => hub.sign_in(token, &out),
-                Way::Claim(proofs) => knock.and_then(|k| k.claim(&hub, &proofs, &out)).unwrap_or_else(|| hub.sign_in(None, &out)),
+                Way::Token(token) => hub.sign_in(token, door.is_home(), &out),
+                Way::Claim(proof, token) => knock.and_then(|k| k.claim(&hub, &proof, &out)).unwrap_or_else(|| hub.sign_in(token, door.is_home(), &out)),
             };
             out.send_msg(&ServerMsg::Welcome { player: w.id, token: w.token, version: PROTOCOL_VERSION, resumed: w.room.is_some() });
+            let local = hub.cfg.at_home && door.is_main() && ip.is_loopback();
             tracing::info!(%ip, player = w.id, %name, resumed = w.room.is_some(), "signed in");
             if let Some(room) = &w.room {
                 // Shown before anything else is asked for: otherwise the old room could turn up after a new one that was
                 // asked for in the same breath, and the client would take the old one for the place where it is.
                 let (done, shown) = oneshot::channel();
-                let _ = room.tx.send(RoomMsg::Resume { id: w.id, out: out.clone(), done }).await;
+                let _ = room.tx.send(RoomMsg::Resume { id: w.id, out: out.clone(), local, done }).await;
                 let _ = shown.await;
             }
-            Some(Session { hub: hub.clone(), out: out.clone(), id: w.id, name, token_hash: w.token_hash, ip, door })
+            Some(Session { hub: hub.clone(), out: out.clone(), id: w.id, name, token_hash: w.token_hash, ip, local, door })
         }
     };
 
@@ -249,36 +255,44 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr, door: Arc<Door>) {
 
 /// Somebody at the door who has asked which party this is.
 struct Knock {
-    codes: Vec<String>,
+    host: String,
     room: String,
     party: Option<String>,
     friends_nonce: String,
     hosts_nonce: String,
 }
 impl Knock {
-    fn new(hub: &Hub, door: &Door, friends_nonce: String) -> Knock {
-        let (codes, room) = (door.codes(), door.leads_to().unwrap_or_default());
-        // Without a code no proof would be worth anything.
-        let party = hub.party(&room).filter(|_| !codes.is_empty());
-        Knock { codes, room, party, friends_nonce, hosts_nonce: util::new_id() }
+    /// Also the answer: which party this is, and proof of it.
+    fn new(hub: &Hub, door: &Door, friends_nonce: String, host: String, party: Option<String>) -> (Knock, ServerMsg) {
+        // Whoever comes back may have a seat in a room that the host has left.
+        let room = door.leads_to().map(|led| party.and_then(|p| hub.room_of_party(&p)).unwrap_or(led)).unwrap_or_default();
+        // To friends who take the host for somebody else we are a stranger: one with a code of their own has passed this on.
+        let key = hub.party_key(&room).filter(|_| door.is_known_as(&host));
+        let mut k = Knock { host, room, party: key.as_deref().and_then(claim::public), friends_nonce, hosts_nonce: util::new_id() };
+        let proof = key.and_then(|key| k.about()?.sign(Side::Host, &key));
+        if proof.is_none() {
+            k.party = None; // they have sent nonsense
+        }
+        let answer = ServerMsg::Door { party: k.party.clone(), nonce: k.hosts_nonce.clone(), proof: proof.unwrap_or_default() };
+        (k, answer)
     }
-    /// Tells them that we know their seat as well, and gives it to them.
-    fn claim(self, hub: &Hub, proofs: &[String], out: &Out) -> Option<Welcome> {
-        let party = self.party.as_deref()?;
-        let proofs = &proofs[..proofs.len().min(MAX_PROOFS)];
-        let (claim, w) = self.codes.iter().rev().find_map(|code| {
-            let claim = Claim { code, party, friends_nonce: &self.friends_nonce, hosts_nonce: &self.hosts_nonce };
-            let w = hub.claim(&self.room, proofs, |hash, proof| claim.holds(Side::Friend, hash, proof), out)?;
-            Some((claim, w))
-        })?;
-        out.send_msg(&ServerMsg::SeatProof { proof: claim.proof(Side::Host, &w.token_hash)? });
-        Some(w)
+    fn about(&self) -> Option<Claim<'_>> {
+        Some(Claim { host: &self.host, party: self.party.as_deref()?, friends_nonce: &self.friends_nonce, hosts_nonce: &self.hosts_nonce })
     }
+    fn claim(self, hub: &Hub, proof: &str, out: &Out) -> Option<Welcome> {
+        let claim = self.about()?;
+        hub.claim(&self.room, |key| claim.holds(Side::Friend, key, proof), out)
+    }
+}
+
+fn no_room(code: &str) -> (&'static str, String) {
+    ("no_such_room", format!("There is no room {code}."))
 }
 
 enum Way {
     Token(Option<String>),
-    Claim(Vec<String>),
+    /// A signature, and what counts if it opens nothing.
+    Claim(String, Option<String>),
 }
 
 /// The version is checked before the rest of the message is understood, so that an old client gets
@@ -298,9 +312,10 @@ fn check_hello(text: &str) -> Result<(String, Way), (&'static str, String)> {
         };
         return Err(("version_mismatch", format!("{who} (game protocol {theirs}, server {PROTOCOL_VERSION})")));
     }
+    let sound = |t: &String| t.len() <= 128;
     match serde_json::from_value(v) {
-        Ok(ClientMsg::Hello { name, token, .. }) => Ok((util::clean_name(&name), Way::Token(token.filter(|t| t.len() <= 128)))),
-        Ok(ClientMsg::Claim { name, proofs, .. }) => Ok((util::clean_name(&name), Way::Claim(proofs))),
+        Ok(ClientMsg::Hello { name, token, .. }) => Ok((util::clean_name(&name), Way::Token(token.filter(sound)))),
+        Ok(ClientMsg::Claim { name, proof, token, .. }) => Ok((util::clean_name(&name), Way::Claim(proof, token.filter(sound)))),
         _ => Err(bad()),
     }
 }
@@ -394,13 +409,28 @@ impl Session {
     }
 
     fn seat(&self, climber: Climber) -> Seat {
-        Seat::new(self.id, self.name.clone(), climber, self.token_hash.clone(), Some(self.out.clone()))
+        let mut s = Seat::new(self.id, self.name.clone(), climber, self.token_hash.clone(), Some(self.out.clone()));
+        s.local = self.local;
+        s
     }
 
     async fn message(&self, m: ClientMsg) {
         match m {
             ClientMsg::Heartbeat | ClientMsg::Hello { .. } => {}
-            ClientMsg::ListRooms => self.out.send_msg(&ServerMsg::Rooms { rooms: self.hub.public_rooms(), here: self.host_room() }),
+            ClientMsg::ListRooms => {
+                let here = self.host_room();
+                // Others in the house may have rooms of their own here, which are none of a guest's business.
+                let rooms = if here.is_some() { vec![] } else { self.hub.public_rooms() };
+                self.out.send_msg(&ServerMsg::Rooms { rooms, here });
+            }
+            ClientMsg::SeatKey { key } => {
+                if self.hub.cfg.at_home
+                    && claim::is_key(&key)
+                    && let Some(room) = self.hub.set_key(self.id, &key)
+                {
+                    let _ = room.tx.send(RoomMsg::Key { id: self.id, key }).await;
+                }
+            }
             // The rooms in a friend's game are the friend's: strangers must not crowd out the run saved there.
             ClientMsg::CreateRoom { .. } if self.door.is_home() => self.out.error("not_here", "Only the host can open a room here."),
             ClientMsg::CreateRoom { class, extinction, seed, public, mode, modifiers, endless, bond, loadout, story } => {
@@ -409,7 +439,9 @@ impl Session {
             }
             ClientMsg::JoinRoom { code, class, bond, loadout, story } => {
                 let climber = Climber { class, bond, loadout, story };
-                if let Err((code, message)) = self.join(&util::clean_code(&code), self.seat(climber)).await {
+                let code = util::clean_code(&code);
+                let joined = if self.host_room().is_some_and(|here| here != code) { Err(no_room(&code)) } else { self.join(&code, self.seat(climber)).await };
+                if let Err((code, message)) = joined {
                     self.out.error(code, message);
                 }
             }
@@ -436,14 +468,10 @@ impl Session {
             }
             ClientMsg::GetDaily { date } => self.board(Mode::Daily, &date, ("bad_date", "There is no leaderboard for that day.")),
             ClientMsg::GetWeekly { week } => self.board(Mode::Weekly, &week, ("bad_week", "There is no leaderboard for that week.")),
-            // Whoever is the host of the room may be a guest standing in while the owner was away for a moment.
-            ClientMsg::RemovePlayer { player } => {
-                let owner = self.hub.cfg.at_home && self.door.is_main() && self.ip.is_loopback();
-                match self.hub.room_of(self.id) {
-                    Some(room) if owner && player != self.id => drop(room.tx.send(RoomMsg::Remove { id: player }).await),
-                    _ => self.out.error("not_host", "Only the host can take somebody out of the party."),
-                }
-            }
+            ClientMsg::RemovePlayer { player } => match self.hub.room_of(self.id) {
+                Some(room) => drop(room.tx.send(RoomMsg::Remove { by: self.id, id: player }).await),
+                None => self.out.error("not_in_room", "You are not in a room."),
+            },
             ClientMsg::LeaveRoom => {
                 // `Left` is the last word on the old room, so wait until it has fallen silent.
                 self.leave_behind(self.hub.room_of(self.id)).await;
@@ -467,14 +495,15 @@ impl Session {
     }
 
     async fn create(&self, seat: Seat, opts: RoomOptions) {
-        match self.hub.create_room(opts, seat, self.ip) {
+        let (ip, idle) = self.door.opener(self.ip, &self.hub.cfg);
+        match self.hub.create_room(opts, seat, ip, idle) {
             Ok((_, old)) => self.leave_behind(old).await,
             Err(m) => self.out.error("server_full", m),
         }
     }
 
     async fn join(&self, code: &str, seat: Seat) -> Result<(), (&'static str, String)> {
-        let gone = || ("no_such_room", format!("There is no room {code}."));
+        let gone = || no_room(code);
         let room = self.hub.room(code).ok_or_else(gone)?;
         let (reply, answer) = oneshot::channel();
         room.tx.send(RoomMsg::Join { seat, reply }).await.map_err(|_| gone())?;

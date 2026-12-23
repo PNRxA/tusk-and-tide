@@ -18,7 +18,7 @@ impl Online {
         // The same name as in the client.
         let lily = Lilypad::new(lilypad::Config { server: address.parse()?, game: "tusk-and-tide".into(), version: PROTOCOL_VERSION.to_string() })?;
         let peers = lily.peers();
-        let door = server.open_guests(Arc::new(move |from| peers.guest_ip(from)))?;
+        let door = server.open_guests(Arc::new(move |from| peers.get(from).map(|p| p.stand_in_ip())))?;
         let hosting = lily.host(door.addr(), HostOptions { max_guests, identity, ..Default::default() });
         let (stop, mut stopped) = oneshot::channel::<()>();
         tokio::spawn(async move {

@@ -17,7 +17,6 @@ mod store;
 pub mod util;
 
 pub use config::{Config, DevBoost, TrustProxy};
-pub use conn::MAX_PROOFS;
 pub use door::{GuestDoor, Who};
 pub use embedded::Embedded;
 pub use store::{RoomHeader, SavedSeat, delete_saved_rooms, saved_runs, write_atomic};
@@ -82,7 +81,8 @@ async fn accept_loop(hub: &Arc<hub::Hub>, listener: &TcpListener, door: Arc<Door
     loop {
         match listener.accept().await {
             Ok((tcp, from)) => {
-                let who = door.who(from);
+                // For the carrier's guests only. Others have found the port by trying.
+                let Some(who) = door.who(from) else { continue };
                 tokio::spawn(conn::handle(hub.clone(), tcp, who, door.clone()));
             }
             Err(error) => {
