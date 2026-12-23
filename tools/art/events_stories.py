@@ -28,7 +28,31 @@ def snowfall(c, n, seed=1, big=.3, col_="bone5"):
     for _ in range(n): x, y = q.uniform(0, W), q.uniform(0, H); c.f(c.E(x, y, 1.3 if q.random() < big else .7), col_)
 
 
-def kin(c, x, y, k=1., r="fur", flip=False): c.ground(x, y, 11 * k); L = Cv(W, H, x, y - 20 * k, k, 0, flip); motifs.pip(L, r); c.over(L); c.at(0, 0); return c
+def relative(q, k=1., alt=0):
+    """One of Pip's thousand: his round head and dark eyes, not his importance. Feet at (0, 0), looking left; three sizes of detail."""
+    F = dict(lo=2, amb=.06)
+    if k < .4:       # a face in a crowd
+        q.part(blob([(-4, -5), (0, -6), (4, -5), (5, 0, 1), (-5, 0, 1)]), "fur", **F); [q.part(ell(a, -12, 1.5, 1.5), "fur", amb=.1) for a in (-4, 4)]
+        q.part(ell(0, -8, 5, 4.4), "fur", lo=3, amb=.2); q.stamp(-4, -10, ["kk.kk", "kk.kk"]); q.stamp(-3, -8, [".kk", "www"]); return
+    if k < .62:
+        q.part(blob([(-6, -8), (0, -9), (6, -8), (7.6, 0, 1), (-7.6, 0, 1)]), "fur", **F); q.mark(ell(-2.4, -2, 3, 5), "bone"); [q.part(ell(a, -19, 2.2, 2.2), "fur", amb=.05) for a in (-5.4, 5.6)]; q.px(5, -20, "pink", 3)
+        q.part(ell(0, -13.6, 7.6, 6.4), "fur", lo=3, amb=.2); q.part(ell(-3, -10.6, 3.6, 2.5), "bone", lo=4, line=None, shadow=0)
+        q.stamp(-4, -13, ["kk"]); [q.stamp(a, -17, [".k.", "wkk", "kkk", "kkk"] if (alt + 1) % 5 else ["", "", "k.k", ".k."]) for a in (-7, 0)]; return
+    q.part(blob([(-8, -13), (0, -15), (8, -13), (12, -5), (11, 0, 1), (-9, 0, 1), (-10, -5)]), "fur", tex=fur(.2, 1, 2), tuft=2, **F); q.mark(ell(-5, -5, 4.4, 8), "bone"); q.part(limb([(5, 0, 2.4), (0, -.6, 2)]), "fur", amb=.1)
+    q.part(ell(-10.5, -29, 2.4, 2.6), "fur", amb=-.05); q.part(blob([(4, -34), (9, -33, 1), (9, -29), (13, -26, 1), (11, -22), (13, -16, 1), (6, -14), (2, -22)]), "fur", lo=2, amb=-.05)
+    q.part(blob([(-13, -20), (-11, -28), (-4, -33), (5, -32), (11, -25), (10, -17), (3, -12), (-8, -12)]), "fur", tex=fur(.2, 1, 2), tuft=2, tdir=(2, 1), lo=2, amb=.06); q.part(ell(9, -27, 3, 3.2), "fur", amb=.12); q.part(ell(8.8, -26.6, 1.6, 1.8), "pink", hi=3, line=None, shadow=0)
+    q.part(blob([(-10, -18), (-6, -24), (-3, -22), (-1, -16), (-7, -14)]), "fur", lo=4, line=None, shadow=0); q.part(ell(-4.6, -15.4, 4, 2.8) | ell(-10, -15.6, 3.4, 2.7), "bone", lo=4); q.stamp(-10, -20, [".kkk", "kkKk", ".kk."]); q.line([(-8, -17), (-8, -15), (-10, -13.6)], "bone", 2); q.line([(-8, -15), (-5, -13.6)], "bone", 2); [q.stamp(a, -13, ["w", "w"]) for a in (-9, -7)]
+    if alt == 2: q.stamp(-1, -22, ["k...k", ".kkk."]); q.stamp(-13, -22, ["k..k", ".kk."])
+    else: q.stamp(-1, -25, [".kkk.", "kwwkk", "kwwkk", "kkkkk", "kkknk", ".kkk."]); q.stamp(-13, -25, [".kk.", "kwkk", "kwkk", "kkkk", ".kk."])
+    q.part(ell(5, -17, 1.8, 1.1), "pink", flat=4, line=None, shadow=0); q.part(limb([(5, -11, 2.4), (2, -7, 2.2), (-3, -8, 2)]), "fur", amb=.14)
+
+
+def kin(c, x, y, k=1., r="fur", flip=False, alt=0, extra=None):
+    c.ground(x, y, 11 * k)
+    def draw(q):
+        with q.at(dx=30, dy=50): relative(q, k, alt); extra and extra(q)
+        if r != "fur": q.ramp[q.ramp == RID["fur"]] = RID[r]
+    return c.fig(draw, x, y + (0 if k < .62 else 1), 60, 50, not flip)
 
 
 def herd(c, x, y, k, col_, tusk=None, flip=False, calf=False):
@@ -83,10 +107,11 @@ def _(c):  # a stream over grey rock, a footprint under the water, and hers besi
     c.f(c.B([(-20, 150), (-10, 90), (90, 84), (180, 82), (260, 86), (260, 150)]), "stone3"); c.f(c.B([(-20, 150), (-10, 96), (90, 90), (180, 86), (260, 92), (260, 150)]), "stone4"); q = random.Random(8)
     w = c.P(smooth([(198, 80), (176, 90), (136, 96), (92, 106), (66, 140)]) + smooth([(236, 140), (226, 116), (232, 100), (212, 80)])); c.o(w, "stone1"); c.f(w, "teal2"); c.f(w & c.B([(80, 140), (106, 110), (150, 100), (200, 88), (222, 104), (214, 140)]), "teal3")
     for _ in range(26): x, y = q.uniform(80, 226), q.uniform(92, 134); c.f(c.E(x, y, q.uniform(1.6, 4), 1.2) & w, q.choice(("teal2", "stone3", "teal4")))
-    for x, y, k in ((196, 90, .3), (184, 97, .5), (164, 106, .8)): c.f(toes(c, x + .6, y + 1, k) & w, "teal4"); c.f(toes(c, x, y, k) & w, "teal0")
-    c.f(toes(c, 133, 122, 1.5) & w, "teal4"); c.f(toes(c, 132, 120, 1.5) & w, "teal0"); c.f(toes(c, 132.6, 121, 1.1) & w, "teal1")
+    for x, y, k in ((197, 89, .28), (186, 96, .44), (166, 106, .7)): c.f(toes(c, x + .6, y + 1, k) & w, "teal4"); c.f(toes(c, x, y, k) & w, "teal0")
+    c.f(toes(c, 137, 121, 1.2) & w, "teal4"); c.f(toes(c, 136, 119.4, 1.2) & w, "teal0"); c.f(toes(c, 136.6, 120.2, .86) & w, "teal1")
     for x, y, L in ((112, 104, 16), (150, 114, 18), (170, 128, 22), (100, 130, 12), (190, 104, 12), (206, 120, 10)): c.f(c.R(x, y, x + L, y + 1) & w, "teal5")
-    c.spr("dino", 84, 126); [c.f(c.ring(94, 126, a, a * .3, 1.1) & w, "teal5") for a in (13, 19)]; c.ferns((6,), 132, 26)
+    c.gear(pin, 6, 105, 84, k=.9, shadow=15); c.gear(colander, 34, 110, 176, cx=32, cy=14, args=(None,))  # she was washing her face
+    c.who("dino", 88, 127, empty="hand", bare=True, nod=9, mood="soft", hand=(2, 54, 0)); k = c.B([(100, 124), (112, 122.6), (124, 125), (120, 130), (104, 130)]); c.f(k, "teal3", 150); [c.f(c.ring(111, 126, a, a * .28, 1.1) & (w | k), "teal5") for a in (12, 18)]; c.ferns((4,), 134, 20)
 
 
 @ev("story_dino_2")
@@ -99,7 +124,7 @@ def _(c):  # a nest as wide as a cart, laid with the stalks outward, and a very 
     for i in range(60): a = q.uniform(0, 6.3); r = q.uniform(.83, 1.03); x, y = 150 + 68 * r * math.cos(a), 104.6 + 20.4 * r * math.sin(a); c.l([(x - 4, y - q.uniform(-1.6, 1.6)), (x + 4, y)], 1.2, q.choice(("fern3", "fern2", "fern1", "moss4")))
     for x, y, a, b in ((124, 100, 24, 8), (172, 100, 19, 7)): c.f(c.E(x, y, a, b), "fur0"); c.f(c.E(x, y + 1.6, a - 2, b - 2), "fur2"); c.f(c.E(x, y + 2.8, a - 7, b - 4), "fur3")
     c.f(c.E(149, 111, 7, 4), "fur0"); c.f(c.E(149, 112, 5.4, 2.8), "fur3")  # the third one is round, and no bigger than a melon
-    c.spr("dino", 52, 124); bird(c, 176, 102, 1., True); c.frond(166, 92, 16, 200, ("fern", 2), ("fern", 4)); c.light(176, 94, 18, ("ember", 5), 2, 34)
+    c.gear(pin, 8, 118, 82, shadow=18); c.who("dino", 60, 127, empty="hand", mood="soft", nod=8, rot=-6, hand=(-13, 47, 0)); bird(c, 176, 102, 1., True); c.frond(166, 92, 16, 200, ("fern", 2), ("fern", 4)); c.light(176, 94, 18, ("ember", 5), 2, 34)
 
 
 @ev("story_dino_3")
@@ -107,22 +132,22 @@ def _(c):  # stone before there was a stream
     backdrop_(c, "sunset"); g = c.P(smooth([(-5, 102), (70, 88), (150, 62), (250, 40)]) + [(250, 140), (-5, 140)]); c.p(g, "clay", rr=12, light=-.02)
     for p in ([(-5, 118), (80, 104), (160, 82), (250, 62)], [(20, 140), (110, 122), (190, 104), (250, 92)], [(150, 140), (210, 128), (250, 120)]): c.f(c.L(p, 1.2) & g, "clay1")
     def pr(x, y, k, sq=.6): c.f(toes(c, x + 1, y + 1.8, k, sq) & g, "clay4"); c.f(toes(c, x, y, k, sq) & g, "clay0"); c.f(toes(c, x + .7, y + 1.2, k * .78, sq) & g, "clay1")
-    for x, y, k in ((128, 120, 1.7), (164, 98, 1.25), (190, 82, .95)): pr(x, y, k)
+    for x, y, k in ((126, 118, 1.45), (164, 97, 1.12), (190, 82, .86)): pr(x, y, k)
     pr(214, 68, .72); pr(228, 66, .72)  # side by side, where she turned right round
     for x, y in ((150, 122), (168, 112), (182, 98), (196, 90), (208, 78)): pr(x, y, .44)  # hers, close in
     for x, y in ((92, 128), (112, 104), (140, 92), (152, 76), (176, 70), (170, 58)): pr(x, y, .38)  # his, all over the place
-    c.spr("dino", 60, 128, anim="blink"); c.light(128, 112, 24, ("ember", 5), 2, 22)
+    c.light(128, 112, 24, ("ember", 5), 2, 22); c.who("dino", 74, 129, empty="hand", mood="soft", nod=13, hand=(1, 54, 0)); c.gear(pin, 24, 131, 84, k=.9, shadow=15)
 
 
 @ev("story_dino_4")
 def _(c):  # there were only the two rules
-    backdrop_(c, "night"); night_floor(c, 102); c.light(136, 108, 92, ("ember", 2), 5, 34); c.spr("dino", 78, 138, shadow=False)
-    c.p(c.B([(28, 140), (34, 118), (56, 114), (84, 118), (106, 122), (116, 140)]), "moss", light=-.3) if 0 else c.f(c.B([(20, 150), (30, 126), (60, 121), (96, 122), (120, 128), (126, 150)]), "night1")  # lying down, more or less
+    backdrop_(c, "night"); night_floor(c, 102); c.light(136, 108, 92, ("ember", 2), 5, 34); c.gear(colander, 34, 106, 4, cx=32, cy=14, args=(None,), shadow=20)
+    c.who("dino", 74, 133, bare=True, empty=True, pose="lie", mood="soft", nod=-2); c.gear(lid, 26, 124, args=(0, 0), shadow=10)
     for a in range(-170, 11, 18): t = math.radians(a); c.l([(146 + 10 * math.cos(t), 122 + 3 * math.sin(t)), (146 + 25 * math.cos(t), 122 + 9 * math.sin(t))], 1.8, "fern2")
     for x, d in ((132, -150), (140, -128), (152, -52), (160, -30)): c.frond(x, 124, 15, d, ("fern", 1), ("fern", 3))
     e = c.B([(146, 92), (155, 97), (159, 108), (156, 119), (146, 124), (136, 119), (133, 108), (137, 97)]); c.light(146, 106, 28, ("ember", 4), 3, 40); c.p(e, "stone", light=.22); [c.f(c.E(x, y, 2.6, 4) & e, "bone5") for x, y in ((139, 107), (153, 107))]; [c.f(c.E(x, y, 1) & e, "stone2") for x, y in ((146, 101), (143, 115), (150, 113), (149, 97))]
     for a in range(20, 175, 14): t = math.radians(a); c.l([(146 + 11 * math.cos(t), 119 + 3 * math.sin(t)), (146 + 27 * math.cos(t), 121 + 9 * math.sin(t))], 1.8, "fern3" if a % 3 else "fern2")
-    bird(c, 146, 94, 1.); campfire(c, 208, 126, .72)
+    bird(c, 146, 94, 1., True); campfire(c, 208, 126, .72)
 
 
 # ---------- Marlow
@@ -150,8 +175,10 @@ def _(c):  # LOST POST, sorted by dampness
             if q.random() < .3: c.f(c.E(x + q.uniform(3, 13), y + 18, 1, 1.6), "blue4")
     c.p(c.P(smooth([(-5, -5), (40, 6), (66, -5)]) + smooth([(60, 20), (22, 34), (12, 80), (-5, 100)])), "fur", light=-.05, rr=8); [c.l(p, 1.2, "fur1") for p in ([(-2, 40), (14, 20), (44, 8)], [(-2, 70), (6, 40), (22, 22)])]
     pelican(c, 194, 100, 1.05); c.f(c.R(0, 116, W, H), "fur1"); [c.f(c.R(0, y, W, y + 1), "fur0") for y in (118, 127)]
-    c.p(c.R(112, 98, 240, 104), "fur", rr=2, light=.2); c.p(c.R(118, 104, 240, 135), "fur", rr=2, light=.02); [c.f(c.R(x, 105, x + 1, 135), "fur1") for x in range(134, 240, 18)]; lamp(c, 96, 26, 1.); c.l([(96, 0), (96, 20)], 1.2, "fur0")
-    c.light(140, 90, 28, ("bone", 5), 2, 40); envelope(c, 140, 89, .5, -4); c.p(c.R(222, 90, 228, 98), "clay", rr=1); c.f(c.R(221, 88, 229, 90), "red4"); c.spr("seal", 62, 130)
+    c.p(c.R(112, 98, 240, 104), "fur", rr=2, light=.2); c.p(c.R(118, 104, 240, 135), "fur", rr=2, light=.02); [c.f(c.R(x, 105, x + 1, 135), "fur1") for x in range(134, 240, 18)]; lamp(c, 98, 22, 1.); c.l([(98, 0), (98, 16)], 1.2, "fur0")
+    c.light(142, 86, 30, ("bone", 5), 2, 40); envelope(c, 142, 87, .56, -4); c.p(c.R(222, 90, 228, 98), "clay", rr=1); c.f(c.R(221, 88, 229, 90), "red4")
+    c.ground(64, 131, 34); c.p(c.R(38, 115, 88, 131), "gold", rr=2, light=-.12); c.f(c.R(38, 122, 88, 123.4), "fur1"); c.f(c.R(60, 115, 61.6, 131), "fur1"); c.f(c.P([(68, 125), (83, 125), (83, 130), (68, 130)]), "bone4"); [c.f(c.R(70, y, 70 + w, y + 1), "fur1") for y, w in ((126, 10), (128, 7))]  # what he is standing on
+    c.who("seal", 63, 116, empty="hand", nod=-3, mood="soft", hand=(-15, 43, 0), shadow=False); c.gear(herring, 13, 107, 170)
 
 
 @ev("story_seal_2")
@@ -163,7 +190,7 @@ def _(c):  # one name on it, and somebody comes up every spring
     for i in range(26): x, y = q.uniform(139, 196), q.uniform(61, 72); c.l([(x, y), (x + q.uniform(4, 9), y + q.uniform(-5, 5))], 1, q.choice(("steel5", "steel0", "steel4")))
     x = 150
     for w in (2, 5, 3, 3, 0, 3, 4, 4, 0, 2, 5, 4, 3): c.f(c.R(x, 81, x + w - 1, 84), "steel1") if w else None; x += w + 1
-    c.light(172, 74, 38, ("bone", 5), 3, 34); c.spr("seal", 54, 129)
+    c.light(172, 74, 38, ("bone", 5), 3, 34); c.gear(herring, 14, 122, -8); c.f(c.E(14, 126, 9, 4), "steel5"); c.gear(saucepan, 92, 118, 184, cx=32, cy=16, args=(None,), shadow=20); c.who("seal", 50, 128, bare=True, empty="hand", mood="soft", nod=-9, hand=(3, 53, 0))
     with c.sub(196, 120, 1.): c.p(c.P(smooth([(-13, 0), (-7, -11), (0, -16)]) + smooth([(0, -16), (7, -11), (13, 0)])), "gold", rr=3); [c.l([(a * .3, -13), (a, -1)], 1, "gold1") for a in (-8, -3, 3, 8)]; c.p(c.E(-6, 1, 5, 3), "clay", light=.2); [c.f(c.E(a, -.4, 1), "bone0") for a in (-8, -4.6)]
     c.p(c.L([(172, 118), (184, 110)], 2.4), "steel", light=.2); c.p(c.L([(182, 111), (187, 108)], 4), "fur"); c.p(c.E(132, 122, 11, 3.4), "steel", light=.2); c.p(c.B([(123, 120), (125, 114), (132, 112), (139, 114), (141, 120), (132, 122)]), "gold"); [c.l([(128 + a, 114), (127 + a, 118)], 1, "gold1") for a in (0, 4, 8)]; c.l([(144, 122), (156, 118)], 1.3, "steel1"); snowfall(c, 36, 5)
 
@@ -177,7 +204,10 @@ def _(c):  # LOG OF THE GATE. The King, commanding. Also the King, holding.
     for y in range(56, 135, 4): c.f(c.E(158 + math.sin(y * .05) * 2, y, 1.7 if y % 8 else 1.1, 2.3), "steel3" if y < 96 else "steel2"); c.f(c.E(158 + math.sin(y * .05) * 2, y, .5, .9), "a6near0")
     for i, y in enumerate((64, 82, 100, 117)):
         with c.sub(158 + (3 if i % 2 else -3), y, 1 - i * .09, rot=(5, -7, 6, -4)[i]): c.p(c.R(-15, -1, 15, 13), "ash" if i > 1 else "stone", rr=1.4, light=-.05 * i); [c.f(c.R(-12, 2 + r * 3, -12 + w, 3 + r * 3), "bone4" if i < 2 else "bone2") for r, w in enumerate(((22, 18, 23), (20, 24, 12), (15, 21, 9), (0, 0, 0))[i])]; i == 3 and [c.f(c.R(a, 3, a + 1, 10), "bone2") for a in range(-12, 13, 3)]
-    b = c.B([(143, 52), (146, 30), (152, 20), (164, 20), (170, 30), (173, 52)]); c.p(b, "bone", light=-.1); c.f(b & c.R(130, 30, 180, 38), "red2"); c.f(b & c.R(156, 30, 180, 38), "red1"); c.f(b & c.R(130, 45, 180, 53), "red2"); c.p(c.L([(158, 20), (158, 10)], 3), "steel"); c.p(c.E(158, 8, 3.6), "gold"); c.f(c.R(128, 50, 190, 53), "teal3"); c.f(c.R(134, 50, 182, 51), "teal5"); c.spr("seal", 62, 60, k=1) if 0 else ghost(c, "seal", 62, 63, "night0", 0.); c.specks(16, (("a6glow", 4), ("a6glow", 3)), .5, .95)
+    b = c.B([(143, 52), (146, 30), (152, 20), (164, 20), (170, 30), (173, 52)]); c.p(b, "bone", light=-.1); c.f(b & c.R(130, 30, 180, 38), "red2"); c.f(b & c.R(156, 30, 180, 38), "red1"); c.f(b & c.R(130, 45, 180, 53), "red2"); c.p(c.L([(158, 20), (158, 10)], 3), "steel"); c.p(c.E(158, 8, 3.6), "gold"); c.f(c.R(128, 50, 190, 53), "teal3"); c.f(c.R(134, 50, 182, 51), "teal5")
+    c.gear(saucepan, 27, 47, 184, cx=32, cy=16, args=(None,)); c.who("seal", 60, 64, bare=True, empty="hand", mood="soft", nod=10, hand=(-5, 50, 0), shadow=False)
+    with c.sub(98, 46, 1., rot=-5): c.p(c.R(-11, -10, 11, 9), "stone", rr=1.4, light=.12); [c.f(c.R(-8, a, -8 + w, a + 1), "bone5") for a, w in ((-7, 15), (-4, 12), (-1, 16), (2, 9))]
+    c.specks(16, (("a6glow", 4), ("a6glow", 3)), .5, .95)
 
 
 @ev("story_seal_4")
@@ -188,7 +218,8 @@ def _(c):  # I shall say when
     c.p(c.R(102, 86, 194, 94), "bone", rr=2, light=-.1); q = random.Random(3)
     for i in range(8): x = 110 + i * 10.6; mouse(c, x, 97, .86, ("gold", "clay", "fur")[i % 3], flip=i % 2 == 1)
     c.p(c.P(smooth([(100, 92), (120, 88), (150, 90), (180, 88), (197, 92)]) + [(198, 108), (99, 108)]), "red", rr=3); [c.f(c.P([(104 + i * 16, 90), (111 + i * 16, 90), (110 + i * 16, 108), (102 + i * 16, 108)]), "ember3") for i in range(6)]
-    c.spr("seal", 78, 131, flip=True); mouse(c, 134, 130, 1.05, "gold", flip=True, hat="teal"); c.f(c.E(134, 104.6, 5, 1.6), "bone5"); c.p(c.E(122, 121, 4.4, 3), "gold", light=.12); c.f(c.R(119, 121, 126, 123), "bone5")
+    def letter(q): q.part(poly([(37, 32), (50, 34.4), (48.6, 43), (36, 41)]), "bone", con=.8, amb=.15); q.line([(37, 33), (42.6, 38), (49, 35)], "bone", 2); q.part(ell(43, 38.4, 1.4), "blue", flat=3, line=None, shadow=0)
+    c.gear(herring, 44, 131, -88, shadow=20); c.who("seal", 75, 131, right=False, empty="hand", anim="blink", nod=3, rot=-7, hand=(-1, 38, 0), extra=letter); mouse(c, 134, 130, 1.05, "gold", flip=True, hat="teal"); c.f(c.E(134, 104.6, 5, 1.6), "bone5"); c.p(c.E(122, 121, 4.4, 3), "gold", light=.12); c.f(c.R(119, 121, 126, 123), "bone5")
 
 
 # ---------- Pip
@@ -201,10 +232,11 @@ def _(c):  # by height, which has caused ill feeling
     for y in (56, 78, 100): c.f(c.L([(-6, y + 3), (90, y), (184, y + 4)], 2.2) & r, "clay1")
     q = random.Random(9)
     for y, n, k, x0, x1 in ((37, 9, .3, 34, 142), (55, 11, .36, 10, 158), (77, 10, .44, 8, 166), (100, 8, .54, 70, 172)):
-        for i in range(n): x = x0 + (x1 - x0) * i / (n - 1); kin(c, x, y + q.uniform(-1, 1) + 2, k * q.uniform(.92, 1.08), q.choice(("fur", "fur", "gold", "stone", "russet")), q.random() < .3)
+        for i in range(n): x = x0 + (x1 - x0) * i / (n - 1); kin(c, x, y + q.uniform(-1, 1) + 2, k, q.choice(("fur", "fur", "gold", "stone", "russet")), q.random() < .3, i)
     c.f(c.B([(-20, 150), (-10, 122), (110, 114), (250, 118), (260, 150)]), "moss2"); c.f(c.B([(-20, 150), (-10, 126), (110, 119), (250, 122), (260, 150)]), "moss3")
-    c.spr("hyrax", 44, 130); kin(c, 96, 128, .92, "stone"); [c.p(c.L([(a, 95), (b, 91)], 1.8), "gold", light=.1) for a, b in ((84, 90), (99, 105))]; c.p(c.P([(104, 113), (117, 109), (118, 124), (105, 128)]), "red", rr=1); c.f(c.P([(106, 113), (116, 110), (117, 123), (107, 126)]), "bone5"); [c.l([(108, 116 + i * 2.6), (115, 114 + i * 2.6)], 1, "bone2") for i in range(3)]; c.d
-    for a, b in (((190, 74), (178, 132)), ((206, 74), (212, 133))): c.p(c.L([a, b], 2.6), "fur")
+    c.who("hyrax", 46, 130, mood="laugh"); kin(c, 108, 129, .92, "stone"); [(c.p(c.L([(a, b), (a + 8, b - 1)], 1.3), "gold", light=.2), c.dot(a - .5, b, tone("pink", 4)), c.dot(a + 8.6, b - 1.2, tone("bone", 0))) for a, b in ((93, 107), (113, 102))]; 
+    with c.sub(8, 0): c.p(c.P([(104, 118), (118, 114), (119, 127), (105, 131)]), "red", rr=1); c.f(c.P([(106, 118), (117, 115), (118, 126), (107, 129)]), "bone5"); [c.l([(108, 121 + i * 2.6), (115, 119 + i * 2.6)], 1, "bone2") for i in range(3)]
+    for a, b in (((192, 74), (184, 132)), ((206, 74), (212, 133))): c.p(c.L([a, b], 2.6), "fur")
     c.p(c.P([(178, 64), (214, 60), (216, 100), (180, 104)]), "bone", rr=1.4, light=.12); c.f(c.P([(181, 85), (213, 81), (214, 98), (183, 101)]), "clay3"); c.f(c.P([(181, 67), (212, 63), (213, 82), (181, 86)]), "blue5"); [c.f(c.E(186 + i * 5, y - i * .5, 1.6), "fur3" if i % 2 else "fur2") for y in (80, 86, 93) for i in range(6)]
     lizard(c, 226, 130, 1.55, "teal", True); c.p(c.E(222, 98, 8, 3, -10), "plum"); c.p(c.L([(218, 112), (208, 104)], 2), "fur"); c.f(c.E(207, 103, 2), "red4")
 
@@ -212,14 +244,17 @@ def _(c):  # by height, which has caused ill feeling
 @ev("story_hyrax_2")
 def _(c):  # they keep a place for the elephants
     backdrop_(c, "night"); night_floor(c, 88, "moss"); c.light(134, 96, 110, ("ember", 2), 5, 36); q = random.Random(5)
-    for i in range(12): kin(c, 12 + i * 14.6, 84 + (i % 2), .46, q.choice(("fur", "stone", "gold", "russet", "fur")), q.random() < .5)
+    for i in range(12): kin(c, 12 + i * 14.6, 84 + (i % 2), .46, q.choice(("fur", "stone", "gold", "russet", "fur")), q.random() < .3, i)
     m = c.P([(-6, 88), (206, 88), (222, 112), (-6, 112)]); c.o(m, "red0"); c.f(m, "bone5"); [c.f(c.P([(x, 88), (x + 7, 88), (x + 7 + (x - 100) * .07, 112), (x + (x - 100) * .07, 112)]) & m, "red4", 150) for x in range(-6, 206, 15)]; [c.f(c.R(-6, y, 230, y + 3) & m, "red4", 150) for y in (92, 102)]
-    for x, y in ((20, 94), (50, 97), (80, 94), (112, 97), (140, 94)): place(c, x, y, .9)
+    for x, y in ((20, 94), (50, 97), (80, 94), (112, 97)): place(c, x, y, .9)
     c.m("berry", 34, 101, .36); c.m("mushroom", 96, 102, .36); c.m("teapot", 66, 102, .34); candle(c, 126, 106, .8); candle(c, 8, 105, .8)
-    for i, x in enumerate((8, 34, 118, 146)): kin(c, x, 131, .82, ("stone", "gold", "russet", "fur")[i], i > 1)
-    c.p(c.B([(208, 118), (212, 110), (226, 108), (238, 111), (240, 119), (224, 123)]), "plum", light=.05); c.light(196, 94, 30, ("ember", 5), 3, 52)
-    b = c.P(smooth([(184, 92), (187, 101), (196, 104)]) + smooth([(196, 104), (205, 101), (208, 92)])); c.p(b, "fur", light=.12); c.p(c.E(196, 92, 12, 3.6), "fur", light=.2); c.f(c.E(196, 92.4, 9.6, 2.3), "ember3"); c.f(c.P([(204, 88), (207.6, 89), (205, 91.6)]), "bone5"); c.f(c.L([(190, 94), (191, 98), (189.6, 101)], 1, curve=False), "fur0"); c.p(c.L([(214, 90), (214, 101)], 1.6), "steel", light=.2); c.p(c.E(214, 89, 2, 2.6), "steel", light=.2)
-    [c.l([(192 + a, 86), (190 + a, 82), (193 + a, 78)], 1, "bone4") for a in (0, 6)]; c.spr("hyrax", 80, 132)
+    for i, x in enumerate((10, 38, 66)): kin(c, x, 131, .82, ("stone", "gold", "russet", "fur")[i], i > 1, 2 * (i == 1))
+    c.p(c.B([(178, 127), (182, 120), (196, 118), (208, 121), (210, 128), (194, 132)]), "plum", light=.05); c.light(196, 96, 34, ("ember", 5), 3, 52)
+    def shawl(q): q.part(blob([(-9, -13), (0, -11), (10, -14), (14, -3), (8, -5), (1, -3, 1), (-6, -6), (-11, -4)]), "violet", con=1.1); q.line([(-8, -8), (0, -6), (11, -8)], "violet", 4); q.part(ell(-3, -10, 1.6), "gold")
+    with c.sub(0, 7):
+        b = c.P(smooth([(184, 92), (187, 101), (196, 104)]) + smooth([(196, 104), (205, 101), (208, 92)])); c.p(b, "fur", light=.12); c.p(c.E(196, 92, 12, 3.6), "fur", light=.2); c.f(c.E(196, 92.4, 9.6, 2.3), "ember3"); c.f(c.P([(204, 88), (207.6, 89), (205, 91.6)]), "bone5"); c.f(c.L([(190, 94), (191, 98), (189.6, 101)], 1, curve=False), "fur0"); c.p(c.L([(214, 90), (214, 101)], 1.6), "steel", light=.2); c.p(c.E(214, 89, 2, 2.6), "steel", light=.2)
+    [c.l([(192 + a, 92), (190 + a, 88), (193 + a, 84)], 1, "bone4") for a in (0, 6)]; kin(c, 219, 124, .9, "stone", True, 2, shawl)
+    c.gear(fork, 101, 118, -14); c.gear(tin, 102, 113, 180, args=(0,)); c.who("hyrax", 150, 131, bare=True, empty=True, mood="soft", nod=7, hand=(-9, 47, 0))
 
 
 @ev("story_hyrax_3")
@@ -229,8 +264,8 @@ def _(c):  # they are all the same length
     for row, (y, h, n, s) in enumerate(((83, 9, 28, 4.6), (97, 12, 23, 5.8), (114, 16, 18, 7.6))):
         x0 = (100, 97, 93)[row]; q = random.Random(row)
         for i in range(n): x = x0 + i * s; x = int(x); c.f(c.R(x + 1, y + 1, x + 2 + (row > 0), y + h + 1), "stone2"); c.f(c.R(x, y, x + 1 + (row > 0), y + h), q.choice(("gold4", "gold5", "gold4", "gold3")))
-    c.f(c.R(92, 131, 232, 132), "stone2") if 0 else None; c.light(160, 100, 60, ("bone", 5), 3, 20); c.spr("hyrax", 52, 126)
-    with c.sub(18, 128, 1.1): c.p(c.B([(-9, 0), (-10, -14), (-6, -20), (6, -20), (10, -14), (9, 0)]), "blue", light=.18); c.f(c.R(-6, -16, -4, -5), "bone5"); c.p(c.R(-7, -24, 7, -19), "fur", light=.1); [c.l([(-8, a), (8, a + 1)], 1.1, "red4") for a in (-20, -18)]; c.l([(7, -19), (13, -22), (12, -16), (7, -18)], 1.1, "red4"); c.l([(7, -18), (14, -12)], 1.1, "red4"); [c.l([(a, -4), (a + 1, -13)], 1.2, "gold4") for a in (-1, 2, 5)]
+    c.f(c.R(92, 131, 232, 132), "stone2") if 0 else None; c.light(160, 100, 60, ("bone", 5), 3, 20); c.gear(fork, 24, 104, 78); c.who("hyrax", 60, 128, empty=True, mood="soft", nod=10, hand=(-6, 55, 0))
+    with c.sub(16, 130, 1.1): c.p(c.B([(-9, 0), (-10, -14), (-6, -20), (6, -20), (10, -14), (9, 0)]), "blue", light=.18); c.f(c.R(-6, -16, -4, -5), "bone5"); c.p(c.R(-7, -24, 7, -19), "fur", light=.1); [c.l([(-8, a), (8, a + 1)], 1.1, "red4") for a in (-20, -18)]; c.l([(7, -19), (13, -22), (12, -16), (7, -18)], 1.1, "red4"); c.l([(7, -18), (14, -12)], 1.1, "red4"); [c.l([(a, -4), (a + 1, -13)], 1.2, "gold4") for a in (-1, 2, 5)]
 
 
 @ev("story_hyrax_4")
@@ -246,7 +281,9 @@ def _(c):  # everybody has done a row
     for i in range(seg - 1, -1, -1): c.f(c.L([pts[i], pts[i + 1]], wid(i)) & full, cols[(i // 4) % len(cols)])
     for i in range(2, seg, 2): x, y = pts[i]; c.f(c.R(x, y + 1, x + 1, y + 3) & full, "night2", 90)
     c.p(c.E(98, 104, 5, 4.4), "ember", light=.1)  # the lump, so that they will know which one is his
-    [c.p(c.L(p, 1.8), "fur", light=.2) for p in ([(84, 118), (100, 96)], [(84, 104), (102, 116)])]; c.p(c.E(101, 95, 2), "red"); c.p(c.E(83, 103, 2), "red"); c.m("wool", 106, 126, .4, r="ember"); c.l([(96, 114), (100, 120)], 1.1, "ember4"); c.spr("hyrax", 60, 129, anim="blink"); snowfall(c, 44, 8)
+    c.l([(96, 114), (104, 121)], 1.1, "ember4"); c.gear(wool, 110, 126, args=(0, 0), k=.6, recolour="ember")
+    def paw(q): q.part(limb([(37, 50, 3.9), (24, 54, 3.6), (9, 52, 3.1)]), "fur", lo=2, amb=.14); q.part(ell(6.4, 51.6, 3.1), "fur", lo=2, amb=.18)
+    c.gear(fork, 14, 118, -9); c.f(c.E(14, 131, 8, 3), "steel5"); c.who("hyrax", 58, 130, empty=True, mood="soft", nod=5, hand=(-6, 47, 0), extra=paw); [c.p(c.L(p, 1.6), "gold", light=.2) for p in ([(88, 96), (103, 113)], [(112, 97), (94, 114)])]; [c.p(c.E(a, b, 1.8), "red") for a, b in ((88, 95), (112.6, 96))]; snowfall(c, 44, 8)
     c.p(c.E(214, 89, 5, 2), "plum"); c.p(c.E(226, 89, 5, 2), "plum")  # Kevin, in his slippers
 
 
@@ -264,7 +301,8 @@ def _(c):  # there is a dent, just there
     [c.p(c.L([(x, 84), (x, 20)], 3.6), "fur") for x in (102, 236)]; m = c.P([(90, 34), (102, 10), (238, 10), (250, 34)]); c.p(m, "red", rr=4); [c.f(c.P([(96 + i * 24, 34), (106 + i * 21, 10), (116 + i * 21, 10), (108 + i * 24, 34)]), "bone5") for i in range(6)]; [c.p(c.E(96 + i * 12, 34, 6, 3.4), "bone" if i % 2 == 0 else "red", rr=1.4) for i in range(13)]; [c.f(c.L([(x, 38), (x - 1, 48)], 1), "blue5") for x in (92, 108, 126)]
     c.p(c.R(96, 82, 240, 88), "fur", rr=2, light=.18); c.p(c.R(100, 88, 240, 126), "fur", rr=2, light=-.1); [c.f(c.R(x, 89, x + 1, 126), "fur0") for x in range(116, 240, 16)]; c.m("meal", 118, 74, .5, shadow=False)
     c.p(c.B([(206, 82), (202, 64), (208, 60), (230, 60), (236, 64), (232, 82)]), "ash", light=.05); c.f(c.E(219, 61, 14, 3), "ember3"); c.p(c.L([(214, 60), (224, 42)], 2.4), "steel", light=.15); [c.l([(214 + a, 54), (211 + a, 48), (216 + a, 42)], 1, "bone4") for a in (0, 12)]
-    c.spr("ptero", 56, 130); c.light(108, 92, 26, ("bone", 5), 3, 48); c.m("spoon", 104, 96, .74, rot=-24, shadow=False); rain(c, 16, 9, 90)
+    c.light(90, 86, 26, ("bone", 5), 3, 44); c.who("ptero", 48, 130, mood="soft", hand=(-5, 44, -9)); c.f(c.E(89.6, 88, 1.7, 1.1), "steel1"); c.dot(90, 89, tone("bone", 5))  # a dent, just there
+    rain(c, 16, 9, 90)
 
 
 def chart(c, x0, y0, x1, y1, hole=True, face=None):
@@ -273,7 +311,8 @@ def chart(c, x0, y0, x1, y1, hole=True, face=None):
     T = lambda u, v: (X + u * w, y0 + v * (y1 - y0)); E_ = [((0, .98), (0, .7)), ((0, .72), (-.42, .5)), ((0, .72), (.42, .5)), ((-.42, .52), (-.72, .24)), ((-.42, .52), (-.24, .22)), ((.42, .52), (.24, .22)), ((.42, .52), (.74, .26)), ((-.42, .52), (0, .44)), ((.42, .52), (0, .44))]
     for a, b in E_: (ax, ay), (bx, by) = T(*a), T(*b); c.f(c.L([(ax, ay), ((ax * .3 + bx * .7), (ay * .7 + by * .3)), (bx, by)], 2.6, 1.6), "fur2")
     for i, (u, v) in enumerate(((-.72, .22), (-.24, .2), (.24, .2), (-.42, .5), (.42, .5), (0, .8), (.72, .24))):
-        x, y = T(u, v); c.p(c.E(x, y, 7.4), "gold", rr=1.4); c.f(c.E(x, y, 5.4), "bone5"); k = ("plum3", "teal3", "clay3", "plum4", "violet3", "plum2", "red3")[i]; c.f(c.P([(x - 5, y - 4), (x + 1, y - 2), (x + 5, y + 1), (x + 1, y + 2.4), (x - 1, y + 5), (x - 3, y + 1)]) & c.E(x, y, 5.4), k); c.f(c.P([(x + 1.4, y - .6), (x + 5.2, y + 1), (x + 1, y + 2)]) & c.E(x, y, 5.4), "gold3")
+        x, y = T(u, v); c.p(c.E(x, y, 7.4), "gold", rr=1.4); m = c.E(x, y, 5.6); c.f(m, "bone5"); k = ("plum3", "teal3", "clay3", "plum4", "violet3", "plum2", "red3")[i]
+        c.f((c.P([(x - 6, y - 5), (x + 1, y - 2.4), (x + 2.6, y + .4), (x - 1.4, y + 1.4)]) | c.E(x + .4, y + .4, 2.3) | c.L([(x - .6, y + 1), (x - 2, y + 6)], 3.4)) & m, k); c.f(c.P([(x + 1.6, y - 1), (x + 6, y + 2.2), (x + 1.4, y + 2.2)]) & m, "gold3"); c.dot(x + .4, y - .4, tone("bone", 5))
     return T(.74, .24)
 
 
@@ -285,7 +324,8 @@ def _(c):  # I, you say, am there
     for a in range(0, 360, 24): t = math.radians(a + q.uniform(-6, 6)); c.l([(hx + 13 * math.cos(t), hy + 13 * math.sin(t)), (hx + 17 * math.cos(t), hy + 16 * math.sin(t))], 1.2, "bone4")
     [c.p(c.E(x, y, 3, 2.4), "fern", light=.1) for x, y in ((112, 101), (120, 102), (206, 102), (214, 101))]
     for x, y, k, r in ((112, 131, .9, "teal"), (134, 132, .8, "fern"), (154, 131, .92, "gold"), (176, 132, .8, "teal"), (196, 131, .9, "fern")): lizard(c, x, y, k, r, True)
-    with c.sub(226, 131, 1.3, flip=True): lizard(c, 226, 131, 1.5, "moss", True); c.spr("ptero", 48, 131)
+    with c.sub(226, 131, 1.3, flip=True): lizard(c, 226, 131, 1.5, "moss", True)
+    c.gear(spoon, 10, 118, -7); c.who("ptero", 52, 131, empty=True, mood="soft", nod=-3, hand=(-13, 33, 0))
 
 
 @ev("story_ptero_3")
@@ -293,10 +333,10 @@ def _(c):  # eleven, for the lot
     backdrop_(c, "night"); c.p(c.P([(-5, 78), (60, 92), (150, 104), (250, 110), (250, 140), (-5, 140)]), "stone", rr=8, light=-.28); c.light(164, 84, 88, ("ember", 3), 5, 32)
     L = Ev(W, H, 1); L.a[:] = 0; L.at(0, 0); L.spr("oviraptor_nomad", 192, 122, shadow=False); x0 = 192 - 48; L.a[:, :x0 + 23][60:H] = 0; L.a[45:92, :x0 + 16] = 0; c.over(Image.fromarray(L.a), 0, 0)
     t = c.P([(94, 98), (190, 98), (200, 112), (84, 112)]); c.p(c.L([(98, 110), (112, 134)], 2.4), "fur"); c.p(c.L([(112, 110), (96, 134)], 2.4), "fur"); c.p(c.L([(174, 110), (188, 134)], 2.4), "fur"); c.p(c.L([(188, 110), (172, 134)], 2.4), "fur"); c.o(t | c.P([(84, 112), (200, 112), (198, 119), (190, 115), (180, 120), (168, 115), (150, 120), (132, 115), (112, 120), (98, 115), (86, 119)]), "bone1"); c.f(c.P([(84, 112), (200, 112), (198, 119), (190, 115), (180, 120), (168, 115), (150, 120), (132, 115), (112, 120), (98, 115), (86, 119)]), "bone4"); c.f(t, "bone5")
-    for n, x, k, r in (("spoon", 100, .34, 20), ("button", 115, .27, 0), ("tooth", 129, .3, 0), ("compass", 144, .32, 0)): c.m(n, x, 99, k, rot=r, shadow=False)
+    for n, x, k, r in (("button", 115, .27, 0), ("tooth", 129, .3, 0), ("compass", 144, .32, 0)): c.m(n, x, 99, k, rot=r, shadow=False)
     c.p(c.P([(155, 105), (156.4, 96), (162.6, 96), (164, 105)]), "steel", light=.15); [c.dot(a, b, tone("steel", 1)) for a, b in ((158, 99), (161, 99), (159, 102), (162, 102))]  # a thimble
     c.p(c.P([(170, 104), (171, 97), (178, 96), (176, 100), (178, 104)]), "ember", light=.1); c.p(c.E(188, 102, 6, 2.6), "red", light=.12); c.f(c.E(188, 101.4, 3.6, 1.3), "bone5"); lamp(c, 74, 116, 1.) if 0 else None
-    c.spr("ptero", 44, 130, anim="attack"); lamp(c, 148, 66, 1.15); c.p(c.arc(148, 57, 4, 180, 360, 1.2), "gold", rr=1)
+    c.gear(spoon, 100, 108, 82, k=.86); c.who("ptero", 46, 130, empty=True, mood="soft", nod=5, hand=(-9, 41, 0)); lamp(c, 148, 66, 1.15); c.p(c.arc(148, 57, 4, 180, 360, 1.2), "gold", rr=1)
 
 
 @ev("story_ptero_4")
@@ -306,7 +346,7 @@ def _(c):  # every night the satchel is heavier
     c.f(c.B([(-20, 150), (-10, 122), (110, 126), (250, 118), (260, 150)]), "steel5")
     for x, y, k in ((30, 124, 1), (150, 130, 1.1), (214, 122, .9), (92, 131, .8)): c.p(c.R(x - 7 * k, y - 7 * k, x + 7 * k, y + 2 * k), "fur", rr=1); c.p(c.P([(x - 10 * k, y - 6 * k), (x, y - 14 * k), (x + 10 * k, y - 6 * k)]), "white", rr=1.4, light=.08); c.f(c.R(x - 2, y - 4, x + 2, y), "ember5"); c.light(x, y - 2, 9 * k, ("ember", 5), 2, 40)
     q = [(108, 74), (92, 84), (72, 86), (50, 94), (26, 96)]; c.f(c.L(q, 1.2), "fur1")
-    c.m("ptero", 142, 48, 1.75, shadow=False, flip=False); c.l([(150, 58), (120, 80)], 1.6, "fur1"); c.l([(138, 62), (112, 78)], 1.6, "fur1")
+    c.l([(152, 66), (124, 82)], 1.6, "fur1"); c.l([(142, 68), (106, 82)], 1.6, "fur1"); c.who("ptero", 152, 82, anim="cast", i=1, mood="laugh", empty="all", hold=spoon, pose="fly", rot=-7, shadow=False)
     c.p(c.B([(94, 74), (112, 70), (130, 74), (134, 92), (124, 102), (102, 102), (90, 92)]), "fur", light=.1); c.p(c.P([(92, 78), (132, 78), (126, 90), (112, 93), (98, 90)]), "fur", light=.2); c.f(c.R(110, 90, 115, 95), "gold4")
     c.m("scarf", 126, 72, .4, shadow=False, rot=20); jar(c, 104, 74, .8, "red"); jar(c, 115, 72, .7, "gold"); c.m("jumper", 92, 92, .34, shadow=False, rot=-16, r="red")
     jar(c, 72, 92, .8, "plum", 14); jar(c, 32, 102, .7, "red", -12); party_hat(c, 52, 94, .8, 10)
@@ -321,13 +361,20 @@ def party_hat(c, x, y, k=1., rot=0, R="moss"):
 
 
 # ---------- Hilda
+def hat_off(q):
+    """Her hat, held in both hands."""
+    with q.at(dx=8 - 32, dy=52 - 14, cx=32, cy=14, sx=.62, rot=-8): bobble(q, Pose(), "teal", "bone")
+    q.part(limb([(42, 50, 5), (34, 56, 4.8), (24, 56.4, 4.2)]), "teal", amb=.12, con=1.05); q.part(ell(20.6, 56, 3.6, 3.4), "russet", amb=.1)
+
+
 @ev("story_mammoth_1")
 def _(c):  # nine hundred of them, and every one puts up its head
     backdrop_(c, "marsh"); c.f(c.B([(-20, 150), (-10, 74), (90, 66), (180, 62), (260, 66), (260, 150)]), "moss3"); c.f(c.B([(-20, 150), (-10, 98), (90, 92), (180, 90), (260, 94), (260, 150)]), "moss4") if 0 else None; q = random.Random(4); G = []
-    for y in range(66, 134, 6):
-        k = .24 + (y - 64) * .0098; n = int(20 / (k * 3.2 + .5)); G += [(y + q.uniform(-1.6, 1.6), q.uniform(98 + (y - 66) * .24, 242), k) for _ in range(n + 5)]
+    for r, y in enumerate((67, 71, 76, 81, 87, 94, 102, 111, 121, 132)):
+        k = .24 + (y - 64) * .0098; d = 13 + 26 * (k - .24) if k < .56 else 27 * k; x = 98 + (y - 66) * .28 + (r % 2) * d / 2
+        while x < 240: G.append((y + q.uniform(-1.4, 1.4), x + q.uniform(-1.6, 1.6), k)); x += d
     for y, x, k in sorted(G): x < 236 and goose(c, x, y, k, "white" if q.random() < .8 else "ivory")
-    c.spr("mammoth", 52, 130, anim="attack"); goose(c, 112, 131, 1.25); c.p(c.E(105.6, 104.4, 3, 1.4), "gold", light=.2) if 0 else None
+    c.who("mammoth", 50, 130, anim="blink", nod=-4, trunk=((18, 35.5, 5), (13, 42, 4.6), (4, 45, 3.8), (-4, 40, 3))); goose(c, 112, 131, 1.25); c.p(c.E(105.6, 104.4, 3, 1.4), "gold", light=.2) if 0 else None
     for x, y, f in ((82, 24, 1), (100, 34, 0), (117, 22, 1)): n = c.E(x, y, 2.8, 2.1) | c.L([(x + 2.2, y), (x + 2.2, y - 10)], 1.3); n |= c.L([(x + 2.2, y - 10), (x + 6.4, y - 7)], 1.7) if f else n; c.o(n, "night0"); c.f(n, "bone5")
 
 
@@ -338,7 +385,7 @@ def _(c):  # would you like them in order?
     penguin(c, 192, 106, 1.15, "blue", True); c.p(c.P([(181, 70), (190, 60), (188, 71)]), "gold", rr=1) if 0 else None; lamp(c, 150, 64, 1.05); c.l([(150, 46), (150, 58)], 1.1, "fur0")
     c.p(c.R(124, 92, 230, 98), "fur", rr=2, light=.18); c.p(c.P([(142, 91), (172, 87), (174, 94), (144, 97)]), "bone", light=.1)  # and the list goes on down the front of the hut
     m = c.P(smooth([(146, 94), (147, 106), (142, 118), (134, 127)]) + smooth([(168, 130), (174, 118), (174, 106), (172, 92)])); c.o(m, "bone1"); c.f(m, "bone5"); q = random.Random(2); [c.f(c.R(150 - max(0, y - 108) * .5, y, 150 - max(0, y - 108) * .5 + q.uniform(8, 19), y + 1), "fur2") for y in range(96, 128, 3)]; c.p(c.L([(176, 84), (182, 74)], 1.8), "gold", light=.1)
-    c.spr("mammoth", 62, 131)
+    c.gear(needle, 22, 122, -9); c.gear(wool, 12, 126, args=(0, 0), k=.8, shadow=8); c.who("mammoth", 72, 131, empty=True, bare=True, mood="soft", nod=-5, hand=(4, 55, 0), extra=hat_off)
 
 
 @ev("story_mammoth_3")
@@ -348,14 +395,15 @@ def _(c):  # it was very bright, and they were all laughing
     for p in ([(96, 118), (120, 110), (150, 116), (190, 106)], [(180, 128), (210, 120), (240, 124)]): c.f(c.L(p, 1, curve=False), "blue5")
     c.f(c.R(-5, 72, 245, 98), "blue5", 0); c.light(170, 84, 78, ("bone", 5), 4, 46); xs = [(100, .26), (119, .3), (141, .37), (164, .31), (186, .4), (210, .33), (232, .27)]  # everybody with hold of the tail in front
     for i, (x, k) in enumerate(xs): c.f(c.E(x, 91.4, 17 * k, 1.4), "blue2"); herd(c, x - 3, 91, k, "night2"); i and c.f(c.L([(xs[i - 1][0] + 23 * xs[i - 1][1] - 3, 91 - 20 * xs[i - 1][1]), ((x + xs[i - 1][0]) / 2, 91 - 11 * k), (x - 26 * k - 3, 91 - 22 * k)], 1.2), "night2"); c.f(c.L([(x + 24 * k - 3, 91 - 18 * k), (x + 33 * k - 3, 91 - 14 * k)], 1), "bone5")
-    c.f(c.B([(-20, 150), (-10, 104), (50, 103), (92, 114), (112, 150)]), "steel3"); c.f(c.B([(-20, 150), (-10, 109), (48, 108), (88, 119), (106, 150)]), "steel4"); c.spr("mammoth", 46, 131, anim="blink"); snowfall(c, 46, 6)
+    c.f(c.B([(-20, 150), (-10, 104), (50, 103), (92, 114), (112, 150)]), "steel3"); c.f(c.B([(-20, 150), (-10, 109), (48, 108), (88, 119), (106, 150)]), "steel4"); c.gear(needle, 11, 120, -8); c.gear(wool, 14, 128, args=(0, 0), k=.8, shadow=8); c.who("mammoth", 52, 131, empty=True, bare=True, mood="soft", nod=-3, hand=(4, 55, 0), extra=hat_off); snowfall(c, 46, 6)
 
 
 @ev("story_mammoth_4")
 def _(c):  # sixty-two names, one toe at a time
     backdrop_(c, "plain"); c.grad([("violet", 3), ("pink", 4), ("ember", 4), ("ember", 5)], 0, .56); c.f(c.B([(-20, 150), (-10, 88), (70, 78), (170, 82), (260, 74), (260, 150)]), "moss1"); c.f(c.B([(-20, 150), (-10, 108), (110, 102), (250, 106), (260, 150)]), "moss2"); c.f(c.B([(-20, 150), (-10, 114), (110, 108), (250, 112), (260, 150)]), "moss3"); c.ground(186, 128, 48); tortoise(c, 192, 128, .96, True); q = random.Random(7)
     for i in range(13): x = 150 + i * 6.6; y = 111.6 + math.sin(i * .26) * 2.6; c.f(c.R(x - 2.4, y + 1, x + 2.4, y + 2.4), "fur1"); c.l([(x, y + 1), (x, y - 4)], 1, "fern2"); c.f(c.E(x - 1.7, y - 4.4, 1.8, 1) | c.E(x + 1.7, y - 5, 1.8, 1), "moss5" if i % 3 else "fern5")
-    c.spr("mammoth", 62, 130, anim="cast"); [c.f(c.E(x, y, 1.5, 1.1), "gold5") for x, y in ((176, 40), (190, 32), (206, 44), (222, 38), (160, 50))]; [c.f(c.E(x + 1.6, y, .8), "bone0") for x, y in ((176, 40), (190, 32), (206, 44), (222, 38), (160, 50))]
+    def sprig(q): q.line([(-17, 27), (-18, 17)], "fern", 2, w=2); q.part(ell(-21, 16, 3, 1.8, 20) | ell(-14.6, 14.4, 3, 1.8, -20), "fern", amb=.2, lo=3)
+    c.gear(needle, 34, 121, -84); c.who("mammoth", 60, 130, empty=True, mood="soft", nod=-3, trunk=((18, 36, 5), (8, 42, 4.6), (-7, 39, 3.9), (-16, 28, 3.1)), extra=sprig); [c.f(c.E(x, y, 1.5, 1.1), "gold5") for x, y in ((176, 40), (190, 32), (206, 44), (222, 38), (160, 50))]; [c.f(c.E(x + 1.6, y, .8), "bone0") for x, y in ((176, 40), (190, 32), (206, 44), (222, 38), (160, 50))]
     c.p(c.P([(112, 131), (111, 124), (121, 124), (120, 131)]), "clay"); [c.l([(114 + a * 2, 125), (113 + a * 2.4, 118)], 1, "fern3") for a in range(3)]; c.f(c.E(113, 117, 1.8, 1) | c.E(118, 116.6, 1.8, 1) | c.E(115.6, 119, 1.8, 1), "fern5")
 
 

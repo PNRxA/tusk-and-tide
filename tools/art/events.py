@@ -9,7 +9,12 @@ from scenes import Sc, BG, BAYER
 import motifs
 from motifs import cloud
 from content import load, ASSETS
-from creatures.base import old_strip
+from creatures import load as creatures
+from creatures.base import PAD, REG, TOP, Pose, old, rec
+from creatures.gang import *  # noqa: F401,F403
+from creatures.heroes import bobble, buoy, colander, herring, lid, needle, pin, saucepan, wool
+from creatures.heroes_small import cousin, fork, paper_hat, spoon, tin
+from px import RID, Canvas, blob, bark, ell, fur, limb, poly, rect
 
 W, H = 240, 135
 SPR = ASSETS / "sprites"
@@ -29,7 +34,7 @@ class Ev(Sc):
     def spr(s, name, x, y, flip=False, alt=None, shadow=True, frame=0, tint=None, anim="idle", k=1):
         """Stand a game sprite with its feet at (x, y)."""
         try:
-            g = old_strip(name); j = g[1] if g else json.load(open(SPR / "sprites.json"))[name]; im = g[0] if g else Image.open(SPR / f"{name}.png").convert("RGBA"); row = j["anims"].get(anim, j["anims"]["idle"])["row"]
+            j = json.load(open(SPR / "sprites.json"))[name]; im = Image.open(SPR / f"{name}.png").convert("RGBA"); row = j["anims"].get(anim, j["anims"]["idle"])["row"]
             im = im.crop((j["w"] * frame, j["h"] * row, j["w"] * (frame + 1), j["h"] * (row + 1)))
         except (KeyError, FileNotFoundError):
             print("  sprite missing:", name, file=sys.stderr); return alt(s, x, y) if alt else s
@@ -39,6 +44,35 @@ class Ev(Sc):
         if k != 1: im = im.resize((int(im.width * k), int(im.height * k)), 0)
         if shadow: s.ground(x, y - 1, im.width * .42)
         s.over(im, int(x - im.width / 2), int(y - im.height)); return s
+
+    def who(s, name, x, y, right=True, anim="idle", i=0, rot=0, tint=None, shadow=True, grown=False, recolour=(), a=255, clip=None, **pose):
+        """One of the heroes, posed: the middle of the 64 pixel frame at x, its ground at y. pose sets the fields of
+        creatures.base.Pose (mood, bare, empty, hold, hand, nod, pose, trunk, extra ...), rot leans the figure over its feet."""
+        creatures(); d = rec(old(name) if grown else name); p = Pose(anim, i); p.alt = d["alt"]; [setattr(p, k, v) for k, v in pose.items()]
+        if shadow: s.ground(x, y - 1, 25)
+        def draw(c):
+            with c.at(dx=PAD, dy=TOP, cx=32, cy=64, rot=rot):
+                d["fn"](c, p)
+                if p.extra: p.extra(c)
+            for u, v in recolour: c.ramp[c.ramp == RID[u]] = RID[v]
+            c.ground_shade(d["h"] - 5, d["h"])
+        return s.fig(draw, x, y, d["w"], d["h"], right, tint, a, clip)
+
+    def fig(s, draw, x, y, w=160, h=110, right=False, tint=None, a=255, clip=None):
+        """draw(canvas) with the creature toolkit (px.py), its bottom middle at (x, y) of the picture. right mirrors it."""
+        c = Canvas(w, h, flip=right); draw(c); c.finish(); A = np.array(c.image()); n = A[..., 3] > 0
+        if tint: A[n, :3] = (A[n, :3] * (1 - tint[1]) + np.array(tone(*tint[0])) * tint[1]).astype(np.uint8)
+        A[n, 3] = a; L = Image.new("RGBA", (W, H)); L.paste(Image.fromarray(A), (int(x - w / 2), int(y - h)))
+        if clip is not None: A = np.array(L); A[~s.down(clip), 3] = 0; L = Image.fromarray(A)
+        s.over(L); return s
+
+    def gear(s, fn, x, y, rot=0, right=False, cx=0, cy=0, k=1., args=(), shadow=0, recolour=None, **kw):
+        """A thing of the heroes' (pin, lid, herring, tin ...) lying about: its own point (cx, cy) at (x, y)."""
+        if shadow: s.ground(x, y + 1, shadow)
+        def draw(c):
+            with c.at(dx=80 - cx, dy=80 - cy, cx=cx, cy=cy, rot=rot, sx=k): fn(c, *args)
+            if recolour: c.ramp[c.ramp >= 0] = RID[recolour]
+        return s.fig(draw, x, y + 80, 160, 160, right, **kw)
 
     def light(s, x, y, r, c, n=3, a=70):
         """Additive-looking light pool in n dithered steps."""
@@ -156,9 +190,9 @@ def _(c):
 
 @ev("mirror_pool")
 def _(c):
-    c.p(c.B([(40, 108), (72, 90), (120, 84), (170, 90), (204, 106), (180, 124), (120, 131), (62, 125)]), "teal", rr=5, light=.05); m = c.E(120, 108, 72, 18); c.f(m, "teal3"); c.f(m & c.E(110, 104, 50, 10), "teal4"); a = c.a.copy(); t = Ev(W, H, 1); t.a[:] = 0; t.at(0, 0); t.spr("hyrax", 120, 88, shadow=False)
-    r = t.a[::-1].copy(); r = np.roll(r, 88 + 88 - 135 + 2, 0); k = (r[..., 3] > 0) & c.down(m); r[k, :3] = (r[k, :3] * .62 + np.array(tone("teal", 2)) * .38).astype(np.uint8); c.a[k] = r[k]; c.spr("hyrax", 120, 90, shadow=False)
-    c.p(c.L([(138, 108), (150, 112), (154, 122)], 6, 5), "fur"); [c.l([(160 + i * 5, 112), (163 + i * 5, 117), (161 + i * 5, 122)], 1.3, "bone5") for i in range(2)]; [c.f(c.ring(x, y, 12, 2.6, 1.1) & m, "teal5") for x, y in ((80, 104), (164, 102))]; c.ferns((24, 220), 126, 34)
+    c.p(c.B([(40, 108), (72, 90), (120, 84), (170, 90), (204, 106), (180, 124), (120, 131), (62, 125)]), "teal", rr=5, light=.05); m = c.E(120, 108, 74, 20); c.f(m, "teal3"); c.f(m & c.E(110, 104, 50, 10), "teal4"); a = c.a.copy(); t = Ev(W, H, 1); t.a[:] = 0; t.at(0, 0); t.who("hyrax", 120, 88, shadow=False, mood="laugh", empty=True, hand=(-9, 38, 0))
+    r = t.a[::-1].copy(); r = np.roll(r, 88 + 88 - 135 + 2, 0); k = (r[..., 3] > 0) & c.down(m); r[k, :3] = (r[k, :3] * .62 + np.array(tone("teal", 2)) * .38).astype(np.uint8); c.a[k] = r[k]; c.who("hyrax", 120, 90, shadow=False, nod=9, mood="soft", empty=True); c.gear(fork, 60, 92, 84)
+    [c.l([(164 + i * 5, 112), (163 + i * 5, 117), (161 + i * 5, 122)], 1.3, "bone5") for i in range(2)]; [c.f(c.ring(x, y, 12, 2.6, 1.1) & m, "teal5") for x, y in ((80, 104), (164, 102))]; c.ferns((24, 220), 126, 34)
 
 
 @ev("big_footprint")
@@ -166,7 +200,7 @@ def _(c):
     c.f(c.R(0, 84, W, H), "moss2"); grain = random.Random(1); [c.f(c.E(grain.uniform(0, W), grain.uniform(88, 134), grain.uniform(4, 14), 1.4), grain.choice(("moss1", "moss3"))) for _ in range(40)]
     toe = lambda k: c.B([(120 - 26 * k, 124), (120 - 24 * k, 112), (120, 106), (120 + 24 * k, 112), (120 + 26 * k, 124), (120, 130)]) | c.B([(120 - 20 * k, 118), (120 - 46 * k, 104), (120 - 66 * k, 92), (120 - 50 * k, 92), (120 - 26 * k, 100), (120 - 4 * k, 110)]) | c.B([(120 + 20 * k, 118), (120 + 46 * k, 104), (120 + 66 * k, 92), (120 + 50 * k, 92), (120 + 26 * k, 100), (120 + 4 * k, 110)]) | c.B([(120 - 12 * k, 112), (120 - 12 * k, 96), (120, 84), (120 + 12 * k, 96), (120 + 12 * k, 112)])
     c.p(toe(1.12), "moss", rr=4, light=.1); m = toe(1); c.o(m, "moss0"); c.f(m, "teal2"); c.f(m & c.R(0, 0, W, 112), "teal3"); [c.f(c.ring(x, y, 9, 2.4, 1.1) & m, "teal5") for x, y in ((112, 118), (146, 104), (90, 102))]; c.f(m & c.E(104, 114, 16, 2), "teal4")
-    c.spr("hyrax", 212, 126, flip=True) ; [c.l([(x, 122), (x - 2, 104), (x + 1, 92)], 1.4, "moss0") or c.p(c.L([(x + 1, 92), (x + 1, 84)], 3.4), "fur") for x in (20, 30, 38)]
+    c.who("hyrax", 208, 127, right=False, mood="soft", nod=6) ; [c.l([(x, 122), (x - 2, 104), (x + 1, 92)], 1.4, "moss0") or c.p(c.L([(x + 1, 92), (x + 1, 84)], 3.4), "fur") for x in (20, 30, 38)]
 
 
 @ev("snail_race")
@@ -196,7 +230,7 @@ def _(c):
     for x, y, w, h, l in ((42, 104, 24, 60, 2), (198, 104, 24, 58, -2), (82, 98, 26, 72, 1), (158, 98, 26, 74, -1), (120, 95, 28, 82, 0), (20, 124, 30, 56, 3), (222, 124, 30, 54, -3)):
         stone(c, x, y, w, h, "stone", True, l)
         for r in range(int(h / 9) - 3): yy = y - 9 - r * 8; [c.f(c.R(x - w * .3 + k * 4.6, yy, x - w * .3 + k * 4.6 + q.choice((1.4, 3)), yy + q.choice((1.2, 3.4))), "fern5" if q.random() < .4 else "stone1") for k in range(int(w * .6 / 4.6) + 1)]
-    c.ground(120, 124, 26); c.spr("hyrax", 120, 126)
+    c.who("hyrax", 112, 128, mood="soft", nod=-7)
 
 
 @ev("fallen_giant")
@@ -212,17 +246,19 @@ def _(c):
 
 @ev("hyrax_census")
 def _(c):
-    c.p(c.P([(56, 135), (66, 108), (96, 98), (150, 97), (182, 108), (194, 135)]), "stone", rr=8); c.p(c.B([(66, 110), (96, 97), (150, 96), (180, 108), (150, 106), (104, 108)]), "green", rr=3); c.spr("hyrax", 104, 103)
+    c.p(c.P([(56, 135), (66, 108), (96, 98), (150, 97), (182, 108), (194, 135)]), "stone", rr=8); c.p(c.B([(66, 110), (96, 97), (150, 96), (180, 108), (150, 106), (104, 108)]), "green", rr=3)
+    def specs(q): q.part(ell(30.6, 29.6, 7, 6.6) - ell(30.6, 29.6, 5.6, 5.2) | ell(8.6, 29, 5, 5.4) - ell(8.6, 29, 3.7, 4.1), "gold", flat=4, line=None, shadow=0); q.line([(14, 28), (23, 28)], "gold", 4); q.line([(38, 28), (45, 26)], "gold", 3)
+    c.who("hyrax", 104, 103, recolour=(("fur", "stone"),), bare=True, empty="all", nod=5, extra=specs, shadow=False)
     c.p(c.R(126, 76, 172, 81), "fur", rr=2); [c.p(c.R(x, 81, x + 4, 101), "fur", rr=1.5) for x in (129, 165)]; c.p(c.P(smooth([(132, 74), (150, 72), (166, 75)]) + smooth([(168, 80), (176, 92), (172, 108), (184, 124), (176, 130)]) + smooth([(162, 130), (168, 122), (158, 108), (160, 92), (150, 78), (132, 78)])), "bone", rr=3, light=.1)
     for y in (90, 96, 102, 109, 116, 122): c.l([(163 + (y > 104) * (y - 104) * .4, y), (170 + (y > 104) * (y - 104) * .5, y)], 1, "fur1")
-    c.p(c.R(156, 66, 163, 75), "night", rr=2); L = Cv(W, H, 146, 62, .6, 10); motifs.draw(L, "feather", "bone"); c.over(L); c.at(0, 0); [c.spr("hyrax", x, 134, flip=f, k=.5) for x, f in ((24, 0), (48, 0), (206, 1), (228, 1))]
+    c.p(c.R(156, 66, 163, 75), "night", rr=2); L = Cv(W, H, 146, 62, .6, 10); motifs.draw(L, "feather", "bone"); c.over(L); c.at(0, 0); [kin(c, x, 134, .9, R, f, i) for i, (x, f, R) in enumerate(((44, 0, "fur"), (16, 0, "gold"), (204, 1, "russet"), (230, 1, "fur")))]
 
 
 # ---------- act 2
 @ev("osric_vigil")
 def _(c):
     m = c.P([(52, 135), (58, 60), (74, 26), (100, 8), (142, 4), (170, 22), (184, 66), (190, 135)]); c.o(m, "blue1"); c.f(m, "blue3"); c.f(c.P([(52, 135), (58, 60), (74, 26), (84, 60), (74, 135)]), "blue5"); c.f(c.P([(170, 22), (184, 66), (190, 135), (168, 135), (164, 60)]), "blue2"); c.f(c.P([(74, 26), (100, 8), (142, 4), (170, 22), (164, 60), (120, 36), (84, 60)]), "blue4"); c.light(120, 84, 44, ("blue", 5), 2, 60)
-    c.spr("seal", 118, 118, tint=(("blue", 3), .5), shadow=False); L = Cv(W, H, 150, 46, 1.15, -34); motifs.draw(L, "sword"); n = L.a[..., 3] > 0; L.a[n, :3] = (L.a[n, :3] * .55 + np.array(tone("blue", 3)) * .45).astype(np.uint8); c.over(L); c.at(0, 0)
+    c.who("seal", 118, 118, tint=(("blue", 3), .5), shadow=False, grown=True); L = Cv(W, H, 150, 46, 1.15, -34); motifs.draw(L, "sword"); n = L.a[..., 3] > 0; L.a[n, :3] = (L.a[n, :3] * .55 + np.array(tone("blue", 3)) * .45).astype(np.uint8); c.over(L); c.at(0, 0)
     for p in ([(66, 130), (80, 96), (74, 70)], [(172, 120), (158, 90), (166, 60), (154, 30)], [(100, 16), (110, 34), (104, 48)]): c.l(p, 1.2, "bone5")
     for a, b in ((90, 20), (98, 14)): c.f(c.P([(a, b + 40), (a + 5, b + 34), (a + 30, 118), (a + 22, 118)]), "blue5", 90)
     c.rubble(133, "white", 16, 6); [c.star(x, y, 4, "bone5") for x, y in ((76, 40), (178, 78), (140, 14))]
@@ -253,7 +289,7 @@ def _(c):
         for i in range(0, 6, 2): a = x - w / 2 - 6 + i * (w + 12) / 6; b = x - w / 2 + 6 + i * (w - 12) / 6; c.f(c.P([(a, y - 40), (b, y - 61), (b + (w - 12) / 6, y - 61), (a + (w + 12) / 6, y - 40)]), "bone5")
         c.p(c.R(x - w / 2, y - 18, x + w / 2, y), "fur", rr=2)
         for i in range(3): X = x - w / 2 + 11 + i * (w - 22) / 2; c.p(c.R(X - 9, y - 27, X + 9, y - 18), "clay", rr=2); [(lambda L: (motifs.draw(L, "herring"), c.over(L)))(Cv(W, H, X - 4 + j * 4, y - 28 - (j % 2) * 3, .34, 60 + j * 14)) for j in range(3)]; c.at(0, 0)
-    stall(66, 104, "red"); stall(176, 104, "blue"); [penguin(c, x, y, k, r, f) for x, y, k, r, f in ((122, 112, .8, "red", 0), (24, 128, 1, None, 0), (92, 132, 1.05, "violet", 1), (216, 126, .95, None, 1))]; c.spr("seal", 156, 134, flip=True); c.p(c.R(104, 118, 126, 133), "clay", rr=2); [(lambda L: (motifs.draw(L, "herring"), c.over(L)))(Cv(W, H, 108 + j * 5, 116 - (j % 2) * 4, .44, 50 + j * 20)) for j in range(4)]; c.at(0, 0)
+    stall(66, 104, "red"); stall(176, 104, "blue"); [penguin(c, x, y, k, r, f) for x, y, k, r, f in ((68, 113, .8, "red", 0), (24, 128, 1, None, 0), (92, 132, 1.05, "violet", 1), (216, 126, .95, None, 1))]; c.who("seal", 160, 134, right=False); c.p(c.R(104, 118, 126, 133), "clay", rr=2); [(lambda L: (motifs.draw(L, "herring"), c.over(L)))(Cv(W, H, 108 + j * 5, 116 - (j % 2) * 4, .44, 50 + j * 20)) for j in range(4)]; c.at(0, 0)
 
 
 def floe(c, x, y, w):
@@ -264,7 +300,7 @@ def floe(c, x, y, w):
 def _(c):
     c.f(c.R(0, 80, W, H), "blue3"); c.streaks(.62, .98, ("blue", 5), 30); c.streaks(.62, .98, ("blue", 2), 24); floe(c, 120, 118, 92)
     def alt(s, x, y): s.p(s.B([(x - 34, y - 12), (x - 26, y - 34), (x - 4, y - 42), (x + 22, y - 30), (x + 44, y - 8), (x + 54, y - 16), (x + 56, y - 2), (x + 20, y), (x - 24, y)]), "steel"); s.p(s.L([(x - 28, y - 30), (x - 62, y - 46)], 4, 1), "ivory"); s.p(s.ring(x - 16, y - 20, 9, 20, 6), "white"); s.f(s.E(x - 26, y - 22, 1.8), "bone0")
-    c.spr("narwhal_duelist", 150, 116, alt=alt); c.spr("seal", 60, 116); c.star(120, 60, 5, "bone5")
+    c.spr("narwhal_duelist", 150, 116, alt=alt); c.who("seal", 58, 116, anim="attack", i=0); c.star(116, 56, 5, "bone5")
 
 
 @ev("wolf_fire")
@@ -330,7 +366,7 @@ def _(c):
         for i in range(16 - r): x = 8 + i * 15 + r * 7; y = 78 + r * 9 - 14 * math.sin(x / W * math.pi) + r * 3; lizard(c, x, y, .72, ("green", "ember", "violet", "teal", "clay")[(i * 3 + r) % 5], x > 120)
     c.f(c.E(120, 120, 122, 24), "stone1"); c.f(c.E(120, 121, 112, 20), "clay2"); c.f(c.E(120, 121, 100, 16), "clay3"); c.f(c.ring(120, 121, 40, 8, 1.4), "bone4")
     for x, R in ((26, "red"), (214, "blue"), (74, "gold"), (166, "gold")): c.p(c.L([(x, 76), (x, 14)], 3), "fur"); c.p(c.P([(x + 1, 14), (x + 19, 16), (x + 19, 44), (x + 10, 38), (x + 1, 46)]), R, rr=3)
-    c.spr("dino", 78, 130); c.spr("pachy_monk", 170, 130, alt=lambda s, x, y: s.spr("twin_raptor_a", x, y))
+    c.who("dino", 78, 130); c.spr("pachy_monk", 170, 130, alt=lambda s, x, y: s.spr("twin_raptor_a", x, y))
 
 
 @ev("two_chests")
@@ -359,7 +395,7 @@ def _(c):
     c.p(c.B([(24, 20), (90, 8), (170, 10), (222, 26), (226, 90), (180, 112), (70, 114), (20, 92)]), "stone", rr=14, light=.06); c.light(120, 62, 78, ("clay", 3), 3, 36); I = "bone5"
     def dino(x, y, k, f):
         with c.sub(x, y, k, flip=f): c.f(c.L([(-34, -8), (-16, -14), (0, -20), (10, -28)], 1.6, 7, 9, 6), I); c.f(c.B([(6, -28), (8, -38), (20, -38), (27, -32), (24, -27), (12, -25)]), I); c.f(c.E(15, -34, 1.6), "stone2"); [c.f(c.L([(a, -14), (a + b, -6), (a + b - 2, 0), (a + b + 4, 0)], 4, 3, 2, 2), I) for a, b in ((-8, -2), (0, 3))]; c.f(c.L([(8, -20), (13, -17), (12, -14)], 2), I)
-    dino(86, 98, .95, False); dino(158, 98, .78, True); c.f(c.P(star_pts(5, 17, 6.4, cx=122, cy=38)), "ember4"); [c.l([(122 + 21 * math.cos(a), 38 + 21 * math.sin(a)), (122 + 27 * math.cos(a), 38 + 27 * math.sin(a))], 1.6, I) for a in [math.radians(36 * i + 18) for i in range(10)]]; [c.l([(x, 78), (x + 7, 94)], 1.5, "stone0") for x in (188, 194, 200)]; [c.l([(x, 60), (x + 5, 74)], 1.5, "stone0") for x in (42, 48, 54)]; c.spr("dino", 34, 134)
+    dino(86, 98, .95, False); dino(158, 98, .78, True); c.f(c.P(star_pts(5, 17, 6.4, cx=122, cy=38)), "ember4"); [c.l([(122 + 21 * math.cos(a), 38 + 21 * math.sin(a)), (122 + 27 * math.cos(a), 38 + 27 * math.sin(a))], 1.6, I) for a in [math.radians(36 * i + 18) for i in range(10)]]; [c.l([(x, 78), (x + 7, 94)], 1.5, "stone0") for x in (188, 194, 200)]; [c.l([(x, 60), (x + 5, 74)], 1.5, "stone0") for x in (42, 48, 54)]; c.gear(pin, 8, 133, 80, k=.9); c.who("dino", 42, 134, empty="hand", mood="soft", nod=-9, hand=(-6, 38, 0))
 
 
 @ev("hot_spring")
@@ -408,11 +444,17 @@ def _(c):
     c.p(c.P(star_pts(5, 18, 9, -90, 120, 104)), "glow", light=.2, outc=tone("ember", 2)); c.f(c.E(114, 104, 1.8, 2.6), "bone0"); c.f(c.E(125, 104, 1.8, 2.6), "bone0"); c.l([(117, 111), (119.6, 109.6), (122, 111)], 1.2, "ember1"); c.f(c.E(110, 108, 2, 1), "red4"); c.f(c.E(130, 108, 2, 1), "red4"); c.rubble(128, "stone", 18, 5)
 
 
+def cup(q):
+    """Pip's helm the other way up, for collecting in."""
+    with q.at(rot=180, dy=2, sx=.8): tin(q, 0)
+    q.part(ell(0, 0, 7, 2), "steel", flat=1, line=None, shadow=0); [q.part(ell(a, b, 2.4, 1.8), "gold", amb=.1) for a, b in ((-3, -.6), (2, -1.4))]
+
+
 @ev("toll_bridge")
 def _(c):
     c.f(c.R(0, 100, W, H), "ember2"); c.streaks(.75, .99, ("ember", 4), 40, (5, 14)); c.streaks(.75, .99, ("ember", 5), 12); m = c.P(smooth([(-4, 74), (60, 52), (120, 46), (180, 52), (244, 74)]) + [(244, 135), (196, 135)] + smooth([(188, 124), (160, 100), (120, 94), (80, 100), (52, 124)]) + [(44, 135), (-4, 135)]); c.p(m, "stone", rr=8, light=.05); q = random.Random(3)
     for i in range(34): x = q.uniform(4, 236); y = q.uniform(60, 130); c.f((c.ring(x, y, 9, 5, 1)) & m & ~c.E(120, 76, 46, 20), "stone1")
-    c.p(c.P(smooth([(-4, 66), (60, 44), (120, 38), (180, 44), (244, 66)]) + smooth([(244, 74), (180, 52), (120, 46), (60, 52), (-4, 74)])), "stone", rr=3, light=.2); [c.p(c.E(x, 72, 9, 6), "stone", rr=2, light=-.2) or c.f(c.E(x, 73, 6, 3.6), "ember5") or c.f(c.E(x + 1, 73, 2.2), "stone0") for x in (100, 140)]; c.p(c.L([(86, 60), (100, 63), (112, 69)], 5), "stone", light=.25); c.p(c.L([(154, 60), (140, 63), (128, 69)], 5), "stone", light=.25); c.p(c.B([(114, 74), (120, 66), (126, 74), (128, 82), (112, 82)]), "stone", light=.2); c.f(c.P(smooth([(100, 92), (120, 85), (140, 92)]) + smooth([(140, 95), (120, 89), (100, 95)])), "stone0"); c.spr("hyrax", 34, 61, shadow=False); [c.p(c.L([(x, 47 + abs(x - 120) * .07), (x, 30 + abs(x - 120) * .07)], 5), "stone", light=.1) for x in (80, 160, 200)]
+    c.p(c.P(smooth([(-4, 66), (60, 44), (120, 38), (180, 44), (244, 66)]) + smooth([(244, 74), (180, 52), (120, 46), (60, 52), (-4, 74)])), "stone", rr=3, light=.2); [c.p(c.E(x, 72, 9, 6), "stone", rr=2, light=-.2) or c.f(c.E(x, 73, 6, 3.6), "ember5") or c.f(c.E(x + 1, 73, 2.2), "stone0") for x in (100, 140)]; c.p(c.L([(86, 60), (100, 63), (112, 69)], 5), "stone", light=.25); c.p(c.L([(154, 60), (140, 63), (128, 69)], 5), "stone", light=.25); c.p(c.B([(114, 74), (120, 66), (126, 74), (128, 82), (112, 82)]), "stone", light=.2); c.f(c.P(smooth([(100, 92), (120, 85), (140, 92)]) + smooth([(140, 95), (120, 89), (100, 95)])), "stone0"); c.who("hyrax", 32, 63, shadow=False, bare=True, hand=(-6, 46, 0), hold=cup); [c.p(c.L([(x, 47 + abs(x - 120) * .07), (x, 30 + abs(x - 120) * .07)], 5), "stone", light=.1) for x in (80, 160, 200)]
 
 
 @ev("mask_seller")
@@ -426,11 +468,11 @@ def _(c):
 
 # ---------- any / party / blessing
 @ev("tortoise")
-def _(c): c.light(120, 60, 100, ("ember", 5), 2, 26); c.ground(112, 126, 82, 110); tortoise(c, 104, 126, 1.24); c.rubble(131, "gold", 8, 4); c.spr("hyrax", 222, 130, flip=True, k=.5) if 0 else None
+def _(c): c.light(120, 60, 100, ("ember", 5), 2, 26); c.ground(112, 126, 82, 110); tortoise(c, 104, 126, 1.24); c.rubble(131, "gold", 8, 4)
 
 
 @ev("tortoise_again")
-def _(c): c.f(c.P(smooth([(20, 135), (70, 112), (150, 102), (190, 84), (160, 72)]) + smooth([(176, 70), (214, 82), (190, 106), (130, 116), (90, 135)])), "gold4"); c.ground(160, 92, 40); tortoise(c, 154, 92, .72); c.spr("dino", 42, 132); c.spr("hyrax", 84, 134, k=1)
+def _(c): c.f(c.P(smooth([(20, 135), (70, 112), (150, 102), (190, 84), (160, 72)]) + smooth([(176, 70), (214, 82), (190, 106), (130, 116), (90, 135)])), "gold4"); c.ground(160, 92, 40); tortoise(c, 154, 92, .72); c.who("dino", 32, 131, nod=-4); c.who("hyrax", 94, 134, nod=-4, mood="soft")
 
 
 @ev("weather_vendor")
@@ -453,14 +495,14 @@ def _(c):
     c.f(c.R(54, 60, 190, H), "stone0"); c.f(c.R(70, 84, 176, H), "night0"); c.p(c.P(smooth([(0, 84), (40, 82), (62, 88)]) + smooth([(62, 88), (56, 112), (60, 135)]) + [(0, 135)]), "stone", rr=8, light=.1); c.p(c.P([(240, 135), (182, 135)] + smooth([(182, 135), (188, 112), (180, 88)]) + smooth([(180, 88), (206, 80), (240, 82)])), "stone", rr=8, light=.1)
     Y = lambda t: 88 + 26 * math.sin(math.pi * t); [c.p(c.P([(X, Y(t) + 1), (X + 6, Y(t + .05) + 1), (X + 6, Y(t + .05) + 7), (X, Y(t) + 7)]), "clay", rr=2, light=.08 * (i % 2)) for i, t in enumerate(np.linspace(0, .95, 15)) for X in [62 + 118 * t] if i not in (6, 7, 11)]
     for dy in (-18, 0): c.f(c.L([(62 + 118 * t, Y(t) + dy * (1 - .2 * math.sin(math.pi * t))) for t in np.linspace(0, 1, 13)], 1.8), "bone3")
-    [c.l([(62 + 118 * t, Y(t) - 15), (62 + 118 * t, Y(t))], 1, "bone2") for t in np.linspace(.08, .92, 10)]; [c.l([(118 + a, 96), (118 + a * 1.8, 104)], 1, "bone4") for a in (-3, 0, 3)]; [c.p(c.R(x, 58, x + 6, 90), "fur", rr=2) for x in (58, 178)]; c.spr("dino", 34, 86); c.spr("hyrax", 208, 84, flip=True)
+    [c.l([(62 + 118 * t, Y(t) - 15), (62 + 118 * t, Y(t))], 1, "bone2") for t in np.linspace(.08, .92, 10)]; [c.l([(118 + a, 96), (118 + a * 1.8, 104)], 1, "bone4") for a in (-3, 0, 3)]; [c.p(c.R(x, 58, x + 6, 90), "fur", rr=2) for x in (58, 178)]; c.who("dino", 32, 87, empty="hand", hand=(-1, 47, 0)); c.who("hyrax", 212, 85, right=False, mood="soft", empty=True, hand=(1, 48, 0))
 
 
 @ev("campfire_stories")
 def _(c):
     c.f(c.E(120, 126, 150, 34), "night1"); c.light(120, 106, 100, ("ember", 2), 4, 34)
     for x, d in ((48, -1), (190, 1)): c.f(c.P([(x - 12, 122), (x + 12, 122), (x + d * 70, 135), (x + d * 40, 135)]), "night0", 150)
-    c.spr("ptero", 82, 113); c.spr("dino", 40, 124); c.spr("seal", 192, 124, flip=True); c.spr("hyrax", 146, 112, flip=True); campfire(c, 112, 126, 1.15)
+    c.who("mammoth", 122, 106, empty=True, mood="soft"); c.who("ptero", 74, 112, empty=True, anim="cast", i=0, mood="laugh"); c.who("hyrax", 172, 112, right=False, empty=True, mood="laugh"); c.who("dino", 32, 130, empty="hand", mood="soft"); c.who("seal", 210, 130, right=False, empty="hand", mood="soft"); campfire(c, 120, 128, 1.15)
 
 
 @ev("vault_of_hands")
@@ -473,16 +515,19 @@ def _(c):
 
 @ev("one_umbrella")
 def _(c):
-    c.dark(110); c.f(c.R(0, 112, W, H), "moss0"); c.streaks(.84, .99, ("teal", 3), 16); c.spr("ptero", 176, 132, flip=True); c.spr("dino", 86, 126); c.spr("seal", 140, 126, flip=True); c.spr("hyrax", 114, 132); c.p(c.L([(116, 40), (117, 96)], 4), "ivory")
+    c.dark(110); c.f(c.R(0, 112, W, H), "moss0"); c.streaks(.84, .99, ("teal", 3), 16); c.who("dino", 58, 128, empty="hand"); c.who("ptero", 186, 130, right=False, empty=True, bare=True, mood="soft"); c.who("seal", 152, 129, right=False, empty="hand", bare=True, anim="blink"); c.who("hyrax", 96, 133, empty=True, mood="soft", hand=(9, 46, 0)); c.p(c.L([(116, 40), (117, 96)], 4), "ivory")
     m = c.P(smooth([(26, 56), (52, 24), (104, 6), (160, 10), (204, 36), (218, 62)]) + smooth([(218, 62), (180, 50), (150, 56), (118, 46), (88, 56), (60, 48), (26, 56)])); c.p(m, "green"); c.l([(40, 46), (110, 18), (206, 52)], 2, "fern5"); [c.l([(x, y), (x + a, y + 26)], 1.3, "fern2") for x, y, a in ((78, 28, -14), (108, 20, -4), (140, 24, 8), (170, 34, 14))]; q = random.Random(7); k = c.down(m); under = np.cumsum(k, 0) > 0; t = Cv(W, H, 0, 0)
     for _ in range(170): x, y, L = q.uniform(-10, W + 10), q.uniform(-10, H), q.uniform(5, 11); t.flat(t.L([(x, y), (x - L * .3, y + L)], 1), tone("steel", 4))
     c.put((t.a[..., 3] > 0) & ~under, tone("steel", 4), 190); [c.f(c.ring(q.uniform(0, W), q.uniform(118, 133), 5, 1.6, 1), "steel3") for _ in range(12)]; [c.f(c.E(x, y, 1.4, 2.2), "blue5") for x, y in ((26, 64), (218, 70), (90, 62), (150, 62))]
 
 
 @ev("three_way_oath")
-def _(c):
-    c.p(c.B([(62, 126), (66, 106), (96, 100), (150, 100), (176, 106), (180, 126), (120, 132)]), "stone", rr=8, light=.1); c.spr("dino", 42, 128); c.spr("seal", 200, 128, flip=True); c.spr("hyrax", 120, 104, shadow=False); L = Cv(W, H, 96, 107, .5); motifs.draw(L, "meal"); c.over(L); L = Cv(W, H, 148, 109, .42); motifs.draw(L, "berry"); c.over(L); c.at(0, 0)
-    [c.l([(120 + 14 * math.cos(a), 34 + 14 * math.sin(a)), (120 + 22 * math.cos(a), 34 + 22 * math.sin(a))], 2, "ember5") for a in [math.radians(45 * i) for i in range(8)]]; c.m("heart", 120, 34, .52, shadow=False)
+def _(c):  # a claw, a paw and a flipper, one on top of the other
+    c.who("hyrax", 120, 112, empty=True, mood="soft", nod=4, hand=(27, 52, 0)); c.p(c.B([(62, 130), (66, 112), (96, 105), (150, 105), (176, 112), (180, 130), (120, 135)]), "stone", rr=8, light=.1)
+    for n, x, y, k in (("meal", 86, 113, .46), ("berry", 158, 114, .4)): c.m(n, x, y, k, shadow=False)
+    c.who("dino", 50, 131, empty="hand", mood="soft", hand=(-36, 37, 0)); c.who("seal", 190, 131, right=False, empty="hand", mood="soft", hand=(-34, 35, 0))
+    c.p(c.L([(134, 95), (128, 98), (121, 101)], 8, 7), "fur", light=.12)
+    [c.l([(120 + 10 * math.cos(a), 14 + 10 * math.sin(a)), (120 + 16 * math.cos(a), 14 + 16 * math.sin(a))], 1.6, "ember5") for a in [math.radians(45 * i) for i in range(8)]]; c.m("heart", 120, 14, .4, shadow=False)
 
 
 from icons import col
