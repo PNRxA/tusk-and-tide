@@ -1,7 +1,8 @@
 """Rexa, Marlow and Hilda, of the gang. Pip and Kite are in heroes_small.py.
 
-For pictures: Pose.mood "soft" or "laugh", Pose.bare leaves out the helmet, Pose.empty the weapon and shield,
-Pose.nod bows the head by that many degrees.
+For pictures: Pose.mood "soft" or "laugh", Pose.bare leaves out the helmet, Pose.empty the weapon and shield
+("hand" or "guard": only one of them), Pose.hold puts something else in the hand and Pose.hand says where the hand is,
+Pose.nod bows the head by that many degrees, Pose.pose "lie" puts Rexa's chin on the ground, Pose.trunk bends Hilda's.
 """
 from . import grownups  # noqa: F401
 from .base import *
@@ -41,45 +42,56 @@ def rexa(c, p):
     """Small arms. Big plans. A colander, the lid of a pan and a rolling pin that weighs as much as she does."""
     R, S, CR = ("fern", "violet", "gold") if p.alt else ("clay", "teal", "red")      # hide, scarf, crest
     h, w = p.hit, p.s
-    # tail
-    ty = w * 1.4 - h * 2
-    c.part(limb([(42, 54, 8), (51, 57, 5.8), (58, 53 + ty * .3, 3.8), (61, 45 + ty, 2.2), (58.5, 39 + ty * 1.3, .9)]), R, amb=.05)
-    # scarf, worn as a cape; it flies when she charges
-    f = min(1, h * 1.2 + p.cast * .5 + p.hurt * .4)
-    q = lambda a, b: tuple(u + (v - u) * f for u, v in zip(a, b))
-    c.part(blob([(38, 40), q((48, 38), (50, 37)), q((54, 42 + w), (62, 32)), (*q((59, 43 - w), (74, 33 + w)), 1), q((56, 47 - w), (69, 38)),
-                 (*q((58, 53 + w), (74, 44 - w)), 1), q((53, 53), (60, 47)), q((44, 56), (46, 53))]), S, con=1.15)
-    c.line([(47, 43), q((53, 46), (58, 41)), q((58, 47 - w), (68, 38))], S, 2, smooth=True)
-    if p.alt:
-        for x, y in ((50, 41), (55, 45 - h * 6)):
-            c.stamp(x + h * 6, y, [".w", "w."], over=True)
-    # far foot
-    c.part(limb([(20, 56, 5), (17, 61, 3), (11, 61.2, 2.6)], smooth=False), R, amb=-.25)
-    # both tiny hands full: it leans, she leans back
-    hx, hy = mix(p, (-1, 51), (-4, 40), (-6, 52), (0, 49))
-    if p.anim == "attack":
-        rot = (7, -82, -101)[p.i]
-        hy -= (0, 0, 3)[p.i]
+    lying = p.pose == "lie"
+    if lying:       # flat out, like something that has fallen off a shelf
+        c.part(limb([(50, 55, 8), (62, 58, 6), (72, 60.4, 3.6), (81, 59, 2), (87, 54, .9)]), R, amb=.05)
+        c.part(blob([(26, 50), (36, 42), (50, 42), (60, 50), (61, 59), (54, 63), (30, 63)]), R, amb=.08)
+        c.part(blob([(34, 44), (44, 39), (55, 42), (61, 49), (68, 53, 1), (62, 57), (64, 62, 1), (52, 59), (42, 60), (36, 54)]), S, con=1.1)
+        c.line([(43, 46), (52, 50), (59, 56)], S, 2, smooth=True)
+        c.part(limb([(52, 57, 5.4), (48, 61, 3), (42, 61.2, 2.6)], smooth=False), R, amb=.08)
+        toes(c, 39, 43, 47)
     else:
-        rot = -5 - w * 5 - p.cast * 4 - p.hurt * 14
-    if not p.empty:
-        with c.at(dx=hx, dy=hy, rot=rot):
-            (whisk if p.alt else pin)(c)
-    # body
-    body = c.part(blob([(14, 46), (24, 38), (40, 38), (48, 48), (49, 57), (42, 62.5), (22, 62.5), (14, 56)]), R, amb=.08)
-    c.mark(blob([(6, 44), (24, 44), (29, 52), (27, 59), (22, 66), (6, 66)]), "bone", within=body)
-    for y in (52, 56, 60):
-        c.line([(15, y), (21, y + .6), (27, y)], "bone", 2, over=True)
-    c.part(limb([(22, 52, 2.4), ((22 + hx) / 2, 54.5, 2), (hx + 2, hy + 3, 1.7)]), R, amb=-.08)
-    c.part(limb([(18, 49, 2.8), ((18 + hx) / 2, 51 + p.cast, 2.4), (hx + .5, hy - .5, 2.1)]), R, amb=.02)
-    # near foot
-    c.part(limb([(37, 57, 6), (33, 61, 3), (26, 61, 2.8)], smooth=False), R, amb=.08)
-    toes(c, 8, 12, 23, 27, 31)
-    c.part(limb([(14, 45, 3), (24, 48.5, 3.6), (36, 48, 3.6), (46, 42, 3)]), S, con=1.1)
+        # tail
+        ty = w * 1.4 - h * 2
+        c.part(limb([(42, 54, 8), (51, 57, 5.8), (58, 53 + ty * .3, 3.8), (61, 45 + ty, 2.2), (58.5, 39 + ty * 1.3, .9)]), R, amb=.05)
+        # scarf, worn as a cape; it flies when she charges
+        f = min(1, h * 1.2 + p.cast * .5 + p.hurt * .4)
+        q = lambda a, b: tuple(u + (v - u) * f for u, v in zip(a, b))
+        c.part(blob([(38, 40), q((48, 38), (50, 37)), q((54, 42 + w), (62, 32)), (*q((59, 43 - w), (74, 33 + w)), 1), q((56, 47 - w), (69, 38)),
+                     (*q((58, 53 + w), (74, 44 - w)), 1), q((53, 53), (60, 47)), q((44, 56), (46, 53))]), S, con=1.15)
+        c.line([(47, 43), q((53, 46), (58, 41)), q((58, 47 - w), (68, 38))], S, 2, smooth=True)
+        if p.alt:
+            for x, y in ((50, 41), (55, 45 - h * 6)):
+                c.stamp(x + h * 6, y, [".w", "w."], over=True)
+        # far foot
+        c.part(limb([(20, 56, 5), (17, 61, 3), (11, 61.2, 2.6)], smooth=False), R, amb=-.25)
+        # both tiny hands full: it leans, she leans back
+        hx, hy = mix(p, (-1, 51), (-4, 40), (-6, 52), (0, 49))
+        if p.anim == "attack":
+            rot = (7, -82, -101)[p.i]
+            hy -= (0, 0, 3)[p.i]
+        else:
+            rot = -5 - w * 5 - p.cast * 4 - p.hurt * 14
+        if p.hand:
+            hx, hy, rot = p.hand
+        if p.hold or p.armed:
+            with c.at(dx=hx, dy=hy, rot=rot):
+                (p.hold or (whisk if p.alt else pin))(c)
+        # body
+        body = c.part(blob([(14, 46), (24, 38), (40, 38), (48, 48), (49, 57), (42, 62.5), (22, 62.5), (14, 56)]), R, amb=.08)
+        c.mark(blob([(6, 44), (24, 44), (29, 52), (27, 59), (22, 66), (6, 66)]), "bone", within=body)
+        for y in (52, 56, 60):
+            c.line([(15, y), (21, y + .6), (27, y)], "bone", 2, over=True)
+        c.part(limb([(22, 52, 2.4), ((22 + hx) / 2, 54.5, 2), (hx + 2, hy + 3, 1.7)]), R, amb=-.08)
+        c.part(limb([(18, 49, 2.8), ((18 + hx) / 2, 51 + p.cast, 2.4), (hx + .5, hy - .5, 2.1)]), R, amb=.02)
+        # near foot
+        c.part(limb([(37, 57, 6), (33, 61, 3), (26, 61, 2.8)], smooth=False), R, amb=.08)
+        toes(c, 8, 12, 23, 27, 31)
+        c.part(limb([(14, 45, 3), (24, 48.5, 3.6), (36, 48, 3.6), (46, 42, 3)]), S, con=1.1)
     m = p.mouth * 1.3 if p.cast else p.mouth
     if p.mood == "laugh":
         m = max(m, .7)
-    with c.at(dy=p.b * .4, rot=-4 * h + 4 * p.wind + 10 * p.cast - p.nod + p.hurt * 4, cx=32, cy=42):
+    with c.at(dy=p.b * .4 + 15 * lying, rot=-4 * h + 4 * p.wind + 10 * p.cast - p.nod + p.hurt * 4, cx=32, cy=42):
         # crest
         if p.bare:
             c.part(blob([(26, 16), (28, 5, 1), (34, 9), (39, 2, 1), (43, 10), (51, 6, 1), (50, 14), (58, 15, 1), (53, 21), (60, 26, 1), (50, 29), (40, 22)]), CR, con=1.2)
@@ -117,11 +129,15 @@ def rexa(c, p):
             hop = 2 * h + 3 * p.hurt + 2 * p.cast * (p.i == 1)
             with c.at(dy=-hop, rot=9 + 6 * h + w * 1.5 - 5 * p.hurt, cx=32, cy=14):
                 (eggshell if p.alt else colander)(c, p)
+    if lying:       # both arms straight out in front
+        for y in (59.6, 62):
+            c.part(limb([(20, y, 2.2), (4, y + .4, 1.9), (-8, y, 1.7)], smooth=False), R, amb=.1)
+            c.stamp(-11, y, ["wW"])
     soften(c, R)
     # it is heavy
-    if p.anim == "idle" and p.i in (1, 2) and not p.empty and not p.mood:
+    if p.anim == "idle" and p.i in (1, 2) and p.armed and not p.mood:
         c.stamp(54, 28 + p.i * 3, [".U", "Uw", "UU"])
-    if not p.empty:
+    if p.guarded:
         x, y = 40 + 5 * h - 2 * p.wind, 53 - 2 * h - 2 * p.cast
         (breadboard if p.alt else lid)(c, x, y)
 
@@ -205,9 +221,11 @@ def marlow(c, p):
     # herring sword and far flipper
     hx, hy = mix(p, (2, 49), (-2, 36), (-2, 51), (-1, 37))
     rot = mix(p, -7 - w * 2, 10, -86, 4)
-    if not p.empty:
+    if p.hand:
+        hx, hy, rot = p.hand
+    if p.hold or p.armed:
         with c.at(dx=hx, dy=hy, rot=rot):
-            candlestick(c, p.hit or p.cast) if p.alt else herring(c)
+            p.hold(c) if p.hold else candlestick(c, p.hit or p.cast) if p.alt else herring(c)
     c.part(limb([(20, 48, 4.5), ((20 + hx) / 2 + 1, (48 + hy) / 2 + 3 - p.cast * 2, 4), (hx + 1, hy + .5, 3.2)]), R, lo=2, amb=.08)
     body = c.part(blob(BODY), R, tex=FT, tuft=2, tdir=(1, 2), **W)
     if p.alt:       # grandfather's jersey, taken in
@@ -236,11 +254,11 @@ def marlow(c, p):
             with c.at(dy=-hop, rot=14 + 8 * h + w * 1.6 - 5 * p.hurt, cx=32, cy=14):
                 (crown if p.alt else saucepan)(c, p)
     soften(c, R, 2)
-    if p.cast > .8 and not p.empty and not p.alt:       # the light catches it
+    if p.cast > .8 and p.armed and not p.alt:       # the light catches it
         x, y = spun(0, -30, 0, 0, rot, hx, hy)
         for a, b in ((-9, 2), (7, -3)):
             c.stamp(x + a, y + b, ["..w..", "..w..", "wwwww", "..w..", "..w.."])
-    if not p.empty:
+    if p.guarded:
         x, y = 40 + 5 * h - 2 * p.wind, 52.5 - 2 * h - 2 * p.cast
         (plate if p.alt else buoy)(c, x, y)
 
@@ -328,9 +346,11 @@ def hilda(c, p):
     # the lance in the far hand
     hx, hy = mix(p, (-2, 50), (5, 53), (-3, 52), (0, 51))
     rot = mix(p, w * 1.2, -84, -90, 3)
-    if not p.empty:
+    if p.hand:
+        hx, hy, rot = p.hand
+    if p.hold or p.armed:
         with c.at(dx=hx, dy=hy, rot=rot):
-            (sunflower if p.alt else needle)(c)
+            (p.hold or (sunflower if p.alt else needle))(c)
     # body: jumper over shaggy skirts of wool, stub feet
     c.part(blob([(13, 52), (32, 50), (54, 52), (54, 59), (47, 62), (20, 62), (12, 59)]), R, tex=T, tuft=2, tdir=(0, 1), amb=.05)
     c.part(limb([(39, 57, 6), (38, 60, 5.4)], smooth=False), R, tex=T, amb=.12)
@@ -339,11 +359,11 @@ def hilda(c, p):
     c.mark(limb([(10, 53, 1), (28, 55.5, 1), (56, 53, 1)]), K2, lev=4, within=j)
     c.part(limb([(20, 48, 5), ((20 + hx) / 2, (49 + hy) / 2 + 1, 4.6), (hx + 5, hy + .5, 4)]), K, tex=knit(.1), amb=.06)
     c.part(ell(hx, hy + .5, 3.6, 3.4), R, amb=.06)
-    if not p.empty and not p.alt:       # the loose end
+    if p.armed and not p.alt and not p.hold:       # the loose end
         x, y = spun(0, -17, 0, 0, rot, hx, hy)
         c.line([(x, y), ((x + 9) / 2 - 1, max(y, 50) + 6), (18, 60), (33, 57)], "pink", 4, smooth=True)
     m = max(p.mouth, .8 if p.mood == "laugh" else 0)
-    ring = p.cast > 0
+    ring = p.cast > 0 and not p.trunk
     with c.at(dy=p.b * .4, rot=-4 * h + 3 * p.wind + 5 * p.cast - p.nod + p.hurt * 4, cx=30, cy=42):
         e = w * .8
         c.part(blob([(12, 22), (5, 19), (1, 25 + e), (3, 34 + e), (10, 36)]), R, amb=-.15)                          # far ear
@@ -353,6 +373,7 @@ def hilda(c, p):
             c.part(ell(19, 45.4, 4, 1.4 + m * 1.6), "pink", hi=2)
         tr = mix(p, ((18, 35.5, 5), (15.5, 42, 4.6), (12, 48 + w * .4, 3.8), (6, 48 + w, 3)), ((18, 35.5, 5), (13, 41, 4.6), (12, 47, 3.8), (17, 50, 3)),
                  ((18, 36, 5), (10, 41, 4.6), (2, 37, 3.9), (-3, 30, 3.2)), ((18, 36, 5), (8, 41, 4.6), (-3, 38, 3.9), (-12, 28, 3.1)))
+        tr = p.trunk or tr
         c.part(limb(tr, n=12), R, amb=.16)
         for a in range(3):
             for t in (.35, .85):
@@ -386,7 +407,7 @@ def hilda(c, p):
             bell(c, RB, .9)
         for s in (-1, 1):
             c.part(poly([(27, 50), (27 + s * 5, 46.5), (27 + s * 5, 52.5)]), RB, con=1.2)
-    if not p.empty:
+    if p.guarded:
         x, y = 43 + 5 * h - 2 * p.wind, 53 - 2 * h - p.cast
         (hoop if p.alt else wool)(c, x, y)
 

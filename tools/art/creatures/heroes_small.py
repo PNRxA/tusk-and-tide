@@ -99,6 +99,8 @@ def hyrax(c, p):
     else:
         hx, hy, rot = mix(p, (0, 49, -8), (6, 51, -56), (-5, 50, -84), (0, 38, -4))
     hy += p.b * .5
+    if p.hand:
+        hx, hy, rot = p.hand
     if p.hold or not p.empty:
         with c.at(dx=hx, dy=hy, rot=rot):
             (p.hold or (spyglass if p.alt else fork))(c)
@@ -113,7 +115,7 @@ def hyrax(c, p):
         c.part(blob([(23, 44), (34, 38), (48, 42), (54, 52), (55, 61, 1), (42, 61), (30, 60, 1), (29, 52)]), "night", con=1.1, amb=.12)
         c.line([(25, 46), (29, 53), (30, 60)], "gold", 4, smooth=True, over=True)
         star(c, 35, 57)
-    else:
+    elif p.empty != "all":
         c.line([(20, 46), (30, 50), (41, 53)], "red", 2, smooth=True, w=2)
     with c.at(dy=p.b * .5, rot=-3 * p.hit + 3 * p.wind + 5 * p.hurt + 5 * p.cast - p.nod, cx=30, cy=42):
         # ears: small, round, set low; a shaggy ruff behind
@@ -160,14 +162,15 @@ def hyrax(c, p):
         for x in (22, 29, 36, 42):
             c.line([(x, 46), (x - 1, 52)], "bone", 4, over=True)
     # the satchel and who is in it
-    sx, sy = 48, 54
-    if p.cast:      # they heard
-        cousin(c, sx + 9, sy - 7 - p.cast * 2, -1, p.alt)
-    look = [0, 1, 0, -1][p.i] if p.anim == "idle" else 0
-    cousin(c, sx + 1.5 + look * .6, sy - 9 - p.cast * 4 + p.hurt * 4 + p.hit - p.b * .8, look, p.alt, p.hurt > 0)
-    c.part(blob([(sx - 8, sy - 6, 1), (sx + 8, sy - 6, 1), (sx + 9, sy + 4), (sx + 6, sy + 8), (sx - 6, sy + 8), (sx - 9, sy + 4)]), B, con=1.1)
-    c.part(blob([(sx - 8, sy - 6, 1), (sx + 8, sy - 6, 1), (sx + 8, sy - 1), (sx, sy + 2), (sx - 8, sy - 1)]), B, amb=.14)
-    c.part(rect(sx - 1.5, sy, 3, 4), "gold", flat=4)
+    if p.empty != "all":
+        sx, sy = 48, 54
+        if p.cast:      # they heard
+            cousin(c, sx + 9, sy - 7 - p.cast * 2, -1, p.alt)
+        look = [0, 1, 0, -1][p.i] if p.anim == "idle" else 0
+        cousin(c, sx + 1.5 + look * .6, sy - 9 - p.cast * 4 + p.hurt * 4 + p.hit - p.b * .8, look, p.alt, p.hurt > 0)
+        c.part(blob([(sx - 8, sy - 6, 1), (sx + 8, sy - 6, 1), (sx + 9, sy + 4), (sx + 6, sy + 8), (sx - 6, sy + 8), (sx - 9, sy + 4)]), B, con=1.1)
+        c.part(blob([(sx - 8, sy - 6, 1), (sx + 8, sy - 6, 1), (sx + 8, sy - 1), (sx, sy + 2), (sx - 8, sy - 1)]), B, amb=.14)
+        c.part(rect(sx - 1.5, sy, 3, 4), "gold", flat=4)
     # near arm
     q = p.cast * 3 + p.wind * 2 - p.hurt * 3
     c.part(limb([(37, 50, 3.9), (35, 56, 3.6), (30.5, 56.5 - q, 3.1)]), SL, lo=2, amb=.14)
@@ -236,7 +239,11 @@ def ptero(c, p):
         c.part(limb([(*t[:2], r) for t, r in zip(q((22, -16), (32, -15), (41, -5)), (2, 1.5, .8))]), R, amb=amb + .1)
 
     # feet
-    for x, amb in ((22, -.1), (34, .05)):
+    if p.pose == "fly":
+        for x, y in ((41, 60), (45, 57)):
+            c.part(limb([(x - 6, y - 4, 2.8), (x + 4, y, 2.2), (x + 11, y - 1, 1.6)]), R, amb=0)
+            c.stamp(x + 11, y - 2, ["w.w", "W.W"])
+    for x, amb in () if p.pose == "fly" else ((22, -.1), (34, .05)):
         c.part(limb([(x, 58, 2.6), (x - 1, 61, 2), (x - 6, 61.4, 1.7)]), R, amb=amb)
         c.stamp(x - 8, 61, ["w.w", "W.W"])
     if p.cast:          # the far wing, flung out the other way
@@ -248,6 +255,8 @@ def ptero(c, p):
     # weapon and far arm
     hx, hy, rot = mix(p, (-1, 48, -8), (7, 50, -52), (-8, 49, -80), (3, 34, 6))
     hy += p.b * .5
+    if p.hand:
+        hx, hy, rot = p.hand
     if p.hold or not p.empty:
         with c.at(dx=hx, dy=hy, rot=rot):
             (p.hold or (pen if p.alt else spoon))(c)
@@ -268,7 +277,7 @@ def ptero(c, p):
             c.part(limb([(-3.4, -2, 1.3), (3.4, -2, 1.3)], smooth=False), "red", con=1.1)
             c.line([(-1, -9), (1, -7), (-1, -5)], "blue", 3, over=True)
             c.line([(-1, 3), (1, 5)], "blue", 3, over=True)
-    else:
+    elif p.empty != "all":
         c.line([(20, 46), (30, 50), (38, 54)], "fur", 1, w=2)
         c.part(ell(46, 48.4, 3.4), "gold", con=1.2, amb=.15)
         c.px(45, 47, "gold", 2)

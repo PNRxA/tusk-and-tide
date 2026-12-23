@@ -21,9 +21,13 @@ class Pose:
         self.alt = False                            # second outfit, for heroes
         self.mood = ""                              # pictures only: "soft" (tender eyes), "laugh"
         self.bare = False                           # pictures only: without hat, helm or armour
-        self.empty = False                          # pictures only: nothing in the hands (the gang)
-        self.hold = None                            # pictures only: fn(canvas) in the hand of Pip or Kite instead of their own
-        self.nod = 0.0                              # pictures only: degrees the head is bowed (Rexa)
+        self.empty = False                          # pictures only: nothing in the hands (the gang); "hand" puts down only the
+        #                                             weapon, "guard" only the shield, "all" also the bag of Pip or Kite
+        self.hold = None                            # pictures only: fn(canvas) in the hand instead of their own (the gang)
+        self.hand = None                            # pictures only: (x, y, rot) of the weapon hand (the gang)
+        self.nod = 0.0                              # pictures only: degrees the head is bowed
+        self.pose = ""                              # pictures only: "lie" (Rexa, chin on the ground), "fly" (Kite)
+        self.trunk = None                           # pictures only: four (x, y, r) for Hilda's trunk
         self.extra = None                           # pictures only: fn(canvas), drawn last in the figure's own coordinates
         k = i if anim == "idle" else 0
         self.b = [0.0, 0.6, 1.0, 0.4][k]            # breath in
@@ -45,6 +49,14 @@ class Pose:
             self.cast = [0.6, 1.0][i]
             self.b = 1.0
             self.mouth = [0.2, 0.7][i]
+
+    @property
+    def armed(self):
+        return self.empty in (False, "guard")
+
+    @property
+    def guarded(self):
+        return self.empty in (False, "hand")
 
     @property
     def wind(self):
