@@ -23,6 +23,9 @@ func _run() -> void:
 	_check(TtProfile.achievements().size() >= 30, "achievements listed")
 	_check(TtProfile.max_extinction("dino") == 0, "extinction starts locked")
 	_check(TtClient.escape_bbcode("[b]hi") == "[lb]b]hi", "bbcode is escaped")
+	if OS.get_name() == "Linux":
+		# What the system sends when a connection is written to that the other side has closed. It ends the whole game unless it is ignored.
+		OS.execute("kill", ["-PIPE", str(OS.get_process_id())])
 	_check_content()
 	_check_modes()
 	TtClient.delete_local_save()
