@@ -20,11 +20,11 @@ wire! {
         /// First frame. `token` resumes an earlier identity (and its seat in a room).
         Hello { version: u32, name: String, #[serde(default)] token: Option<String> },
         /// Before that, for a game joined with an online code: which party is it? Answered with `Door`. `nonce`: 32 hex digits.
-        /// `host`: whom we take the host for, the code that was typed. `party`: the one we have been in on this connection.
-        Knock { nonce: String, #[serde(default)] host: String, #[serde(default)] party: Option<String> },
-        /// After `Door`, in place of `Hello`: take back the seat in that party whose key signed `proof`; see `claim` in the
-        /// server. If there is none this is a `Hello`.
-        Claim { version: u32, name: String, proof: String, #[serde(default)] token: Option<String> },
+        /// `party`: the one we have been in on this connection.
+        Knock { nonce: String, #[serde(default)] party: Option<String> },
+        /// After `Door`, in place of `Hello`: take back the seat in that party which opens to `key`, our public one, that `proof` was
+        /// signed with; see `claim` in the server. If there is no such seat this is a `Hello`; if the proof is wrong, the end.
+        Claim { version: u32, name: String, key: String, proof: String, #[serde(default)] token: Option<String> },
         /// The answer to `Party`: our public key for it, 64 hex digits. From now on only that opens our seat for guests with an online code.
         SeatKey { key: String },
         /// Every message with a `class` also says what this player brings: Bond with it (see `bond`), the loadout id
@@ -112,12 +112,11 @@ wire! {
     pub enum ServerMsg {
         /// `token` is empty after a `Claim` that was accepted.
         Welcome { player: PlayerId, token: String, version: u32, resumed: bool },
-        /// The answer to `Knock`. `party`: the lasting name of the host's party, which is its public key, if there is one and the friend
-        /// is right about the host. `proof`: that it is this party.
+        /// The answer to `Knock`. `party`: the lasting name of the host's party, which is its public key, if there is one.
+        /// `proof`: that it is this party, and at this host's.
         Door { #[serde(default)] party: Option<String>, nonce: String, #[serde(default)] proof: String },
         /// We have a seat in the party with this lasting name. Sent by games at home, which have another address every time.
-        /// `code`: the online code that leads here now, "" if there is none. Sent again when it changes. Only good for joining anew: a proof
-        /// is always about the code that was typed.
+        /// `code`: the online code that leads here now, "" if there is none. Sent again when it changes. Only good for joining anew.
         Party { party: String, #[serde(default, skip_serializing_if = "String::is_empty")] code: String },
         /// `here`: the room of the host, for guests who came to a friend's game with an online code. It need not be public. "" = none yet.
         Rooms { rooms: Vec<RoomInfo>, #[serde(default, skip_serializing_if = "Option::is_none")] here: Option<String> },

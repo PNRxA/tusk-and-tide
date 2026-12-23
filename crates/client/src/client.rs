@@ -3,7 +3,7 @@ use crate::{
     convert::{dict_of, from_variant, to_array, to_dict},
     lan::{Announcer, Listener, Notice},
     net::{Event, Link, normalise_url},
-    online::{self, Hosted, Joined, KeyFile, Online, Problem},
+    online::{self, Hosted, Joined, KeyFile, Online, Problem, Return},
     profile::News,
     profile_api as profile,
 };
@@ -198,10 +198,11 @@ impl TtClient {
             return self.end_join(&p);
         }
         if self.link.is_none()
-            && let Some(url) = j.url()
+            && let Some((url, host)) = j.way()
         {
-            let back = j.way_back(self.keys.share());
-            let token = read_tokens().remove(&j.name());
+            let back = Return::to(host, self.keys.share());
+            self.token_key = online::file_name(host);
+            let token = read_tokens().remove(&self.token_key);
             let name = std::mem::take(&mut self.join_name);
             self.generation += 1;
             if !self.keep(Link::open_home(url, name, token, back)) {
@@ -252,7 +253,6 @@ impl TtClient {
         self.close();
         match self.online.lily(&setting).and_then(|l| Joined::start(l, code, relay_only())) {
             Ok(j) => {
-                self.token_key = j.name();
                 self.joined = Some(j);
                 (self.join_name, self.giving_up, self.enter) = (name, give_up, enter);
                 self.state = State::Connecting;
@@ -437,7 +437,7 @@ impl TtClient {
                 if let Some(j) = &mut self.joined
                     && j.moved(code)
                 {
-                    let url = j.name_now();
+                    let url = j.name();
                     self.signals().server_url_changed().emit(url.as_str());
                 }
             }
@@ -963,7 +963,7 @@ impl TtClient {
     #[func]
     fn server_url(&self) -> GString {
         match &self.joined {
-            Some(j) => GString::from(j.name_now().as_str()),
+            Some(j) => GString::from(j.name().as_str()),
             None if self.link.is_none() || self.embedded.is_some() => GString::new(),
             None => GString::from(self.token_key.as_str()),
         }

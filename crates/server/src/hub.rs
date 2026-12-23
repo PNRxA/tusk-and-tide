@@ -282,12 +282,13 @@ impl Hub {
         st.rooms.get(&code).cloned()
     }
 
-    /// Give a seat in room `code` to this connection: the one whose key `fits`. The rest is as with a token.
-    pub fn claim(&self, code: &str, fits: impl Fn(&str) -> bool, out: &Out) -> Option<Welcome> {
+    /// Give a seat in room `code` to this connection: the one that opens to `key`, whose owner has proven to be here. The rest is as with a
+    /// token.
+    pub fn claim(&self, code: &str, key: &str, out: &Out) -> Option<Welcome> {
         let mut st = lock(&self.state);
         let room = st.rooms.get(code).cloned()?;
         let mut seated = st.players.iter().filter(|(_, p)| p.room.as_deref() == Some(code));
-        let id = *seated.find(|(_, p)| p.key.as_deref().is_some_and(&fits))?.0;
+        let id = *seated.find(|(_, p)| p.key.as_deref() == Some(key))?.0;
         let p = st.players.get_mut(&id)?;
         if let Some(old) = p.out.replace(out.clone()) {
             old.kick("replaced", "You connected from somewhere else.");

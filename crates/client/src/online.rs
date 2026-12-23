@@ -3,13 +3,13 @@
 //!
 //! Whoever joins is connected to a port on their own computer, but the server behind it is somebody else's. That address
 //! is different every time and means nothing to anybody: it must not be shown, saved or used as a name for the server.
-use lilypad::{Code, Error, HostOptions, HostStatus, Hosting, JoinOptions, JoinStatus, Joining, Lilypad, Peer, Route, ServerAddr};
+use lilypad::{Code, Error, HostId, HostOptions, HostStatus, Hosting, JoinOptions, JoinStatus, Joining, Lilypad, Peer, Route, ServerAddr};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     io,
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak},
     time::Duration,
 };
 use tt_core::protocol::{MAX_PLAYERS, PROTOCOL_VERSION};
@@ -22,7 +22,8 @@ const GAME: &str = "tusk-and-tide";
 const MAX_GUESTS: usize = 2 * (MAX_PLAYERS - 1);
 /// Environment variable at run time, and at build time for the server that comes with a release.
 const VARIABLE: &str = "LILYPAD_SERVER";
-/// What a game joined by code is called wherever an address of a server is expected, as in `lilypad:7K3M-QX9D`.
+/// What a game joined by code is called wherever an address of a server is expected, as in `lilypad:7K3M-QX9D`. What we keep for its
+/// server is filed under the host's public key instead, which nobody else can have.
 const SCHEME: &str = "lilypad:";
 const NOT_SET_UP: &str = "Online play is not set up in this build.";
 
@@ -129,7 +130,7 @@ fn stay_loaded() {
 /// Our own game, open to friends with a code. Stop the server first, so that they hear its goodbye, then drop this.
 pub struct Hosted {
     // Dropped in this order.
-    hosting: Hosting,
+    hosting: Arc<Hosting>, // nobody else keeps it
     door: GuestDoor,
     room: String,
 }
@@ -138,8 +139,11 @@ impl Hosted {
     pub fn open(server: &Embedded, lily: &Lilypad, relay_only: bool) -> io::Result<Hosted> {
         let peers = lily.peers();
         let who: Who = Arc::new(move |from| peers.get(from).map(|p| p.stand_in_ip()));
-        let door = server.open_guests(who)?;
-        let hosting = lily.host(door.addr(), HostOptions { max_guests: MAX_GUESTS, relay_only, ..Default::default() });
+        let us: Arc<OnceLock<Weak<Hosting>>> = Arc::default();
+        let host = us.clone();
+        let door = server.open_guests(who, Arc::new(move || Some(*host.get()?.upgrade()?.host_id()?.as_bytes())))?;
+        let hosting = Arc::new(lily.host(door.addr(), HostOptions { max_guests: MAX_GUESTS, relay_only, ..Default::default() }));
+        let _ = us.set(Arc::downgrade(&hosting));
         Ok(Hosted { hosting, door, room: String::new() })
     }
     /// The room that friends are led to; "" while there is none.
@@ -193,7 +197,6 @@ impl Hosted {
         // Of no use to anybody once hosting has failed.
         let code = self.hosting.code().filter(|_| status != "failed").map_or(String::new(), |c| c.to_string());
         let guests: Vec<Value> = self.hosting.peers().iter().map(|p| self.guest(p)).collect();
-        // First the server, then everybody else.
         self.door.known_as(&code);
         let (error_code, error) = problem.map_or(("", String::new()), |p| (p.code, p.text));
         json!({ "status": status, "code": code, "open": self.hosting.is_open(), "error": error, "error_code": error_code, "guests": guests, "max_guests": MAX_PLAYERS - 1 })
@@ -212,42 +215,34 @@ fn millis(d: Duration) -> u64 {
 
 /// A friend's game that we are in, or on our way to. Dropping it cuts the connection.
 pub struct Joined {
-    /// As it was typed. Whatever we prove to the host is about this one, for as long as we are connected.
+    /// The one that leads there now: as it was typed, or what the host has told us since.
     code: Code,
-    /// The one that leads there now, if the host has told us another.
-    now: Code,
     joining: Joining,
 }
 
 impl Joined {
     pub fn start(lily: &Lilypad, code: Code, relay_only: bool) -> Result<Joined, Problem> {
-        Ok(Joined { code, now: code, joining: lily.join(&code.to_string(), JoinOptions { relay_only })? })
-    }
-    /// What this server is filed under.
-    pub fn name(&self) -> String {
-        name_of(self.code)
+        Ok(Joined { code, joining: lily.join(&code.to_string(), JoinOptions { relay_only })? })
     }
     /// What `connect_to` takes to come back.
-    pub fn name_now(&self) -> String {
-        name_of(self.now)
+    pub fn name(&self) -> String {
+        format!("{SCHEME}{}", self.code)
     }
     /// The host says that the game has this code now. True if that is news. Nothing hangs on whether it is true: the code is only for
-    /// joining anew, and then what we prove is about that code.
+    /// joining anew, and whom that leads to shows then.
     pub fn moved(&mut self, code: &str) -> bool {
         match parse_code(code) {
-            Ok(c) if c != self.now => {
-                self.now = c;
+            Ok(c) if c != self.code => {
+                self.code = c;
                 true
             }
             _ => false,
         }
     }
-    /// Where to connect to, once there is a way. For the link and nobody else.
-    pub fn url(&self) -> Option<String> {
-        self.joining.url()
-    }
-    pub fn way_back(&self, keys: Arc<Mutex<Keys>>) -> Return {
-        Return { host: self.code.to_string(), keys, party: None }
+    /// Where to connect to and who is there, once there is a way. The address is for the link and nobody else.
+    pub fn way(&self) -> Option<(String, HostId)> {
+        // It is one host for as long as this lives.
+        self.joining.url().zip(self.joining.host_id())
     }
     /// It is over, and trying the same way again is pointless.
     pub fn ended(&self) -> Option<Problem> {
@@ -263,7 +258,7 @@ impl Joined {
             JoinStatus::Connected { route: r, ping, .. } => ("connected", route(r), millis(ping)),
             JoinStatus::Ended(_) => ("ended", "", 0),
         };
-        json!({ "status": status, "code": self.now.to_string(), "route": r, "ping": ping })
+        json!({ "status": status, "code": self.code.to_string(), "route": r, "ping": ping })
     }
 }
 
@@ -396,15 +391,21 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// What the link needs to find an old seat in a game joined with a code.
 pub struct Return {
-    /// Whom we take the host for: see `Claim::host`. Now the code we have typed.
-    pub host: String,
+    /// Whom we are connected to: see `Claim::host`.
+    pub host: claim::HostId,
     pub keys: Arc<Mutex<Keys>>,
     /// The party we have been in on this way to the host.
     pub party: Option<String>,
 }
 
-fn name_of(code: Code) -> String {
-    format!("{SCHEME}{code}")
+impl Return {
+    pub fn to(host: HostId, keys: Arc<Mutex<Keys>>) -> Return {
+        Return { host: *host.as_bytes(), keys, party: None }
+    }
+}
+/// What the token for a host is filed under.
+pub fn file_name(host: HostId) -> String {
+    format!("{SCHEME}{host}")
 }
 /// Is this the name of a game with a code rather than an address? If so, what comes after the scheme.
 pub fn code_in(address: &str) -> Option<&str> {
@@ -561,11 +562,14 @@ mod tests {
             _ => None,
         })
     }
-    fn way(j: &Joined) -> String {
+    fn there(j: &Joined) -> (String, HostId) {
         until("a way there", || {
             assert_eq!(j.ended(), None);
-            j.url()
+            j.way()
         })
+    }
+    fn way(j: &Joined) -> String {
+        there(j).0
     }
     /// As `TtClient` does: ask where the host is, and go there.
     fn enter(l: &Link) -> LobbyView {
@@ -590,13 +594,14 @@ mod tests {
 
         let mut online = Online::default();
         let first = pad.join(&mut online, &host.code.to_lowercase().replace('-', " "));
-        assert_eq!(first.name(), format!("lilypad:{}", host.code), "filed under the code as it is shown, however it was typed");
-        let url = way(&first);
-        assert!(!tokens.contains_key(&first.name()) && !first.name().contains("127.0.0.1"));
-        let link = Link::open(url.clone(), "Ana".into(), tokens.get(&first.name()).cloned()).unwrap();
+        assert_eq!(first.name(), format!("lilypad:{}", host.code), "called by the code as it is shown, however it was typed");
+        let (url, id) = there(&first);
+        let name = file_name(id);
+        assert!(!tokens.contains_key(&name) && !name.contains("127.0.0.1") && !name.contains(&host.code));
+        let link = Link::open(url, "Ana".into(), tokens.get(&name).cloned()).unwrap();
         let (token, resumed) = connected(&link);
         assert!(!resumed);
-        tokens.insert(first.name(), token);
+        tokens.insert(name, token);
         let l = enter(&link);
         assert_eq!((l.code, l.players.len()), (host.room.clone(), 2));
         until("guest listed", || (host.hosted.info()["guests"].as_array().unwrap().len() == 1).then_some(()));
@@ -605,10 +610,11 @@ mod tests {
         assert!(matches!(first.info()["route"].as_str().unwrap(), "direct" | "relayed"));
         drop((link, first));
 
-        // Another day: another port, the same name and so the same seat.
+        // Later: another port, the same host and so the same seat.
         let again = pad.join(&mut online, code_in(&format!("LILYPAD:{}", host.code)).unwrap());
-        let link = Link::open(way(&again), "Ana".into(), tokens.get(&again.name()).cloned()).unwrap();
-        assert!(connected(&link).1, "the seat is found by the code");
+        let (url, id) = there(&again);
+        let link = Link::open(url, "Ana".into(), tokens.get(&file_name(id)).cloned()).unwrap();
+        assert!(connected(&link).1, "the seat is found by the host");
         assert_eq!(lobby(&link).code, host.room);
 
         // The host closes the game, in the order of `TtClient::close`.
@@ -647,11 +653,13 @@ mod tests {
         fn join(&mut self, pad: &Pad, code: &str) -> Result<(), String> {
             self.now = None;
             let way = pad.join(&mut self.online, code);
-            let link = Link::open_home(way_url(&way), self.name.into(), self.tokens.get(&way.name()).cloned(), way.way_back(self.keys.share())).unwrap();
+            let (url, host) = there(&way);
+            let file = file_name(host);
+            let link = Link::open_home(url, self.name.into(), self.tokens.get(&file).cloned(), Return::to(host, self.keys.share())).unwrap();
             let (id, token, resumed) = wait(&link, |e| match e {
                 Event::Connected { player, token, resumed } => {
                     if !token.is_empty() {
-                        self.tokens.insert(way.name(), token.clone());
+                        self.tokens.insert(file.clone(), token.clone());
                     }
                     Some(Ok((player, token, resumed)))
                 }
@@ -687,9 +695,6 @@ mod tests {
                 _ => None,
             })
         }
-    }
-    fn way_url(j: &Joined) -> String {
-        way(j)
     }
 
     /// A host and two friends in the middle of a run.
@@ -728,8 +733,8 @@ mod tests {
         for f in [&ana, &ben] {
             message(&f.sitting().link, |m| matches!(m, ServerMsg::Chat { .. }).then_some(()));
         }
-        // The token of the seat is not filed under the new code, from where it would be sent.
-        assert!(!ana.tokens.contains_key(&ana.sitting().way.name()));
+        // The token of the seat is not filed under the new host, from where it would be sent.
+        assert!(!ana.tokens.contains_key(&file_name(there(&ana.sitting().way).1)));
 
         // The seat is still taken by a connection that nobody has noticed to be dead: the new one replaces it.
         let old = ana.now.take().unwrap();
@@ -797,7 +802,8 @@ mod tests {
         /// The connection in the tunnel breaks, and the link signs in again through the same one.
         fn reconnect(&mut self) -> (u32, bool) {
             let s = self.now.as_mut().unwrap();
-            s.link = Link::open_home(s.way.url().unwrap(), self.name.into(), None, s.way.way_back(self.keys.share())).unwrap();
+            let (url, host) = s.way.way().unwrap();
+            s.link = Link::open_home(url, self.name.into(), None, Return::to(host, self.keys.share())).unwrap();
             wait(&s.link, |e| match e {
                 Event::Connected { player, resumed, .. } => Some((player, resumed)),
                 Event::Disconnected { code, .. } => panic!("{code}"),
@@ -822,12 +828,11 @@ mod tests {
         }
         ana.hears_code(&host.code);
         ben.hears_code(&host.code);
-        assert_eq!(ana.reconnect(), (ids.0, true), "with the code before the last, through the connection she has had all along");
-        assert_eq!(ana.sitting().way.way_back(Arc::default()).host, first, "what she proves is about the code she typed");
+        assert_eq!(ana.reconnect(), (ids.0, true), "through the connection she has had all along");
         host.chat("Still here?", &[&ana, &ben]);
 
         // The way there is lost as well: back with the new code, which nobody had to type.
-        let name = ana.sitting().way.name_now();
+        let name = ana.sitting().way.name();
         assert_eq!((name.clone(), ana.sitting().way.info()["code"].as_str().unwrap()), (format!("lilypad:{}", host.code), host.code.as_str()));
         ana.join(&pad, &name).unwrap();
         assert!(ana.sitting().resumed && ana.sitting().id == ids.0);
@@ -836,15 +841,6 @@ mod tests {
         host.another_code();
         ben.join(&pad, &host.code).unwrap();
         assert!(ben.sitting().resumed && ben.sitting().id == ids.1);
-
-        // Former codes are the host's own. That of a stranger still opens nothing, and neither does the stranger naming the real one.
-        ana.sit();
-        ana.now = None;
-        let stranger = Middleman::start(&pad, &host.code, None);
-        ana.join(&pad, &stranger.code).unwrap();
-        assert!(!ana.sitting().resumed);
-        ana.now.as_mut().unwrap().way.moved(&host.code);
-        assert!(!ana.reconnect().1, "still about the code she typed");
     }
 
     #[test]
@@ -853,7 +849,7 @@ mod tests {
         let (host, mut ana, _ben) = party(&pad);
         let (id, token) = (ana.sitting().id, ana.sitting().token.clone());
         // Somebody may have read it when she was here over the network, or have the address that her friend had there.
-        let thief = Link::open(ana.sitting().way.url().unwrap(), "Ana".into(), Some(token.clone())).unwrap();
+        let thief = Link::open(way(&ana.sitting().way), "Ana".into(), Some(token.clone())).unwrap();
         assert!(!connected(&thief).1, "a token opens nothing for guests");
         let key = lock(&ana.keys.keys).of(&ana.keys.named[0]).unwrap().to_string();
         let (dir, own) = host.close();
@@ -874,6 +870,10 @@ mod tests {
             ben.keys.merge(|_| {}).unwrap();
             ben.join(&pad, &host.code).unwrap();
             assert!(!ben.sitting().resumed, "{secret}");
+            // Nor by saying whose seat it is.
+            let j = &ben.sitting().way;
+            let wrong = pad.claim(j, there(j).1.as_bytes(), &claim::new_key(), seat["key"].as_str()).unwrap_err();
+            assert_eq!(wrong, "online_wrong_party");
         }
         ana.join(&pad, &host.code).unwrap();
         assert!(ana.sitting().resumed && ana.sitting().id == id);
@@ -909,9 +909,10 @@ mod tests {
         // It is the link itself that reconnects.
         let (id_now, resumed) = {
             let s = ana.now.as_mut().unwrap();
-            let mut back = s.way.way_back(ana.keys.share());
+            let (url, host) = s.way.way().unwrap();
+            let mut back = Return::to(host, ana.keys.share());
             back.party = Some(ana.keys.named[0].clone());
-            s.link = Link::open_home(s.way.url().unwrap(), "Ana".into(), None, back).unwrap();
+            s.link = Link::open_home(url, "Ana".into(), None, back).unwrap();
             wait(&s.link, |e| if let Event::Connected { player, resumed, .. } = e { Some((player, resumed)) } else { None })
         };
         assert_eq!((id_now, resumed), (id, true));
@@ -932,7 +933,7 @@ mod tests {
         assert!(!ben.sitting().resumed && ben.sitting().id != id);
         ben.sit();
         // With a second seat from the same computer.
-        let second = Link::open(ben.sitting().way.url().unwrap(), "Ben too".into(), None).unwrap();
+        let second = Link::open(way(&ben.sitting().way), "Ben too".into(), None).unwrap();
         connected(&second);
         second.send(ClientMsg::QuickPlay { class: Class::Ptero, bond: 0, loadout: String::new(), story: StoryProgress::default() });
         until("four of us", || (ana.view().players.len() == 4).then_some(()));
@@ -1046,7 +1047,7 @@ mod tests {
             use tokio_tungstenite::{accept_async, connect_async, tungstenite::Message};
             let mut online = Online::default();
             let way = pad.join(&mut online, real);
-            let url = way_url(&way);
+            let url = self::way(&way);
             let heard = Arc::new(Mutex::new(vec![]));
             let notes = heard.clone();
             let listener = pad.rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
@@ -1092,14 +1093,9 @@ mod tests {
         let (id, token) = (ana.sitting().id, ana.sitting().token.clone());
         ana.now = None;
         let stranger = Middleman::start(&pad, &host.code, None);
-        ana.join(&pad, &stranger.code).unwrap();
-        assert!(!ana.sitting().resumed && ana.sitting().id != id, "the real host has seen that she typed another code");
+        assert_eq!(ana.join(&pad, &stranger.code).unwrap_err(), "online_wrong_party");
         let heard = stranger.heard.lock().unwrap().join("\n");
-        assert!(!heard.contains(r#""t":"claim""#), "to her the real host has not said who it is: {heard}");
-        assert!(!heard.contains(&token) && !heard.contains(&tt_server::util::hash_token(&token)));
-        // What the stranger gives her is remembered beside her real seat, not in its place.
-        ana.sit();
-        ana.now = None;
+        assert!(heard.contains("knock") && !heard.contains("claim") && !heard.contains("hello") && !heard.contains(&token), "{heard}");
         drop(stranger); // and with it a place at the real host's
 
         let liar = Middleman::start(&pad, &host.code, Some(ana.keys.named[0].clone()));
@@ -1108,45 +1104,128 @@ mod tests {
         assert!(!heard.contains("claim") && !heard.contains("hello") && !heard.contains(&token));
 
         ana.join(&pad, &host.code).unwrap();
-        assert!(ana.sitting().resumed && ana.sitting().id == id, "her seat is still hers, and not the one she got from the stranger");
+        assert!(ana.sitting().resumed && ana.sitting().id == id, "her seat is still hers");
+    }
+
+    impl Pad {
+        /// Come in with a proof about `host`, without looking at the host's own. `whose`: the public key it is said to be of, if another.
+        fn claim(&self, j: &Joined, host: &claim::HostId, private: &str, whose: Option<&str>) -> Result<(u32, bool), String> {
+            self.claims(&way(j), host, private, whose, 1).remove(0)
+        }
+        /// The same proof so many times, on a connection each.
+        fn claims(&self, url: &str, host: &claim::HostId, private: &str, whose: Option<&str>, times: usize) -> Vec<Result<(u32, bool), String>> {
+            use futures_util::{SinkExt, StreamExt};
+            use tokio_tungstenite::{connect_async, tungstenite::Message};
+            let (key, mut used) = (whose.map_or_else(|| claim::public(private).unwrap(), String::from), None);
+            let mut once = async || {
+                let (mut ws, _) = connect_async(url).await.unwrap();
+                let mut say = async |m: Option<ClientMsg>| -> Option<ServerMsg> {
+                    if let Some(m) = m {
+                        ws.send(Message::text(serde_json::to_string(&m).unwrap())).await.unwrap();
+                    }
+                    while let Some(Ok(m)) = ws.next().await {
+                        if let Message::Text(t) = m {
+                            return Some(serde_json::from_str(&t).unwrap());
+                        }
+                    }
+                    None
+                };
+                let friends_nonce = "a".repeat(32);
+                let Some(ServerMsg::Door { party, nonce, .. }) = say(Some(ClientMsg::Knock { nonce: friends_nonce.clone(), party: None })).await else {
+                    panic!("no answer")
+                };
+                let party = party.unwrap_or_else(|| "0".repeat(64));
+                let claim = claim::Claim { host, party: &party, friends_nonce: &friends_nonce, hosts_nonce: &nonce };
+                let proof = used.get_or_insert_with(|| claim.sign(claim::Side::Friend, private).unwrap()).clone();
+                match say(Some(ClientMsg::Claim { version: PROTOCOL_VERSION, name: "Ana".into(), key: key.clone(), proof, token: None })).await {
+                    Some(ServerMsg::Welcome { player, resumed, .. }) => Ok((player, resumed)),
+                    Some(ServerMsg::Error { code, .. }) => {
+                        assert!(say(None).await.is_none(), "and that is the end");
+                        Err(code)
+                    }
+                    m => panic!("{m:?}"),
+                }
+            };
+            self.rt.block_on(async {
+                let mut all = vec![];
+                for _ in 0..times {
+                    all.push(once().await);
+                }
+                all
+            })
+        }
+    }
+    impl Friend {
+        fn key(&self) -> String {
+            lock(&self.keys.keys).of(&self.keys.named[0]).unwrap().to_string()
+        }
+    }
+    fn wrong<T>() -> Result<T, String> {
+        Err("online_wrong_party".into())
+    }
+
+    /// The attack itself, with three Lilypads and nothing made up.
+    #[test]
+    fn somebody_in_between_gets_nothing() {
+        let pad = Pad::start();
+        let (host, mut ana, ben) = party(&pad);
+        let (id, last) = (ana.sitting().id, ben.sitting().id);
+        ana.now = None;
+
+        let mut b = Online::default();
+        let inside = pad.join(&mut b, &host.code);
+        let target = way(&inside).trim_start_matches("ws://").trim_end_matches('/').parse().unwrap();
+        let posing = b.at(pad.at.clone(), &PROTOCOL_VERSION.to_string()).unwrap().host(target, HostOptions::default());
+        let code = until("the code of the one in between", || matches!(posing.status(), HostStatus::Online).then(|| posing.code()).flatten()).to_string();
+
+        assert_eq!(ana.join(&pad, &code), wrong(), "she sees it herself");
+        // And if she did not look, the host does.
+        let (mut c, key) = (Online::default(), ana.key());
+        let j = pad.join(&mut c, &code);
+        let (_, seen) = there(&j);
+        assert!(seen != there(&inside).1 && Some(seen) == posing.host_id());
+        assert_eq!(pad.claim(&j, seen.as_bytes(), &key, None), wrong());
+        let mut cleo = Friend::new("Cleo", Class::Ptero);
+        cleo.join(&pad, &host.code).unwrap();
+        assert_eq!(cleo.sitting().id, last + 1, "nobody else has been let in");
+        ana.join(&pad, &host.code).unwrap();
+        assert!(ana.sitting().resumed && ana.sitting().id == id);
     }
 
     #[test]
-    fn a_proof_is_good_only_once() {
-        use futures_util::{SinkExt, StreamExt};
-        use tokio_tungstenite::{connect_async, tungstenite::Message};
+    fn a_proof_is_good_once_and_for_one_host() {
         let pad = Pad::start();
         let (host, ana, _ben) = party(&pad);
-        let mut online = Online::default();
-        let j = pad.join(&mut online, &host.code);
-        let url = way(&j);
-        pad.rt.block_on(async {
-            let mut used = None;
-            for round in 0..2 {
-                let (mut ws, _) = connect_async(&url).await.unwrap();
-                let mut say = async |m: ClientMsg| -> ServerMsg {
-                    ws.send(Message::text(serde_json::to_string(&m).unwrap())).await.unwrap();
-                    loop {
-                        if let Message::Text(t) = ws.next().await.unwrap().unwrap() {
-                            return serde_json::from_str(&t).unwrap();
-                        }
-                    }
-                };
-                let friends_nonce = "a".repeat(32);
-                let ServerMsg::Door { party: Some(party), nonce, .. } =
-                    say(ClientMsg::Knock { nonce: friends_nonce.clone(), host: host.code.clone(), party: None }).await
-                else {
-                    panic!("no party")
-                };
-                let claim = claim::Claim { host: &host.code, party: &party, friends_nonce: &friends_nonce, hosts_nonce: &nonce };
-                let key = lock(&ana.keys.keys).of(&party).unwrap().to_string();
-                let proof = used.get_or_insert_with(|| claim.sign(claim::Side::Friend, &key).unwrap()).clone();
-                match say(ClientMsg::Claim { version: PROTOCOL_VERSION, name: "Ana".into(), proof, token: None }).await {
-                    ServerMsg::Welcome { resumed, token, .. } => assert_eq!((resumed, token.is_empty()), (round == 0, round == 0)),
-                    m => panic!("{m:?}"),
-                }
-            }
-        });
+        let (id, key) = (ana.sitting().id, ana.key());
+        let j = pad.join(&mut Online::default(), &host.code);
+        let (url, us) = there(&j);
+        assert_eq!(pad.claims(&url, us.as_bytes(), &key, None, 2), [Ok((id, true)), wrong()]);
+        assert_eq!(pad.claim(&j, &[0; 32], &key, None), wrong(), "a proof about nobody");
+        // A key without a seat, such as that of one given up, is somebody new.
+        assert!(matches!(pad.claim(&j, us.as_bytes(), &claim::new_key(), None), Ok((new, false)) if new != id));
+        // By address nobody comes back like this, whatever the proof is about.
+        let direct = format!("ws://127.0.0.1:{}", host.server.port());
+        for about in [us.as_bytes(), &[0; 32]] {
+            assert_eq!(pad.claims(&direct, about, &key, None, 1), [wrong()]);
+        }
+    }
+
+    #[test]
+    fn the_host_goes_offline_and_online_again() {
+        let pad = Pad::start();
+        let (host, mut ana, ben) = party(&pad);
+        let id = ana.sitting().id;
+        let (_, before) = there(&ana.sitting().way);
+        let Host { link, server, hosted, mut _online, room, .. } = host;
+        drop(hosted);
+        assert_eq!(end_of(&ana.sitting().way).code, "online_host_gone");
+        let mut hosted = Hosted::open(&server, _online.at(pad.at.clone(), &PROTOCOL_VERSION.to_string()).unwrap(), false).unwrap();
+        hosted.lead_to(&room);
+        let code = until("a code", || Some(hosted.info()["code"].as_str().unwrap().to_string()).filter(|c| !c.is_empty()));
+        ana.join(&pad, &code).unwrap();
+        assert!(ana.sitting().resumed && ana.sitting().id == id);
+        assert_ne!(there(&ana.sitting().way).1, before, "though the host has another key");
+        drop((link, ben));
     }
 
     #[test]

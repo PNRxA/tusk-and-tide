@@ -1,9 +1,9 @@
 //! One task per client connection: HTTP health check or WebSocket, hello, then pumping messages.
 use crate::{
-    claim::{self, Claim, Side},
+    claim::{self, Claim, HostId, Side},
     config::TrustProxy,
     door::Door,
-    hub::{Hub, RoomHandle, Slot, Welcome},
+    hub::{Hub, RoomHandle, Slot},
     room::{Out, RoomMsg, Seat, encode},
     rules::RoomOptions,
     util::{self, Bucket},
@@ -192,8 +192,8 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr, door: Arc<Door>) {
         while let Some(Ok(m)) = stream.next().await {
             match m {
                 Message::Text(t) if knock.is_none() => match serde_json::from_str(&t) {
-                    Ok(ClientMsg::Knock { nonce, host, party }) => {
-                        let (k, answer) = Knock::new(&hub, &door, nonce, host, party);
+                    Ok(ClientMsg::Knock { nonce, party }) => {
+                        let (k, answer) = Knock::new(&hub, &door, nonce, party)?;
                         out.send_msg(&answer);
                         knock = Some(k);
                     }
@@ -211,17 +211,25 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr, door: Arc<Door>) {
         _ = shutdown.wait_for(|s| *s) => None,
     };
 
-    let me = match hello.as_deref().map(check_hello) {
+    let known = hello.as_deref().map(|h| {
+        let (name, how) = check_hello(h)?;
+        let (seat, token) = match how {
+            Way::Token(token) => (None, token),
+            // To make somebody new of whoever fails would be just what a stranger in between hopes for.
+            Way::Claim { key, proof, token } => {
+                let k = knock.filter(|k| k.holds(&key, &proof)).ok_or((claim::WRONG.0, claim::WRONG.1.to_string()))?;
+                (hub.claim(&k.room, &key, &out), token)
+            }
+        };
+        Ok((name, seat.unwrap_or_else(|| hub.sign_in(token, door.is_home(), &out))))
+    });
+    let me = match known {
         None => None,
         Some(Err((code, message))) => {
             out.error(code, message);
             None
         }
-        Some(Ok((name, how))) => {
-            let w = match how {
-                Way::Token(token) => hub.sign_in(token, door.is_home(), &out),
-                Way::Claim(proof, token) => knock.and_then(|k| k.claim(&hub, &proof, &out)).unwrap_or_else(|| hub.sign_in(token, door.is_home(), &out)),
-            };
+        Some(Ok((name, w))) => {
             out.send_msg(&ServerMsg::Welcome { player: w.id, token: w.token, version: PROTOCOL_VERSION, resumed: w.room.is_some() });
             let local = hub.cfg.at_home && door.is_main() && ip.is_loopback();
             tracing::info!(%ip, player = w.id, %name, resumed = w.room.is_some(), "signed in");
@@ -255,33 +263,33 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr, door: Arc<Door>) {
 
 /// Somebody at the door who has asked which party this is.
 struct Knock {
-    host: String,
+    host: HostId,
     room: String,
     party: Option<String>,
     friends_nonce: String,
     hosts_nonce: String,
 }
 impl Knock {
-    /// Also the answer: which party this is, and proof of it.
-    fn new(hub: &Hub, door: &Door, friends_nonce: String, host: String, party: Option<String>) -> (Knock, ServerMsg) {
+    /// Also the answer: which party this is, and proof of it. `None`: the way they have come is closed.
+    fn new(hub: &Hub, door: &Door, friends_nonce: String, party: Option<String>) -> Option<(Knock, ServerMsg)> {
         // Whoever comes back may have a seat in a room that the host has left.
         let room = door.leads_to().map(|led| party.and_then(|p| hub.room_of_party(&p)).unwrap_or(led)).unwrap_or_default();
-        // To friends who take the host for somebody else we are a stranger: one with a code of their own has passed this on.
-        let key = hub.party_key(&room).filter(|_| door.is_known_as(&host));
+        // Without a home there is no room either, and so nothing is ever signed or accepted.
+        let host = if door.is_home() { door.host()? } else { HostId::default() };
+        let key = hub.party_key(&room);
         let mut k = Knock { host, room, party: key.as_deref().and_then(claim::public), friends_nonce, hosts_nonce: util::new_id() };
         let proof = key.and_then(|key| k.about()?.sign(Side::Host, &key));
         if proof.is_none() {
             k.party = None; // they have sent nonsense
         }
         let answer = ServerMsg::Door { party: k.party.clone(), nonce: k.hosts_nonce.clone(), proof: proof.unwrap_or_default() };
-        (k, answer)
+        Some((k, answer))
     }
     fn about(&self) -> Option<Claim<'_>> {
         Some(Claim { host: &self.host, party: self.party.as_deref()?, friends_nonce: &self.friends_nonce, hosts_nonce: &self.hosts_nonce })
     }
-    fn claim(self, hub: &Hub, proof: &str, out: &Out) -> Option<Welcome> {
-        let claim = self.about()?;
-        hub.claim(&self.room, |key| claim.holds(Side::Friend, key, proof), out)
+    fn holds(&self, key: &str, proof: &str) -> bool {
+        self.about().is_some_and(|c| c.holds(Side::Friend, key, proof))
     }
 }
 
@@ -291,8 +299,12 @@ fn no_room(code: &str) -> (&'static str, String) {
 
 enum Way {
     Token(Option<String>),
-    /// A signature, and what counts if it opens nothing.
-    Claim(String, Option<String>),
+    /// `token`: what counts if the key opens nothing.
+    Claim {
+        key: String,
+        proof: String,
+        token: Option<String>,
+    },
 }
 
 /// The version is checked before the rest of the message is understood, so that an old client gets
@@ -315,7 +327,7 @@ fn check_hello(text: &str) -> Result<(String, Way), (&'static str, String)> {
     let sound = |t: &String| t.len() <= 128;
     match serde_json::from_value(v) {
         Ok(ClientMsg::Hello { name, token, .. }) => Ok((util::clean_name(&name), Way::Token(token.filter(sound)))),
-        Ok(ClientMsg::Claim { name, proof, token, .. }) => Ok((util::clean_name(&name), Way::Claim(proof, token.filter(sound)))),
+        Ok(ClientMsg::Claim { name, key, proof, token, .. }) => Ok((util::clean_name(&name), Way::Claim { key, proof, token: token.filter(sound) })),
         _ => Err(bad()),
     }
 }

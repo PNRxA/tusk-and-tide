@@ -8,17 +8,25 @@
 //! - A friend has a key pair for each party. The public half is in the save, with the seat. So whoever gets hold of a save can go on with
 //!   the run, as they have to, but cannot take the friends' seats. No token is worth anything here, see `Hub::sign_in`.
 //! - Each side adds a random number of its own, so that a signature is good for one connection only.
-//! - Both name the host whom the friend is connected to, each as they know it themselves. A stranger who passes everything on between the
-//!   two has signatures that fit neither. What stands for the host is the online code for now, on the friend's side the one that was typed.
-//!   Only [`Claim::host`] knows; anything will do that both sides learn without asking each other, and that a stranger cannot have.
+//! - Both name the host whom the friend is connected to, each as they know it themselves, by Lilypad's public key of the host. A stranger
+//!   who passes everything on between the two has another key, so the signatures fit neither. The code would not do: the Lilypad server
+//!   knows it, and it can change. Never ask the other side for this key.
+//!
+//! The host proves itself first. A wrong proof ends the connection on both sides; it never leads to a new seat.
 use crate::util;
 use ring::signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey};
 use tt_core::protocol::PROTOCOL_VERSION;
 
+/// The public key of a host on Lilypad.
+pub type HostId = [u8; 32];
+
+/// What a wrong proof is answered with, and what players are told.
+pub const WRONG: (&str, &str) = ("online_wrong_party", "That game is not the one it says it is. Ask your friend for the code again.");
+
 /// What both sides have to agree on.
 #[derive(Clone, Debug)]
 pub struct Claim<'a> {
-    pub host: &'a str,
+    pub host: &'a HostId,
     /// The public key of the party.
     pub party: &'a str,
     pub friends_nonce: &'a str,
@@ -49,10 +57,15 @@ pub fn public(private: &str) -> Option<String> {
 impl Claim<'_> {
     fn text(&self, side: Side) -> Option<String> {
         // Each of them has one shape, so no two claims have the same text.
-        let sound =
-            !self.host.is_empty() && !self.host.contains('\n') && is_key(self.party) && util::is_id(self.friends_nonce) && util::is_id(self.hosts_nonce);
+        let sound = is_key(self.party) && util::is_id(self.friends_nonce) && util::is_id(self.hosts_nonce);
         sound.then(|| {
-            format!("tusk-and-tide seat, protocol {PROTOCOL_VERSION}\n{side:?}\n{}\n{}\n{}\n{}", self.host, self.party, self.friends_nonce, self.hosts_nonce)
+            format!(
+                "tusk-and-tide seat, protocol {PROTOCOL_VERSION}\n{side:?}\n{}\n{}\n{}\n{}",
+                util::hex(self.host),
+                self.party,
+                self.friends_nonce,
+                self.hosts_nonce
+            )
         })
     }
     /// `None`: the other side has sent nonsense.
@@ -76,7 +89,7 @@ mod tests {
         let (b, c) = ("b".repeat(32), "c".repeat(32));
         let (mine, other) = (new_key(), new_key());
         let (party, other_party) = (public(&new_key()).unwrap(), public(&other).unwrap());
-        let claim = Claim { host: "7K3M-QX9D", party: &party, friends_nonce: &b, hosts_nonce: &c };
+        let claim = Claim { host: &[7; 32], party: &party, friends_nonce: &b, hosts_nonce: &c };
         let me = public(&mine).unwrap();
         let proof = claim.sign(Side::Friend, &mine).unwrap();
         assert!(claim.holds(Side::Friend, &me, &proof));
@@ -85,7 +98,7 @@ mod tests {
         let forged = claim.sign(Side::Friend, &me).unwrap();
         assert!(!claim.holds(Side::Friend, &me, &forged), "what the save holds is not enough");
         for wrong in [
-            Claim { host: "7K3M-QX9E", ..claim.clone() },
+            Claim { host: &[0; 32], ..claim.clone() },
             Claim { party: &other_party, ..claim.clone() },
             Claim { friends_nonce: &c, ..claim.clone() },
             Claim { hosts_nonce: &b, ..claim.clone() },
@@ -96,7 +109,6 @@ mod tests {
             assert!(!claim.holds(Side::Friend, &me, bad));
             assert!(!claim.holds(Side::Friend, bad, &proof));
         }
-        assert_eq!(Claim { host: "", ..claim.clone() }.sign(Side::Friend, &mine), None);
         assert_eq!(Claim { party: "x\ny", ..claim }.sign(Side::Friend, &mine), None);
     }
 }
