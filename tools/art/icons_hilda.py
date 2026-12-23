@@ -1,6 +1,5 @@
 # Fourth part of icons.py (exec'd there): the third wave. Hilda, ways to play, modifiers, tolls, loadouts, councils, stories.
 INK_ = dict(PIX, n="russet3", N="russet4", f="russet5", u="russet2", U="russet1", v="teal4", V="teal2", z="teal1", X="bone0")
-HILDA = ("......ww........", ".....wwwi.......", "....vvttt.......", "...vvtttVt......", "...wwwwwwwi.....", "..tVtVtVtVt.....", "..NfNfnfnnnu....", ".NNuNffnnnnnu...", ".NnuNfwXnnnnu...", ".NnuNnXXnnnnu...", ".unUnnkknnnnnu..", "..uunnnnwinnnu.w", "...uUnnuwwinnuwi", ".....rgr.iwwwwi.", ".....gGG...unnu.", "....gGGGo...uu..")
 
 
 def pix(c, out, rows):
@@ -80,8 +79,6 @@ def first_morning(c):  # a bird of dawn, asleep, with the sun already behind its
 
 def hilda_ui(ic, medal, save):
     medal("the_first_morning", "pink", first_morning)
-    emblem(save, "mammoth", "night2", lambda L: pix(L, "russet0", ("",) * 4 + tuple("...." + r for r in HILDA)))
-    ic("ui/head_mammoth", lambda c: pix(c, "russet0", HILDA))
     c = Ic(78, 108); c.p(rr_(c, 54, 17, 73, 32, 3), "gold", rr=1.4); c.f(rr_(c, 55.4, 18.4, 71.6, 30.6, 2), "night1"); two_paws(c, 56, 19); save("cards/frames/duo", c)  # laid over a whole card: covers no name, no text
     ic("ui/duo", lambda c: two_paws(c)); ic("ui/duo_small", lambda c: (two_paws(c, 0, 1) if c.w > 12 else mini_paws(c)), 12)
     ic("ui/loadout", loadout); ic("ui/journal", journal); ic("ui/endless", endless); ic("ui/council", council); ic("ui/vote", vote); ic("ui/secret", secret); ic("ui/custom", custom); ic("ui/toll", toll)

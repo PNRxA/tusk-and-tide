@@ -161,7 +161,6 @@ STAMPS = dict(
 )
 for k_, (o_, rows_) in STAMPS.items(): STA[k_] = lambda c, o_=o_, rows_=rows_: stamp(c, o_, rows_)
 REL["the_good_silver"] = lambda c: stamp(c, "steel0", (".SS..s.s.s..Ss..", ".SSs.s.s.s.Ssss.", ".SSs.s.s.s.Sdds.", ".SSs.Sssss.Sdds.", ".SSs..Sss..ssss.", ".SSs...s....ss..", ".SSs...s....s...", "..sd...s....s...", ".PPPPPPPPPPPPPP.", ".pppppqpqpppppq.", "..sd...qpq..s...", "..sd..qq.qq.s...", "..Sd..qs..q.s...", "..Sd..SSs..Sss..", "..Sd..SSs..Sss.."))
-HEAD = ("", "k...............", "kkk.............", "mlkkk..yggg.....", "mkqkkkygTtgo....", ".mkqkkGgttGo....", ".mkkqkkpGooP....", "..mkkkPPPpppg...", "...mkkPDDDDpygg.", "....mkPpwwKpgggg", ".....qppwwKpGGGG", ".....qppppppooo.", "......qpppp.....", "....iiwwwii.....", "...iiIIIiiI.....", ".....qppp.......")
 
 
 # ------------------------------------------------------------------ interface
@@ -227,10 +226,6 @@ def new_bosses(medal):
 
 def expansion(ic, medal, save):
     new_bosses(medal)
-    c = Ic(24); c.p(c.B([(2, 3), (12, 1.4), (22, 3), (22, 13), (12, 23), (2, 13)]), "gold", rr=2); m = c.B([(4, 5), (12, 3.6), (20, 5), (20, 12.4), (12, 20.4), (4, 12.4)]); c.o(m, "gold0"); c.f(m, "night2"); L = Ic(24)
-    with L.sub(11.4, 12.8, .38): motifs.kite_head(L)
-    L.a[~nd.binary_dilation(c.down(m))] = 0; c.over(L); save("ui/emblem_ptero", c)
-    ic("ui/head_ptero", lambda c: stamp(c, "plum0", HEAD))
     for n in range(6): c = Ic(24); bond(c, n); save(f"ui/bond_{n}", c)
     ic("ui/bond", lambda c: (c.p(c.B([(8, 5), (10.6, 2.4), (14, 3.4), (14.6, 7), (12, 11), (8, 14.6), (4, 11), (1.4, 7), (2, 3.4), (5.4, 2.4)]), "pink"), c.o(q := c.L([(1.4, 8.4), (6, 9.4), (10.4, 7), (14.6, 7.4)], 1.8), "pink0"), c.f(q, "bone5"), c.p(c.E(8, 8.4, 1.8), "teal", light=.15)))
     c = Ic(24, 12); c.p(c.P([(2, .8), (22, .8), (23.4, 6), (22, 11.2), (2, 11.2), (.6, 6)]), "gold", rr=2, light=-.05); q = c.R(3, 3, 21, 9); c.o(q, "gold0"); c.f(q, "plum0"); c.f(c.R(3, 3, 21, 4), "stone0"); save("ui/bond_bar", c)
