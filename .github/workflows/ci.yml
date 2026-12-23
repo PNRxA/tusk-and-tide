@@ -7,9 +7,9 @@ on:
   workflow_call: # release.yml
     inputs:
       part:
-        description: all, macos, or rest (everything else). "macos" uses what "rest" has built earlier in the same run.
+        description: rest, or macos, which uses what "rest" has built earlier in the same run. Pushes and pull requests get "rest".
         type: string
-        default: all
+        default: rest
 
 concurrency:
   # Called by release.yml, github.workflow is "Release": such a build is never cancelled by another.
@@ -146,11 +146,11 @@ jobs:
           path: dist/tusk-and-tide-windows.zip
           if-no-files-found: error
 
-  # On its own, because macOS machines can be scarce: the other downloads do not wait for one.
+  # Only for releases and their trials (release.yml), because macOS machines are scarce.
   extension-macos:
     name: Extension (macos)
     needs: check
-    if: ${{ !failure() && !cancelled() && inputs.part != 'rest' }} # what it needs is left out for "macos"
+    if: ${{ !failure() && !cancelled() && inputs.part == 'macos' }} # what it needs is left out for "macos"
     # An Intel machine: GitHub is short of ARM ones ("not acquired by Runner"), which is what macos-latest and macos-15 ask for.
     # Both halves of the universal library are cross-compiled where needed.
     runs-on: macos-15-intel
@@ -178,7 +178,7 @@ jobs:
   game-macos:
     name: Game (macos)
     needs: [extension, extension-macos]
-    if: ${{ !failure() && !cancelled() && inputs.part != 'rest' }}
+    if: ${{ !failure() && !cancelled() && inputs.part == 'macos' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
