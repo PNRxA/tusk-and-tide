@@ -3,11 +3,12 @@ use crate::{
     convert::{dict_of, from_variant, to_array, to_dict},
     lan::{Announcer, Listener, Notice},
     net::{Event, Link, normalise_url},
+    online::{self, Hosted, Joined, Online, Problem},
     profile::News,
     profile_api as profile,
 };
 use godot::prelude::*;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
@@ -115,6 +116,18 @@ pub struct TtClient {
     announcer: Option<Announcer>,
     /// Hears about other people's.
     listener: Option<Listener>,
+    online: Online,
+    /// Our local game, while friends can join it with a code.
+    hosted: Option<Hosted>,
+    /// What `online_host_changed` said last.
+    hosted_told: Value,
+    /// The friend's game we are in or on our way to; while there is no `link` yet, still looking for a way there.
+    joined: Option<Joined>,
+    join_name: String,
+    /// Go into the host's room in this class once signed in.
+    enter: Option<Class>,
+    /// Asked for the rooms, to find the host's.
+    looking: bool,
 }
 
 #[godot_api]
@@ -136,6 +149,7 @@ impl INode for TtClient {
             }
             self.handle(e);
         }
+        self.look_after_join();
         // Only the newest list matters.
         if let Some(games) = self.listener.as_ref().and_then(|l| l.rx.try_iter().last()) {
             let games: VarArray = games.iter().map(|g| dict_of(g).to_variant()).collect();
@@ -146,6 +160,7 @@ impl INode for TtClient {
         if self.since_look > 0.1 {
             self.since_look = 0.0;
             self.introduce();
+            self.look_after_hosting();
         }
         self.since_save += delta;
         if self.since_save > 5.0 {
@@ -157,6 +172,7 @@ impl INode for TtClient {
     fn exit_tree(&mut self) {
         self.close();
         self.listener = None;
+        self.online.shut_down();
         profile::save();
     }
 }
@@ -172,7 +188,85 @@ impl TtClient {
         self.embedded.as_ref().map_or(0, Embedded::port)
     }
 
+    /// Follow the way to a friend's game: connect once there is one, stop when it is gone.
+    fn look_after_join(&mut self) {
+        let Some(j) = &self.joined else { return };
+        if let Some(p) = j.ended() {
+            return self.end_join(&p);
+        }
+        if self.link.is_none()
+            && let Some(url) = j.url()
+        {
+            let key = j.name();
+            let name = std::mem::take(&mut self.join_name);
+            if !self.open(url, name, key) {
+                self.close();
+                self.signals().disconnected().emit("internal", "Could not start networking.");
+            }
+        }
+    }
+    fn end_join(&mut self, p: &Problem) {
+        self.close();
+        self.signals().disconnected().emit(p.code, p.text.as_str());
+    }
+
+    /// Guests follow us from room to room, and the screen is told when something has changed.
+    fn look_after_hosting(&mut self) {
+        let info = match &self.hosted {
+            Some(h) => {
+                h.lead_to(&self.code);
+                h.info()
+            }
+            None => json!({}),
+        };
+        // Pings change all the time and are not worth a signal.
+        let gist = |v: &Value| (v["status"].clone(), v["code"].clone(), v["error"].clone(), v["guests"].as_array().map_or(0, Vec::len));
+        if gist(&info) != gist(&self.hosted_told) {
+            self.hosted_told = info;
+            let info = dict(&self.hosted_told);
+            self.signals().online_host_changed().emit(&info);
+        }
+    }
+
+    /// On the way to a friend's game, or in one: `code` as typed.
+    fn join_code(&mut self, code: &str, name: String, give_up: bool, enter: Option<Class>) -> bool {
+        let setting = online_server();
+        // First of all whatever can be said without giving up the present connection.
+        let code = match online::parse_code(code) {
+            Ok(c) => c,
+            Err(p) => {
+                self.fail(p.code, &p.text);
+                return false;
+            }
+        };
+        if let Err(p) = online::check(&setting) {
+            self.fail(p.code, &p.text);
+            return false;
+        }
+        self.close();
+        match self.online.lily(&setting).and_then(|l| Joined::start(l, code, relay_only())) {
+            Ok(j) => {
+                self.token_key = j.name();
+                self.joined = Some(j);
+                (self.join_name, self.giving_up, self.enter) = (name, give_up, enter);
+                self.state = State::Connecting;
+                true
+            }
+            Err(p) => {
+                self.fail(p.code, &p.text);
+                false
+            }
+        }
+    }
+
     fn handle(&mut self, e: Event) {
+        // Without a way to the host, how the last connection died is no news, and neither is the next try.
+        if matches!(&e, Event::Reconnecting { .. } | Event::Disconnected { .. })
+            && !matches!(&e, Event::Disconnected { code, .. } if code != "unreachable")
+            && let Some(p) = self.joined.as_ref().and_then(Joined::ended)
+        {
+            return self.end_join(&p);
+        }
         match e {
             Event::Connected { player, token, resumed } => {
                 remember_token(&self.token_key, &token);
@@ -205,6 +299,13 @@ impl TtClient {
                 }
                 if self.generation != generation {
                     return;
+                }
+                let enter = self.enter.take();
+                if !resumed || giving_up {
+                    if let Some(class) = enter {
+                        (self.enter, self.looking) = (Some(class), true);
+                        self.send(ClientMsg::ListRooms);
+                    }
                 }
                 for m in queued {
                     self.send(m);
@@ -309,6 +410,7 @@ impl TtClient {
             }
             "daily" => self.signals().daily_board().emit(&dict(json)),
             "weekly" => self.signals().weekly_board().emit(&dict(json)),
+            "rooms" if std::mem::take(&mut self.looking) => self.enter_room(json),
             "rooms" => self.signals().rooms().emit(&array(&json["rooms"])),
             "chat" => self.signals().chat().emit(int(&json["from"]), &string(&json["name"]), &string(&json["text"])),
             "emote" => self.signals().emote().emit(int(&json["from"]), &string(&json["emote"])),
@@ -322,6 +424,21 @@ impl TtClient {
             }
             "error" => self.signals().error().emit(&string(&json["code"]), &string(&json["message"])),
             other => godot_warn!("TtClient: ignoring unknown message {other:?}"),
+        }
+    }
+
+    /// Straight to the host. A server of its own has no host: there the player picks a room or opens one.
+    fn enter_room(&mut self, json: &Value) {
+        let class = self.enter.take();
+        match (json["here"].as_str(), class) {
+            (None, _) => self.signals().online_rooms().emit(&array(&json["rooms"])),
+            (Some(""), _) => self.signals().error().emit("no_such_room", "The host has no room open right now."),
+            (Some(code), Some(class)) => {
+                let code = code.to_string();
+                let Climber { class, bond, loadout, story } = profile::with(|p| p.climber(class));
+                self.send(ClientMsg::JoinRoom { code, class, bond, loadout, story });
+            }
+            (Some(_), None) => {}
         }
     }
 
@@ -344,7 +461,7 @@ impl TtClient {
                 self.told = introduction(&m).or(self.told.take());
                 l.send(m);
             }
-            (State::Connecting, Some(_)) if !matches!(m, ClientMsg::Cmd { .. }) => self.queued.push(m),
+            (State::Connecting, _) if !matches!(m, ClientMsg::Cmd { .. }) => self.queued.push(m),
             _ => self.fail("offline", "Not connected to a server."),
         }
     }
@@ -410,6 +527,10 @@ impl TtClient {
         self.link = None;
         self.announcer = None; // says goodbye
         self.embedded = None; // waits for the save to be written
+        self.hosted = None; // after the server, whose goodbye goes this way
+        self.joined = None;
+        (self.enter, self.looking) = (None, false);
+        self.join_name.clear();
         self.state = State::Offline;
         self.queued.clear();
         (self.giving_up, self.leaving) = (false, false);
@@ -435,6 +556,15 @@ impl TtClient {
             }
         }
     }
+}
+
+/// The player's own Lilypad server, if one is entered.
+fn online_server() -> String {
+    profile::with(|p| p.settings.get("lilypad_server").and_then(Value::as_str).unwrap_or("").to_string())
+}
+/// Hide our address from the others, for a longer way.
+fn relay_only() -> bool {
+    profile::with(|p| p.settings.get("online_relay_only").and_then(Value::as_bool).unwrap_or(false))
 }
 
 const BAD_CLASS: &str = "Choose Dino, Seal, Hyrax, Ptero or Mammoth.";
@@ -517,6 +647,12 @@ impl TtClient {
     /// The connection failed; trying again in `delay` seconds.
     #[signal]
     fn reconnecting(attempt: i64, delay: f64, reason: GString);
+    /// Hosting online has started, changed or ended: the same as `online_host()`. Pings alone do not count.
+    #[signal]
+    fn online_host_changed(info: VarDictionary);
+    /// The code led to a server without a host: the public rooms there, for the player to join one or create their own.
+    #[signal]
+    fn online_rooms(list: VarArray);
     /// `LobbyView`. Also arrives when the party returns to the lobby after a run.
     #[signal]
     fn lobby_updated(lobby: VarDictionary);
@@ -586,8 +722,13 @@ impl TtClient {
     /// A seat kept there is taken again, and its game shown at once. With `give_up_seat` it is given back
     /// instead: nothing of the old room is shown, `connected` says `resumed = false`, and `left("requested")`
     /// follows, also when there was no seat. Requests such as `join_room` may be made right away.
+    ///
+    /// Also takes what `server_url()` says about a game joined with a code, "lilypad:7K3M-QX9D".
     #[func]
     fn connect_to(&mut self, url: GString, #[opt(default = "")] name: GString, #[opt(default = false)] give_up_seat: bool) -> bool {
+        if let Some(code) = online::code_in(&url.to_string()) {
+            return self.join_code(code, player_name(&name), give_up_seat, None);
+        }
         let Some(url) = normalise_url(&url.to_string()) else {
             self.fail("bad_address", "That address does not look right.");
             return false;
@@ -683,6 +824,11 @@ impl TtClient {
         }
         if self.is_lan() == open {
             return true;
+        }
+        if self.hosted.as_ref().is_some_and(Hosted::is_alive) {
+            // The server starts anew for this, and friends would lose both their connection and the code.
+            self.fail("hosting_online", "Stop playing online first.");
+            return false;
         }
         let code = std::mem::take(&mut self.code);
         let ok = self.start_local(open);
@@ -782,10 +928,90 @@ impl TtClient {
         GString::from(self.code.as_str())
     }
 
-    /// Address of the online server in use, "" when offline or playing locally. Good for `connect_to`.
+    /// The online server in use, "" when offline or playing locally. Good for `connect_to`, now or another day.
+    /// An address, or "lilypad:7K3M-QX9D" for a game joined with a code.
     #[func]
     fn server_url(&self) -> GString {
-        GString::from(if self.link.is_none() || self.embedded.is_some() { "" } else { self.token_key.as_str() })
+        GString::from(if (self.link.is_none() && self.joined.is_none()) || self.embedded.is_some() { "" } else { self.token_key.as_str() })
+    }
+
+    // ------------------------------------------------------ online with a code
+
+    /// Can friends play with a code in this build? If not, `online_problem()` says why.
+    #[func]
+    fn online_available() -> bool {
+        online::check(&online_server()).is_ok()
+    }
+    /// A sentence for the player, "" when online play is available.
+    #[func]
+    fn online_problem() -> GString {
+        online::check(&online_server()).map_or_else(|p| GString::from(p.text.as_str()), |_| GString::new())
+    }
+    /// Let friends anywhere join this local game with a code. You have to be in a room of it, and that is where they come
+    /// out. `online_host_changed` follows, with the code once there is one. Called again after "failed", it tries anew.
+    #[func]
+    fn host_online(&mut self) -> bool {
+        if self.embedded.is_none() {
+            self.fail("not_local", "Only a local game can be played online with a code.");
+            return false;
+        }
+        if self.code.is_empty() {
+            self.fail("no_room", "Open a room first.");
+            return false;
+        }
+        if self.hosted.as_ref().is_some_and(Hosted::is_alive) {
+            return true;
+        }
+        self.hosted = None;
+        let opened = match (self.online.lily(&online_server()), &self.embedded) {
+            (Ok(lily), Some(server)) => Hosted::open(server, lily, relay_only()).map_err(|e| Problem::from(lilypad::Error::Local(e.to_string()))),
+            (Err(p), _) => Err(p),
+            (_, None) => return false,
+        };
+        match opened {
+            Ok(h) => {
+                h.lead_to(&self.code);
+                self.hosted = Some(h);
+                true
+            }
+            Err(p) => {
+                self.fail(p.code, &p.text);
+                false
+            }
+        }
+    }
+    /// The game goes on without the friends who came with the code. The next time the code is another one.
+    #[func]
+    fn stop_hosting_online(&mut self) {
+        self.hosted = None;
+    }
+    #[func]
+    fn is_hosting_online(&self) -> bool {
+        self.hosted.is_some()
+    }
+    /// `{status, code, error, error_code, guests: [{id, route, ping}], max_guests}`, or `{}` when not hosting online.
+    /// Status: "starting", "online", "retrying" (the code stays good), "failed" (it has given up; the game goes on).
+    /// Route: "direct" or "relayed"; ping in milliseconds.
+    #[func]
+    fn online_host(&self) -> VarDictionary {
+        self.hosted.as_ref().map(|h| dict(&h.info())).unwrap_or_default()
+    }
+    /// Join a friend's game with nothing but its code, and go straight to the host's room in this class. Works like
+    /// `connect_to`: `state()` is "connecting" until `connected`, and `disconnected` tells what went wrong.
+    /// `online_rooms` follows instead if the code belongs to a server of its own. False if it cannot be a code.
+    /// To cancel: `disconnect_from_server()`.
+    #[func]
+    fn join_online(&mut self, code: GString, class: GString, #[opt(default = "")] name: GString, #[opt(default = false)] give_up_seat: bool) -> bool {
+        let Some(class) = parse_class(&class.to_string()) else {
+            self.fail("bad_class", BAD_CLASS);
+            return false;
+        };
+        self.join_code(&code.to_string(), player_name(&name), give_up_seat, Some(class))
+    }
+    /// `{status, code, route, ping}` of the game joined with a code, else `{}`. Status: "connecting" or "connected".
+    #[func]
+    fn online_join(&self) -> VarDictionary {
+        self.joined.as_ref().map(|j| dict(&j.info())).unwrap_or_default()
     }
 
     // ---------------------------------------------------------------- rooms

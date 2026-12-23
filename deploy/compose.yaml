@@ -7,6 +7,7 @@ services:
     restart: unless-stopped
     environment:
       TT_TRUST_PROXY: xff # Caddy sets X-Forwarded-For
+      LILYPAD_SERVER: ${LILYPAD_SERVER:-} # to let players join with a code, too; the log says which
     volumes: ["tt-data:/data"]
     stop_grace_period: 15s
   caddy:

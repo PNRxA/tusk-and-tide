@@ -6,6 +6,7 @@
 mod boards;
 mod config;
 mod conn;
+mod door;
 mod embedded;
 mod engine;
 mod hub;
@@ -15,9 +16,11 @@ mod store;
 pub mod util;
 
 pub use config::{Config, DevBoost, TrustProxy};
+pub use door::{GuestDoor, Who};
 pub use embedded::Embedded;
 pub use store::{RoomHeader, SavedSeat, delete_saved_rooms, saved_runs, write_atomic};
 
+use door::{Door, Doors};
 use std::{future::Future, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::net::TcpListener;
 
@@ -46,23 +49,21 @@ impl Server {
         self.listener.local_addr()
     }
 
+    /// Another way in, for guests whose connections seem to come from this computer because something here carries them, such
+    /// as Lilypad. It listens on a loopback port of its own that only the carrier may be told. `who` says who is behind a
+    /// connection; its answer is used for everything, and headers of proxies are not believed. Needs the runtime of `run`.
+    pub fn open_guests(&self, who: Who) -> std::io::Result<GuestDoor> {
+        self.doors().open(who, false)
+    }
+    pub(crate) fn doors(&self) -> Doors {
+        Doors(self.hub.clone())
+    }
+
     /// Serve until `stop` resolves, then save every room, say goodbye and return.
     pub async fn run(mut self, stop: impl Future<Output = ()>) {
-        tokio::pin!(stop);
-        loop {
-            tokio::select! {
-                () = &mut stop => break,
-                c = self.listener.accept() => match c {
-                    Ok((tcp, peer)) => {
-                        tokio::spawn(conn::handle(self.hub.clone(), tcp, peer));
-                    }
-                    Err(error) => {
-                        // Typically out of file descriptors: wait for some to free up.
-                        tracing::warn!(%error, "accept failed");
-                        tokio::time::sleep(Duration::from_millis(200)).await;
-                    }
-                }
-            }
+        tokio::select! {
+            () = stop => {}
+            () = accept_loop(&self.hub, &self.listener, Arc::new(Door::main())) => {}
         }
         drop(self.listener);
         self.hub.begin_shutdown();
@@ -72,5 +73,21 @@ impl Server {
         }
         self.hub.write_boards();
         tracing::info!("stopped");
+    }
+}
+
+async fn accept_loop(hub: &Arc<hub::Hub>, listener: &TcpListener, door: Arc<Door>) {
+    loop {
+        match listener.accept().await {
+            Ok((tcp, from)) => {
+                let who = door.who(from);
+                tokio::spawn(conn::handle(hub.clone(), tcp, who, door.clone()));
+            }
+            Err(error) => {
+                // Typically out of file descriptors: wait for some to free up.
+                tracing::warn!(%error, "accept failed");
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+        }
     }
 }

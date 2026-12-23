@@ -421,7 +421,7 @@ async fn quick_play_finds_public_rooms_and_the_list_shows_them() {
     let mut b = Bot::new(&s, "B").await;
     b.send(ClientMsg::ListRooms).await;
     b.until("rooms", |_, m| matches!(m, ServerMsg::Rooms { .. })).await;
-    let ServerMsg::Rooms { rooms } = b.log.last().unwrap() else { unreachable!() };
+    let ServerMsg::Rooms { rooms, here: None } = b.log.last().unwrap() else { unreachable!() };
     assert_eq!(rooms.iter().map(|r| (r.code.as_str(), r.host.as_str(), r.players)).collect::<Vec<_>>(), [(code.as_str(), "A", 1)]);
     b.send(quick_play(Class::Seal, 5)).await;
     b.until("lobby", |b, _| b.lobby.is_some()).await;
@@ -1308,7 +1308,7 @@ async fn quick_play_does_not_end_in_a_custom_room() {
     host.lobby("a lobby", |_| true).await;
     let mut b = Bot::new(&s, "Hasty").await;
     b.send(ClientMsg::ListRooms).await;
-    b.until("rooms", |_, m| matches!(m, ServerMsg::Rooms { rooms } if rooms.len() == 1 && rooms[0].mode == Mode::Custom)).await;
+    b.until("rooms", |_, m| matches!(m, ServerMsg::Rooms { rooms, .. } if rooms.len() == 1 && rooms[0].mode == Mode::Custom)).await;
     b.send(quick_play(Class::Seal, 5)).await;
     b.lobby("another room", |_| true).await;
     assert!(b.l().code != host.l().code && b.l().mode == Mode::Standard);

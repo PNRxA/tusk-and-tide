@@ -9,6 +9,12 @@ name = "tt_server"
 [[bin]]
 name = "tt-server"
 path = "src/main.rs"
+required-features = ["online"]
+
+[features]
+# Only the binary knows Lilypad. The library takes a function that tells who somebody is.
+default = ["online"]
+online = ["dep:lilypad"]
 
 [dependencies]
 tt-core.workspace = true
@@ -22,8 +28,12 @@ sha2 = "0.10"
 getrandom = "0.3"
 clap = { version = "4", features = ["derive", "env"] }
 tracing = "0.1"
+lilypad = { workspace = true, optional = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
+lilypad.workspace = true
+lilypad-server.workspace = true
+iroh-base = { version = "1", features = ["key"] }
 tempfile = "3"
 rand.workspace = true

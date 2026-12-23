@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Load the extension in headless Godot, play a few moves against the embedded server, try rooms and seats,
-# and let two copies of the game find each other on the network.
+# play online with a code through a Lilypad server on this computer, and let two copies of the game find each other on the network.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 godot=${GODOT:-godot}
@@ -13,6 +13,20 @@ play() { # script, profile, last words
 }
 play smoke.gd SMOKE "SMOKE OK"
 play net_api.gd NETAPI "NET API OK"
+
+pad=${LILYPAD_TEST_SERVER:-}
+if [[ -z $pad ]]; then
+  cargo build -p tt-server --example lilypad
+  pad=${CARGO_TARGET_DIR:-target}/debug/examples/lilypad
+fi
+"$pad" >"$log.pad" &
+pad_pid=$!
+trap 'rm -f "$log" "$log.pad"; kill $pad_pid 2>/dev/null || true' EXIT
+for _ in $(seq 100); do [[ -s $log.pad ]] && break; sleep 0.1; done
+[[ -s $log.pad ]] || { echo "the Lilypad server did not start" >&2; exit 1; }
+LILYPAD_SERVER= play online_api.gd ONLINE "ONLINE OK"
+LILYPAD_SERVER=$(cat "$log.pad") play online_api.gd ONLINE "ONLINE OK"
+
 timeout 60 "$godot" --headless --path godot -s tests/lan_api.gd -- --profile=LANGUEST --prepare
 timeout 60 "$godot" --headless --path godot -s tests/lan_api.gd -- --profile=LANHOST --host &
 play lan_api.gd LANGUEST "GUEST OK"

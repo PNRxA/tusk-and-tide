@@ -9,7 +9,10 @@ rust-version = "1.94"
 
 [workspace.dependencies]
 tt-core = { path = "crates/core" }
-tt-server = { path = "crates/server" }
+tt-server = { path = "crates/server", default-features = false }
+# Online play with a code. By revision until there is a release with a tag.
+lilypad = { git = "https://github.com/PNRxA/lilypad", rev = "ad128bf35341c7d87514c2a94b4781ec16abda48" }
+lilypad-server = { git = "https://github.com/PNRxA/lilypad", rev = "ad128bf35341c7d87514c2a94b4781ec16abda48" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ron = "0.12"

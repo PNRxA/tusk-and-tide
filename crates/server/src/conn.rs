@@ -1,6 +1,7 @@
 //! One task per client connection: HTTP health check or WebSocket, hello, then pumping messages.
 use crate::{
     config::TrustProxy,
+    door::Door,
     hub::{Hub, RoomHandle, Slot},
     room::{Out, RoomMsg, Seat, encode},
     rules::RoomOptions,
@@ -8,7 +9,7 @@ use crate::{
 };
 use futures_util::{SinkExt, StreamExt, stream::SplitSink};
 use std::{
-    net::{IpAddr, SocketAddr},
+    net::IpAddr,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -31,30 +32,31 @@ use tt_core::protocol::*;
 const HANDSHAKE: Duration = Duration::from_secs(5);
 const WRITE_STALL: Duration = Duration::from_secs(10);
 
-pub async fn handle(hub: Arc<Hub>, tcp: TcpStream, peer: SocketAddr) {
+/// `peer` is what the door makes of the address the connection comes from; nothing else is to look at that.
+pub async fn handle(hub: Arc<Hub>, tcp: TcpStream, peer: IpAddr, door: Arc<Door>) {
     let _alive = hub.alive_guard();
-    let Some(_socket) = hub.admit_socket(peer.ip()) else { return };
+    let Some(_socket) = hub.admit_socket(peer, door.sockets_per_ip(&hub.cfg)) else { return };
     // Nobody is told anything before they have said hello, so a shutdown need not wait for them.
     let mut shutdown = hub.shutdown.subscribe();
     let welcome = tokio::select! {
-        w = welcome(&hub, tcp, peer) => w,
+        w = welcome(&hub, tcp, peer, &door) => w,
         _ = shutdown.wait_for(|s| *s) => return,
     };
     if let Some((ws, ip, _slot)) = welcome {
-        session(hub, ws, ip).await;
+        session(hub, ws, ip, door).await;
     }
 }
 
 /// Answer plain HTTP, or turn the connection into a WebSocket.
-async fn welcome(hub: &Arc<Hub>, mut tcp: TcpStream, peer: SocketAddr) -> Option<(Ws, IpAddr, Slot)> {
+async fn welcome(hub: &Arc<Hub>, mut tcp: TcpStream, peer: IpAddr, door: &Door) -> Option<(Ws, IpAddr, Slot)> {
     let _ = tcp.set_nodelay(true);
     let head = timeout(HANDSHAKE, peek_head(&tcp)).await.ok()??;
     if !header(&head, "upgrade").is_some_and(|v| v.eq_ignore_ascii_case("websocket")) {
         let _ = timeout(HANDSHAKE, plain_http(hub, &mut tcp, &head)).await;
         return None;
     }
-    let ip = client_ip(hub.cfg.trust_proxy, &head, peer.ip());
-    let slot = match hub.admit(ip) {
+    let ip = client_ip(door.trust(&hub.cfg), &head, peer);
+    let slot = match hub.admit(ip, door.connections_per_ip(&hub.cfg)) {
         Ok(s) => s,
         Err(why) => {
             tracing::warn!(%ip, why, "connection refused");
@@ -167,9 +169,10 @@ struct Session {
     name: String,
     token_hash: String,
     ip: IpAddr,
+    door: Arc<Door>,
 }
 
-async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr) {
+async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr, door: Arc<Door>) {
     let (sink, mut stream) = ws.split();
     let (tx, rx) = mpsc::channel(hub.cfg.send_queue.max(8));
     let out = Out { conn: hub.next_conn_id(), tx, kill: Arc::new(Notify::new()) };
@@ -208,7 +211,7 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr) {
                 let _ = room.tx.send(RoomMsg::Resume { id: w.id, out: out.clone(), done }).await;
                 let _ = shown.await;
             }
-            Some(Session { hub: hub.clone(), out: out.clone(), id: w.id, name, token_hash: w.token_hash, ip })
+            Some(Session { hub: hub.clone(), out: out.clone(), id: w.id, name, token_hash: w.token_hash, ip, door })
         }
     };
 
@@ -333,6 +336,11 @@ impl Session {
         }
     }
 
+    /// Where guests of a game at somebody's home are led to; "" while the host has no room.
+    fn host_room(&self) -> Option<String> {
+        self.door.leads_to().map(|code| if self.hub.room(&code).is_some() { code } else { String::new() })
+    }
+
     fn seat(&self, climber: Climber) -> Seat {
         Seat::new(self.id, self.name.clone(), climber, self.token_hash.clone(), Some(self.out.clone()))
     }
@@ -340,7 +348,9 @@ impl Session {
     async fn message(&self, m: ClientMsg) {
         match m {
             ClientMsg::Heartbeat | ClientMsg::Hello { .. } => {}
-            ClientMsg::ListRooms => self.out.send_msg(&ServerMsg::Rooms { rooms: self.hub.public_rooms() }),
+            ClientMsg::ListRooms => self.out.send_msg(&ServerMsg::Rooms { rooms: self.hub.public_rooms(), here: self.host_room() }),
+            // The rooms in a friend's game are the friend's: strangers must not crowd out the run saved there.
+            ClientMsg::CreateRoom { .. } if self.door.is_home() => self.out.error("not_here", "Only the host can open a room here."),
             ClientMsg::CreateRoom { class, extinction, seed, public, mode, modifiers, endless, bond, loadout, story } => {
                 let climber = Climber { class, bond, loadout, story };
                 self.create(self.seat(climber), RoomOptions { extinction, seed, public, mode, modifiers, endless }).await;
@@ -353,6 +363,16 @@ impl Session {
             }
             ClientMsg::QuickPlay { class, bond, loadout, story } => {
                 let climber = Climber { class, bond, loadout, story };
+                if let Some(code) = self.host_room() {
+                    let joined = match code.as_str() {
+                        code if !code.is_empty() => self.join(code, self.seat(climber)).await,
+                        _ => Err(("no_such_room", "The host has no room open right now.".into())),
+                    };
+                    if let Err((code, message)) = joined {
+                        self.out.error(code, message);
+                    }
+                    return;
+                }
                 let current = self.hub.room_of(self.id).map(|r| crate::hub::lock(&r.meta).info.code.clone());
                 // Strange rules are for those who have seen them: Custom rooms are only on the list.
                 for r in self.hub.public_rooms().into_iter().filter(|r| r.mode != Mode::Custom && Some(&r.code) != current.as_ref()).take(10) {

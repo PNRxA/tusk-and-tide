@@ -1,7 +1,7 @@
 //! Shared registry: who is connected, which rooms exist. Locks are short and never held across awaits.
 use crate::{
     boards::{self, Boards, Kind},
-    config::{Config, TrustProxy},
+    config::Config,
     room::{self, Meta, Out, RoomMsg, Seat},
     rules::RoomOptions,
     store::Store,
@@ -182,15 +182,15 @@ impl Hub {
     // ------------------------------------------------------------ connections
 
     /// A new socket, before anything is known about it. `None` = too many already.
-    pub fn admit_socket(self: &Arc<Self>, peer: IpAddr) -> Option<Slot> {
+    /// `limit`: connections allowed per address; `None` behind a proxy, where everybody has the same one.
+    pub fn admit_socket(self: &Arc<Self>, peer: IpAddr, limit: Option<usize>) -> Option<Slot> {
         let peer = util::ip_key(peer);
         let mut st = lock(&self.state);
         if st.sockets >= self.cfg.max_connections + SPARE_SOCKETS {
             return None;
         }
         let n = st.sockets_per_peer.entry(peer).or_default();
-        // Behind a proxy everybody has the same peer.
-        if self.cfg.trust_proxy == TrustProxy::No && *n >= self.cfg.max_connections_per_ip + SPARE_SOCKETS_PER_PEER {
+        if limit.is_some_and(|l| *n >= l + SPARE_SOCKETS_PER_PEER) {
             return None;
         }
         *n += 1;
@@ -204,13 +204,13 @@ impl Hub {
     }
 
     /// Somebody who wants to play.
-    pub fn admit(self: &Arc<Self>, ip: IpAddr) -> Result<Slot, &'static str> {
+    pub fn admit(self: &Arc<Self>, ip: IpAddr, limit: usize) -> Result<Slot, &'static str> {
         let ip = util::ip_key(ip);
         let mut st = lock(&self.state);
         if st.connections >= self.cfg.max_connections {
             return Err("server full");
         }
-        if st.per_ip.get(&ip).is_some_and(|n| *n >= self.cfg.max_connections_per_ip) {
+        if st.per_ip.get(&ip).is_some_and(|n| *n >= limit) {
             return Err("too many connections from this address");
         }
         *st.per_ip.entry(ip).or_default() += 1;

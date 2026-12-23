@@ -7,6 +7,7 @@ mod content;
 mod convert;
 mod lan;
 mod net;
+mod online;
 mod profile;
 mod profile_api;
 

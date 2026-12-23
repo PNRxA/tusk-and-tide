@@ -1,0 +1,112 @@
+extends SceneTree
+## Headless check of online play with a code, as scripts see it. Host and guest are two clients in one process.
+##   LILYPAD_SERVER=<what `cargo run -p tt-server --example lilypad` prints> godot --headless --path godot -s tests/online_api.gd -- --profile=ONLINE
+## With an empty LILYPAD_SERVER: that everything says so. Exits 0 on success.
+
+var host: TtClient
+var guest: TtClient
+var errors := []
+var ended := []
+var signed_in := []
+var news := []
+
+func _initialize() -> void:
+	create_timer(50.0).timeout.connect(func() -> void: _fail("timed out"))
+	host = TtClient.new()
+	guest = TtClient.new()
+	root.add_child(host)
+	root.add_child(guest)
+	for c: TtClient in [host, guest]:
+		c.error.connect(func(code: String, _m: String) -> void: errors.append(code))
+	guest.disconnected.connect(func(code: String, reason: String) -> void: ended.append([code, reason]))
+	guest.connected.connect(func(_id: int, resumed: bool) -> void: signed_in.append(resumed))
+	host.online_host_changed.connect(func(i: Dictionary) -> void: news.append(i))
+	_run.call_deferred()
+
+func _run() -> void:
+	TtClient.forget_local_save()
+	DirAccess.remove_absolute(TtProfile.data_path().path_join("tokens.json"))
+	_check(not host.host_online(), "nothing to host yet")
+	await _error("not_local")
+	host.start_local()
+	host.create_room("Dino")
+	await _until(func() -> bool: return host.room_code() != "", "a room")
+	if OS.get_environment("LILYPAD_SERVER") == "":
+		if not TtClient.online_available():
+			_check(TtClient.online_problem() == "Online play is not set up in this build.", "a sentence")
+			_check(not host.host_online() and not host.is_hosting_online() and host.online_host().is_empty(), "no hosting")
+			await _error("online_not_set_up")
+			_check(not guest.join_online("7K3M-QX9D", "Seal") and guest.state() == "offline", "no joining")
+			await _error("online_not_set_up")
+			_check(host.is_online(), "a local game does not mind")
+		return _done()
+
+	_check(TtClient.online_available() and TtClient.online_problem() == "", "set up")
+	_check(host.host_online() and host.host_online() and host.is_hosting_online(), "hosting")
+	await _until(func() -> bool: return host.online_host().status == "online", "a code")
+	var code: String = host.online_host().code
+	_check(code.length() == 9 and host.online_host().max_guests == 3 and not host.is_lan(), "what to show: %s" % host.online_host())
+	await _until(func() -> bool: return news.size() > 0 and news.back().get("code", "") == code, "news of the code")
+	_check(not host.set_lan(true), "that would throw the friends out")
+	await _error("hosting_online")
+
+	_check(not guest.join_online("7K3M", "Seal"), "no code")
+	await _error("online_bad_code")
+	_check(guest.join_online(code.to_lower(), "Seal", "Guesty") and guest.state() == "connecting", "on the way")
+	guest.disconnect_from_server()
+	_check(guest.state() == "offline" and guest.online_join().is_empty(), "cancelled")
+	_check(guest.join_online(code.to_lower(), "Seal", "Guesty"), "on the way again")
+	await _until(func() -> bool: return guest.lobby().get("players", []).size() == 2, "in the host's room")
+	_check(guest.room_code() == host.room_code() and guest.lobby().players[1].name == "Guesty", "the same one")
+	_check(guest.server_url() == "lilypad:" + code and not guest.is_local() and guest.lan_info().is_empty(), "a friend's game, by its code")
+	_check(guest.online_join().status == "connected" and guest.online_join().route in ["direct", "relayed"], "%s" % guest.online_join())
+	await _until(func() -> bool: return news.back().get("guests", []).size() == 1, "news of the guest")
+
+	var tokens: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TtProfile.data_path().path_join("tokens.json")))
+	var filed := tokens.keys()
+	filed.sort()
+	_check(filed == ["lilypad:" + code, "local"] and tokens.local != tokens["lilypad:" + code], "tokens are filed by code: %s" % [filed])
+
+	# As the title screen does it, with what it has saved.
+	var address: String = guest.server_url()
+	guest.disconnect_from_server()
+	_check(guest.server_url() == "", "nowhere")
+	_check(guest.connect_to(address) and guest.server_url() == address, "back by the same name")
+	await _until(func() -> bool: return signed_in.size() == 2 and guest.room_code() == host.room_code(), "the old seat")
+	_check(signed_in == [false, true], "resumed")
+
+	host.stop_hosting_online()
+	await _until(func() -> bool: return ended.size() == 1, "the end")
+	_check(ended[0][0] == "online_host_gone" and not "127.0.0.1" in ended[0][1] and guest.state() == "offline", "said why: %s" % [ended])
+	await _until(func() -> bool: return news.back().is_empty(), "news of the end")
+	_check(host.is_online() and host.room_code() != "", "the host plays on")
+	_check(guest.join_online(code, "Seal"), "the old code")
+	await _until(func() -> bool: return ended.size() == 2, "an answer")
+	_check(ended[1][0] == "online_no_such_code", "lets nobody in: %s" % [ended])
+	_done()
+
+func _error(code: String) -> void:
+	await _until(func() -> bool: return not errors.is_empty(), "error " + code)
+	_check(errors == [code], "%s, not %s" % [code, errors])
+	errors.clear()
+
+func _until(ok: Callable, what: String) -> void:
+	var end := Time.get_ticks_msec() + 20000
+	while not ok.call():
+		if Time.get_ticks_msec() > end:
+			_fail("still waiting for " + what)
+			return
+		await process_frame
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_fail(what)
+
+func _fail(what: String) -> void:
+	printerr("ONLINE FAILED: ", what)
+	quit(1)
+
+func _done() -> void:
+	_check(errors.is_empty(), "no other errors: %s" % [errors])
+	print("ONLINE OK")
+	quit(0)

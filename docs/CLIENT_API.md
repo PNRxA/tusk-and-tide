@@ -52,6 +52,8 @@ start from `Client.view()` / `Client.lobby()`.
 | Weekly leaderboard | `Client.request_weekly(week := "")` while on an online server; `""` is this week (UTC) | `weekly_board(board)`, or `error("not_offered" / "bad_week", ...)` |
 | Daily leaderboard | `Client.request_daily(date := "")` while on an online server; `""` is today (UTC) | `daily_board(board)`, or `error("not_offered" / "bad_date", ...)` |
 | Online | `Client.connect_to("play.example.com", name := "")`; an empty name uses the profile's | `connected(player_id, resumed)` |
+| Play with friends anywhere | Only if `TtClient.online_available()`. `Client.start_local()`, `create_room(...)`, then `Client.host_online()`; see [Online with a code](#online-with-a-code) | `online_host_changed(info)` with the code |
+| Join with a friend's code | `Client.join_online(code, class)` and nothing else | `lobby_updated` or `game_updated` in the host's room, or `disconnected("online_...", sentence)` |
 | Rejoin button | `Net.seat()`: `{}` or `{url, code, class, act, floor}` of the last seat on somebody else's server | `await Net.rejoin()` |
 | Join, quick play or browse while `Net.seat()` is on that server | Ask first. Rejoin, or give it up: `Client.connect_to(url, "", true)`, then `join_room(...)`, `quick_play(...)` or `list_rooms()` right behind it | `connected(_, false)`, `left("requested")`, then the new room. Nothing of the old room is shown |
 | Browse / quick play | `list_rooms()` -> `rooms`; `quick_play(class)` | `lobby_updated` or `game_updated` |
@@ -68,12 +70,60 @@ gives the kept seat back and hides whatever the old room still says.
 While a game is open to LAN, `Client.lan_info()` is `{addresses, port, code}`, at any time (also right after `set_lan(true)`), else `{}`.
 `addresses` are ready to type (`"192.168.1.5:7777"`), the likeliest first.
 
-`Client.server_url()` is the online server in use, `""` offline or in a local game.
+`Client.server_url()` is the online server in use, `""` offline or in a local game. For a game joined with a code it is
+`"lilypad:7K3M-QX9D"`, which `connect_to` takes like an address, so `Net.seat()` and `Net.rejoin()` work with it unchanged.
 
 Such a game also announces itself on the network (UDP broadcast, port 7778) as long as it can be joined: from the lobby or first
 view until the run is over or the game is closed. Solo runs that were not opened are never announced.
 
 Joining a friend on the LAN by hand is `connect_to("192.168.1.5:7777")`. Bare names use `wss://`; bare IP addresses and `localhost` use `ws://` and port 7777.
+
+## Online with a code
+
+Friends anywhere join a local game with a code such as `7K3M-QX9D`, through [Lilypad](https://github.com/PNRxA/lilypad). They type
+nothing else: no address, no room code. All of this returns at once; read the state whenever you draw.
+
+**Is it there?** `TtClient.online_available()`; if false, `TtClient.online_problem()` is the sentence to show, "Online play is not set up
+in this build." for example. Everything else works without. The Lilypad server is the first of these that is not empty: the environment variable
+`LILYPAD_SERVER`, the player's own `TtProfile.setting("lilypad_server")`, the one built into the release. A
+setting `online_relay_only = true` hides the player's IP address from the others, for a slower connection.
+
+**Hosting.** You are in a room of a local game, in the lobby or in the middle of a run, open to LAN or not:
+
+| | |
+|---|---|
+| `host_online() -> bool` | Put it online. False with an `error`: `not_local`, `no_room`, `online_not_set_up`, `online_bad_server`. Again after `"failed"` = try anew |
+| `online_host() -> Dictionary` | `{status, code, error, error_code, guests: [{id, route, ping}], max_guests}`, or `{}` when not hosting online |
+| `is_hosting_online()`, `stop_hosting_online()` | Stopping cuts the guests off; the game goes on. Closing the local game stops it, too |
+| signal `online_host_changed(info)` | The same as `online_host()`, whenever status, code, error or the number of guests changes; `{}` at the end. Not for every ping |
+
+| `status` | Show |
+|---|---|
+| `"starting"` | Going online… |
+| `"online"` | `code`, large, with a button to copy it |
+| `"retrying"` | `error` and "Trying again…". The code stays good, and friends who are connected directly play on. `code` is `""` if there never was one |
+| `"failed"` | `error`. It has given up; the game itself goes on. Offer LAN play or another try |
+
+`id` names a guest while they are connected; `route` is `"direct"` or `"relayed"`, `ping` in milliseconds. The code is a new one every time. Guests can only join the room the
+host is in, not open others (`not_here`). `set_lan()` is refused while hosting online (`hosting_online`), because it restarts the server; do it before.
+
+**Joining.**
+
+| | |
+|---|---|
+| `join_online(code, class, name := "", give_up_seat := false) -> bool` | Straight into the host's room. Case, spaces and dashes in the code do not matter. False with an `error` when it was typed wrong (`online_bad_code`), or `online_not_set_up`; the present connection is kept then |
+| `online_join() -> Dictionary` | `{status, code, route, ping}`; status `"connecting"` (up to some 25 s) or `"connected"`. `{}` when not in a game joined with a code |
+| `disconnect_from_server()` | Cancel, or leave and keep the seat |
+| signal `online_rooms(rooms)` | The code belongs to a server without a host. Its public rooms: let the player pick one (`join_room`), type a room code, or `create_room` |
+
+`state()`, `connected`, `reconnecting` and `error` work as everywhere; `error("no_such_room", ...)` means the host has no room open: `quick_play(class)`
+tries again. `is_local()` is false for guests. When it is over, `disconnected(code, reason)` comes with one of these, and `reason`
+is the sentence to show, not a text of your own; nothing is retried:
+
+`online_no_such_code`, `online_host_full`, `online_host_gone` (also in the middle of a game), `online_version`, `online_wrong_game`, `online_timeout`,
+`online_unreachable`, `online_not_trusted`, `online_server_full`, `online_too_many` (the Lilypad server), `online_failed`.
+
+A seat is kept under the code. When the host closes the game and continues the saved run another day, the code is another one and the friend comes as a new player.
 
 ## `TtClient` signals
 
@@ -81,7 +131,7 @@ Joining a friend on the LAN by hand is `connect_to("192.168.1.5:7777")`. Bare na
 |---|---|
 | `connected(player_id: int, resumed: bool)` | Signed in |
 | `reconnecting(attempt: int, delay: float, reason: String)` | Trying again by itself; show a small notice, keep the scene |
-| `disconnected(code: String, reason: String)` | Gave up. `unreachable`, `version_mismatch`, `replaced` (signed in elsewhere), `kicked`, `bad_hello`, `internal`. Not sent for your own `disconnect_from_server()` |
+| `disconnected(code: String, reason: String)` | Gave up. `unreachable`, `version_mismatch`, `replaced` (signed in elsewhere), `kicked`, `bad_hello`, `internal`. Not sent for your own `disconnect_from_server()`. `online_...`: see [Online with a code](#online-with-a-code), and show `reason` |
 | `lobby_updated(lobby: Dictionary)` | `LobbyView`: `code, host, players:[{id,name,class,ready,connected,loadout,title,alt}], extinction, public, mode, daily, seed, modifiers, endless, score_pct` |
 | `game_updated(events: Array, view: Dictionary)` | `GameEvent`s to animate, then the resulting `GameView` |
 | `left(reason: String)` | No longer in a room, so leave its screen. `requested` (`leave_room()` or `connect_to(..., true)`), `closed` (the server closed the room), `seat_lost` (reconnected, but the seat is gone; comes right after `connected(_, false)`). Handlers must take the argument |
@@ -246,6 +296,7 @@ to players whose Bond with *their* class is at least that (daily runs offer ever
 - `make play2` starts two copies with separate profiles (`-- --profile=ONE`); without that, a second copy on the same computer would share the first one's identity.
 - `make server` runs a dedicated server; connect to `localhost`.
 - `godot/tests/lan_api.gd` (part of `make smoke`) lets two copies find each other; with `--server=ws://127.0.0.1:7777` it also plays a daily run and reads the leaderboard.
+- Online play on one computer: `cargo run -p tt-server --example lilypad` prints what to set `LILYPAD_SERVER` to for `make play2`. `godot/tests/online_api.gd` (part of `make smoke`) does the same by itself.
 - macOS and Windows may ask the player before a game listens on the network or calls out to it. If they decline, joining by address or code still works.
 - What the server keeps of weekly runs: `<data>/weekly/<week>.json`, 26 weeks. Everybody's best counts, alone and in a party separately.
 - What the server keeps of a daily run: `<data>/daily/<date>.json`, 60 days. The first finished attempt of a player counts, alone or in a party; a player who gives up

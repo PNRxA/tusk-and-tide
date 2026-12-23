@@ -101,7 +101,8 @@ wire! {
     #[serde(tag = "t", rename_all = "snake_case")]
     pub enum ServerMsg {
         Welcome { player: PlayerId, token: String, version: u32, resumed: bool },
-        Rooms { rooms: Vec<RoomInfo> },
+        /// `here`: the room of the host, for guests who came to a friend's game with an online code. It need not be public. "" = none yet.
+        Rooms { rooms: Vec<RoomInfo>, #[serde(default, skip_serializing_if = "Option::is_none")] here: Option<String> },
         /// Lobby state, sent on join and every change; `started` rooms get `Update`s instead.
         Lobby { lobby: LobbyView },
         /// `events` describe what just happened, in order, for animation; `view` is the state after them.

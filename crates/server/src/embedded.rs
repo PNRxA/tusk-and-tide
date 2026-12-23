@@ -1,10 +1,15 @@
-use crate::{Config, Server};
+use crate::{
+    Config, Server,
+    door::{Doors, GuestDoor, Who},
+};
 use std::{io, net::SocketAddr, path::Path, sync::mpsc, thread::JoinHandle};
-use tokio::sync::oneshot;
+use tokio::{runtime::Handle, sync::oneshot};
 
 /// A server inside another program, on its own threads. Dropping it saves and stops it.
 pub struct Embedded {
     addr: SocketAddr,
+    doors: Doors,
+    runtime: Handle,
     stop: Option<oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
@@ -26,15 +31,15 @@ impl Embedded {
             rt.block_on(async move {
                 match Server::bind(bind, cfg).await.and_then(|s| Ok((s.local_addr()?, s))) {
                     Ok((addr, server)) => {
-                        let _ = tell.send(Ok(addr));
+                        let _ = tell.send(Ok((addr, server.doors(), Handle::current())));
                         server.run(async { drop(stopped.await) }).await;
                     }
                     Err(e) => drop(tell.send(Err(e))),
                 }
             });
         })?;
-        let addr = told.recv().map_err(|_| io::Error::other("server thread died"))??;
-        Ok(Embedded { addr, stop: Some(stop), thread: Some(thread) })
+        let (addr, doors, runtime) = told.recv().map_err(|_| io::Error::other("server thread died"))??;
+        Ok(Embedded { addr, doors, runtime, stop: Some(stop), thread: Some(thread) })
     }
 
     pub fn addr(&self) -> SocketAddr {
@@ -42,6 +47,14 @@ impl Embedded {
     }
     pub fn port(&self) -> u16 {
         self.addr.port()
+    }
+
+    /// Let guests in who come through something on this computer, such as Lilypad. See [`Server::open_guests`]; here the rooms
+    /// belong to the player at this computer, and guests can only join them. Tell the door which one with
+    /// [`GuestDoor::lead_to`]. It closes with the server.
+    pub fn open_guests(&self, who: Who) -> io::Result<GuestDoor> {
+        let _inside = self.runtime.enter();
+        self.doors.open(who, true)
     }
 
     /// Save everything and wait for the server to finish.

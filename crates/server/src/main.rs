@@ -35,18 +35,29 @@ struct Args {
     /// Read client addresses from the header of the proxy in front: "fly" for Fly-Client-IP, "xff" for X-Forwarded-For
     #[arg(long, env = "TT_TRUST_PROXY", default_value = "no")]
     trust_proxy: TrustProxy,
+    /// Let players join with a code instead of an address, through this Lilypad server: host[:port][/key]. Unset or empty =
+    /// off. Better set in the environment: command lines can be read by everybody on this computer
+    #[arg(long, env = "LILYPAD_SERVER", hide_env_values = true, default_value = "", hide_default_value = true)]
+    lilypad_server: String,
+    /// Key file that keeps the code the same for ever; back it up, and never use it twice at once. By default lilypad.key in
+    /// the data directory
+    #[arg(long, env = "LILYPAD_IDENTITY")]
+    lilypad_identity: Option<PathBuf>,
     /// Testing only: strengthen players in private rooms, for example hp=900,might=6
     #[arg(long, env = "TT_DEV_BOOST", hide = true)]
     dev_boost: Option<DevBoost>,
 }
 
+mod online;
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,iroh=error,iroh_relay=error".into());
     tracing_subscriber::fmt().with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout())).with_env_filter(filter).init();
     let a = Args::parse();
     // Broken content should stop the server here, not the first run.
     tt_core::content::content();
+    let identity = a.lilypad_identity.filter(|p| !p.as_os_str().is_empty()).or_else(|| (!a.ephemeral).then(|| a.data_dir.join("lilypad.key")));
     let cfg = Config {
         data_dir: (!a.ephemeral).then_some(a.data_dir),
         max_connections: a.max_connections,
@@ -61,7 +72,17 @@ async fn main() -> anyhow::Result<()> {
     };
     let server = Server::bind(SocketAddr::new(a.bind, a.port), cfg).await?;
     tracing::info!(addr = %server.local_addr()?, version = env!("CARGO_PKG_VERSION"), "Tusk & Tide server listening");
+    // Players with an address get in whatever becomes of this.
+    let online = match a.lilypad_server.trim() {
+        "" => None,
+        address => online::Online::open(&server, address, identity, a.max_connections)
+            .inspect_err(|error| tracing::error!("nobody can join with a code: {error}"))
+            .ok(),
+    };
     server.run(stop_signal()).await;
+    if let Some(online) = online {
+        online.close(); // after the server, whose goodbye goes this way
+    }
     Ok(())
 }
 
