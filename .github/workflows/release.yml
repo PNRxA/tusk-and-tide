@@ -55,8 +55,12 @@ jobs:
     with:
       part: rest
 
+  # Each call of ci.yml leaves some of its jobs out. GitHub counts those as skipped, and skips whatever needs the call, and whatever needs
+  # that, unless its `if` has a status function in it. So every job from here on has one. That everything is there which should be
+  # is seen when the files are fetched.
   mac:
     needs: [version, build] # no Mac is asked for before it is worth it
+    if: ${{ !cancelled() && !failure() }}
     uses: ./.github/workflows/ci.yml
     with:
       part: macos
@@ -64,8 +68,10 @@ jobs:
   publish:
     name: Publish
     needs: [version, build] # all of it; not the Mac
-    if: needs.version.outputs.publish == 'true'
-    concurrency: release-${{ needs.version.outputs.tag }} # a version of its own holds up no other
+    if: ${{ !cancelled() && !failure() && needs.version.outputs.publish == 'true' }}
+    concurrency: # of these short jobs only, as a run may wait for a Mac for hours
+      group: release-publish
+      queue: max
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -74,6 +80,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.version.outputs.tag }}
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           pattern: t*-* # tusk-and-tide-..., tt-server-...; test-lilypad is not named below
@@ -90,11 +97,7 @@ jobs:
           cat SHA256SUMS
       - name: Attach to the release
         if: github.event_name == 'release'
-        working-directory: release
-        # The checksums go first, so that no file is there without its own.
-        run: |
-          gh release upload "$TAG" --clobber SHA256SUMS
-          gh release upload "$TAG" --clobber ./*.tar.gz ./*.zip
+        run: scripts/attach.sh release/*.tar.gz release/*.zip
       - name: Make the release
         if: github.event_name == 'workflow_dispatch'
         working-directory: release
@@ -113,14 +116,23 @@ jobs:
             | select(.ref == "refs/tags/" + env.TAG and .object.sha != env.GITHUB_SHA) | .ref') ||
             fail "Could not look up the tags."
           [[ -z $found ]] || fail "There is a tag $TAG already, at another commit."
+          # An older version may get here after a newer one, if its run had to be repeated.
+          tags=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[]
+            | select((.draft or .prerelease | not) and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))) | .tag_name') ||
+            fail "Could not look up the releases."
+          latest=false
+          if [[ $(printf '%s\n' "$tags" "$TAG" | sort -V | tail -1) == "$TAG" ]]; then latest=true; fi
           # It stays a draft until all files are there.
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes SHA256SUMS ./*.tar.gz ./*.zip
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes --latest="$latest" SHA256SUMS ./*.tar.gz ./*.zip ||
+            fail "Could not make the release. If workflow files have changed on main in the meantime, GitHub refuses it: start a new run from main."
 
   publish-mac:
     name: Publish (macos)
     needs: [version, publish, mac] # so the release is there, and has everything else
-    if: needs.version.outputs.publish == 'true'
-    concurrency: release-${{ needs.version.outputs.tag }}
+    if: ${{ !cancelled() && !failure() && needs.version.outputs.publish == 'true' }}
+    concurrency:
+      group: release-publish
+      queue: max
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -129,23 +141,10 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.version.outputs.tag }}
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          pattern: t*-*
-          path: files
-          merge-multiple: true
-      # All sums anew, from the same files as in "Publish": should an attempt break off halfway, the next one does not depend on what it left.
-      - run: |
-          mkdir release
-          cd files
-          mv tusk-and-tide-linux.tar.gz tusk-and-tide-windows.zip tusk-and-tide-macos.zip tt-server-linux-x86_64.tar.gz ../release
-          cd ../release
-          sha256sum -- * > ../SHA256SUMS
-          mv ../SHA256SUMS .
-          cat SHA256SUMS
-      - name: Add the Mac to the release
-        working-directory: release
-        # Adding files leaves alone which release is the latest. The checksums go first here, too.
-        run: |
-          gh release upload "$TAG" --clobber SHA256SUMS
-          gh release upload "$TAG" --clobber tusk-and-tide-macos.zip
+          name: tusk-and-tide-macos
+          path: release
+      # Which release is the latest stays as it is.
+      - run: scripts/attach.sh release/tusk-and-tide-macos.zip

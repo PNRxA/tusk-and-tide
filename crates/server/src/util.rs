@@ -74,7 +74,8 @@ pub fn is_token(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// Tokens are 256 random bits, so one plain hash is enough to make a leaked save useless for logging in.
+/// Tokens are 256 random bits, so one plain hash is enough to make a leaked save useless for logging in. Seats that
+/// are claimed (see `claim`) have a public key there, with which nobody can log in either.
 pub fn hash_token(token: &str) -> String {
     hex(&Sha256::digest(token.as_bytes()))
 }

@@ -9,7 +9,7 @@ log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 play() { # script, profile, last words
   timeout 60 "$godot" --headless --path godot -s "tests/$1" -- "--profile=$2" 2>&1 | tee "$log"
-  grep -q "$3" "$log" && ! grep -q "SCRIPT ERROR\|panicked\|Failed loading resource" "$log"
+  grep -q "$3" "$log" && ! grep -q " FAILED\|SCRIPT ERROR\|panicked\|Failed loading resource" "$log"
 }
 # Never the server that may be built into the extension: this comes before it, and nobody listens there.
 export LILYPAD_SERVER=127.0.0.1:1
@@ -28,6 +28,10 @@ for _ in $(seq 100); do [[ -s $log.pad ]] && break; sleep 0.1; done
 [[ -s $log.pad ]] || { echo "the Lilypad server did not start" >&2; exit 1; }
 LILYPAD_SERVER= play online_api.gd ONLINE "ONLINE OK"
 LILYPAD_SERVER=$(cat "$log.pad") play online_api.gd ONLINE "ONLINE OK"
+gone=0
+PAD_PID=$pad_pid LILYPAD_SERVER=$(cat "$log.pad") timeout 60 "$godot" --headless --path godot -s tests/quit.gd -- --profile=QUIT || gone=$?
+kill -CONT $pad_pid
+[[ $gone == 0 ]] || { echo "quitting during online play FAILED: $gone" >&2; exit 1; }
 
 timeout 60 "$godot" --headless --path godot -s tests/lan_api.gd -- --profile=LANGUEST --prepare
 timeout 60 "$godot" --headless --path godot -s tests/lan_api.gd -- --profile=LANHOST --host &

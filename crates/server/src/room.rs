@@ -1,6 +1,6 @@
 //! One actor task per room: lobby, then run. It owns the engine; nothing else touches it.
 use crate::{
-    boards,
+    boards, claim,
     config::Config,
     engine::{Events, Fault, Game, auto_command},
     hub::{Hub, lock},
@@ -60,6 +60,8 @@ pub enum RoomMsg {
     Resume {
         id: PlayerId,
         out: Out,
+        /// See `Seat::local`.
+        local: bool,
         /// Dropped once the player has been shown the room.
         done: oneshot::Sender<()>,
     },
@@ -68,9 +70,15 @@ pub enum RoomMsg {
         id: PlayerId,
         done: oneshot::Sender<()>,
     },
-    /// Take a seat away.
+    /// Take the seat of `id` away, which is for the owner of a game at home to say.
     Remove {
+        by: PlayerId,
         id: PlayerId,
+    },
+    /// The player's public key for this party, see `claim`.
+    Key {
+        id: PlayerId,
+        key: String,
     },
     /// Friends can join with this online code now.
     Online {
@@ -99,6 +107,9 @@ pub struct Seat {
     /// Class, Bond, loadout and story, as the client says, within bounds.
     pub climber: Climber,
     pub token_hash: String,
+    pub key: Option<String>,
+    /// In a game at home: connected from the computer it runs on.
+    pub local: bool,
     pub out: Option<Out>,
     pub ready: bool,
     pub last_action: Instant,
@@ -113,11 +124,29 @@ impl Seat {
             name,
             climber: rules::clean_climber(climber),
             token_hash,
+            key: None,
+            local: false,
             out,
             ready: false,
             last_action: Instant::now(),
             gone_since: Instant::now(),
             expected: None,
+        }
+    }
+}
+
+/// The key pair of a party, see `claim`.
+pub struct Party {
+    pub private: String,
+    /// The public half.
+    pub name: String,
+}
+impl Party {
+    /// The party with this private key, or a new one.
+    fn of(private: &str) -> Party {
+        match claim::public(private) {
+            Some(name) => Party { private: private.into(), name },
+            None => Party::of(&claim::new_key()),
         }
     }
 }
@@ -128,10 +157,9 @@ pub struct Meta {
     pub public: bool,
     pub connected: u32,
     pub over: bool,
-    /// The lasting name of this party, see `claim`.
-    pub party: String,
+    pub party: Party,
     /// Address of whoever opened the room; unknown after a restart.
-    pub owner: Option<IpAddr>,
+    pub opened_by: Option<IpAddr>,
     pub empty_since: Instant,
     /// The hub has asked this room to go.
     pub closing: bool,
@@ -152,6 +180,9 @@ pub struct Room {
     /// When the host last changed what is about to be played.
     rules_changed: Option<Instant>,
     host: PlayerId,
+    /// A game at home: the player on whose computer it runs, for as long as they have a seat. They are the host whatever becomes of their
+    /// connection, and the run is theirs to end.
+    owner: Option<PlayerId>,
     /// The online code that leads here, "" for none.
     online: String,
     seats: Vec<Seat>,
@@ -199,6 +230,7 @@ pub fn restore(h: RoomHeader, run: Option<String>, cfg: &Config) -> Result<Room,
         .into_iter()
         .map(|s| Seat {
             expected: expected(&s),
+            key: s.key,
             ..Seat::new(s.id, s.name, Climber { class: s.class, bond: s.bond, loadout: s.loadout, story: s.story }, s.token_hash, None)
         })
         .collect();
@@ -215,18 +247,22 @@ pub fn restore(h: RoomHeader, run: Option<String>, cfg: &Config) -> Result<Room,
     r.boosted = h.boosted;
     r.departed = h.departed;
     r.snapshot = run;
-    r.dirty = !util::is_id(&h.party);
+    r.dirty = !claim::is_key(&h.party_key);
     if !r.dirty {
-        lock(&r.meta).party = h.party;
+        lock(&r.meta).party = Party::of(&h.party_key);
     }
+    r.owner = h.owner.filter(|id| cfg.at_home && r.seat(*id).is_some());
+    r.move_host();
     r.publish_meta();
     Ok(r)
 }
 
 impl Room {
     pub fn new(code: String, opts: RoomOptions, first: Seat) -> Room {
-        let host = first.id;
-        Room::with_seats(code, opts.cleaned(), host, vec![first])
+        let (id, local) = (first.id, first.local);
+        let mut r = Room::with_seats(code, opts.cleaned(), id, vec![first]);
+        r.owner = local.then_some(id);
+        r
     }
 
     fn with_seats(code: String, opts: RoomOptions, host: PlayerId, seats: Vec<Seat>) -> Room {
@@ -249,8 +285,8 @@ impl Room {
                 public: false,
                 connected: 0,
                 over: false,
-                party: util::new_id(),
-                owner: None,
+                party: Party::of(""),
+                opened_by: None,
                 empty_since: now,
                 closing: false,
             })),
@@ -258,6 +294,7 @@ impl Room {
             rules_changed: None,
             opts,
             host,
+            owner: None,
             online: String::new(),
             seats,
             game: None,
@@ -591,7 +628,7 @@ impl Room {
         let id = seat.id;
         if self.seat(id).is_some() {
             if let Some(out) = seat.out {
-                self.resume(id, out);
+                self.resume(id, out, seat.local);
             }
             return Ok(());
         }
@@ -602,8 +639,10 @@ impl Room {
             return Err(("run_over", "That run is already over.".into()));
         }
         let (name, climber, hash) = (seat.name.clone(), seat.climber.clone(), seat.token_hash.clone());
+        let local = seat.local;
         self.seats.push(seat);
         self.deserted = false;
+        self.own(id, local);
         if self.game.is_some() {
             match self.engine(|g| g.add_player(id, &name, &climber)) {
                 Ok(ev) => {
@@ -615,6 +654,8 @@ impl Room {
                 }
                 Err(f) => {
                     self.seats.retain(|s| s.id != id);
+                    self.owner = self.owner.filter(|o| *o != id);
+                    self.move_host();
                     return Err(match f {
                         Fault::Refused { code: _, message } => ("cannot_join", message),
                         Fault::Crashed => ("internal", "Joining that run failed.".into()),
@@ -628,7 +669,18 @@ impl Room {
         Ok(())
     }
 
-    fn resume(&mut self, id: PlayerId, out: Out) {
+    /// The first to come from this computer is the owner, and hosts again if somebody else has in the meantime.
+    fn own(&mut self, id: PlayerId, local: bool) {
+        if local && self.owner.is_none() {
+            self.owner = Some(id);
+        }
+        if self.owner == Some(id) && self.host != id {
+            self.host = id;
+            self.dirty = true;
+        }
+    }
+
+    fn resume(&mut self, id: PlayerId, out: Out, local: bool) {
         let Some(s) = self.seat_mut(id) else {
             // The seat went away in the meantime.
             return out.send_msg(&ServerMsg::Left);
@@ -638,6 +690,7 @@ impl Room {
         s.expected = None;
         let name = s.name.clone();
         self.deserted = false;
+        self.own(id, local);
         if was_gone {
             self.presence(id, &name, "reconnected");
         }
@@ -679,6 +732,7 @@ impl Room {
     fn leave(&mut self, id: PlayerId, hub: &Hub) {
         let Some(i) = self.seats.iter().position(|s| s.id == id) else { return };
         let seat = self.seats.remove(i);
+        self.owner = self.owner.filter(|o| *o != id);
         hub.unseat(id, &self.code);
         if self.opts.mode.shared() && self.game.is_some() && !self.over && self.departed.len() < MAX_PLAYERS {
             let player = DailyPlayer { name: seat.name.clone(), class: seat.climber.class };
@@ -689,7 +743,10 @@ impl Room {
         if self.seats.is_empty() {
             return; // the actor loop closes the room
         }
-        if !self.anyone_here() {
+        // While the owner still has a seat they are only away for a moment, or about to save and quit.
+        if !self.anyone_here() && self.owner.is_some() {
+            self.empty_since = Instant::now();
+        } else if !self.anyone_here() {
             self.empty_since = Instant::now();
             self.deserted = true;
             if hub.cfg.close_when_deserted {
@@ -711,11 +768,14 @@ impl Room {
     /// Members of a party at home hear its lasting name, to find their seat again wherever it is next.
     fn name_party(&self, id: PlayerId, cfg: &Config) {
         if cfg.at_home {
-            self.tell(id, &ServerMsg::Party { party: lock(&self.meta).party.clone(), code: self.online.clone() });
+            self.tell(id, &ServerMsg::Party { party: lock(&self.meta).party.name.clone(), code: self.online.clone() });
         }
     }
 
-    fn remove(&mut self, id: PlayerId, hub: &Hub) {
+    fn remove(&mut self, by: PlayerId, id: PlayerId, hub: &Hub) {
+        if self.owner != Some(by) || by == id {
+            return self.refuse(by, "not_host", "Only the host can take somebody out of the party.");
+        }
         let Some(out) = self.seat(id).map(|s| s.out.clone()) else { return };
         self.leave(id, hub);
         if let Some(out) = out {
@@ -724,8 +784,12 @@ impl Room {
         }
     }
 
-    /// Keep the host a connected player where possible.
+    /// Keep the host a connected player where possible. A game at home has one host only.
     fn move_host(&mut self) {
+        if let Some(owner) = self.owner {
+            self.host = owner;
+            return;
+        }
         if self.seat(self.host).is_some_and(|s| s.out.is_some()) {
             return;
         }
@@ -852,7 +916,8 @@ impl Room {
     fn tick(&mut self, hub: &Hub) -> bool {
         let cfg = &hub.cfg;
         if self.game.is_none() {
-            let expired: Vec<PlayerId> = self.seats.iter().filter(|s| s.out.is_none() && s.gone_since.elapsed() >= cfg.lobby_grace).map(|s| s.id).collect();
+            let expired: Vec<PlayerId> =
+                self.seats.iter().filter(|s| s.out.is_none() && s.gone_since.elapsed() >= cfg.lobby_grace && Some(s.id) != self.owner).map(|s| s.id).collect();
             for id in expired {
                 self.leave(id, hub);
             }
@@ -896,8 +961,9 @@ impl Room {
         RoomHeader {
             format: SAVE_FORMAT,
             code: self.code.clone(),
-            party: lock(&self.meta).party.clone(),
+            party_key: lock(&self.meta).party.private.clone(),
             host: self.host,
+            owner: self.owner,
             public: self.opts.public,
             daily: self.opts.mode == Mode::Daily,
             mode: self.opts.mode,
@@ -924,6 +990,7 @@ impl Room {
                     loadout: s.climber.loadout.clone(),
                     story: s.climber.story.clone(),
                     token_hash: s.token_hash.clone(),
+                    key: s.key.clone(),
                     connected: s.out.is_some(),
                 })
                 .collect(),
@@ -979,9 +1046,13 @@ pub async fn run(mut room: Room, hub: Arc<Hub>, mut rx: mpsc::Receiver<RoomMsg>)
                 match m {
                     None => break,
                     Some(RoomMsg::Join { seat, reply }) => { let id = seat.id; let r = room.join(seat, &hub.cfg); room.name_party(id, &hub.cfg); let _ = reply.send(r); }
-                    Some(RoomMsg::Resume { id, out, done }) => { room.resume(id, out); room.name_party(id, &hub.cfg); drop(done); }
+                    Some(RoomMsg::Resume { id, out, local, done }) => { room.resume(id, out, local); room.name_party(id, &hub.cfg); drop(done); }
                     Some(RoomMsg::Leave { id, done }) => { room.leave(id, &hub); drop(done); }
-                    Some(RoomMsg::Remove { id }) => room.remove(id, &hub),
+                    Some(RoomMsg::Remove { by, id }) => room.remove(by, id, &hub),
+                    Some(RoomMsg::Key { id, key }) => if let Some(s) = room.seat_mut(id) && s.key.as_ref() != Some(&key) {
+                        s.key = Some(key);
+                        room.dirty = true;
+                    }
                     Some(RoomMsg::Online { code }) => {
                         room.online = code;
                         room.seats.iter().for_each(|s| room.name_party(s.id, &hub.cfg));

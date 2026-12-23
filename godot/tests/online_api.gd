@@ -10,6 +10,7 @@ var ended := []
 var signed_in := []
 var news := []
 var moves := []
+var failed := false
 
 func _initialize() -> void:
 	create_timer(50.0).timeout.connect(func() -> void: _fail("timed out"))
@@ -114,7 +115,9 @@ func _run() -> void:
 	await _until(func() -> bool: return not guest.view().is_empty(), "back in the run")
 	_check(guest.player_id() == seat and signed_in.back() == true, "in the old seat")
 	var seats: String = FileAccess.get_file_as_string(TtProfile.data_path().path_join("seats.json"))
-	_check("lilypad:" + host.online_host().code in seats and not "127.0.0.1" in seats, "filed by party and code")
+	_check(JSON.parse_string(seats).size() == 1 and not "127.0.0.1" in seats and not "lilypad:" in seats, "one key for one party, whatever the code")
+	for t: String in JSON.parse_string(FileAccess.get_file_as_string(TtProfile.data_path().path_join("tokens.json"))).values():
+		_check(t == "" or not t in seats, "no token among them")
 	guest.remove_player(host.player_id())
 	await _error("not_host")
 
@@ -191,10 +194,13 @@ func _check(ok: bool, what: String) -> void:
 		_fail(what)
 
 func _fail(what: String) -> void:
+	failed = true
 	printerr("ONLINE FAILED: ", what)
 	quit(1)
 
 func _done() -> void:
 	_check(errors.is_empty(), "no other errors: %s" % [errors])
+	if failed:
+		return # or the last quit() would count
 	print("ONLINE OK")
 	quit(0)

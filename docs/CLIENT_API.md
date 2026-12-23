@@ -110,6 +110,10 @@ setting `online_relay_only = true` hides the player's IP address from the others
 `id` names a guest while they are connected; `player` is their player id in the room, 0 until they have a seat; `route` is `"direct"` or `"relayed"`, `ping` in milliseconds. The code is a new one every time. Guests can only join the room the
 host is in, not open others (`not_here`). `set_lan()` is refused while hosting online (`hosting_online`), because it restarts the server; do it before, or after `stop_hosting_online()` or `"failed"`.
 
+`guests` lists connections, not players. Somebody whose game has crashed and who is back already is in there twice for up to half a minute, the old
+one with `player` 0; so count the seats and not this list against `max_guests`. The player on whose computer the game runs is always the host of their room,
+also after their own connection has blinked.
+
 **Sending somebody away.** `remove_online_guest(id)` with the `id` from `guests` works for everybody listed there, seated or not, and takes their seat as
 `remove_player` does. They get `disconnected("online_kicked", "The host removed you from the game.")`, and can come back as somebody new with the
 same code. To keep them out: `remove_online_guest(id, true)`, which gets a new code first. If the code has to stay, the guest is sent away all the same,
@@ -133,10 +137,11 @@ tries again. `is_local()` is false for guests. When it is over, `disconnected(co
 is the sentence to show, not a text of your own; nothing is retried:
 
 `online_no_such_code`, `online_host_full`, `online_not_open` (closed to newcomers), `online_kicked` (offer no "Rejoin": the seat is gone), `online_host_gone` (also in the middle of a game), `online_version`, `online_wrong_game`, `online_timeout`,
-`online_wrong_party` (the host pretends to be somebody else), `online_unreachable`, `online_not_trusted`, `online_server_full`, `online_too_many` (the Lilypad server), `online_failed`.
+`online_wrong_party` (the host pretends to be another party; the seat in the real one is safe, but the code is a stranger's), `online_unreachable`, `online_not_trusted`, `online_server_full`, `online_too_many` (the Lilypad server), `online_failed`.
 
 **Another day.** The host continues the saved run with `start_local()` and `host_online()`; the code is a new one. A friend who joins with it gets the old seat
-back by itself: `connected(_, true)`, then the run, with the same hero. There is nothing to do or to ask. This also works for friends who
+back by itself: `connected(_, true)`, then the run, with the same hero. There is nothing to do or to ask. For this the game has a key for each party in `seats.json`, which never leaves
+the computer. The host's save has only the public halves: a copy of it is enough to go on with the run, but not to take a friend's seat. This also works for friends who
 first came over the LAN, but not the other way round: by address, a seat is only found at the same address. A friend with no seat there (given up with
 `leave_room()`, or from a save older than this) joins as a new player.
 

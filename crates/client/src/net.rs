@@ -5,7 +5,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use std::{
     net::IpAddr,
-    sync::{Arc, mpsc as std_mpsc},
+    sync::{Arc, PoisonError, mpsc as std_mpsc},
     time::{Duration, Instant},
 };
 use tokio::sync::mpsc;
@@ -15,7 +15,7 @@ use tokio_tungstenite::{
 };
 use tt_core::protocol::*;
 use tt_server::{
-    claim::{Claim, Side},
+    claim::{self, Claim, Side},
     util,
 };
 
@@ -31,9 +31,8 @@ const LATER_TRIES: u32 = 40;
 pub enum Event {
     Connected {
         player: PlayerId,
+        /// Empty if our seat was found by our key for the party.
         token: String,
-        /// The seat was found by the name of its party. Its token belongs in the list of seats and must not be sent to this server.
-        claimed: bool,
         resumed: bool,
     },
     /// Trying again in `delay`.
@@ -187,23 +186,21 @@ impl Worker {
         }
     }
 
-    /// The seats that we may have in this party, with what the host has to answer to prove that it knows them.
-    fn claims(&self, party: Option<&str>, friends_nonce: &str, hosts_nonce: &str) -> Vec<(String, String)> {
-        let (Some(back), Some(party)) = (&self.back, party) else { return vec![] };
-        let claim = Claim { code: &back.code, party, friends_nonce, hosts_nonce };
-        back.seats.of(party).filter_map(|t| Some((claim.proof(Side::Host, &util::hash_token(t))?, t.to_string()))).collect()
-    }
-    /// Sign in, with proofs for our seats in this party. If we have none here, with the token for this code, if any.
-    fn answer(&self, party: Option<&str>, friends_nonce: &str, hosts_nonce: &str) -> ClientMsg {
-        let (version, name) = (PROTOCOL_VERSION, self.name.clone());
-        let proofs: Vec<String> = match (&self.back, party) {
-            (Some(back), Some(party)) => {
-                let claim = Claim { code: &back.code, party, friends_nonce, hosts_nonce };
-                back.seats.of(party).filter_map(|t| claim.proof(Side::Friend, &util::hash_token(t))).collect()
+    /// Sign in: with our key if we have one for this party, and with the token for this code, if any. `None`: it is not that party.
+    fn answer(&self, party: Option<&str>, friends_nonce: &str, hosts_nonce: &str, proof: &str) -> Option<ClientMsg> {
+        let (version, name, token) = (PROTOCOL_VERSION, self.name.clone(), self.token.clone());
+        let mut ours = None;
+        if let (Some(back), Some(party)) = (&self.back, party) {
+            let claim = Claim { host: &back.host, party, friends_nonce, hosts_nonce };
+            if !claim.holds(Side::Host, party, proof) {
+                return None;
             }
-            _ => vec![],
-        };
-        if proofs.is_empty() { ClientMsg::Hello { version, name, token: self.token.clone() } } else { ClientMsg::Claim { version, name, proofs } }
+            ours = back.keys.lock().unwrap_or_else(PoisonError::into_inner).of(party).and_then(|key| claim.sign(Side::Friend, key));
+        }
+        Some(match ours {
+            Some(proof) => ClientMsg::Claim { version, name, proof, token },
+            None => ClientMsg::Hello { version, name, token },
+        })
     }
 
     /// Connect, say hello, and pump until the connection ends.
@@ -232,12 +229,11 @@ impl Worker {
         let (mut sink, mut stream) = ws.split();
         let hello = ClientMsg::Hello { version: PROTOCOL_VERSION, name: self.name.clone(), token: self.token.clone() };
         let nonce = util::new_id();
-        let hello = if self.back.is_some() { ClientMsg::Knock { nonce: nonce.clone() } } else { hello };
-        // The proofs that we expect in return for ours, with the token they are about.
-        let mut claims: Vec<(String, String)> = vec![];
+        let hello = match &self.back {
+            Some(back) => ClientMsg::Knock { nonce: nonce.clone(), host: back.host.clone(), party: back.party.clone() },
+            None => hello,
+        };
         let mut knocked = false;
-        // Whose seat we are in.
-        let mut me = String::new();
         if let Err(e) = sink.send(text(&hello)).await {
             return End::Lost(friendly(&e));
         }
@@ -268,33 +264,28 @@ impl Worker {
                             let Ok(json) = serde_json::from_str::<Value>(&t) else { continue };
                             let typed = serde_json::from_str::<ServerMsg>(&t).ok().map(Box::new);
                             let e = match typed.as_deref() {
-                                Some(ServerMsg::Door { party, nonce: theirs }) if self.back.is_some() && !knocked => {
+                                Some(ServerMsg::Door { party, nonce: theirs, proof }) if self.back.is_some() && !knocked => {
                                     knocked = true;
-                                    claims = self.claims(party.as_deref(), &nonce, theirs);
-                                    let answer = self.answer(party.as_deref(), &nonce, theirs);
+                                    let Some(answer) = self.answer(party.as_deref(), &nonce, theirs, proof) else {
+                                        return End::Final { code: "online_wrong_party".into(), reason: "That game is not the one it says it is. Ask your friend for the code again.".into() };
+                                    };
                                     if let Err(e) = sink.send(text(&answer)).await { return End::Lost(friendly(&e)) }
                                     continue;
                                 }
-                                Some(ServerMsg::SeatProof { proof }) if !welcomed => {
-                                    me = claims.iter().find(|c| c.0 == *proof).map(|c| c.1.clone()).unwrap_or_default();
-                                    continue;
-                                }
-                                // Only somebody who knows our seat can have given it back to us.
-                                Some(ServerMsg::Welcome { token, .. }) if token.is_empty() && me.is_empty() => {
-                                    return End::Final { code: "online_wrong_party".into(), reason: "That game is not the one it says it is. Ask your friend for the code again.".into() };
+                                // It would be saved, and sent with every hello.
+                                Some(ServerMsg::Welcome { token, .. }) if !(token.is_empty() && self.back.is_some() || util::is_token(token)) => {
+                                    return End::Final { code: "internal".into(), reason: "That server does not follow the rules of this game.".into() };
                                 }
                                 Some(ServerMsg::Welcome { player, token, resumed, .. }) => {
                                     (welcomed, self.ever_connected, *attempt) = (true, true, 0);
-                                    let claimed = token.is_empty();
-                                    if !claimed {
+                                    if !token.is_empty() {
                                         self.token = Some(token.clone());
-                                        me = token.clone();
                                     }
-                                    Event::Connected { player: *player, token: me.clone(), claimed, resumed: *resumed }
+                                    Event::Connected { player: *player, token: token.clone(), resumed: *resumed }
                                 }
                                 Some(ServerMsg::Party { party, .. }) => {
-                                    if let Some(b) = &mut self.back {
-                                        b.seats.add(party, &b.at, &me);
+                                    if let Some(back) = &mut self.back {
+                                        back.party = Some(party.clone()).filter(|p| claim::is_key(p));
                                     }
                                     Event::Message { json, typed }
                                 }

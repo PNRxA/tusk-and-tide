@@ -6,12 +6,20 @@
 use lilypad::{Code, Error, HostOptions, HostStatus, Hosting, JoinOptions, JoinStatus, Joining, Lilypad, Peer, Route, ServerAddr};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{io, sync::Arc, time::Duration};
+use std::{
+    io,
+    path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
 use tt_core::protocol::{MAX_PLAYERS, PROTOCOL_VERSION};
-use tt_server::{Embedded, GuestDoor, Who};
+use tt_server::{Embedded, GuestDoor, Who, claim};
 
 /// How Lilypad tells games apart. Never to be changed.
 const GAME: &str = "tusk-and-tide";
+/// Connections that Lilypad lets in, seated or not. Twice as many as there are seats: one that broke off without a word counts for half a
+/// minute more, and whoever wants to come back must not find it in the way. How many may play is up to the room.
+const MAX_GUESTS: usize = 2 * (MAX_PLAYERS - 1);
 /// Environment variable at run time, and at build time for the server that comes with a release.
 const VARIABLE: &str = "LILYPAD_SERVER";
 /// What a game joined by code is called wherever an address of a server is expected, as in `lilypad:7K3M-QX9D`.
@@ -76,6 +84,7 @@ impl Online {
     }
     fn at(&mut self, server: ServerAddr, version: &str) -> Result<&Lilypad, Problem> {
         if self.lily.as_ref().is_none_or(|(at, _)| *at != server) {
+            stay_loaded();
             let lily = Lilypad::new(lilypad::Config { server: server.clone(), game: GAME.into(), version: version.into() })?;
             self.lily = Some((server, lily));
         }
@@ -90,6 +99,33 @@ impl Online {
     }
 }
 
+/// Threads of Lilypad's can go on for some seconds after `shut_down`, while a Lilypad server does not answer. Godot throws this library
+/// out of memory at the end, and the code that they run with it. So from now on it stays until the program is gone.
+fn stay_loaded() {
+    #[cfg(unix)]
+    {
+        // SAFETY: the address is one in this library; `dladdr` fills in `info`, or says that it has not. What is opened is loaded already.
+        unsafe {
+            let mut info: libc::Dl_info = std::mem::zeroed();
+            if libc::dladdr(stay_loaded as fn() as *const libc::c_void, &mut info) != 0 && !info.dli_fname.is_null() {
+                libc::dlopen(info.dli_fname, libc::RTLD_NOW | libc::RTLD_NOLOAD | libc::RTLD_NODELETE);
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetModuleHandleExW(flags: u32, address: *const core::ffi::c_void, module: *mut *mut core::ffi::c_void) -> i32;
+        }
+        const PIN: u32 = 1;
+        const FROM_ADDRESS: u32 = 4;
+        let mut module = std::ptr::null_mut();
+        // SAFETY: the address is one in this library, and `module` is ours to write to. Doing it again does no harm.
+        unsafe { GetModuleHandleExW(PIN | FROM_ADDRESS, stay_loaded as fn() as *const core::ffi::c_void, &mut module) };
+    }
+}
+
 /// Our own game, open to friends with a code. Stop the server first, so that they hear its goodbye, then drop this.
 pub struct Hosted {
     // Dropped in this order.
@@ -101,9 +137,9 @@ pub struct Hosted {
 impl Hosted {
     pub fn open(server: &Embedded, lily: &Lilypad, relay_only: bool) -> io::Result<Hosted> {
         let peers = lily.peers();
-        let who: Who = Arc::new(move |from| peers.guest_ip(from));
+        let who: Who = Arc::new(move |from| peers.get(from).map(|p| p.stand_in_ip()));
         let door = server.open_guests(who)?;
-        let hosting = lily.host(door.addr(), HostOptions { max_guests: MAX_PLAYERS - 1, relay_only, ..Default::default() });
+        let hosting = lily.host(door.addr(), HostOptions { max_guests: MAX_GUESTS, relay_only, ..Default::default() });
         Ok(Hosted { hosting, door, room: String::new() })
     }
     /// The room that friends are led to; "" while there is none.
@@ -210,8 +246,8 @@ impl Joined {
     pub fn url(&self) -> Option<String> {
         self.joining.url()
     }
-    pub fn way_back(&self, seats: Seats) -> Return {
-        Return { code: self.code.to_string(), at: self.name(), seats }
+    pub fn way_back(&self, keys: Arc<Mutex<Keys>>) -> Return {
+        Return { host: self.code.to_string(), keys, party: None }
     }
     /// It is over, and trying the same way again is pointless.
     pub fn ended(&self) -> Option<Problem> {
@@ -231,74 +267,140 @@ impl Joined {
     }
 }
 
-/// How many seats are remembered, and how many of one party: a stranger may have claimed to host it, and given us one there.
-const MAX_SEATS: usize = 100;
-const MAX_SEATS_PER_PARTY: usize = tt_server::MAX_PROOFS;
+/// So many parties are remembered.
+const MAX_KEYS: usize = 200;
+/// Parties that one server may name before we stop listening. A host goes from one to the next now and then.
+const MAX_PARTIES: usize = 8;
 
-/// The seats we have in games at friends' homes, by the lasting name of the party: such a game has another code every time.
-/// What is in here is never sent to anybody, see `tt_server::claim`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Seats(Vec<PartySeat>); // the newest last
+/// Our private keys for the parties we have a seat in, by the lasting name of the party: a game at a friend's home has another code every
+/// time. They are never sent to anybody, see `tt_server::claim`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Keys(Vec<PartyKey>); // the one used last at the end
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
-struct PartySeat {
+struct PartyKey {
     party: String,
-    /// What the server was filed under where we got the seat or were last in it.
-    at: String,
-    token: String,
+    key: String,
 }
-impl std::fmt::Debug for PartySeat {
+impl std::fmt::Debug for PartyKey {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("PartySeat(..)")
+        f.write_str("PartyKey(..)")
     }
 }
 
-impl Seats {
-    /// We are in this seat, `at` this server. True if that is news. Each server can only replace what it gave us itself: one that
-    /// falsely says it hosts this party cannot make us forget our real seat.
-    pub fn add(&mut self, party: &str, at: &str, token: &str) -> bool {
-        let new = PartySeat { party: party.into(), at: at.into(), token: token.into() };
-        if !tt_server::util::is_id(party) || token.is_empty() || self.0.contains(&new) {
-            return false;
+impl Keys {
+    pub fn of(&self, party: &str) -> Option<&str> {
+        self.0.iter().find(|k| k.party == party).map(|k| k.key.as_str())
+    }
+    fn put(&mut self, party: &str, key: &str) {
+        self.0.retain(|k| k.party != party);
+        self.0.push(PartyKey { party: party.into(), key: key.into() });
+        self.0.drain(..self.0.len().saturating_sub(MAX_KEYS));
+    }
+    /// What can be read of them, and whether that is all.
+    fn read(bytes: &[u8]) -> (Keys, bool) {
+        let Ok(all) = serde_json::from_slice::<Vec<Value>>(bytes) else { return (Keys::default(), false) };
+        let n = all.len();
+        let mut keys: Vec<PartyKey> = all.into_iter().filter_map(|k| serde_json::from_value(k).ok()).collect();
+        keys.retain(|k| claim::is_key(&k.party) && claim::is_key(&k.key));
+        let sound = keys.len() == n;
+        (Keys(keys), sound)
+    }
+}
+
+/// The keys as we use them, and the file they are kept in. The link has a share in them, so that it can always come back.
+pub struct KeyFile {
+    path: PathBuf,
+    keys: Arc<Mutex<Keys>>,
+    /// The parties that the present server has named.
+    named: Vec<String>,
+}
+
+impl KeyFile {
+    pub fn at(path: PathBuf) -> KeyFile {
+        KeyFile { path, keys: Arc::default(), named: vec![] }
+    }
+    /// Another server from now on.
+    pub fn next_server(&mut self) {
+        self.named.clear();
+    }
+    /// For a new link: whatever is in the file by now.
+    pub fn share(&self) -> Arc<Mutex<Keys>> {
+        if let Err(e) = self.merge(|_| {}) {
+            tell(&e);
         }
-        // The party moves to the end as a whole. In it the seat we have had longest stays first: that is the one we want back, should
-        // we have come in a second time as somebody new.
-        let (mut ours, others): (Vec<_>, Vec<_>) = std::mem::take(&mut self.0).into_iter().partition(|s| s.party == party);
-        self.0 = others;
-        match ours.iter().position(|s| s.token == token) {
-            Some(i) => ours[i] = new,
-            None => {
-                ours.retain(|s| s.at != at);
-                ours.push(new);
+        self.keys.clone()
+    }
+    /// We have a seat in this party: our public key for it, for the server. `None` if that cannot be a party, or this server has named too many.
+    pub fn seated(&mut self, party: &str) -> Option<String> {
+        if !claim::is_key(party) || !self.named.iter().any(|p| p == party) && self.named.len() >= MAX_PARTIES {
+            return None;
+        }
+        if !self.named.iter().any(|p| p == party) {
+            self.named.push(party.into());
+        }
+        let touch = |keys: &mut Keys| {
+            let key = keys.of(party).map_or_else(claim::new_key, String::from);
+            keys.put(party, &key);
+        };
+        // Without the file they are good for as long as the game runs.
+        if let Err(e) = self.merge(touch) {
+            tell(&e);
+            touch(&mut lock(&self.keys));
+        }
+        claim::public(lock(&self.keys).of(party)?)
+    }
+
+    /// The file is the truth, as another copy of the game may use it as well; beside it counts what has not got there. It is only written if
+    /// it could be read: otherwise all the other keys in it would be lost.
+    fn merge(&self, change: impl Fn(&mut Keys)) -> io::Result<()> {
+        let mut file = match std::fs::read(&self.path) {
+            Ok(bytes) => {
+                let (keys, sound) = Keys::read(&bytes);
+                if !sound {
+                    // What a later version or an accident has left there is not ours to throw away.
+                    std::fs::copy(&self.path, self.path.with_extension("json.bad"))?;
+                }
+                keys
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Keys::default(),
+            Err(e) => return Err(e),
+        };
+        let before = file.clone();
+        let mut ours = lock(&self.keys);
+        for k in &ours.0 {
+            if file.of(&k.party).is_none() {
+                file.put(&k.party, &k.key);
             }
         }
-        self.0.append(&mut ours);
-        if self.of(party).count() > MAX_SEATS_PER_PARTY
-            && let Some(second) = self.0.iter().position(|s| s.party == party).map(|first| first + 1)
-        {
-            self.0.remove(second);
+        change(&mut file);
+        if file != before {
+            if let Some(dir) = self.path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            tt_server::write_atomic(&self.path, &serde_json::to_vec(&file.0)?)?;
         }
-        self.0.drain(..self.0.len().saturating_sub(MAX_SEATS));
-        true
+        *ours = file;
+        Ok(())
     }
-    /// True if there was one.
-    pub fn remove(&mut self, party: &str, token: &str) -> bool {
-        let before = self.0.len();
-        self.0.retain(|s| s.party != party || s.token != token);
-        self.0.len() != before
-    }
-    pub fn of(&self, party: &str) -> impl Iterator<Item = &str> {
-        self.0.iter().filter(move |s| s.party == party).map(|s| s.token.as_str())
-    }
+}
+fn tell(e: &io::Error) {
+    #[cfg(not(test))]
+    godot::global::godot_warn!("the seats in friends' games: {e}");
+    #[cfg(test)]
+    eprintln!("{e}");
+}
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// What the link needs to find an old seat in a game joined with a code.
 pub struct Return {
-    /// As the friend's server knows it.
-    pub code: String,
-    /// What we file it under.
-    pub at: String,
-    pub seats: Seats,
+    /// Whom we take the host for: see `Claim::host`. Now the code we have typed.
+    pub host: String,
+    pub keys: Arc<Mutex<Keys>>,
+    /// The party we have been in on this way to the host.
+    pub party: Option<String>,
 }
 
 fn name_of(code: Code) -> String {
@@ -319,7 +421,7 @@ pub fn parse_code(typed: &str) -> Result<Code, Problem> {
 mod tests {
     use super::*;
     use crate::net::{Event, Link};
-    use std::{collections::BTreeMap, sync::Mutex, time::Instant};
+    use std::{collections::BTreeMap, time::Instant};
     use tt_core::{
         protocol::{ClientMsg, LobbyView, ServerMsg, StoryProgress},
         schema::Class,
@@ -525,7 +627,8 @@ mod tests {
         name: &'static str,
         class: Class,
         online: Online,
-        seats: Seats,
+        keys: KeyFile,
+        _dir: tempfile::TempDir,
         tokens: BTreeMap<String, String>,
         now: Option<Sitting>,
     }
@@ -538,15 +641,16 @@ mod tests {
     }
     impl Friend {
         fn new(name: &'static str, class: Class) -> Friend {
-            Friend { name, class, online: Online::default(), seats: Seats::default(), tokens: BTreeMap::new(), now: None }
+            let dir = tempfile::tempdir().unwrap();
+            Friend { name, class, online: Online::default(), keys: KeyFile::at(dir.path().join("seats.json")), _dir: dir, tokens: BTreeMap::new(), now: None }
         }
         fn join(&mut self, pad: &Pad, code: &str) -> Result<(), String> {
             self.now = None;
             let way = pad.join(&mut self.online, code);
-            let link = Link::open_home(way_url(&way), self.name.into(), self.tokens.get(&way.name()).cloned(), way.way_back(self.seats.clone())).unwrap();
+            let link = Link::open_home(way_url(&way), self.name.into(), self.tokens.get(&way.name()).cloned(), way.way_back(self.keys.share())).unwrap();
             let (id, token, resumed) = wait(&link, |e| match e {
-                Event::Connected { player, token, claimed, resumed } => {
-                    if !claimed {
+                Event::Connected { player, token, resumed } => {
+                    if !token.is_empty() {
                         self.tokens.insert(way.name(), token.clone());
                     }
                     Some(Ok((player, token, resumed)))
@@ -568,7 +672,11 @@ mod tests {
                 ServerMsg::Error { code, .. } => panic!("{}: {code}", self.name),
                 _ => None,
             });
-            self.seats.add(&party, &s.way.name(), &s.token);
+            let key = self.keys.seated(&party).unwrap();
+            s.link.send(ClientMsg::SeatKey { key });
+            // Until it has been heard.
+            s.link.send(ClientMsg::ListRooms);
+            message(&s.link, |m| matches!(m, ServerMsg::Rooms { .. }).then_some(()));
         }
         fn sitting(&self) -> &Sitting {
             self.now.as_ref().unwrap()
@@ -689,7 +797,7 @@ mod tests {
         /// The connection in the tunnel breaks, and the link signs in again through the same one.
         fn reconnect(&mut self) -> (u32, bool) {
             let s = self.now.as_mut().unwrap();
-            s.link = Link::open_home(s.way.url().unwrap(), self.name.into(), None, s.way.way_back(self.seats.clone())).unwrap();
+            s.link = Link::open_home(s.way.url().unwrap(), self.name.into(), None, s.way.way_back(self.keys.share())).unwrap();
             wait(&s.link, |e| match e {
                 Event::Connected { player, resumed, .. } => Some((player, resumed)),
                 Event::Disconnected { code, .. } => panic!("{code}"),
@@ -715,7 +823,7 @@ mod tests {
         ana.hears_code(&host.code);
         ben.hears_code(&host.code);
         assert_eq!(ana.reconnect(), (ids.0, true), "with the code before the last, through the connection she has had all along");
-        assert_eq!(ana.sitting().way.way_back(Seats::default()).code, first, "what she proves is about the code she typed");
+        assert_eq!(ana.sitting().way.way_back(Arc::default()).host, first, "what she proves is about the code she typed");
         host.chat("Still here?", &[&ana, &ben]);
 
         // The way there is lost as well: back with the new code, which nobody had to type.
@@ -732,11 +840,81 @@ mod tests {
         // Former codes are the host's own. That of a stranger still opens nothing, and neither does the stranger naming the real one.
         ana.sit();
         ana.now = None;
-        let stranger = Middleman::start(&pad, &host.code, false);
+        let stranger = Middleman::start(&pad, &host.code, None);
         ana.join(&pad, &stranger.code).unwrap();
         assert!(!ana.sitting().resumed);
         ana.now.as_mut().unwrap().way.moved(&host.code);
         assert!(!ana.reconnect().1, "still about the code she typed");
+    }
+
+    #[test]
+    fn neither_a_save_nor_a_token_opens_a_seat() {
+        let pad = Pad::start();
+        let (host, mut ana, _ben) = party(&pad);
+        let (id, token) = (ana.sitting().id, ana.sitting().token.clone());
+        // Somebody may have read it when she was here over the network, or have the address that her friend had there.
+        let thief = Link::open(ana.sitting().way.url().unwrap(), "Ana".into(), Some(token.clone())).unwrap();
+        assert!(!connected(&thief).1, "a token opens nothing for guests");
+        let key = lock(&ana.keys.keys).of(&ana.keys.named[0]).unwrap().to_string();
+        let (dir, own) = host.close();
+        ana.now = None;
+        let files = std::fs::read_dir(dir.path().join("rooms")).unwrap().map(|f| f.unwrap().path());
+        let file = files.into_iter().find(|p| p.extension().is_some_and(|e| e == "json")).unwrap();
+        let save = std::fs::read_to_string(&file).unwrap();
+        assert!(!save.contains(&token) && !save.contains(&key) && save.contains(&claim::public(&key).unwrap()));
+
+        // With everything that the save says about her.
+        let host = Host::at(&pad, dir, own);
+        let header = serde_json::from_str::<Value>(&save).unwrap()["header"].clone();
+        let seat = header["seats"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap().clone();
+        for secret in ["key", "token_hash"] {
+            let mut ben = Friend::new("Not Ana", Class::Seal);
+            let party = claim::public(header["party_key"].as_str().unwrap()).unwrap();
+            lock(&ben.keys.keys).put(&party, seat[secret].as_str().unwrap());
+            ben.keys.merge(|_| {}).unwrap();
+            ben.join(&pad, &host.code).unwrap();
+            assert!(!ben.sitting().resumed, "{secret}");
+        }
+        ana.join(&pad, &host.code).unwrap();
+        assert!(ana.sitting().resumed && ana.sitting().id == id);
+    }
+
+    #[test]
+    fn a_seat_is_found_in_a_room_that_the_host_has_left() {
+        let pad = Pad::start();
+        let (host, mut ana, _ben) = party(&pad);
+        let id = ana.sitting().id;
+        let (dir, token) = host.close();
+        ana.now = None;
+        let mut host = Host::at(&pad, dir, token);
+        ana.join(&pad, &host.code).unwrap();
+        ana.sit();
+        // From here on she has nothing but her key.
+        let (class, loadout, story, mode) = (Class::Dino, String::new(), StoryProgress::default(), tt_core::protocol::Mode::Standard);
+        host.link.send(ClientMsg::CreateRoom {
+            class,
+            extinction: 0,
+            seed: None,
+            public: false,
+            mode,
+            modifiers: vec![],
+            endless: false,
+            bond: 0,
+            loadout,
+            story,
+        });
+        let room = lobby(&host.link).code;
+        assert_ne!(room, host.room);
+        host.hosted.lead_to(&room);
+        // It is the link itself that reconnects.
+        let (id_now, resumed) = {
+            let s = ana.now.as_mut().unwrap();
+            let mut back = s.way.way_back(ana.keys.share());
+            back.party = Some(ana.keys.named[0].clone());
+            s.link = Link::open_home(s.way.url().unwrap(), "Ana".into(), None, back).unwrap();
+            wait(&s.link, |e| if let Event::Connected { player, resumed, .. } = e { Some((player, resumed)) } else { None })
+        };
+        assert_eq!((id_now, resumed), (id, true));
     }
 
     #[test]
@@ -817,7 +995,7 @@ mod tests {
         let file =
             std::fs::read_dir(dir.path().join("rooms")).unwrap().map(|f| f.unwrap().path()).find(|p| p.extension().is_some_and(|e| e == "json")).unwrap();
         let mut save: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-        assert!(save["header"].as_object_mut().unwrap().remove("party").is_some());
+        assert!(save["header"].as_object_mut().unwrap().remove("party_key").is_some());
         std::fs::write(&file, serde_json::to_vec(&save).unwrap()).unwrap();
 
         let host = Host::at(&pad, dir, token);
@@ -862,8 +1040,8 @@ mod tests {
         heard: Arc<Mutex<Vec<String>>>,
     }
     impl Middleman {
-        /// `lie`: tell friends that they have got their seat back, whatever the real host says.
-        fn start(pad: &Pad, real: &str, lie: bool) -> Middleman {
+        /// `lie`: tell friends that this is the party with that name, whatever the real host says.
+        fn start(pad: &Pad, real: &str, lie: Option<String>) -> Middleman {
             use futures_util::{SinkExt, StreamExt};
             use tokio_tungstenite::{accept_async, connect_async, tungstenite::Message};
             let mut online = Online::default();
@@ -875,7 +1053,7 @@ mod tests {
             let addr = listener.local_addr().unwrap();
             pad.rt.spawn(async move {
                 while let Ok((tcp, _)) = listener.accept().await {
-                    let (url, notes) = (url.clone(), notes.clone());
+                    let (url, notes, lie) = (url.clone(), notes.clone(), lie.clone());
                     tokio::spawn(async move {
                         let (mut friend, mut host) = (accept_async(tcp).await.unwrap(), connect_async(url).await.unwrap().0);
                         loop {
@@ -888,12 +1066,10 @@ mod tests {
                                 m = host.next() => {
                                     let Some(Ok(mut m)) = m else { return };
                                     if let Message::Text(t) = &m
-                                        && lie
-                                        && let Ok(ServerMsg::Welcome { player, version, .. }) = serde_json::from_str(t)
+                                        && let Some(party) = &lie
+                                        && let Ok(ServerMsg::Door { nonce, .. }) = serde_json::from_str(t)
                                     {
-                                        let proof = serde_json::to_string(&ServerMsg::SeatProof { proof: "ab".repeat(32) }).unwrap();
-                                        let _ = friend.send(Message::text(proof)).await;
-                                        m = Message::text(serde_json::to_string(&ServerMsg::Welcome { player, version, token: String::new(), resumed: true }).unwrap());
+                                        m = Message::text(serde_json::to_string(&ServerMsg::Door { party: Some(party.clone()), nonce, proof: "ab".repeat(64) }).unwrap());
                                     }
                                     if friend.send(m).await.is_err() { return }
                                 }
@@ -915,21 +1091,21 @@ mod tests {
         let (host, mut ana, _ben) = party(&pad);
         let (id, token) = (ana.sitting().id, ana.sitting().token.clone());
         ana.now = None;
-        let stranger = Middleman::start(&pad, &host.code, false);
+        let stranger = Middleman::start(&pad, &host.code, None);
         ana.join(&pad, &stranger.code).unwrap();
         assert!(!ana.sitting().resumed && ana.sitting().id != id, "the real host has seen that she typed another code");
         let heard = stranger.heard.lock().unwrap().join("\n");
-        assert!(heard.contains(r#""t":"claim""#), "she did ask for her seat: {heard}");
+        assert!(!heard.contains(r#""t":"claim""#), "to her the real host has not said who it is: {heard}");
         assert!(!heard.contains(&token) && !heard.contains(&tt_server::util::hash_token(&token)));
         // What the stranger gives her is remembered beside her real seat, not in its place.
         ana.sit();
         ana.now = None;
         drop(stranger); // and with it a place at the real host's
 
-        let liar = Middleman::start(&pad, &host.code, true);
+        let liar = Middleman::start(&pad, &host.code, Some(ana.keys.named[0].clone()));
         assert_eq!(ana.join(&pad, &liar.code).unwrap_err(), "online_wrong_party");
         let heard = liar.heard.lock().unwrap().join("\n");
-        assert!(heard.contains("claim") && !heard.contains(&token));
+        assert!(!heard.contains("claim") && !heard.contains("hello") && !heard.contains(&token));
 
         ana.join(&pad, &host.code).unwrap();
         assert!(ana.sitting().resumed && ana.sitting().id == id, "her seat is still hers, and not the one she got from the stranger");
@@ -941,7 +1117,6 @@ mod tests {
         use tokio_tungstenite::{connect_async, tungstenite::Message};
         let pad = Pad::start();
         let (host, ana, _ben) = party(&pad);
-        let token = ana.sitting().token.clone();
         let mut online = Online::default();
         let j = pad.join(&mut online, &host.code);
         let url = way(&j);
@@ -958,13 +1133,16 @@ mod tests {
                     }
                 };
                 let friends_nonce = "a".repeat(32);
-                let ServerMsg::Door { party: Some(party), nonce } = say(ClientMsg::Knock { nonce: friends_nonce.clone() }).await else { panic!("no party") };
-                let claim = tt_server::claim::Claim { code: &host.code, party: &party, friends_nonce: &friends_nonce, hosts_nonce: &nonce };
-                let hash = tt_server::util::hash_token(&token);
-                let proofs = used.get_or_insert_with(|| vec![claim.proof(tt_server::claim::Side::Friend, &hash).unwrap()]).clone();
-                match say(ClientMsg::Claim { version: PROTOCOL_VERSION, name: "Ana".into(), proofs }).await {
-                    ServerMsg::SeatProof { proof } => assert!(round == 0 && claim.holds(tt_server::claim::Side::Host, &hash, &proof)),
-                    ServerMsg::Welcome { resumed, token, .. } => assert!(round == 1 && !resumed && !token.is_empty()),
+                let ServerMsg::Door { party: Some(party), nonce, .. } =
+                    say(ClientMsg::Knock { nonce: friends_nonce.clone(), host: host.code.clone(), party: None }).await
+                else {
+                    panic!("no party")
+                };
+                let claim = claim::Claim { host: &host.code, party: &party, friends_nonce: &friends_nonce, hosts_nonce: &nonce };
+                let key = lock(&ana.keys.keys).of(&party).unwrap().to_string();
+                let proof = used.get_or_insert_with(|| claim.sign(claim::Side::Friend, &key).unwrap()).clone();
+                match say(ClientMsg::Claim { version: PROTOCOL_VERSION, name: "Ana".into(), proof, token: None }).await {
+                    ServerMsg::Welcome { resumed, token, .. } => assert_eq!((resumed, token.is_empty()), (round == 0, round == 0)),
                     m => panic!("{m:?}"),
                 }
             }
@@ -972,23 +1150,70 @@ mod tests {
     }
 
     #[test]
-    fn seats_are_kept_within_bounds() {
-        let id = |n: usize| format!("{n:032x}");
-        let mut s = Seats::default();
-        assert!(s.add(&id(1), "a", "mine") && !s.add(&id(1), "a", "mine"));
-        assert!(!s.add("nonsense", "a", "t") && !s.add(&id(2), "a", ""));
-        for i in 0..50 {
-            s.add(&id(1), "stranger", &format!("theirs{i}"));
+    fn no_server_can_make_us_forget_our_seats() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = || KeyFile::at(dir.path().join("sub/seats.json"));
+        let party = || claim::public(&claim::new_key()).unwrap();
+        let mut keys = file();
+        let real: Vec<String> = (0..5).map(|_| party()).collect();
+        let public: Vec<String> = real
+            .iter()
+            .map(|p| {
+                keys.next_server();
+                keys.seated(p).unwrap()
+            })
+            .collect();
+        assert_eq!(keys.seated(&real[0]), Some(public[0].clone()), "always the same one for a party");
+        assert_ne!(public[0], public[1], "and no two alike");
+
+        // A server that names one party after the other, and nonsense.
+        keys.next_server();
+        assert_eq!((keys.seated("nonsense"), keys.seated(&"x".repeat(1 << 20))), (None, None));
+        assert_eq!((0..1000).filter(|_| keys.seated(&party()).is_some()).count(), MAX_PARTIES);
+        let mut again = file();
+        for (p, k) in real.iter().zip(&public) {
+            again.next_server();
+            assert_eq!(again.seated(p).as_ref(), Some(k));
         }
-        assert_eq!(s.of(&id(1)).collect::<Vec<_>>(), ["mine", "theirs49"], "one stranger cannot make us forget");
-        assert!(s.add(&id(1), "b", "mine"), "the same seat at another address");
-        assert_eq!(s.of(&id(1)).count(), 2);
-        assert!(s.remove(&id(1), "mine") && !s.remove(&id(1), "mine"));
-        for i in 0..500 {
-            s.add(&id(i), "a", "t");
+        for _ in 0..2 * MAX_KEYS {
+            again.next_server();
+            again.seated(&party());
         }
-        assert_eq!(s.0.len(), MAX_SEATS);
-        assert!(!format!("{s:?}").contains("theirs"), "nothing for the log");
+        assert_eq!(lock(&file().share()).0.len(), MAX_KEYS);
+        assert!(!format!("{:?}", lock(&again.keys)).contains(&lock(&again.keys).0[0].key), "nothing for the log");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("seats.json");
+        let party = || claim::public(&claim::new_key()).unwrap();
+        let (a, b) = (party(), party());
+        let of_a = KeyFile::at(path.clone()).seated(&a).unwrap();
+        let good = std::fs::read(&path).unwrap();
+
+        // For a moment it cannot be read, though it could be replaced: a link to itself is like that.
+        std::fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink(&path, &path).unwrap();
+        let mut keys = KeyFile::at(path.clone());
+        let of_b = keys.seated(&b).unwrap();
+        assert_eq!(keys.seated(&b).as_ref(), Some(&of_b), "good for now");
+        assert!(path.is_symlink(), "left alone");
+        std::fs::remove_file(&path).unwrap();
+        std::fs::write(&path, &good).unwrap();
+        assert_eq!(keys.seated(&a), Some(of_a.clone()));
+        assert_eq!(KeyFile::at(path.clone()).seated(&b), Some(of_b.clone()), "and written as soon as that works");
+
+        // One entry is damaged: the others count, and it is kept aside.
+        let mut all: Vec<Value> = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        all.insert(0, json!({ "party": 7 }));
+        let damaged = serde_json::to_vec(&all).unwrap();
+        std::fs::write(&path, &damaged).unwrap();
+        let mut keys = KeyFile::at(path.clone());
+        keys.seated(&party());
+        assert_eq!((keys.seated(&a), keys.seated(&b)), (Some(of_a), Some(of_b)));
+        assert_eq!(std::fs::read(path.with_extension("json.bad")).unwrap(), damaged);
     }
 
     #[test]
@@ -1007,7 +1232,7 @@ mod tests {
         assert_eq!(p.code, "online_version");
         assert!(p.text.contains(&PROTOCOL_VERSION.to_string()), "{}", p.text);
 
-        let party: Vec<Joined> = (1..MAX_PLAYERS).map(|_| pad.join(&mut online, &host.code)).collect();
+        let party: Vec<Joined> = (0..MAX_GUESTS).map(|_| pad.join(&mut online, &host.code)).collect();
         party.iter().for_each(|j| drop(way(j)));
         assert_eq!(end_of(&pad.join(&mut online, &host.code)).code, "online_host_full");
     }

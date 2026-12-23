@@ -41,8 +41,8 @@ struct Args {
     lilypad_server: String,
     /// Key file that keeps the code the same for ever; back it up, and never use it twice at once. By default lilypad.key in
     /// the data directory
-    #[arg(long, env = "LILYPAD_IDENTITY")]
-    lilypad_identity: Option<PathBuf>,
+    #[arg(long, env = "LILYPAD_IDENTITY", default_value = "", hide_default_value = true)]
+    lilypad_identity: String, // a PathBuf must not be empty
     /// Testing only: strengthen players in private rooms, for example hp=900,might=6
     #[arg(long, env = "TT_DEV_BOOST", hide = true)]
     dev_boost: Option<DevBoost>,
@@ -57,7 +57,7 @@ async fn main() -> anyhow::Result<()> {
     let a = Args::parse();
     // Broken content should stop the server here, not the first run.
     tt_core::content::content();
-    let identity = a.lilypad_identity.filter(|p| !p.as_os_str().is_empty()).or_else(|| (!a.ephemeral).then(|| a.data_dir.join("lilypad.key")));
+    let identity = Some(a.lilypad_identity).filter(|p| !p.is_empty()).map(PathBuf::from).or_else(|| (!a.ephemeral).then(|| a.data_dir.join("lilypad.key")));
     let cfg = Config {
         data_dir: (!a.ephemeral).then_some(a.data_dir),
         max_connections: a.max_connections,

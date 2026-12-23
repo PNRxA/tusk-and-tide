@@ -21,6 +21,9 @@ pub struct SavedSeat {
     pub class: Class,
     /// SHA-256 of the player's token. The token itself never touches the disk on the server.
     pub token_hash: String,
+    /// The player's public key for this party, see `claim`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     /// Bond with the class, for what a run offers.
     #[serde(default = "tt_core::bond::everything")]
     pub bond: i32,
@@ -49,10 +52,13 @@ pub struct Departed {
 pub struct RoomHeader {
     pub format: u32,
     pub code: String,
-    /// The lasting name of this party, see `claim`. Older saves have none and get one.
+    /// The private key of this party, see `claim`. Older saves have none and get one.
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub party: String,
+    pub party_key: String,
     pub host: PlayerId,
+    /// A game at home: the player on whose computer it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<PlayerId>,
     pub public: bool,
     /// `mode` is Daily. All that older saves say about the mode.
     pub daily: bool,
