@@ -19,6 +19,11 @@ wire! {
     pub enum ClientMsg {
         /// First frame. `token` resumes an earlier identity (and its seat in a room).
         Hello { version: u32, name: String, #[serde(default)] token: Option<String> },
+        /// Before that, for a game joined with an online code: which party is it? Answered with `Door`. `nonce`: 32 hex digits.
+        Knock { nonce: String },
+        /// After `Door`, in place of `Hello`: take back a seat in that party, proving that we have its token without telling
+        /// it. One proof for each seat it might be; see `claim` in the server. Without a match this is a `Hello` of somebody new.
+        Claim { version: u32, name: String, proofs: Vec<String> },
         /// Every message with a `class` also says what this player brings: Bond with it (see `bond`), the loadout id
         /// (empty, unknown or locked = the classic) and how far that hero's story has come.
         /// `extinction`, `seed`, `modifiers` and `endless` only matter for modes that let the host choose them, see `Mode`.
@@ -32,6 +37,8 @@ wire! {
         QuickPlay { class: Class, #[serde(default = "everything")] bond: i32, #[serde(default)] loadout: Id, #[serde(default)] story: StoryProgress },
         ListRooms,
         LeaveRoom,
+        /// Free the seat of a player who will not come back, or should not. Only for the player whose computer the game runs on.
+        RemovePlayer { player: PlayerId },
         // lobby
         SetClass { class: Class, #[serde(default = "everything")] bond: i32, #[serde(default)] loadout: Id, #[serde(default)] story: StoryProgress },
         SetReady { ready: bool },
@@ -100,7 +107,14 @@ wire! {
 
     #[serde(tag = "t", rename_all = "snake_case")]
     pub enum ServerMsg {
+        /// `token` is empty after a `Claim` that was accepted: whoever made it knows the token.
         Welcome { player: PlayerId, token: String, version: u32, resumed: bool },
+        /// The answer to `Knock`. `party`: the lasting name of the host's party, 32 hex digits, if there is one.
+        Door { #[serde(default)] party: Option<String>, nonce: String },
+        /// Before the `Welcome` for a `Claim` that was accepted: the server knows the seat, too.
+        SeatProof { proof: String },
+        /// We have a seat in the party with this lasting name. Sent by games at home, which have another address every time.
+        Party { party: String },
         /// `here`: the room of the host, for guests who came to a friend's game with an online code. It need not be public. "" = none yet.
         Rooms { rooms: Vec<RoomInfo>, #[serde(default, skip_serializing_if = "Option::is_none")] here: Option<String> },
         /// Lobby state, sent on join and every change; `started` rooms get `Update`s instead.

@@ -68,6 +68,10 @@ pub enum RoomMsg {
         id: PlayerId,
         done: oneshot::Sender<()>,
     },
+    /// Take a seat away.
+    Remove {
+        id: PlayerId,
+    },
     /// The server needs the space. Ignored if somebody is here.
     Evict,
     /// Send the current state once more, to a client whose request was dropped.
@@ -120,6 +124,8 @@ pub struct Meta {
     pub public: bool,
     pub connected: u32,
     pub over: bool,
+    /// The lasting name of this party, see `claim`.
+    pub party: String,
     /// Address of whoever opened the room; unknown after a restart.
     pub owner: Option<IpAddr>,
     pub empty_since: Instant,
@@ -203,7 +209,10 @@ pub fn restore(h: RoomHeader, run: Option<String>, cfg: &Config) -> Result<Room,
     r.boosted = h.boosted;
     r.departed = h.departed;
     r.snapshot = run;
-    r.dirty = false;
+    r.dirty = !util::is_id(&h.party);
+    if !r.dirty {
+        lock(&r.meta).party = h.party;
+    }
     r.publish_meta();
     Ok(r)
 }
@@ -229,7 +238,16 @@ impl Room {
         let now = Instant::now();
         let r = Room {
             code,
-            meta: Arc::new(Mutex::new(Meta { info, public: false, connected: 0, over: false, owner: None, empty_since: now, closing: false })),
+            meta: Arc::new(Mutex::new(Meta {
+                info,
+                public: false,
+                connected: 0,
+                over: false,
+                party: util::new_id(),
+                owner: None,
+                empty_since: now,
+                closing: false,
+            })),
             period: opts.period(util::unix_now()),
             rules_changed: None,
             opts,
@@ -683,6 +701,22 @@ impl Room {
         }
     }
 
+    /// Members of a party at home hear its lasting name, to find their seat again wherever it is next.
+    fn name_party(&self, id: PlayerId, cfg: &Config) {
+        if cfg.at_home {
+            self.tell(id, &ServerMsg::Party { party: lock(&self.meta).party.clone() });
+        }
+    }
+
+    fn remove(&mut self, id: PlayerId, hub: &Hub) {
+        let Some(out) = self.seat(id).map(|s| s.out.clone()) else { return };
+        self.leave(id, hub);
+        if let Some(out) = out {
+            out.error("removed", "The host has taken you out of the party.");
+            out.send_msg(&ServerMsg::Left);
+        }
+    }
+
     /// Keep the host a connected player where possible.
     fn move_host(&mut self) {
         if self.seat(self.host).is_some_and(|s| s.out.is_some()) {
@@ -855,6 +889,7 @@ impl Room {
         RoomHeader {
             format: SAVE_FORMAT,
             code: self.code.clone(),
+            party: lock(&self.meta).party.clone(),
             host: self.host,
             public: self.opts.public,
             daily: self.opts.mode == Mode::Daily,
@@ -936,9 +971,10 @@ pub async fn run(mut room: Room, hub: Arc<Hub>, mut rx: mpsc::Receiver<RoomMsg>)
             m = rx.recv() => {
                 match m {
                     None => break,
-                    Some(RoomMsg::Join { seat, reply }) => { let r = room.join(seat, &hub.cfg); let _ = reply.send(r); }
-                    Some(RoomMsg::Resume { id, out, done }) => { room.resume(id, out); drop(done); }
+                    Some(RoomMsg::Join { seat, reply }) => { let id = seat.id; let r = room.join(seat, &hub.cfg); room.name_party(id, &hub.cfg); let _ = reply.send(r); }
+                    Some(RoomMsg::Resume { id, out, done }) => { room.resume(id, out); room.name_party(id, &hub.cfg); drop(done); }
                     Some(RoomMsg::Leave { id, done }) => { room.leave(id, &hub); drop(done); }
+                    Some(RoomMsg::Remove { id }) => room.remove(id, &hub),
                     Some(RoomMsg::Show { id }) => room.send_view(id),
                     Some(RoomMsg::Evict) if room.anyone_here() => lock(&room.meta).closing = false,
                     Some(RoomMsg::Evict) => {

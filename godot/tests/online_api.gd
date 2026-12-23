@@ -25,7 +25,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	TtClient.forget_local_save()
-	DirAccess.remove_absolute(TtProfile.data_path().path_join("tokens.json"))
+	for f in ["tokens.json", "seats.json"]:
+		DirAccess.remove_absolute(TtProfile.data_path().path_join(f))
 	_check(not host.host_online(), "nothing to host yet")
 	await _error("not_local")
 	host.start_local()
@@ -92,13 +93,36 @@ func _run() -> void:
 	_check(host.set_lan(false) and host.host_online(), "back to a code in the middle of it")
 	await _until(func() -> bool: return host.online_host().status == "online", "another code")
 	_check(host.online_host().code != code, "a new one")
+	# The same run, the same friend, another code: a run needs no more than that to find the seat again.
+	var seat: int = 0
+	_check(guest.join_online(host.online_host().code, "Hyrax"), "the friend comes back into the run")
+	await _until(func() -> bool: return not guest.view().is_empty(), "the friend in the run")
+	seat = guest.player_id()
+	guest.disconnect_from_server()
+	host.disconnect_from_server()
+	_check(host.start_local(), "another day")
+	await _until(func() -> bool: return host.is_online() and not host.view().is_empty(), "the saved run")
+	_check(host.host_online(), "online again")
+	await _until(func() -> bool: return host.online_host().status == "online", "one more code")
+	_check(guest.join_online(host.online_host().code, "Dino"), "with the new code")
+	await _until(func() -> bool: return not guest.view().is_empty(), "back in the run")
+	_check(guest.player_id() == seat and signed_in.back() == true, "in the old seat")
+	var seats: String = FileAccess.get_file_as_string(TtProfile.data_path().path_join("seats.json"))
+	_check("lilypad:" + host.online_host().code in seats and not "127.0.0.1" in seats, "filed by party and code")
+	guest.remove_player(host.player_id())
+	await _error("not_host")
+	host.remove_player(seat)
+	await _error("removed")
+	await _until(func() -> bool: return guest.room_code() == "" and host.view().players.size() == 1, "an empty seat")
+	guest.disconnect_from_server()
+	ended.clear()
 	host.stop_hosting_online()
 	_check(host.set_lan(true), "and to the network again")
 	await _until(func() -> bool: return host.is_online() and not host.view().is_empty(), "the run again")
 	_check(host.room_code() == room, "still the same room")
 	_check(guest.join_online(code, "Seal"), "the old code")
-	await _until(func() -> bool: return ended.size() == 2, "an answer")
-	_check(ended[1][0] == "online_no_such_code", "lets nobody in: %s" % [ended])
+	await _until(func() -> bool: return ended.size() == 1, "an answer")
+	_check(ended[0][0] == "online_no_such_code", "lets nobody in: %s" % [ended])
 	_done()
 
 ## Its threads have its name. Only Linux tells.

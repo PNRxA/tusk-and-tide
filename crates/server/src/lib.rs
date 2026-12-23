@@ -2,8 +2,9 @@
 //!
 //! Layout: [`conn`] talks to one client, [`hub`] knows who and what exists, [`room`] is an actor that
 //! owns one party's lobby and run, [`engine`] fences calls into the rules, [`rules`] settles what a lobby agrees on, [`store`] keeps room files,
-//! [`boards`] the leaderboards.
+//! [`boards`] the leaderboards, [`door`] the ways in, [`claim`] how a seat is proven to a party that has moved.
 mod boards;
+pub mod claim;
 mod config;
 mod conn;
 mod door;
@@ -16,6 +17,7 @@ mod store;
 pub mod util;
 
 pub use config::{Config, DevBoost, TrustProxy};
+pub use conn::MAX_PROOFS;
 pub use door::{GuestDoor, Who};
 pub use embedded::Embedded;
 pub use store::{RoomHeader, SavedSeat, delete_saved_rooms, saved_runs, write_atomic};

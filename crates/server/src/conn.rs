@@ -1,8 +1,9 @@
 //! One task per client connection: HTTP health check or WebSocket, hello, then pumping messages.
 use crate::{
+    claim::{Claim, Side},
     config::TrustProxy,
     door::Door,
-    hub::{Hub, RoomHandle, Slot},
+    hub::{Hub, RoomHandle, Slot, Welcome},
     room::{Out, RoomMsg, Seat, encode},
     rules::RoomOptions,
     util::{self, Bucket},
@@ -29,6 +30,8 @@ use tokio_tungstenite::{
 use tt_core::protocol::*;
 
 /// For each step before a client is signed in.
+/// Seats that somebody may claim at once: one per person, and some that strangers have pretended to have.
+pub const MAX_PROOFS: usize = 4;
 const HANDSHAKE: Duration = Duration::from_secs(5);
 const WRITE_STALL: Duration = Duration::from_secs(10);
 
@@ -179,9 +182,18 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr, door: Arc<Door>) {
     let writer = tokio::spawn(writer(sink, rx, hub.cfg.heartbeat, out.kill.clone()));
 
     let mut shutdown = hub.shutdown.subscribe();
+    let mut knock = None;
     let hello = timeout(HANDSHAKE, async {
         while let Some(Ok(m)) = stream.next().await {
             match m {
+                Message::Text(t) if knock.is_none() => match serde_json::from_str(&t) {
+                    Ok(ClientMsg::Knock { nonce }) => {
+                        let k = Knock::new(&hub, &door, nonce);
+                        out.send_msg(&ServerMsg::Door { party: k.party.clone(), nonce: k.hosts_nonce.clone() });
+                        knock = Some(k);
+                    }
+                    _ => return Some(t),
+                },
                 Message::Text(t) => return Some(t),
                 Message::Ping(_) | Message::Pong(_) => {}
                 _ => return None,
@@ -200,8 +212,11 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr, door: Arc<Door>) {
             out.error(code, message);
             None
         }
-        Some(Ok((name, token))) => {
-            let w = hub.sign_in(token, &out);
+        Some(Ok((name, how))) => {
+            let w = match how {
+                Way::Token(token) => hub.sign_in(token, &out),
+                Way::Claim(proofs) => knock.and_then(|k| k.claim(&hub, &proofs, &out)).unwrap_or_else(|| hub.sign_in(None, &out)),
+            };
             out.send_msg(&ServerMsg::Welcome { player: w.id, token: w.token, version: PROTOCOL_VERSION, resumed: w.room.is_some() });
             tracing::info!(%ip, player = w.id, %name, resumed = w.room.is_some(), "signed in");
             if let Some(room) = &w.room {
@@ -232,12 +247,42 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr, door: Arc<Door>) {
     }
 }
 
+/// Somebody at the door who has asked which party this is.
+struct Knock {
+    code: String,
+    room: String,
+    party: Option<String>,
+    friends_nonce: String,
+    hosts_nonce: String,
+}
+impl Knock {
+    fn new(hub: &Hub, door: &Door, friends_nonce: String) -> Knock {
+        let (code, room) = (door.code(), door.leads_to().unwrap_or_default());
+        // Without a code no proof would be worth anything.
+        let party = hub.party(&room).filter(|_| !code.is_empty());
+        Knock { code, room, party, friends_nonce, hosts_nonce: util::new_id() }
+    }
+    /// Tells them that we know their seat as well, and gives it to them.
+    fn claim(self, hub: &Hub, proofs: &[String], out: &Out) -> Option<Welcome> {
+        let claim = Claim { code: &self.code, party: self.party.as_deref()?, friends_nonce: &self.friends_nonce, hosts_nonce: &self.hosts_nonce };
+        let proofs = &proofs[..proofs.len().min(MAX_PROOFS)];
+        let w = hub.claim(&self.room, proofs, |hash, proof| claim.holds(Side::Friend, hash, proof), out)?;
+        out.send_msg(&ServerMsg::SeatProof { proof: claim.proof(Side::Host, &w.token_hash)? });
+        Some(w)
+    }
+}
+
+enum Way {
+    Token(Option<String>),
+    Claim(Vec<String>),
+}
+
 /// The version is checked before the rest of the message is understood, so that an old client gets
 /// a useful answer whatever else has changed.
-fn check_hello(text: &str) -> Result<(String, Option<String>), (&'static str, String)> {
+fn check_hello(text: &str) -> Result<(String, Way), (&'static str, String)> {
     let bad = || ("bad_hello", "The first message must be a hello.".to_string());
     let v: serde_json::Value = serde_json::from_str(text).map_err(|_| bad())?;
-    if v["t"] != "hello" {
+    if v["t"] != "hello" && v["t"] != "claim" {
         return Err(bad());
     }
     let theirs = v["version"].as_u64().ok_or_else(bad)?;
@@ -250,7 +295,8 @@ fn check_hello(text: &str) -> Result<(String, Option<String>), (&'static str, St
         return Err(("version_mismatch", format!("{who} (game protocol {theirs}, server {PROTOCOL_VERSION})")));
     }
     match serde_json::from_value(v) {
-        Ok(ClientMsg::Hello { name, token, .. }) => Ok((util::clean_name(&name), token.filter(|t| t.len() <= 128))),
+        Ok(ClientMsg::Hello { name, token, .. }) => Ok((util::clean_name(&name), Way::Token(token.filter(|t| t.len() <= 128)))),
+        Ok(ClientMsg::Claim { name, proofs, .. }) => Ok((util::clean_name(&name), Way::Claim(proofs))),
         _ => Err(bad()),
     }
 }
@@ -386,6 +432,14 @@ impl Session {
             }
             ClientMsg::GetDaily { date } => self.board(Mode::Daily, &date, ("bad_date", "There is no leaderboard for that day.")),
             ClientMsg::GetWeekly { week } => self.board(Mode::Weekly, &week, ("bad_week", "There is no leaderboard for that week.")),
+            // Whoever is the host of the room may be a guest standing in while the owner was away for a moment.
+            ClientMsg::RemovePlayer { player } => {
+                let owner = self.hub.cfg.at_home && self.door.is_main() && self.ip.is_loopback();
+                match self.hub.room_of(self.id) {
+                    Some(room) if owner && player != self.id => drop(room.tx.send(RoomMsg::Remove { id: player }).await),
+                    _ => self.out.error("not_host", "Only the host can take somebody out of the party."),
+                }
+            }
             ClientMsg::LeaveRoom => {
                 // `Left` is the last word on the old room, so wait until it has fallen silent.
                 self.leave_behind(self.hub.room_of(self.id)).await;

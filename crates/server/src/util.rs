@@ -79,7 +79,19 @@ pub fn hash_token(token: &str) -> String {
     hex(&Sha256::digest(token.as_bytes()))
 }
 
-fn hex(b: &[u8]) -> String {
+/// 128 random bits, for names nobody can guess and for proofs that are good only once.
+pub fn new_id() -> String {
+    hex(&random::<16>())
+}
+pub fn is_id(s: &str) -> bool {
+    s.len() == 32 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+pub fn unhex(s: &str) -> Option<Vec<u8>> {
+    let digits: Option<Vec<u8>> = s.chars().map(|c| c.to_digit(16).map(|d| d as u8)).collect();
+    digits.filter(|d| d.len().is_multiple_of(2)).map(|d| d.chunks(2).map(|p| p[0] << 4 | p[1]).collect())
+}
+pub fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 

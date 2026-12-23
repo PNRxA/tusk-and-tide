@@ -3,7 +3,7 @@ use crate::{
     convert::{dict_of, from_variant, to_array, to_dict},
     lan::{Announcer, Listener, Notice},
     net::{Event, Link, normalise_url},
-    online::{self, Hosted, Joined, Online, Problem},
+    online::{self, Hosted, Joined, Online, Problem, Seats},
     profile::News,
     profile_api as profile,
 };
@@ -95,6 +95,10 @@ pub struct TtClient {
     state: State,
     /// Which token to use and remember.
     token_key: String,
+    /// The token of who we are on this server.
+    token: String,
+    /// The lasting name of the party we are in, if it is at somebody's home.
+    party: String,
     player: i64,
     lobby: VarDictionary,
     view: VarDictionary,
@@ -197,9 +201,11 @@ impl TtClient {
         if self.link.is_none()
             && let Some(url) = j.url()
         {
-            let key = j.name();
+            let back = j.way_back(read_seats());
+            let token = read_tokens().remove(&j.name());
             let name = std::mem::take(&mut self.join_name);
-            if !self.open(url, name, key) {
+            self.generation += 1;
+            if !self.keep(Link::open_home(url, name, token, back)) {
                 self.close();
                 self.signals().disconnected().emit("internal", "Could not start networking.");
             }
@@ -269,8 +275,11 @@ impl TtClient {
             return self.end_join(&p);
         }
         match e {
-            Event::Connected { player, token, resumed } => {
-                remember_token(&self.token_key, &token);
+            Event::Connected { player, token, claimed, resumed } => {
+                if !claimed {
+                    remember_token(&self.token_key, &token);
+                }
+                self.token = token;
                 self.state = State::Online;
                 self.player = i64::from(player);
                 self.told = after_sign_in(self.told.take());
@@ -327,7 +336,7 @@ impl TtClient {
 
     fn message(&mut self, json: &Value, typed: Option<ServerMsg>) {
         let tag = json["t"].as_str().unwrap_or("");
-        if self.giving_up && !matches!(tag, "left" | "error" | "rooms" | "daily" | "weekly") {
+        if self.giving_up && !matches!(tag, "party" | "left" | "error" | "rooms" | "daily" | "weekly") {
             return; // the last words of a room nobody wants to see
         }
         match tag {
@@ -418,9 +427,18 @@ impl TtClient {
             "turn_timer" => self.signals().turn_timer().emit(&array(&json["waiting_for"]), int(&json["seconds"])),
             "left" => {
                 let asked = std::mem::take(&mut self.leaving) | std::mem::take(&mut self.giving_up);
+                if asked {
+                    change_seats(|s| s.remove(&self.party, &self.token));
+                }
                 self.forget_room();
                 self.signals().left().emit(&GString::from(if asked { "requested" } else { "closed" }));
             }
+            // The one who hosts has no need to find the way.
+            "party" if self.embedded.is_none() => {
+                self.party = json["party"].as_str().unwrap_or("").into();
+                change_seats(|s| s.add(&self.party, &self.token_key, &self.token));
+            }
+            "party" => {}
             "error" => self.signals().error().emit(&string(&json["code"]), &string(&json["message"])),
             other => godot_warn!("TtClient: ignoring unknown message {other:?}"),
         }
@@ -536,16 +554,21 @@ impl TtClient {
         self.latency = 0;
         self.told = None;
         self.player = 0;
+        self.token.clear();
+        self.party.clear();
         self.forget_room();
     }
 
     fn open(&mut self, url: String, name: String, token_key: String) -> bool {
         self.generation += 1;
         let token = read_tokens().remove(&token_key);
-        match Link::open(url, name, token) {
+        self.token_key = token_key;
+        self.keep(Link::open(url, name, token))
+    }
+    fn keep(&mut self, link: std::io::Result<Link>) -> bool {
+        match link {
             Ok(l) => {
                 self.link = Some(l);
-                self.token_key = token_key;
                 self.state = State::Connecting;
                 true
             }
@@ -629,6 +652,23 @@ fn remember_token(key: &str, token: &str) {
         let bytes = serde_json::to_vec(&t).unwrap_or_default();
         if let Err(e) = std::fs::create_dir_all(profile::data_dir()).and_then(|()| tt_server::write_atomic(&tokens_path(), &bytes)) {
             godot_warn!("could not save the session: {e}");
+        }
+    }
+}
+
+fn seats_path() -> PathBuf {
+    profile::data_dir().join("seats.json")
+}
+fn read_seats() -> Seats {
+    std::fs::read(seats_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+/// `f` says whether it has changed anything.
+fn change_seats(f: impl FnOnce(&mut Seats) -> bool) {
+    let mut seats = read_seats();
+    if f(&mut seats) {
+        let bytes = serde_json::to_vec(&seats).unwrap_or_default();
+        if let Err(e) = std::fs::create_dir_all(profile::data_dir()).and_then(|()| tt_server::write_atomic(&seats_path(), &bytes)) {
+            godot_warn!("could not save the seat: {e}");
         }
     }
 }
@@ -797,6 +837,7 @@ impl TtClient {
         let tokens = read_tokens();
         let mine = |r: &tt_server::RoomHeader| tokens.get(LOCAL).is_some_and(|t| r.seats_token(t));
         let Some(mut run) = tt_server::saved_runs(&local_dir()).into_iter().find(mine) else { return VarDictionary::new() };
+        run.party.clear();
         run.seats.iter_mut().for_each(|s| (s.token_hash, s.connected) = (String::new(), false));
         dict_of(&run)
     }
@@ -1062,6 +1103,15 @@ impl TtClient {
     fn leave_room(&mut self) {
         self.leaving = self.state == State::Online;
         self.send(ClientMsg::LeaveRoom);
+    }
+    /// Take somebody out of the party in a local game, whether they are here or not, for example to make room when a friend
+    /// does not come back. Their seat is gone for good, and with an open door they can join again as somebody new.
+    #[func]
+    fn remove_player(&mut self, player_id: i64) {
+        match uint(player_id) {
+            Some(player) => self.send(ClientMsg::RemovePlayer { player }),
+            None => self.fail("no_such_player", "There is nobody like that here."),
+        }
     }
     /// After a run is over: everyone back to the lobby.
     #[func]
