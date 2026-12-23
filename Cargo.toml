@@ -11,8 +11,8 @@ rust-version = "1.94"
 tt-core = { path = "crates/core" }
 tt-server = { path = "crates/server", default-features = false }
 # Online play with a code. By revision until there is a release with a tag.
-lilypad = { git = "https://github.com/PNRxA/lilypad", tag = "v0.1.2" }
-lilypad-server = { git = "https://github.com/PNRxA/lilypad", tag = "v0.1.2" }
+lilypad = { git = "https://github.com/PNRxA/lilypad", tag = "v0.1.3" }
+lilypad-server = { git = "https://github.com/PNRxA/lilypad", tag = "v0.1.3" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ron = "0.12"

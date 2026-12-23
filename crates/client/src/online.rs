@@ -80,12 +80,12 @@ pub struct Online {
 }
 
 impl Online {
+    /// Lilypad keeps this library in memory from here on, so never call it in the editor: it could not load a new build any more.
     pub fn lily(&mut self, setting: &str) -> Result<&Lilypad, Problem> {
         self.at(check(setting)?, &PROTOCOL_VERSION.to_string())
     }
     fn at(&mut self, server: ServerAddr, version: &str) -> Result<&Lilypad, Problem> {
         if self.lily.as_ref().is_none_or(|(at, _)| *at != server) {
-            stay_loaded();
             let lily = Lilypad::new(lilypad::Config { server: server.clone(), game: GAME.into(), version: version.into() })?;
             self.lily = Some((server, lily));
         }
@@ -97,33 +97,6 @@ impl Online {
         if let Some((_, lily)) = self.lily.take() {
             lily.shut_down(Duration::from_millis(500));
         }
-    }
-}
-
-/// Threads of Lilypad's can go on for some seconds after `shut_down`, while a Lilypad server does not answer. Godot throws this library
-/// out of memory at the end, and the code that they run with it. So from now on it stays until the program is gone.
-fn stay_loaded() {
-    #[cfg(unix)]
-    {
-        // SAFETY: the address is one in this library; `dladdr` fills in `info`, or says that it has not. What is opened is loaded already.
-        unsafe {
-            let mut info: libc::Dl_info = std::mem::zeroed();
-            if libc::dladdr(stay_loaded as fn() as *const libc::c_void, &mut info) != 0 && !info.dli_fname.is_null() {
-                libc::dlopen(info.dli_fname, libc::RTLD_NOW | libc::RTLD_NOLOAD | libc::RTLD_NODELETE);
-            }
-        }
-    }
-    #[cfg(windows)]
-    {
-        #[link(name = "kernel32")]
-        unsafe extern "system" {
-            fn GetModuleHandleExW(flags: u32, address: *const core::ffi::c_void, module: *mut *mut core::ffi::c_void) -> i32;
-        }
-        const PIN: u32 = 1;
-        const FROM_ADDRESS: u32 = 4;
-        let mut module = std::ptr::null_mut();
-        // SAFETY: the address is one in this library, and `module` is ours to write to. Doing it again does no harm.
-        unsafe { GetModuleHandleExW(PIN | FROM_ADDRESS, stay_loaded as fn() as *const core::ffi::c_void, &mut module) };
     }
 }
 
