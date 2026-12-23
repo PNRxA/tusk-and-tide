@@ -106,6 +106,7 @@ so Windows and macOS will ask before opening them.
 **Releasing:** set the version in `Cargo.toml` and `godot/project.godot` (`scripts/version.sh` checks that they agree), then either
 run the workflow "Release" on `main` with `publish` ticked, which makes the tag and the release once everything has been built and tested, or publish a
 release with a tag such as `v1.2.0` on GitHub yourself, and the same files are attached to it. Without `publish` it is a trial that publishes nothing.
+The download for macOS follows by itself when GitHub has had a Mac free for it. If that fails, the rest of the release stays, and "Re-run failed jobs" tries the Mac again.
 The downloads come with the address of our Lilypad server, for online play with a code: `ONLINE_SERVER` in `ci.yml`. To use another one,
 set the repository variable `LILYPAD_SERVER`. Your own builds have none unless `LILYPAD_SERVER` is set when compiling; set when starting the
 game, it goes before the player's setting and the built-in address.
