@@ -136,7 +136,7 @@ old seat with it. While the game is closed nobody comes in, not even a friend wh
 tries again. `is_local()` is false for guests. When it is over, `disconnected(code, reason)` comes with one of these, and `reason`
 is the sentence to show, not a text of your own; nothing is retried:
 
-`online_no_such_code`, `online_host_full`, `online_not_open` (closed to newcomers), `online_kicked` (offer no "Rejoin": the seat is gone), `online_host_gone` (also in the middle of a game), `online_version`, `online_wrong_game`, `online_timeout`,
+`online_no_such_code`, `online_host_full`, `online_not_open` (closed to newcomers), `online_kicked` (offer no "Rejoin": the seat is gone), `online_not_used` (nothing was connected for minutes), `online_host_gone` (also in the middle of a game), `online_version`, `online_wrong_game`, `online_timeout`,
 `online_wrong_party` (the host pretends to be another party, or somebody sits between us and the real one; the seat there is safe, but the code is a stranger's), `online_unreachable`, `online_not_trusted`, `online_server_full`, `online_too_many` (the Lilypad server), `online_failed`.
 
 **Another day.** The host continues the saved run with `start_local()` and `host_online()`; the code is a new one. A friend who joins with it gets the old seat

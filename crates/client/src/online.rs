@@ -58,6 +58,7 @@ impl From<Error> for Problem {
             Error::HostNotOpen => "online_not_open",
             Error::HostGone => "online_host_gone",
             Error::Kicked => "online_kicked",
+            Error::NotUsed => "online_not_used",
             Error::TimedOut => "online_timeout",
             Error::CodeIsPermanent => "online_code_permanent",
             Error::ServerTooOld => "online_server_too_old",
