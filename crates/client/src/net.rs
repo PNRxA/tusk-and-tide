@@ -1,5 +1,6 @@
 //! Background network link: one thread, one connection at a time, reconnecting with backoff.
 //! Knows nothing about Godot, so it is tested on its own.
+use crate::online::Return;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use std::{
@@ -13,6 +14,10 @@ use tokio_tungstenite::{
     tungstenite::{Bytes, Message, protocol::WebSocketConfig},
 };
 use tt_core::protocol::*;
+use tt_server::{
+    claim::{Claim, Side},
+    util,
+};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// The server pings every 15 s; silence this long means the line is dead.
@@ -27,6 +32,8 @@ pub enum Event {
     Connected {
         player: PlayerId,
         token: String,
+        /// The seat was found by the name of its party. Its token belongs in the list of seats and must not be sent to this server.
+        claimed: bool,
         resumed: bool,
     },
     /// Trying again in `delay`.
@@ -55,14 +62,18 @@ pub struct Link {
 
 impl Link {
     pub fn open(url: String, name: String, token: Option<String>) -> std::io::Result<Link> {
-        Self::open_with(url, name, token, tls_config())
+        Self::start(url, name, token, None, tls_config())
+    }
+    /// To a friend's game, joined with a code: if we have a seat in the party there we get it back.
+    pub fn open_home(url: String, name: String, token: Option<String>, back: Return) -> std::io::Result<Link> {
+        Self::start(url, name, token, Some(back), tls_config())
     }
 
-    pub fn open_with(url: String, name: String, token: Option<String>, tls: Arc<rustls::ClientConfig>) -> std::io::Result<Link> {
+    fn start(url: String, name: String, token: Option<String>, back: Option<Return>, tls: Arc<rustls::ClientConfig>) -> std::io::Result<Link> {
         let (tx, orders) = mpsc::unbounded_channel();
         let (events, rx) = std_mpsc::channel();
         std::thread::Builder::new().name("tt-net".into()).spawn(move || match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-            Ok(rt) => rt.block_on(Worker { url, name, token, tls, events, orders, ever_connected: false }.run()),
+            Ok(rt) => rt.block_on(Worker { url, name, token, back, tls, events, orders, ever_connected: false }.run()),
             Err(e) => drop(events.send(Event::Disconnected { code: "internal".into(), reason: e.to_string() })),
         })?;
         Ok(Link { tx, rx })
@@ -138,6 +149,7 @@ struct Worker {
     url: String,
     name: String,
     token: Option<String>,
+    back: Option<Return>,
     tls: Arc<rustls::ClientConfig>,
     events: std_mpsc::Sender<Event>,
     orders: mpsc::UnboundedReceiver<ClientMsg>,
@@ -175,6 +187,25 @@ impl Worker {
         }
     }
 
+    /// The seats that we may have in this party, with what the host has to answer to prove that it knows them.
+    fn claims(&self, party: Option<&str>, friends_nonce: &str, hosts_nonce: &str) -> Vec<(String, String)> {
+        let (Some(back), Some(party)) = (&self.back, party) else { return vec![] };
+        let claim = Claim { code: &back.code, party, friends_nonce, hosts_nonce };
+        back.seats.of(party).filter_map(|t| Some((claim.proof(Side::Host, &util::hash_token(t))?, t.to_string()))).collect()
+    }
+    /// Sign in, with proofs for our seats in this party. If we have none here, with the token for this code, if any.
+    fn answer(&self, party: Option<&str>, friends_nonce: &str, hosts_nonce: &str) -> ClientMsg {
+        let (version, name) = (PROTOCOL_VERSION, self.name.clone());
+        let proofs: Vec<String> = match (&self.back, party) {
+            (Some(back), Some(party)) => {
+                let claim = Claim { code: &back.code, party, friends_nonce, hosts_nonce };
+                back.seats.of(party).filter_map(|t| claim.proof(Side::Friend, &util::hash_token(t))).collect()
+            }
+            _ => vec![],
+        };
+        if proofs.is_empty() { ClientMsg::Hello { version, name, token: self.token.clone() } } else { ClientMsg::Claim { version, name, proofs } }
+    }
+
     /// Connect, say hello, and pump until the connection ends.
     async fn once(&mut self, attempt: &mut u32) -> End {
         let cfg = WebSocketConfig::default().max_message_size(Some(32 << 20)).max_frame_size(Some(32 << 20));
@@ -200,6 +231,13 @@ impl Worker {
         };
         let (mut sink, mut stream) = ws.split();
         let hello = ClientMsg::Hello { version: PROTOCOL_VERSION, name: self.name.clone(), token: self.token.clone() };
+        let nonce = util::new_id();
+        let hello = if self.back.is_some() { ClientMsg::Knock { nonce: nonce.clone() } } else { hello };
+        // The proofs that we expect in return for ours, with the token they are about.
+        let mut claims: Vec<(String, String)> = vec![];
+        let mut knocked = false;
+        // Whose seat we are in.
+        let mut me = String::new();
         if let Err(e) = sink.send(text(&hello)).await {
             return End::Lost(friendly(&e));
         }
@@ -230,10 +268,35 @@ impl Worker {
                             let Ok(json) = serde_json::from_str::<Value>(&t) else { continue };
                             let typed = serde_json::from_str::<ServerMsg>(&t).ok().map(Box::new);
                             let e = match typed.as_deref() {
+                                Some(ServerMsg::Door { party, nonce: theirs }) if self.back.is_some() && !knocked => {
+                                    knocked = true;
+                                    claims = self.claims(party.as_deref(), &nonce, theirs);
+                                    let answer = self.answer(party.as_deref(), &nonce, theirs);
+                                    if let Err(e) = sink.send(text(&answer)).await { return End::Lost(friendly(&e)) }
+                                    continue;
+                                }
+                                Some(ServerMsg::SeatProof { proof }) if !welcomed => {
+                                    me = claims.iter().find(|c| c.0 == *proof).map(|c| c.1.clone()).unwrap_or_default();
+                                    continue;
+                                }
+                                // Only somebody who knows our seat can have given it back to us.
+                                Some(ServerMsg::Welcome { token, .. }) if token.is_empty() && me.is_empty() => {
+                                    return End::Final { code: "online_wrong_party".into(), reason: "That game is not the one it says it is. Ask your friend for the code again.".into() };
+                                }
                                 Some(ServerMsg::Welcome { player, token, resumed, .. }) => {
                                     (welcomed, self.ever_connected, *attempt) = (true, true, 0);
-                                    self.token = Some(token.clone());
-                                    Event::Connected { player: *player, token: token.clone(), resumed: *resumed }
+                                    let claimed = token.is_empty();
+                                    if !claimed {
+                                        self.token = Some(token.clone());
+                                        me = token.clone();
+                                    }
+                                    Event::Connected { player: *player, token: me.clone(), claimed, resumed: *resumed }
+                                }
+                                Some(ServerMsg::Party { party }) => {
+                                    if let Some(b) = &mut self.back {
+                                        b.seats.add(party, &b.at, &me);
+                                    }
+                                    Event::Message { json, typed }
                                 }
                                 Some(ServerMsg::Error { code, message }) if matches!(code.as_str(), "version_mismatch" | "replaced" | "kicked" | "bad_hello") => {
                                     fatal = Some((code.clone(), message.clone()));
@@ -432,7 +495,7 @@ mod tests {
         wait(&stranger, |e| matches!(e, Event::Reconnecting { reason, .. } if reason.contains("certificate")));
         drop(stranger);
         // ...but fine once it is.
-        let link = Link::open_with(url, "Pip".into(), None, tls_with_roots(roots)).unwrap();
+        let link = Link::start(url, "Pip".into(), None, None, tls_with_roots(roots)).unwrap();
         wait(&link, |e| matches!(e, Event::Connected { .. }));
     }
 }

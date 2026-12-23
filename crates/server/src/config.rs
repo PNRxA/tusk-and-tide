@@ -74,6 +74,8 @@ pub struct Config {
     pub deserted_ttl: Duration,
     /// Close such a run at once instead.
     pub close_when_deserted: bool,
+    /// A game at home, with other players only as long as its owner lets them in. It has another address every time.
+    pub at_home: bool,
     /// Keep a finished run with nobody connected for this long.
     pub finished_ttl: Duration,
     /// Keep a disconnected player's place in a lobby for this long.
@@ -114,6 +116,7 @@ impl Default for Config {
             fresh_ttl: Duration::from_secs(3600),
             deserted_ttl: Duration::from_secs(86_400),
             close_when_deserted: false,
+            at_home: false,
             finished_ttl: Duration::from_secs(600),
             lobby_grace: Duration::from_secs(60),
             restart_grace: Duration::from_secs(45),
@@ -143,6 +146,7 @@ impl Config {
             fresh_ttl: ages,
             // Once the player at this computer has left, nobody can come back to the run.
             close_when_deserted: true,
+            at_home: true,
             restart_grace: Duration::from_secs(20),
             // Among one or two friends there is nothing to compare, and no server to trust.
             daily_board: false,

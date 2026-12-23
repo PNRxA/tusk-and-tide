@@ -253,6 +253,24 @@ impl Hub {
         Welcome { id, token, token_hash, room: None }
     }
 
+    /// The lasting name of this party.
+    pub fn party(&self, code: &str) -> Option<String> {
+        lock(&self.state).rooms.get(code).map(|r| lock(&r.meta).party.clone())
+    }
+
+    /// Give a seat in room `code` to this connection: the one for whose token hash the first of `proofs` holds. The rest is as with a token.
+    pub fn claim(&self, code: &str, proofs: &[String], holds: impl Fn(&str, &str) -> bool, out: &Out) -> Option<Welcome> {
+        let mut st = lock(&self.state);
+        let room = st.rooms.get(code).cloned()?;
+        let seated = || st.players.iter().filter(|(_, p)| p.room.as_deref() == Some(code));
+        let id = proofs.iter().find_map(|proof| seated().find(|(_, p)| holds(&p.token_hash, proof)).map(|(id, _)| *id))?;
+        let p = st.players.get_mut(&id)?;
+        if let Some(old) = p.out.replace(out.clone()) {
+            old.kick("replaced", "You connected from somewhere else.");
+        }
+        Some(Welcome { id, token: String::new(), token_hash: p.token_hash.clone(), room: Some(room) })
+    }
+
     pub fn sign_out(&self, id: PlayerId, conn: u64) -> Option<RoomHandle> {
         let mut st = lock(&self.state);
         let p = st.players.get_mut(&id)?;

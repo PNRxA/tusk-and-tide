@@ -24,13 +24,15 @@ pub(crate) struct Door {
     guests: Option<Who>,
     /// Guests of a game at somebody's home: the code of the room the host is in, "" for none.
     home: Option<Mutex<String>>,
+    /// The code that guests have typed to get here, "" while there is none.
+    code: Mutex<String>,
     /// Who is signed in through here: connection, address, player.
     inside: Mutex<Vec<(u64, IpAddr, PlayerId)>>,
 }
 
 impl Door {
     pub fn main() -> Door {
-        Door { guests: None, home: None, inside: Mutex::default() }
+        Door { guests: None, home: None, code: Mutex::default(), inside: Mutex::default() }
     }
     pub fn who(&self, from: SocketAddr) -> IpAddr {
         self.guests.as_ref().map_or(from.ip(), |who| who(from)).to_canonical()
@@ -53,6 +55,13 @@ impl Door {
     pub fn gone(&self, conn: u64) {
         lock(&self.inside).retain(|i| i.0 != conn);
     }
+    pub fn code(&self) -> String {
+        lock(&self.code).clone()
+    }
+    /// The main listener: LAN, and the player at this computer.
+    pub fn is_main(&self) -> bool {
+        self.guests.is_none()
+    }
     pub fn is_home(&self) -> bool {
         self.home.is_some()
     }
@@ -73,7 +82,7 @@ impl Doors {
         listener.set_nonblocking(true)?;
         let listener = tokio::net::TcpListener::from_std(listener)?;
         let addr = listener.local_addr()?;
-        let door = Arc::new(Door { guests: Some(who), home: home.then(Mutex::default), inside: Mutex::default() });
+        let door = Arc::new(Door { guests: Some(who), home: home.then(Mutex::default), code: Mutex::default(), inside: Mutex::default() });
         let (open, closed) = oneshot::channel::<()>();
         let (hub, way_in) = (self.0.clone(), door.clone());
         tokio::spawn(async move {
@@ -107,6 +116,14 @@ impl GuestDoor {
             && *room != code
         {
             *room = code.into();
+        }
+    }
+    /// The code that guests come with. Until it is set none of them can prove that a seat is theirs, so set it before
+    /// anybody can know the code.
+    pub fn known_as(&self, code: &str) {
+        let mut own = lock(&self.door.code);
+        if *own != code {
+            *own = code.into();
         }
     }
     /// The player whom the guest with this address (as `who` said it) is, if they have a seat in the room `code`.

@@ -3899,7 +3899,7 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
 name = "tt-client"
-version = "0.1.0"
+version = "1.2.0"
 dependencies = [
  "futures-util",
  "godot",
@@ -3924,7 +3924,7 @@ dependencies = [
 
 [[package]]
 name = "tt-core"
-version = "0.1.0"
+version = "1.2.0"
 dependencies = [
  "rand 0.9.5",
  "rand_chacha",
@@ -3935,7 +3935,7 @@ dependencies = [
 
 [[package]]
 name = "tt-server"
-version = "0.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3945,6 +3945,7 @@ dependencies = [
  "lilypad",
  "lilypad-server",
  "rand 0.9.5",
+ "ring",
  "serde",
  "serde_json",
  "sha2 0.10.9",

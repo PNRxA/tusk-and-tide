@@ -49,6 +49,9 @@ pub struct Departed {
 pub struct RoomHeader {
     pub format: u32,
     pub code: String,
+    /// The lasting name of this party, see `claim`. Older saves have none and get one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub party: String,
     pub host: PlayerId,
     pub public: bool,
     /// `mode` is Daily. All that older saves say about the mode.

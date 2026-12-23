@@ -121,9 +121,17 @@ tries again. `is_local()` is false for guests. When it is over, `disconnected(co
 is the sentence to show, not a text of your own; nothing is retried:
 
 `online_no_such_code`, `online_host_full`, `online_host_gone` (also in the middle of a game), `online_version`, `online_wrong_game`, `online_timeout`,
-`online_unreachable`, `online_not_trusted`, `online_server_full`, `online_too_many` (the Lilypad server), `online_failed`.
+`online_wrong_party` (the host pretends to be somebody else), `online_unreachable`, `online_not_trusted`, `online_server_full`, `online_too_many` (the Lilypad server), `online_failed`.
 
-A seat is kept under the code. When the host closes the game and continues the saved run another day, the code is another one and the friend comes as a new player.
+**Another day.** The host continues the saved run with `start_local()` and `host_online()`; the code is a new one. A friend who joins with it gets the old seat
+back by itself: `connected(_, true)`, then the run, with the same hero. There is nothing to do or to ask. This also works for friends who
+first came over the LAN, but not the other way round: by address, a seat is only found at the same address. A friend with no seat there (given up with
+`leave_room()`, or from a save older than this) joins as a new player.
+
+**A full party.** Seats of absent friends stay theirs, so four seats can be taken with somebody missing (`error("room_full", ...)` for whoever comes). The host makes
+room with `remove_player(player_id)`: offer it for `players` with `connected == false`, and for those present, too. It works in the lobby and during a run, only for the player
+on whose computer the game runs (else `not_host`). The seat is gone for good. Whoever is there hears `error("removed", sentence)` and `left("closed")`, and could join again as somebody
+new while there is a free seat and they have the code.
 
 ## `TtClient` signals
 
@@ -160,7 +168,7 @@ Useful error codes: `offline`, `local_server`, `bad_address`, `no_such_room`, `r
 State: `state()` ("offline", "connecting", "online", "reconnecting"), `is_online()`, `is_local()`, `is_lan()`, `lan_address()`, `lan_info()`, `latency_ms()`, `player_id()`, `room_code()`, `view()`, `lobby()`.
 
 Lobby: `create_room(class, extinction := 0, seed := "", public := false, daily := false)`, `join_room`, `quick_play`, `list_rooms`, `leave_room`, `return_to_lobby`,
-`create_room_with(class, options)`, `set_class(class)`, `set_ready(bool)`, and for the host `set_extinction(level)`, `set_rules(modifiers, endless := false, seed := "")` (Custom only), `set_public(bool)` (also during a run). The run starts when every connected player is ready.
+`create_room_with(class, options)`, `set_class(class)`, `set_ready(bool)`, and for the host `set_extinction(level)`, `set_rules(modifiers, endless := false, seed := "")` (Custom only), `set_public(bool)` (also during a run). `remove_player(player_id)`: see [Online with a code](#online-with-a-code). The run starts when every connected player is ready.
 Whenever the host changes Extinction or the rules, everybody has to ready up again, the host too; so also in a Daily or Weekly lobby when the day or week turns. `quick_play` never leads into a Custom room.
 
 What you bring (Bond, loadout, story, keepsake, colours) is sent along with every class by itself. In a lobby the client also tells the server when
