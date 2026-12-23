@@ -22,6 +22,7 @@ class Pose:
         self.mood = ""                              # pictures only: "soft" (tender eyes), "laugh"
         self.bare = False                           # pictures only: without hat, helm or armour
         self.empty = False                          # pictures only: nothing in the hands (the gang)
+        self.hold = None                            # pictures only: fn(canvas) in the hand of Pip or Kite instead of their own
         self.nod = 0.0                              # pictures only: degrees the head is bowed (Rexa)
         self.extra = None                           # pictures only: fn(canvas), drawn last in the figure's own coordinates
         k = i if anim == "idle" else 0

@@ -99,8 +99,9 @@ def hyrax(c, p):
     else:
         hx, hy, rot = mix(p, (0, 49, -8), (6, 51, -56), (-5, 50, -84), (0, 38, -4))
     hy += p.b * .5
-    with c.at(dx=hx, dy=hy, rot=rot):
-        (spyglass if p.alt else fork)(c)
+    if p.hold or not p.empty:
+        with c.at(dx=hx, dy=hy, rot=rot):
+            (p.hold or (spyglass if p.alt else fork))(c)
     c.part(limb([(20, 48, 4.4), ((20 + hx) / 2 + 1, (48 + hy) / 2 + 2.5, 3.8), (hx + 2, hy + .3, 3.4)]), SL, lo=2, amb=0)
     c.part(ell(hx, hy, 3.3, 3.2), R, lo=2, amb=.04, line="sel" if p.alt else None, shadow=0)
     body = c.part(blob([(15, 48), (24, 38), (40, 38), (50, 47), (51, 57), (44, 62.6), (22, 62.8), (14, 57)]), R, tdir=(1, 2), **F)
@@ -114,7 +115,7 @@ def hyrax(c, p):
         star(c, 35, 57)
     else:
         c.line([(20, 46), (30, 50), (41, 53)], "red", 2, smooth=True, w=2)
-    with c.at(dy=p.b * .5, rot=-3 * p.hit + 3 * p.wind + 5 * p.hurt + 5 * p.cast, cx=30, cy=42):
+    with c.at(dy=p.b * .5, rot=-3 * p.hit + 3 * p.wind + 5 * p.hurt + 5 * p.cast - p.nod, cx=30, cy=42):
         # ears: small, round, set low; a shaggy ruff behind
         c.part(ell(9, 22, 3.2, 3.6), R, amb=-.1)
         c.part(blob([(34, 11), (41, 9, 1), (43, 14), (50, 14, 1), (50, 21), (55, 25, 1), (52, 30), (56, 36, 1), (50, 39), (52, 45, 1), (40, 46), (34, 30)]), R, lo=2, amb=-.05, tex=fur(.25, 1, 2))
@@ -247,8 +248,9 @@ def ptero(c, p):
     # weapon and far arm
     hx, hy, rot = mix(p, (-1, 48, -8), (7, 50, -52), (-8, 49, -80), (3, 34, 6))
     hy += p.b * .5
-    with c.at(dx=hx, dy=hy, rot=rot):
-        (pen if p.alt else spoon)(c)
+    if p.hold or not p.empty:
+        with c.at(dx=hx, dy=hy, rot=rot):
+            (p.hold or (pen if p.alt else spoon))(c)
     c.part(limb([(20, 48, 3.6), ((20 + hx) / 2 + 1, (48 + hy) / 2 + 3.5 * (1 - p.hit), 3), (hx, hy, 2.9)]), R, amb=-.02)
     body = c.part(blob([(17, 47), (25, 40), (38, 40), (45, 48), (44, 57), (36, 61.5), (24, 61), (17, 55)]), R, lo=2, amb=.1)
     c.mark(blob([(8, 42), (24, 42), (31, 50), (30, 60), (24, 66), (8, 66)]), "bone", within=body)
@@ -277,7 +279,7 @@ def ptero(c, p):
     # scarf tail
     s = 3 * p.hit + p.cast * 2 - p.hurt * 2
     c.part(blob([(36, 40), (46, 39 - s + w * .5), (54, 35 - s - w * .5), (62, 37 - 2 * s - w, 1), (59, 40 - s - w), (61, 44 - s - w, 1), (53, 42 - s), (45, 44 + w * .5), (36, 47)]), SC, con=1.1)
-    with c.at(dy=p.b * .5, rot=-3 * p.hit + 4 * p.wind + 6 * p.hurt + 4 * p.cast, cx=30, cy=42):
+    with c.at(dy=p.b * .5, rot=-3 * p.hit + 4 * p.wind + 6 * p.hurt + 4 * p.cast - p.nod, cx=30, cy=42):
         # crest: a sail that enters rooms first
         with c.at(rot=p.s * 1.6 + p.hit * 4, cx=42, cy=22):
             cr = c.part(blob([(26, 14), (40, 6), (53, 1), (62, -2), (70, -8, 1), (72, 1), (67, 13), (58, 24), (48, 33), (36, 34)]), R, lo=2, amb=.02)
