@@ -575,6 +575,33 @@ func test_online_real() -> void:
 	check(top()._note.text == SENTENCES.online_not_open, "closed: " + top()._note.text)
 	friend.stop_hosting_online()
 	await wait(0.2)
+	# The seat goes while we are away; the code is still good.
+	friend.host_online()
+	await until(func() -> bool: return friend.online_host().get("status") == "online", "a code")
+	Ui.open(CodeDialog.new().with(friend.online_host().code, true))
+	await until(at("lobby"), "the lobby")
+	await until(func() -> bool: return friend.lobby().get("players", []).size() == 2, "a seat")
+	await wait(0.5)
+	var me := Client.player_id()
+	await title()
+	await until(func() -> bool: return friend.lobby().players.any(func(p: Dictionary) -> bool: return int(p.id) == me and not p.connected), "me being away")
+	friend.remove_player(me)
+	await until(func() -> bool: return friend.lobby().players.size() == 1, "no seat")
+	await press("Rejoin " + str(friend.online_host().code))
+	await until(func() -> bool: return top() is ConfirmDialog, "an answer")
+	await wait(0.3)
+	check("still open" in _all_text(top()) and not "closed" in toasts(), "the truth: " + _all_text(top()))
+	await shoot("online_real_no_seat")
+	await press("Join")
+	await wait(0.3)
+	check(top() is CodeDialog and top()._code.text == friend.online_host().code, "with the same code")
+	await press("Join")
+	await until(at("lobby"), "the lobby, as somebody new")
+	await title()
+	friend.stop_hosting_online()
+	await wait(0.3)
+	Ui.open(CodeDialog.new())
+	await wait(0.2)
 	# The host leaves for good.
 	friend.host_online()
 	await until(func() -> bool: return friend.online_host().get("status") == "online", "a third code")
@@ -681,6 +708,237 @@ func test_online_old_server() -> void:
 	Client.stop_hosting_online()
 	await clean()
 	TtClient.forget_local_save()
+	_done = true
+
+# ------------------------------------------------------------------ what a review found
+
+## A lobby of our own on this computer, for real, with made-up news about being online.
+func own_room(lan := false) -> Node:
+	TtClient.forget_local_save()
+	await title()
+	Client.start_local(lan)
+	Client.create_room("Dino")
+	await until(func() -> bool: return not Game.lobby.is_empty(), "a room")
+	Router.go("lobby", {"mode": "host", "lan": lan, "online": not lan}, true)
+	await until(at("lobby"), "the lobby")
+	await wait(0.3)
+	return scene()
+
+## While we are on the way back to a seat nothing else can be started, and the answer to something else is not ours.
+func test_online_rejoin_waits() -> void:
+	Online.fake = {"problem": ""}
+	var seat := {"url": "ws://127.0.0.1:9", "code": "FERNY", "class": "Seal", "act": 2, "floor": 21}
+	var mute := TCPServer.new()	# takes the call and never says a word
+	mute.listen(0, "127.0.0.1")
+	seat.url = "ws://127.0.0.1:%d" % mute.get_local_port()
+	TtProfile.set_setting("seat", seat)
+	await title()
+	await press("Rejoin FERNY")
+	await wait(0.9)
+	check(top() is WaitDialog and "Back to FERNY" in labels(top()) and not Net._bar.visible, "one notice, in the way of the menu")
+	inside(top(), "the notice")
+	await shoot("online_rejoining")
+	await press("Cancel")
+	await wait(0.3)
+	check(top() == null and Client.state() == "offline" and not Net.seat().is_empty() and _enabled(scene(), "Rejoin FERNY"), "cancelled, the seat stays")
+	# However another game gets started, it lives.
+	await press("Rejoin FERNY")
+	await wait(0.3)
+	Client.start_local()
+	Client.create_room("Dino")
+	await until(func() -> bool: return not Game.lobby.is_empty(), "a room of our own")
+	await wait(0.5)
+	check(Client.is_online() and Client.is_local() and Net.seat().get("code") == "FERNY" and not "closed" in toasts() and not top() is WaitDialog, "left in peace: " + toasts())
+	mute.stop()
+	TtProfile.set_setting("seat", {})
+	await clean()
+	TtClient.forget_local_save()
+	_done = true
+
+## A seat on the game server has nothing to do with a game on this computer.
+func test_online_host_with_seat() -> void:
+	Online.fake = {"problem": "", "host": hosting("online")}
+	TtProfile.set_setting("seat", {"url": Net.server(), "code": "FERNY", "class": "Seal", "act": 2, "floor": 21})
+	await title()
+	Net.visit("lobby", {"mode": "host", "online": true})
+	await wait(0.2)
+	check(not Ui.has_popup(), "no question")
+	await until(func() -> bool: return Router.current == "lobby" and not Game.lobby.is_empty(), "the room")
+	check(Client.is_local() and Net.seat().get("code") == "FERNY", "and the seat is kept")
+	TtProfile.set_setting("seat", {})
+	await clean()
+	TtClient.forget_local_save()
+	_done = true
+
+## The host is the first to leave after a run. The others go on reading.
+func test_online_results_stay() -> void:
+	Online.fake = {"problem": "", "join": {"status": "connected", "code": CODE, "route": "direct", "ping": 23}}
+	Net.code = CODE
+	await show(Shot.fixture("r_over").view.duplicate(true))
+	await wait(0.5)
+	check(Game.at_results(), "the last screen")
+	Online.fake.join = {}
+	Client.disconnected.emit("online_host_gone", SENTENCES.online_host_gone)
+	await wait(1.0)
+	check(Router.current == "run" and not Ui.has_popup() and not Game.view.is_empty(), "still there")
+	check(SENTENCES.online_host_gone in toasts() and not _enabled(scene(), "Climb Again") and _enabled(scene(), "Back to Title"), "told, and nobody to climb with: " + toasts())
+	await shoot("online_results")
+	# With the party in the lobby again it is an end like any other.
+	Router.current = "lobby"
+	check(not Game.at_results(), "only on that screen")
+	Router.current = "run"
+	await clean()
+	_done = true
+
+## The menu of a run never shows a code that is not the one.
+func test_online_menu_fresh() -> void:
+	TtClient.forget_local_save()
+	await title()
+	Client.play_solo("Dino", 0, "REGRESS")
+	await until(at("run"), "the run")
+	await wait(1.0)
+	Online.fake = {"problem": "", "host": {}}
+	await key(KEY_ESCAPE)
+	await wait(0.2)
+	await news(hosting("online"))
+	check(Ui.modals.size() == 1 and CODE in labels(top()) and not "Open to Friends" in _buttons(), "online in the meantime")
+	await press("Friends Online")
+	await wait(0.2)
+	check(Ui.modals.size() == 1 and top() is OnlineDialog, "nothing old behind the dialog")
+	await press("Done")
+	await wait(0.2)
+	await key(KEY_ESCAPE)
+	await wait(0.2)
+	await news(hosting("online", 0, "NEW1-CODE"))
+	check("NEW1-CODE" in labels(top()) and not CODE in labels(top()), "another code")
+	await news({})
+	check(not "NEW1-CODE" in labels(top()) and "Open to Friends" in _buttons(), "and none")
+	# Given up is not online.
+	await news(hosting("failed", 0, "", SENTENCES.online_failed))
+	check("Open to Friends" in _buttons(), "the network is left")
+	Ui.close_all()
+	check(not scene()._bar._code.visible, "no code at the top that leads nowhere")
+	await clean()
+	TtClient.forget_local_save()
+	_done = true
+
+## Without online or network play a room code leads nowhere; with the network it is there whatever became of going online.
+func test_online_room_code() -> void:
+	Online.fake = {"problem": "", "host": hosting("online")}
+	var s := await own_room()
+	var code := str(Client.room_code())
+	await news({})
+	check(not code in labels(s) and not "Room code" in labels(s), "no code after hosting: " + labels(s._head))
+	var b: Button = s.find_child("HostOnline", true, false)
+	check(b != null and b.is_visible_in_tree(), "but a way back")
+	inside(s, "after hosting")
+	await shoot("online_lobby_stopped")
+	s = await own_room(true)
+	code = str(Client.room_code())
+	check("Room code" in labels(s) and code in labels(s), "on the network: " + labels(s._head))
+	await news(hosting("failed", 0, "", SENTENCES.online_not_trusted))
+	check(top() is OnlineDialog, "the reason")
+	Ui.close_all()
+	await wait(0.2)
+	check("Address" in labels(s) and code in labels(s) and not "Not online" in labels(s), "address and code stay: " + labels(s._head))
+	await shoot("online_lobby_lan_failed")
+	# Whoever is here by the same network needs no code, so a new one keeps nobody out.
+	Online.fake.host = hosting("online", 1)
+	Online.fake.host.guests[0].player = 105
+	check(PartyDialog._has_code({"id": 105, "connected": true}) and PartyDialog._has_code({"guest": "g0"}) and PartyDialog._has_code({"id": 7, "connected": false}) and not PartyDialog._has_code({"id": 8, "connected": true}), "keep out whom")
+	await clean()
+	TtClient.forget_local_save()
+	_done = true
+
+## A server's code with a seat kept there: the room comes back at once, and it is still a server.
+func test_online_seat_on_server() -> void:
+	Online.fake = {"problem": ""}
+	TtProfile.set_setting("seat", {"url": "", "code": "FERNY", "class": "Dino", "act": 0, "floor": 0, "rooms": true})
+	await title()
+	Net.dedicated = false
+	var d: CodeDialog = Ui.open(CodeDialog.new())
+	await wait(0.2)
+	# What _join does once the call has gone out; there is no address in here.
+	check(d._on_server(), "known as a server")
+	TtProfile.set_setting("seat", {"url": "", "code": "FERNY", "class": "Dino", "act": 0, "floor": 0, "rooms": false})
+	check(not d._on_server(), "a friend is none")
+	TtProfile.set_setting("seat", {})
+	await clean()
+	_done = true
+
+## The end can come while the screen changes. It is told all the same, and no Cancel gets in between.
+func test_online_end_in_between() -> void:
+	Online.fake = {}
+	for how in ["joined", "elsewhere"]:
+		await title()
+		Net.code = CODE
+		if how == "joined":
+			Online.fake = {"problem": ""}
+			var d: CodeDialog = Ui.open(CodeDialog.new().with(CODE))
+			await wait(0.2)
+			d._turn("connecting")
+			var l: Dictionary = Shot.fixture("r_lobby").view.duplicate(true)
+			Game._on_lobby(l)
+			check(Router.busy and not Net.joining, "on the way in")
+			d.cancel()
+			check(d._state == "done", "too late to cancel")
+		else:
+			Router.go("compendium")
+		await get_tree().process_frame
+		Client.disconnected.emit("online_host_gone", SENTENCES.online_host_gone)
+		await until(func() -> bool: return at("title").call() and Ui.has_popup(), "word of it")
+		await wait(0.8)
+		check(Router.current == "title" and top() is ConfirmDialog and SENTENCES.online_host_gone in _all_text(top()), "it stays on screen: " + how)
+		Ui.close_all()
+	await clean()
+	_done = true
+
+## Everything in the hosting dialog is in reach without a mouse, and stays so while news come in.
+func test_online_dialog_focus() -> void:
+	Online.fake = {"problem": "", "host": hosting("failed", 0, "", SENTENCES.online_not_trusted)}
+	await title()
+	for h: Dictionary in [hosting("failed", 0, "", SENTENCES.online_not_trusted), hosting("starting", 0, ""), hosting("online")]:
+		Online.fake.host = h
+		var d: OnlineDialog = Ui.open(OnlineDialog.new())
+		await wait(0.2)
+		await pad(JOY_BUTTON_DPAD_DOWN)
+		var f := get_viewport().gui_get_focus_owner()
+		check(f == (d._again if h.status == "failed" else d._stop if h.status == "starting" else d._copy), "%s: %s" % [h.status, f])
+		Ui.close_all()
+		await wait(0.1)
+	# A row that has not changed is left alone.
+	Game.lobby = {"players": [{"id": 105, "name": "Bo", "class": "Seal", "connected": true}]}
+	var two := hosting("online", 1)
+	two.guests[0].player = 105
+	Online.fake.host = two
+	var o: OnlineDialog = Ui.open(OnlineDialog.new())
+	await wait(0.2)
+	var b := button(o._list, "Remove")
+	b.grab_focus()
+	two = two.duplicate(true)
+	two.open = false
+	await news(two)
+	check(is_instance_valid(b) and b.has_focus(), "the focus stays")
+	Ui.close_all()
+	Game.lobby = {}
+	# The button that opens a dialog cannot be pressed again behind it, and has the focus back afterwards.
+	Online.fake.host = hosting("online")
+	var m := Modal.new()
+	var opens := Online.host_button("Friends Online")
+	m.body.add_child(opens)
+	Ui.open(m)
+	await wait(0.2)
+	opens.grab_focus()
+	await pad(JOY_BUTTON_A)
+	await wait(0.2)
+	check(top() is OnlineDialog and Ui.modals.size() == 2 and not opens.has_focus(), "opened")
+	await pad(JOY_BUTTON_A)
+	await wait(0.2)
+	check(Ui.modals.size() == 2, "once")
+	await pad(JOY_BUTTON_B)
+	await wait(0.2)
+	check(Ui.modals.size() == 1 and opens.has_focus(), "and back")
+	await clean()
 	_done = true
 
 func test_online_seat() -> void:

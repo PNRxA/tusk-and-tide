@@ -52,10 +52,14 @@ func _on_lobby(l: Dictionary) -> void:
 	lobby = l
 	lobby_changed.emit(l)
 
+## On the last screen of a run, which stays whatever becomes of the room and the connection.
+func at_results() -> bool:
+	return Router.current == "run" and view.get("room", {}).get("t", "") == "over"
+
 ## The room is gone, or no longer ours. Only leaving on purpose needs no words.
 func _on_left(reason: String) -> void:
-	if view.get("room", {}).get("t", "") == "over":
-		return	# the results stay until the player moves on
+	if at_results():
+		return
 	view = {}
 	lobby = {}
 	if reason == "requested" or not Router.current in ["run", "lobby"]:
@@ -80,6 +84,10 @@ func _on_error(code: String, message: String) -> void:
 func _on_disconnected(code: String, reason: String) -> void:
 	if Net.quiet or Net.joining:
 		return	# the screen that asked stays and says so
+	if at_results():
+		lobby = {}
+		Ui.toast(reason if reason != "" else "Disconnected.")
+		return
 	view = {}
 	lobby = {}
 	if not code.begins_with("online_"):	# Net asks whether to try again

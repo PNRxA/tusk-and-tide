@@ -154,7 +154,7 @@ var _leave_seat := false
 
 ## Open the "lobby" or "browser" screen for playing online. Whoever still has a seat on that server decides first what becomes of it.
 func visit(screen: String, with := {}) -> void:
-	if with.get("lan", false) or await settle_seat(str(with.get("address", ""))):
+	if with.get("lan", false) or with.get("online", false) or await settle_seat(str(with.get("address", ""))):
 		Router.go(screen, with)
 
 ## Before signing in at `address`: ask what becomes of a seat we hold there. False when the player goes back to it, or stays here.
@@ -197,11 +197,20 @@ func rejoin() -> bool:
 	if s.is_empty() or _rejoining or not Client.connect_to(s.url):
 		return false
 	_rejoining = true
+	var there := str(Client.server_url())
+	var wait := WaitDialog.new()
+	wait.build(name_of(s))
+	Ui.open(wait)
 	dedicated = s.get("rooms", false)
 	if str(s.url).begins_with(LILYPAD):
 		code = str(s.url).trim_prefix(LILYPAD)
 	var got: Variant = await signed_in()
 	_rejoining = false
+	if got is bool and not got and str(Client.server_url()) != there:
+		# Not our answer: something else was started in the meantime.
+		if is_instance_valid(wait):
+			wait.close(null)
+		return false
 	if got is bool and got:
 		# A run opens by itself, a lobby does not.
 		var until := Time.get_ticks_msec() + 3000
@@ -209,13 +218,25 @@ func rejoin() -> bool:
 			await get_tree().process_frame
 		if not Game.lobby.is_empty() and Router.current != "lobby":
 			Router.go("lobby", {"mode": "host"})
+		elif Game.lobby.is_empty() and Game.view.is_empty() and is_instance_valid(wait):
+			wait.close(null)
 		return true
+	if is_instance_valid(wait):
+		wait.close(null)
 	if got is bool:
 		# The server answered, and does not know us any more.
 		TtProfile.set_setting("seat", {})
 		Client.disconnect_from_server()
-		Ui.toast("Room %s is closed." % name_of(s))
+		if str(s.url).begins_with(LILYPAD) and not s.get("rooms", false):
+			_join_anew(name_of(s))
+		else:
+			Ui.toast("Room %s is closed." % name_of(s))
 	return false
+
+## The friend's game is there, only our seat is not. They may have wanted it so, hence the question.
+func _join_anew(with_code: String) -> void:
+	if await Ui.confirm("Your seat is gone", "The game is still open. You can join it as somebody new.", "Join", "All right") and Router.current == "title":
+		Ui.open(CodeDialog.new().with(with_code))
 
 var _rejoining := false
 
@@ -261,7 +282,7 @@ func _process(delta: float) -> void:
 		_since = 0.0
 	_since += delta
 	# Quick connections need no notice.
-	var show_it := (s == "connecting" and _since > 0.6 and not joining) or s == "reconnecting"
+	var show_it := (s == "connecting" and _since > 0.6 and not joining and not _rejoining) or s == "reconnecting"
 	if show_it != _bar.visible:
 		_bar.visible = show_it
 	if not show_it:
@@ -275,13 +296,14 @@ func _process(delta: float) -> void:
 	_bar_spin.modulate.a = 0.55 + 0.45 * sin(_since * 6.0)
 
 func _on_disconnected(why: String, reason: String) -> void:
-	if quiet or joining:
+	if quiet or joining or Game.at_results():
 		return
 	if why in ["online_no_such_code", "online_kicked"]:
 		_forget_code()
 	var f: Array = FRIENDLY.get(why, ["Disconnected", TtClient.escape_bbcode(reason)])
-	if Router.busy:
-		await Router.changed
+	# Also through a change that waits for this one, which would sweep the words away.
+	while Router.busy:
+		await get_tree().process_frame
 	if why.begins_with("online_") and code != "" and not why in ["online_version", "online_wrong_game", "online_wrong_party", "online_kicked"]:
 		if await Ui.confirm(f[0], f[1], "Try again", "All right") and Router.current == "title":
 			Ui.open(CodeDialog.new().with(code, true))
@@ -351,8 +373,9 @@ func _first_focus(n: Node) -> Control:
 	if n is Control:
 		if not n.visible:
 			return null
-		if n.has_meta("first_focus") and is_instance_valid(n.get_meta("first_focus")):
-			return n.get_meta("first_focus")
+		var first: Variant = n.get_meta("first_focus") if n.has_meta("first_focus") else null
+		if is_instance_valid(first) and first.is_visible_in_tree() and not (first is BaseButton and first.disabled):
+			return first
 		if n is BaseButton and n.focus_mode == Control.FOCUS_ALL and not n.disabled:
 			return n
 	for c in n.get_children():

@@ -90,10 +90,15 @@ static func _row(p: Dictionary, g: Dictionary) -> Control:
 static func may() -> bool:
 	return Client.is_local() or Online.is_hosting()
 
+## Whether another code would keep them out: not those who are here by the same network.
+static func _has_code(p: Dictionary) -> bool:
+	return Online.on_air() and (not p.has("id") or not p.get("connected", true) \
+		or Online.host().get("guests", []).any(func(g: Dictionary) -> bool: return int(g.get("player", 0)) == int(p.id)))
+
 static func remove(p: Dictionary) -> void:
 	var id := int(p.get("id", 0))
 	var m := RemoveDialog.new()
-	m.build(str(p.get("name", "")), Online.is_hosting())
+	m.build(str(p.get("name", "")), _has_code(p))
 	Ui.open(m)
 	var how: Variant = await m.closed
 	if how == null:

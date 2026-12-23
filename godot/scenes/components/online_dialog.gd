@@ -66,7 +66,6 @@ func _init() -> void:
 	ok.theme_type_variation = "Primary"
 	foot.add_child(ok)
 	body.add_child(foot)
-	set_meta("first_focus", _copy)
 
 func _text(color: Color) -> Label:
 	var l := MenuKit.para("", 320, "text", color)
@@ -113,8 +112,14 @@ func _draw_all() -> void:
 	_open.set_pressed_no_signal(h.get("open", true))
 	_said.text = _words(h)
 	_list.visible = _hosts()
-	_key = PartyDialog.key_of(h.get("guests", []))
-	PartyDialog.fill(_list, h.get("guests", []) if _hosts() else [])
+	var guests: Array = h.get("guests", []) if _hosts() else []
+	var key := PartyDialog.key_of(guests)
+	if key != _key:
+		_key = key
+		PartyDialog.fill(_list, guests)
+	else:
+		PartyDialog.refresh(_list, guests)
+	set_meta("first_focus", _copy if _copy.visible else _again if _again.visible else _stop)
 	frame.reset_size()
 
 func _words(h: Dictionary) -> String:

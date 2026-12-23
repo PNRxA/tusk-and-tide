@@ -125,8 +125,8 @@ func _show_code(_info := {}) -> void:
 		return
 	var code := Online.code() if Online.by_code() else ""
 	_code.text = code if code != "" else str(_view.code)
-	_code.add_theme_color_override("font_color", Pal.BLUE_LIGHT if str(Online.host().get("status", "online")) == "online" else Pal.DIM)
-	_code.visible = code != "" if Online.by_code() else _view.players.size() > 1 or not Game.client.is_local() or Game.client.is_lan()
+	_code.add_theme_color_override("font_color", Pal.BLUE_LIGHT if not Online.by_code() or str(Online.host().get("status", "online")) == "online" else Pal.DIM)
+	_code.visible = code != "" if Online.by_code() else not Game.client.is_local() or Game.client.is_lan()
 
 func _code_help() -> Array:
 	var friend := Online.guest()

@@ -100,6 +100,7 @@ func _init() -> void:
 func _ready() -> void:
 	super()
 	Game.lobby_changed.connect(_on_lobby)
+	Game.updated.connect(func(_e: Array, _v: Dictionary) -> void: _arrive())
 	Client.disconnected.connect(_on_end)
 	Client.error.connect(_on_error)
 	Client.online_rooms.connect(_on_rooms)
@@ -172,6 +173,12 @@ func _join() -> void:
 	if not Online.fake.has("problem") and Client.join_online(_code.text, _class):
 		Net.code = str(Online.guest().get("code", _code.text))
 		_code.text = Net.code
+		Net.dedicated = _on_server()
+
+## A kept seat on a server opens at once, without a list of rooms before it.
+func _on_server() -> bool:
+	var s := Net.seat()
+	return s.get("rooms", false) and str(s.get("url", "")) == str(Client.server_url())
 
 ## No room, or none any more. The sentence is the server's or Lilypad's own.
 func _failed(why: String) -> void:
@@ -181,7 +188,7 @@ func _failed(why: String) -> void:
 	_code.grab_focus.call_deferred()
 
 func _on_end(_code_: String, reason: String) -> void:
-	if _state != "typing":
+	if not _state in ["typing", "done"]:
 		_failed(reason)
 
 func _on_error(_code_: String, message: String) -> void:
@@ -194,11 +201,20 @@ func _on_error(_code_: String, message: String) -> void:
 		_failed(message)
 
 func _on_lobby(_l: Dictionary) -> void:
-	if _state != "typing" and Router.current != "lobby":
-		_state = "typing"
+	if _arrive() and Router.current != "lobby":
 		Router.go("lobby", {"mode": "join"})
 
+## We are in, and the screen changes. What happens from here on is for the next one to say.
+func _arrive() -> bool:
+	if _state in ["typing", "done"]:
+		return false
+	_state = "done"
+	Net.joining = false
+	return true
+
 func cancel() -> void:
+	if _state == "done":
+		return
 	if _state == "typing":
 		super()
 		return

@@ -315,8 +315,8 @@ func show_menu() -> void:
 		m.body.add_child(Ui.button("Rules of This Climb", _bar.show_rules))
 	if solo or (not Online.guest().is_empty() and not Net.dedicated):
 		var h := Online.host()
-		m.body.add_child(_online_line(h) if solo and not h.is_empty() else Online.host_button("Friends Online") if solo else _online_line(Online.guest()))
-	if solo and not Game.client.is_lan() and not Online.is_hosting():
+		m.body.add_child(_online_line(h, m) if solo and Online.on_air() else Online.host_button("Friends Online", 0, m.close.bind(null)) if solo else _online_line(Online.guest(), m))
+	if solo and not Game.client.is_lan() and not Online.on_air():
 		m.body.add_child(Ui.button("Open to Friends (LAN)", func() -> void:
 			m.close(null)
 			if Game.client.set_lan(true):
@@ -324,12 +324,12 @@ func show_menu() -> void:
 				Ui.toast("Friends nearby see it under Join a Game, or join %s with code %s." % [at.addresses[0], at.code], "good")
 			else:
 				Ui.toast("Could not open the game to the network.", "bad")))
-	elif Game.client.is_lan() and not Online.is_hosting():
+	elif Game.client.is_lan() and not Online.on_air():
 		var at: Dictionary = Game.client.lan_info()
 		var l := Ui.rich("[center]Friends nearby find this climb under Join a Game, or at\n[color=#f4d069]%s[/color]\nwith code [color=#f4d069]%s[/color][/center]" % [" or ".join(at.addresses.slice(0, 2)), at.code])
 		l.custom_minimum_size.x = 150
 		m.body.add_child(l)
-	if solo and Game.view.players.size() > 1 and not Online.is_hosting():
+	if solo and Game.view.players.size() > 1 and not Online.on_air():
 		m.body.add_child(Ui.button("Your Party", func() -> void: Ui.open(PartyDialog.new())))
 	m.body.add_child(Ui.button("Save and Quit" if solo else "Leave (Keep Seat)", func() -> void:
 		m.close(null)
@@ -342,9 +342,26 @@ func show_menu() -> void:
 	give_up.theme_type_variation = "Red"
 	m.body.add_child(give_up)
 	Ui.open(m)
+	_follow_code(m)
+
+## The code can change or go while the menu is open.
+func _follow_code(m: Modal) -> void:
+	var was := [Online.code(), Online.host().get("status")]
+	var look := func(_news: Variant) -> void:
+		if [Online.code(), Online.host().get("status")] == was or not Ui.modals.has(m):
+			return
+		var on_top: bool = Ui.modals.back() == m
+		m.close(null)
+		if on_top:
+			show_menu()
+	Client.online_host_changed.connect(look)
+	Client.server_url_changed.connect(look)
+	m.closed.connect(func(_r: Variant) -> void:
+		Client.online_host_changed.disconnect(look)
+		Client.server_url_changed.disconnect(look), CONNECT_ONE_SHOT)
 
 ## The code and a way to everything about it.
-func _online_line(g: Dictionary) -> Control:
+func _online_line(g: Dictionary, menu: Modal) -> Control:
 	var v := MenuKit.vbox(3)
 	var top := MenuKit.hbox(6)
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -358,7 +375,7 @@ func _online_line(g: Dictionary) -> Control:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
 	else:
-		v.add_child(Online.host_button("Friends Online"))
+		v.add_child(Online.host_button("Friends Online", 0, menu.close.bind(null)))
 	return v
 
 func _potion_menu(slot: int) -> void:

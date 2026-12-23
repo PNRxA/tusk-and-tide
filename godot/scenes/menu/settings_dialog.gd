@@ -191,7 +191,7 @@ func _online(v: Control) -> void:
 	_lily_says = MenuKit.para("", 306, "text", Pal.DIM)
 	v.add_child(_lily_says)
 	_check_lily()
-	_toggle(v, "Relay only", "online_relay_only", false, "Hides your internet address from friends, but is slower.")
+	_toggle(v, "Relay only", "online_relay_only", false, "Hides your internet address from friends, but is slower.\nCounts from the next time you host or join.")
 
 func _check_lily() -> void:
 	var why := Online.problem()

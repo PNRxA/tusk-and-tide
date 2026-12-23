@@ -271,12 +271,28 @@ func open(m: Modal) -> Modal:
 	hide_tip()
 	hide_preview()
 	modals.append(m)
+	# A key must not press what lies behind. It gets the focus back afterwards.
+	var owner_ := get_viewport().gui_get_focus_owner()
+	var had := owner_.get_instance_id() if owner_ is BaseButton else 0
+	if owner_:
+		owner_.release_focus()
 	add_child(m)
 	m.closed.connect(func(_r: Variant) -> void:
 		modals.erase(m)
-		popup_changed.emit())
+		popup_changed.emit()
+		if had != 0:
+			_refocus.call_deferred(had))
 	popup_changed.emit()
 	return m
+
+func _refocus(id: int) -> void:
+	var c := instance_from_id(id) as BaseButton
+	if c == null or not c.is_visible_in_tree() or c.disabled:
+		return
+	var now := get_viewport().gui_get_focus_owner()
+	var on_top: bool = modals.is_empty() or modals.back().is_ancestor_of(c)
+	if on_top and (now == null or now.is_queued_for_deletion()):
+		c.grab_focus()
 
 func has_popup() -> bool:
 	return not modals.is_empty()

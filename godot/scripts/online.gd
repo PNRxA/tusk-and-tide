@@ -19,6 +19,10 @@ static func host() -> Dictionary:
 static func is_hosting() -> bool:
 	return not host().is_empty()
 
+## Hosting, and not given up. A failure stays in `host()` for its reason, but the game is then where it was without it.
+static func on_air() -> bool:
+	return is_hosting() and host().get("status") != "failed"
+
 ## {status, code, route, ping} of a friend's game we are in, or {}.
 static func guest() -> Dictionary:
 	return fake.join if fake.has("join") else Client.online_join()
@@ -33,11 +37,15 @@ static func way(g: Dictionary) -> String:
 
 ## The game we are in goes by a code for friends and not by a room code: ours when online, or a friend's.
 static func by_code() -> bool:
-	return is_hosting() or (not guest().is_empty() and not Net.dedicated)
+	return on_air() or (not guest().is_empty() and not Net.dedicated)
 
 ## Opens the dialog about our own game, or says why that cannot be.
-static func host_button(text: String, width := 0) -> Button:
-	var b := Ui.button(text, func() -> void: Ui.open(OnlineDialog.new()), width)
+## `before` clears the way, such as a menu that would be out of date afterwards.
+static func host_button(text: String, width := 0, before := Callable()) -> Button:
+	var b := Ui.button(text, func() -> void:
+		if before.is_valid():
+			before.call()
+		Ui.open(OnlineDialog.new()), width)
 	b.disabled = not available() and not is_hosting()
 	Ui.tip(b, func() -> Array: return [{"title": "", "text": problem() if b.disabled else "Friends anywhere join with a code."}])
 	return b

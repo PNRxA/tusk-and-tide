@@ -191,7 +191,7 @@ func _name_of(id: int) -> String:
 
 ## A room of our own on this computer that nobody else can reach.
 func _alone() -> bool:
-	return in_room() and Client.is_local() and not Client.is_lan() and not Online.is_hosting() and not _with.get("online", false) and _lobby.players.size() < 2
+	return in_room() and Client.is_local() and not Client.is_lan() and not Online.on_air() and not _with.get("online", false) and _lobby.players.size() < 2
 
 func is_host() -> bool:
 	return in_room() and int(_lobby.host) == Client.player_id()
@@ -529,9 +529,10 @@ func _refresh() -> void:
 	elif in_room() and _climb != "Standard":
 		_head.add_child(_climb_plate())
 	if _alone():
-		_head.add_child(Online.host_button("Host online", 90))
+		_head.add_child(_offer())
 	elif in_room():
-		_head.add_child(_online_plate() if Online.by_code() else _code_plate())
+		# A room code leads nowhere while the game is on this computer only.
+		_head.add_child(_online_plate() if Online.by_code() else _offer() if Client.is_local() and not Client.is_lan() else _code_plate())
 	MenuKit.clear(_bottom)
 	var bar := Ui.panel("panel_dark")
 	bar.position = Vector2(8, 0)
@@ -765,6 +766,11 @@ func _online_plate() -> Control:
 		h.add_child(b)
 	return h
 
+func _offer() -> Button:
+	var b := Online.host_button("Host online", 90)
+	b.name = "HostOnline"
+	return b
+
 func _way_plate(h: Control) -> void:
 	_way_label = Ui.label(Online.way(Online.guest()), "text", MenuKit.SOFT, 2)
 	_way_label.mouse_filter = MOUSE_FILTER_STOP
@@ -828,7 +834,7 @@ func _party() -> Control:
 			x.size_flags_vertical = SIZE_SHRINK_BEGIN
 			Ui.tip(x, func() -> Array: return [{"title": "", "text": "Remove %s from the party." % _lobby.players[i].name if i < _lobby.players.size() else ""}])
 			p.add_child(x)
-		if i == _lobby.players.size() and Client.is_local() and not Online.is_hosting():
+		if i == _lobby.players.size() and Client.is_lan() and not Online.on_air():
 			var b := Online.host_button("Host\nonline", 62)
 			b.name = "HostOnline"
 			b.size_flags_vertical = SIZE_EXPAND_FILL

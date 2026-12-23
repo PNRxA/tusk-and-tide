@@ -82,6 +82,8 @@ func _results() -> void:
 		if not _going:
 			Ui.toast("The party is getting ready to climb again.", "good"))
 	Client.error.connect(_on_error)
+	Client.disconnected.connect(_on_end)
+	Ui.tip(_again, func() -> Array: return [{"title": "", "text": "The party is no longer connected."}] if Client.state() == "offline" and not Game.offline_view else [])
 	_count_up(s)
 	tree_exiting.connect(func() -> void: TtProfile.clear_last_bond())
 
@@ -89,6 +91,12 @@ func _results() -> void:
 func _on_error(_code: String, _message: String) -> void:
 	_going = false
 	_again.disabled = false
+	if Client.state() == "offline" and not Game.offline_view:
+		_on_end("", "")
+
+func _on_end(_code: String, _reason: String) -> void:
+	_going = false
+	_again.disabled = true
 
 var _going := false
 

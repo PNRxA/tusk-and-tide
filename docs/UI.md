@@ -88,6 +88,9 @@ Friends anywhere join with one code (Lilypad; the calls are in `docs/CLIENT_API.
 - `PartyDialog` has one line for everybody else in the party, in the `OnlineDialog` too; `RemoveDialog` asks how to send somebody away: "Remove" (they
   can come back with the code) or "Keep out" (a new code; `Net` offers to close the game if the server cannot give one). Friends on the same network only have the first.
 - A guest's code can change while they play: `server_url_changed`, which `Net` also writes to the kept seat.
+- `Online.on_air()` is hosting that has not been given up; `is_hosting()` also covers the failure, whose reason `host()` keeps. A local game shows its
+  room code only while it is open to the network.
+- `Net.rejoin()` puts a `WaitDialog` in front of everything. The last screen of a run stays when the connection ends (`Game.at_results()`).
 - Who plays by code sees only that code; the room code is for the same network and for servers (`Net.dedicated`).
 - `disconnected("online_...", sentence)` ends at the title with that sentence and "Try again". Never show an address there.
 - Tests make up every state with `Online.fake`. `LILYPAD_SERVER=... regress.tscn -- --only=online_real` tries the real thing (`cargo run -p tt-server
