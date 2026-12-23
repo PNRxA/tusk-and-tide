@@ -141,6 +141,17 @@ func space() -> Array[Rect2]:
 		all.append(intent_rect())
 	return all
 
+## Where the intent begins, on the stage and without its bobbing.
+func crown() -> float:
+	return position.y + _intent_y()
+
+func _intent_y() -> float:
+	var y := head().y - 20.0
+	if _name.visible and not hero:
+		y -= 13.0
+	# The tallest bosses reach the bars at the top.
+	return maxf(y, 46.0 - position.y)
+
 func intent_rect() -> Rect2:
 	return Rect2(position + _intent.position, _intent.size)
 
@@ -282,12 +293,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	_fly(delta)
 	var bob := 0.0 if Fx.reduced else roundf(sin(_time * 2.6) * 1.6)
-	var y := head().y - 20.0
-	if _name.visible and not hero:
-		y -= 13.0
-	# The tallest bosses reach the bars at the top.
-	y = maxf(y, 46.0 - position.y)
-	_intent.position = Vector2(roundf(-_intent.size.x / 2), y + bob)
+	_intent.position = Vector2(roundf(-_intent.size.x / 2), _intent_y() + bob)
 	_badge.position = Vector2(roundf(_name.size.x / 2) + 1, _name.position.y + 1)
 	if _target.visible:
 		var g := 5.0 if Fx.reduced else roundf(absf(sin(_time * 5.0)) * 2.0) + 4.0

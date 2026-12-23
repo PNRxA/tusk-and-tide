@@ -253,6 +253,183 @@ func test_left_alone() -> void:
 	check(errors == ["offline"], "and the key sends it")
 	_done = true
 
+const AIMED := {10: "Deal [up]9[/up] damage.", 11: "Deal [b]6[/b] damage.", 12: "Deal [down]3[/down] damage twice."}
+
+## Checks the seventh card, held over `id`, and the number beside that enemy.
+func _reads(room: CombatScreen, id: int, mark: String, what: String) -> void:
+	var words := room._hand._views[6]._words
+	check(words == AIMED.get(id, AIMED[11]), "%s: the card says %s" % [what, words])
+	check(room._mark.text() == mark, "%s: beside the enemy stands \"%s\"" % [what, room._mark.text()])
+	check(mark == "" or room._mark._free(Rect2(room._mark.position, room._mark.size)), "%s: it covers something" % what)
+
+## A card over an enemy reads as it would hit that one, and says so beside it: with the mouse and the keyboard, one enemy after the other,
+## while a team-mate changes things, and as before once it is over nobody.
+func test_aim_numbers() -> void:
+	var give := func(v: Dictionary) -> void:
+		v.room.combat.hand[6].aimed = [{"unit": 10, "text": AIMED[10], "hits": [{"damage": 9, "base": 6, "times": 1}]}, {"unit": 11, "hits": [{"damage": 6, "base": 6, "times": 1}]},
+			{"unit": 12, "text": AIMED[12], "hits": [{"damage": 3, "base": 6, "times": 2}, {"damage": 15, "base": 10, "times": 1}]}]
+	var room: CombatScreen = (await run_with("combat", give)).room
+	var hand := room._hand
+	var card := hand._views[6]
+	# Click, then point.
+	await Shot.click(self, hand._slot(6) + Vector2(0, -10))
+	check(hand.held == card, "the card is up")
+	_reads(room, -1, "", "just lifted")
+	for id: int in [10, 11, 12, 10]:
+		await Shot.move(self, room.unit_center(id))
+		_reads(room, id, {10: "9", 11: "6", 12: "3x2+15"}[id], "mouse on %d" % id)
+	await wait(0.3)
+	await shoot("aim_more")
+	var body := card._body
+	for i in 6:
+		await Shot.move(self, room.unit_center(10) + Vector2(i, i))
+	check(card._body == body, "nothing is made anew while the target stays")
+	await Shot.move(self, Vector2(200, 330))
+	_reads(room, -1, "", "the mouse left")
+	# A new state while it is held over somebody.
+	await Shot.move(self, room.unit_center(10))
+	await again(func(v: Dictionary) -> void:
+		v.room.combat.hand[6].aimed[0] = {"unit": 10, "hits": [{"damage": 6, "base": 6, "times": 1}]}
+		v.room.combat.enemies[0].statuses = [])
+	check(hand.held == card, "still held")
+	_reads(room, 11, "6", "worn off")
+	await again(give)
+	_reads(room, 10, "9", "back again")
+	await again(func(v: Dictionary) -> void:
+		v.room.combat.enemies.remove_at(0)
+		v.room.combat.hand[6].aimed.remove_at(0))
+	check(hand.held == card and room._mark._unit != 10 and not "9" in card._words, "it died: %s" % card._words)
+	await Shot.button(self, Vector2(200, 330), true, MOUSE_BUTTON_RIGHT)
+	await Shot.button(self, Vector2(200, 330), false, MOUSE_BUTTON_RIGHT)
+	check(hand.held == null, "put down")
+	_reads(room, -1, "", "put down")
+	# Drag.
+	room = (await run_with("combat", give)).room
+	hand = room._hand
+	card = hand._views[6]
+	var from := hand._slot(6) + Vector2(0, -10)
+	await Shot.move(self, from)
+	await Shot.button(self, from, true)
+	await Shot.move(self, from.lerp(room.unit_center(12), 0.5))
+	await Shot.move(self, room.unit_center(12))
+	_reads(room, 12, "3x2+15", "dragged")
+	await shoot("aim_less")
+	await Shot.move(self, Vector2(200, 330))
+	await Shot.button(self, Vector2(200, 330), false)
+	_reads(room, -1, "", "dropped")
+	# Keyboard and gamepad.
+	await Shot.move(self, Vector2(200, 60))
+	await key(KEY_7)
+	_reads(room, 10, "9", "the first with the keys")
+	await key(KEY_RIGHT)
+	_reads(room, 11, "6", "the next")
+	await pad(JOY_BUTTON_DPAD_RIGHT)
+	_reads(room, 12, "3x2+15", "the last")
+	await pad(JOY_BUTTON_DPAD_RIGHT)
+	_reads(room, 10, "9", "round again")
+	await again(func(v: Dictionary) -> void:
+		v.room.combat.enemies.remove_at(0)
+		v.room.combat.hand[6].aimed.remove_at(0))
+	_reads(room, -1, "", "dead under the keys")
+	await key(KEY_RIGHT)
+	_reads(room, 11, "6", "on to the living")
+	await key(KEY_ESCAPE)
+	_reads(room, -1, "", "Esc")
+	# Without damage there is nothing to say, and neither is there with a host from before.
+	await key(KEY_1)
+	check(hand.held != null and not room._mark.visible, "no number from an older host")
+	await key(KEY_ESCAPE)
+	# Totals that are only known over an enemy make the longest texts.
+	for t in ["Deal [b]8[/b] damage, +[b]2[/b] per [kw=venom]Venom[/kw] on the target (now [up]118[/up]).", "Gain [b]7[/b] [kw=block]Block[/kw], +[b]3[/b] per [kw=chill]Chill[/kw] on the target (now [b]13[/b])."]:
+		var c := hand._views[6]
+		c.show_text(t)
+		await wait(0.1)
+		check(not c.overflow, "it fits: " + t)
+		await shoot("aim_long_%d" % t.length())
+	_done = true
+
+## The number finds a place beside everybody, whoever is on the stage.
+func test_aim_places() -> void:
+	for f in ["combat", "coop", "bones", "boss", "marsh", "night", "trench", "trench_boss", "act2", "act3"]:
+		var room: CombatScreen = (await run_with(f)).room
+		for id: int in room.targets("Enemy"):
+			var hits := [{"damage": 12, "base": 8, "times": 3}]
+			await again(func(v: Dictionary) -> void:
+				for c: Dictionary in v.room.combat.hand: c.aimed = room.targets("Enemy").map(func(u: int) -> Dictionary: return {"unit": u, "hits": hits}))
+			await key(KEY_1)
+			for i in 8:
+				if room._hand._key_target != id:
+					await key(KEY_RIGHT)
+			await wait(0.35)
+			var r := Rect2(room._mark.position, room._mark.size)
+			check(room._mark.visible and Rect2(0, 0, 640, 360).encloses(r), "%s: seen at %d" % [f, id])
+			check(room._mark._free(r), "%s: it covers something at %d: %s" % [f, id, r])
+			check(r.get_center().distance_to(room.unit_center(id)) < 130.0, "%s: far from %d" % [f, id])
+			await shoot("aim_%s_%d" % [f, id])
+			await key(KEY_ESCAPE)
+	_done = true
+
+## In a real fight: Roar makes one enemy take half as much again. The card says so over that one, not over the other, and then it happens.
+func test_aim_for_real() -> void:
+	for i in 40:
+		await title()
+		Client.play_solo("Dino", 0, "AIM%d" % i)
+		await until(at("run"), "the climb")
+		for k in 40:
+			await wait(0.15)
+			var v := Game.view
+			if v.is_empty() or v.room.t == "combat":
+				continue
+			if v.me.choice != null:
+				Client.choose(range(maxi(1, int(v.me.choice.min))))
+			elif v.room.t == "map":
+				Client.vote_node(v.map.options[0])
+			elif v.room.t == "event" and not v.room.done:
+				Client.pick_event_option(v.room.options.size() - 1)
+			else:
+				Client.proceed()
+		if Game.view.room.t == "combat" and Game.view.room.combat.enemies.size() > 1 and _in_hand("roar") >= 0 and _in_hand("bite") >= 0:
+			break
+	var room: CombatScreen = get_tree().current_scene.room
+	var hand := room._hand
+	await until(func() -> bool: return room.my_move() and not hand.locked, "my turn")
+	await wait(1.5)
+	var foes := room.targets("Enemy")
+	await key((KEY_1 + _in_hand("roar")) as Key)
+	await key(KEY_ENTER)
+	await until(func() -> bool: return _in_hand("roar") < 0 and room.my_move(), "Roar")
+	await wait(1.5)
+	var at_ := _in_hand("bite")
+	await Shot.click(self, hand._slot(at_) + Vector2(-10, -10))
+	var card := hand.held
+	var said := []
+	for id: int in [foes[1], foes[0]]:
+		await Shot.move(self, room.unit_center(id) + Vector2(4, 6))
+		await wait(0.4)
+		await shoot("aim_real_%s" % ("exposed" if id == foes[0] else "plain"))
+		said.append(int(room._mark.text()))
+		check("[up]%d[/up]" % said.back() in card._words if id == foes[0] else card._words == card.card.text, "the card: " + card._words)
+	check(said[1] == said[0] * 3 / 2, "half as much again: %s" % [said])
+	var was: Dictionary = Game.view.room.combat.enemies.filter(func(e: Dictionary) -> bool: return e.id == foes[0])[0]
+	var got := []
+	var listen := func(events: Array, _v: Dictionary) -> void: got.append_array(events.filter(func(e: Dictionary) -> bool: return e.e == "damage" and e.to == foes[0]))
+	Game.updated.connect(listen)
+	await Shot.click(self, room.unit_center(foes[0]) + Vector2(4, 6))
+	await until(func() -> bool: return not got.is_empty(), "the bite")
+	Game.updated.disconnect(listen)
+	check(int(got[0].amount) + int(got[0].blocked) == said[1], "%s was said to %s, and it got %s" % [said[1], was.name, got[0]])
+	await wait(0.5)
+	await title()
+	TtClient.forget_local_save()
+	_done = true
+
+func _in_hand(id: String) -> int:
+	var h: Array = Game.view.get("room", {}).get("combat", {}).get("hand", [])
+	for i in h.size():
+		if h[i].id == id:
+			return i
+	return -1
+
 func test_settings_in_a_run() -> void:
 	await run_with("combat")
 	await key(KEY_ESCAPE)

@@ -237,7 +237,18 @@ wire! {
         #[serde(default)] pub tags: Vec<String>,
         /// The hero a duo card goes with.
         #[serde(default)] pub duo: Option<Class>,
+        /// Cards in my hand that are aimed at an enemy: what they would do to each one, as things stand. Enemies without an entry
+        /// make no difference to the card. Older hosts do not send it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")] pub aimed: Vec<AimedView>,
     }
+    pub struct AimedView {
+        pub unit: UnitId,
+        /// The card's text against this enemy; left out when it is the same as `CardView::text`.
+        #[serde(default, skip_serializing_if = "Option::is_none")] pub text: Option<String>,
+        /// Damage dealt to this enemy, in order; hits of one size after another are one entry.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")] pub hits: Vec<HitView>,
+    }
+    pub struct HitView { /** per hit after everyone's modifiers, before Block */ pub damage: i32, /** the same before modifiers, to colour it by */ pub base: i32, pub times: i32 }
 
     pub struct RelicView { pub id: Id, pub name: String, pub text: String, pub flavor: String, pub rarity: Rarity, pub counter: Option<i32>, pub used_up: bool }
     pub struct PotionView { pub id: Id, pub name: String, pub text: String, pub targeting: Targeting, pub rarity: Rarity, /** false when only usable in combat and not in one */ pub usable: bool }

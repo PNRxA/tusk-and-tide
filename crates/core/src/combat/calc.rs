@@ -299,6 +299,36 @@ impl<'a> Look<'a> {
         }
     }
 
+    /// Damage a card deals to `ctx.target`, before Block: only what is aimed at it, not what hits everybody or somebody at random.
+    /// Taken as things stand now: what the card or the target changes along the way is not foreseen, except how much `Discard(All)` discards.
+    pub fn aimed_hits(self, effects: &[Effect], card: &Card, ctx: &Ctx) -> Vec<HitView> {
+        let mut out = vec![];
+        if let Some(to) = ctx.target { self.aim(effects, card, to, &mut ctx.clone(), 1, &mut out); }
+        out
+    }
+    fn aim(self, v: &[Effect], card: &Card, to: UnitId, ctx: &mut Ctx, mult: i32, out: &mut Vec<HitView>) {
+        for e in v {
+            let (base, damage, times) = match e {
+                Effect::Damage { amount, times, to: Who::Target } => (
+                    self.amount(amount, ctx) + ctx.bonus, self.hit(ctx.me, Some(to), self.base_damage(amount, ctx), Some(card), ctx.kind), self.hits(times, ctx).clamp(0, 99)),
+                Effect::RawDamage { amount, to: Who::Target } => { let n = self.amount(amount, ctx).max(0); (n, self.after_cap(to, n), 1) }
+                Effect::If { cond, then, otherwise } => { self.aim(if self.cond(cond, ctx, &mut |_| false) { then } else { otherwise }, card, to, ctx, mult, out); continue; }
+                Effect::Repeat { times, effects } => { self.aim(effects, card, to, ctx, mult.saturating_mul(self.amount(times, ctx).clamp(0, 50)), out); continue; }
+                Effect::Discard { pick: Pick::All, filter } => {
+                    ctx.last_cards = self.fighter(ctx.me).map_or(0, |f| f.hand.iter().filter(|c| c.uid != card.uid && self.fits(f.unit, c, filter)).count() as i32);
+                    continue;
+                }
+                _ => continue,
+            };
+            let times = times.saturating_mul(mult);
+            match out.last_mut() {
+                _ if times <= 0 => {}
+                Some(h) if (h.damage, h.base) == (damage, base) => h.times += times,
+                _ => out.push(HitView { damage, base, times }),
+            }
+        }
+    }
+
     /// (per-hit damage against `viewer`, hits) of a unit's next move.
     pub fn threat(self, u: &Unit, viewer: Option<UnitId>) -> Option<(i32, i32)> {
         let m = self.next_move(u)?;

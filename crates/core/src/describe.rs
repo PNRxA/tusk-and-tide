@@ -2,7 +2,7 @@
 //! Markup is documented on `CardView::text`.
 use crate::{combat::*, content::Content, model::*, protocol::*, schema::*};
 
-/// Live numbers: the fight, plus the context the card would be played in.
+/// Live numbers: the fight, plus the context the card would be played in. With a target in it, what is aimed at the target reads as it would hit it.
 #[derive(Clone)]
 pub struct Live<'a> { pub look: Look<'a>, pub ctx: Ctx, pub card: &'a Card }
 
@@ -18,6 +18,8 @@ struct Writer<'a> {
     kind: CardKind,
     /// What `LastCards` counts, set by the card-moving effect before it.
     counted: std::cell::Cell<&'static str>,
+    /// Statuses the card has changed on its target so far: how many there will be is not known.
+    touched: std::cell::RefCell<Vec<Id>>,
 }
 
 /// One instruction, split so that neighbours can be merged: "Gain 2 Might" + "Gain 1 Hide".
@@ -112,10 +114,16 @@ impl Writer<'_> {
         }
     }
 
-    /// ("[b]8[/b]", ", +[b]2[/b] per Fury (now [up]14[/up])"). `real` turns a raw total into the final number.
-    fn amount(&self, a: &Amount, real: &dyn Fn(&Live, i32) -> i32) -> (String, String) {
+    /// The enemy the card is held over, if this effect goes to it.
+    fn over(&self, w: &Who) -> Option<UnitId> { self.live.as_ref().and_then(|l| l.ctx.target).filter(|_| *w == Who::Target) }
+
+    /// ("[b]8[/b]", ", +[b]2[/b] per Fury (now [b]14[/b])"). `real` turns a raw total into the final number.
+    fn amount(&self, a: &Amount, real: &dyn Fn(&Live, i32) -> i32) -> (String, String) { self.amount_at(a, None, real) }
+    /// Damage to the enemy `at` also colours its total, by what it is without modifiers.
+    fn amount_at(&self, a: &Amount, at: Option<UnitId>, real: &dyn Fn(&Live, i32) -> i32) -> (String, String) {
         let (n, terms) = self.linear(a);
-        let now = |a: &Amount| self.live.as_ref().map(|l| real(l, l.look.amount(a, &l.ctx)));
+        let raw = |a: &Amount| self.live.as_ref().map(|l| l.look.amount(a, &l.ctx));
+        let now = |a: &Amount| self.live.as_ref().zip(raw(a)).map(|(l, n)| real(l, n));
         if terms.is_empty() { return (num(n, now(a)), String::new()); }
         let part = |c: i32, d: i32, s: &str| if d == 1 { (b(c), format!(" per {s}")) } else { (b(c), format!(" per {} {}", b(d), if s.contains('[') || s.contains("damage") { s.to_string() } else { plural(s) })) };
         let mut head = None;
@@ -125,9 +133,10 @@ impl Writer<'_> {
             let (k, per) = part(*c, *d, s);
             if head.is_none() { head = Some(k); tail += &per; } else { tail += &format!(", {}{k}{per}", if *c > 0 { "+" } else { "" }); }
         }
-        // Totals that depend on the target or on earlier effects are not known yet.
-        let known = !terms.iter().any(|t| t.2.contains("target") || t.2.contains("dealt") || t.2 == self.counted.get() || t.2 == "stack" || t.2 == "point");
-        if known && let Some(v) = now(a) { tail += &format!(" (now {})", b(v)); }
+        // Totals that depend on the target or on earlier effects are not known yet. The target is, once the card is held over it.
+        let target = |t: &str| t.contains("target") && (self.over(&Who::Target).is_none() || self.touched.borrow().iter().any(|s| t.contains(&self.status(s))));
+        let known = !terms.iter().any(|t| target(&t.2) || t.2.contains("dealt") || t.2 == self.counted.get() || t.2 == "stack" || t.2 == "point");
+        if known && let Some(v) = now(a) { tail += &format!(" (now {})", if at.is_some() { num(raw(a).unwrap_or(v), Some(v)) } else { b(v) }); }
         (head.unwrap_or_else(|| b(0)), tail)
     }
     fn plain(&self, a: &Amount) -> (String, String) { self.amount(a, &|_, n| n) }
@@ -247,11 +256,13 @@ impl Writer<'_> {
             Effect::Damage { amount, times, to } => {
                 let bonus = if self.hook { 0 } else { self.bonus };
                 let with = if bonus == 0 { amount.clone() } else { Amount::Add(vec![amount.clone(), Amount::N(bonus)]) };
-                let (n, tail) = self.amount(&with, &|l, n| l.look.hit(l.ctx.me, None, n + l.ctx.grow, Some(l.card), CtxKind::Card));
+                let at = self.over(to);
+                let (n, tail) = self.amount_at(&with, at, &|l, n| l.look.hit(l.ctx.me, at, n + l.ctx.grow, Some(l.card), CtxKind::Card));
                 Clause::whole(format!("Deal {n} damage{}{}{tail}", self.at(to, !self.is_one(times)), self.times(times)))
             }
             Effect::RawDamage { amount, to } => {
-                let (n, tail) = self.plain(amount);
+                let at = self.over(to);
+                let (n, tail) = self.amount_at(amount, at, &|l, n| at.map_or(n, |u| l.look.after_cap(u, n)));
                 if *to == Who::Me { Clause::whole(format!("Take {n} damage{tail}")) } else { Clause::whole(format!("Deal {n} damage{}{tail}", self.at(to, false))) }
             }
             Effect::LoseHp { amount, to } => {
@@ -267,7 +278,11 @@ impl Writer<'_> {
                 let (n, tail) = if self.hook { self.plain(amount) } else { self.amount(amount, &|l, n| l.look.block(l.ctx.me, n + l.ctx.grow, CtxKind::Card)) };
                 Clause::new(&self.gets(to, "gain"), format!("{n} {}", block()), tail.clone(), tail.is_empty())
             }
-            Effect::Apply { status, amount, to } => self.apply(status, amount, to),
+            Effect::Apply { status, amount, to } => {
+                let c = self.apply(status, amount, to);
+                if *to == Who::Target { self.touched.borrow_mut().push(status.clone()); }
+                c
+            }
             Effect::Remove { status, to } => {
                 let s = self.status(status);
                 let all = if self.db.statuses.get(status).is_some_and(|d| d.stacks) { "all " } else { "" };
@@ -556,7 +571,7 @@ fn pile(p: Pile) -> &'static str { match p { Pile::Hand => "hand", Pile::Draw =>
 pub fn card_text(db: &'static Content, f: &Face, up: i32, live: Option<Live>) -> String {
     if let Some(t) = if up > 0 { f.def.text_upgraded.as_ref().or(f.def.text.as_ref()) } else { f.def.text.as_ref() } { return t.clone(); }
     let grow = live.as_ref().map_or(0, |l| l.ctx.grow);
-    let mut w = Writer { db, live, own: &f.def.id, targeting: f.targeting, bonus: f.bonus, hook: false, kind: f.def.kind, counted: std::cell::Cell::new("card") };
+    let mut w = Writer { db, live, own: &f.def.id, targeting: f.targeting, bonus: f.bonus, hook: false, kind: f.def.kind, counted: std::cell::Cell::new("card"), touched: Default::default() };
     if let Some(l) = &mut w.live { l.ctx.bonus = 0; l.ctx.grow = grow; }
     let kw = |k: &Keyword| keyword(keyword_id(*k));
     let mut out: Vec<String> = f.keywords.iter().filter(|k| matches!(k, Keyword::Unplayable | Keyword::Innate)).map(kw).collect();
@@ -581,7 +596,7 @@ pub fn move_text(db: &'static Content, m: &Move, live: Option<(Look, &Unit, Unit
 
 fn enemy_effects(db: &'static Content, v: &[Effect], live: Option<(Look, &Unit, UnitId)>, out: &mut Vec<String>) {
     let ctx = live.map(|(_, u, _)| Ctx { me: u.id, kind: CtxKind::Move, stacks: 1, ..Ctx::default() });
-    let w = Writer { db, live: None, own: "", targeting: Targeting::None, bonus: 0, hook: true, kind: CardKind::Skill, counted: std::cell::Cell::new("card") };
+    let w = Writer { db, live: None, own: "", targeting: Targeting::None, bonus: 0, hook: true, kind: CardKind::Skill, counted: std::cell::Cell::new("card"), touched: Default::default() };
     let value = |a: &Amount| match (&live, &ctx) { (Some((l, _, _)), Some(c)) => b(l.amount(a, c)), _ => { let (n, tail) = w.plain(a); format!("{n}{tail}") } };
     let whom = |t: &Who| match t {
         Who::Me => "itself", Who::Target | Who::AllFoes => "everyone", Who::RandomFoe => "a random player", Who::LowestHpFoe => "the weakest player", Who::HighestHpFoe => "the healthiest player",

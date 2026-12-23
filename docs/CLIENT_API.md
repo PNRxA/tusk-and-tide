@@ -213,6 +213,15 @@ In a run:
 `view.me` is your private state, `view.players` everybody's public state. In combat, `view.room.combat.me` is your *unit* id;
 units are what cards target, player ids are what `give_potion` and chat use. `UnitView.player` links them.
 
+Cards in `view.room.combat.hand` that are aimed at an enemy may have `aimed`, `[{unit, text, hits}]`: what the card would do to each living enemy as things
+stand. Always read it with `get`: other cards, other piles and older hosts leave it out, and so do enemies for which there is nothing to say.
+
+- `text` replaces `card.text` while the card is held over that enemy. It is missing when it would be the same. Only what is aimed at the enemy
+  changes in it, not damage to everybody or at random. Numbers are `[up]` or `[down]` compared with the printed ones.
+- `hits` is the damage aimed at that enemy, `[{damage, base, times}]`, missing for cards without any. `damage` is per hit after all modifiers and before
+  Block (Dodge is not counted either), `base` the number before modifiers, to colour it by. Hits of different sizes are separate entries, in order.
+- What the card itself, or an answer to its first hit, changes before a later hit is not foreseen.
+
 ## Modes
 
 `options` of `play_solo_with` and `create_room_with` are all optional; what a mode does not allow is ignored:

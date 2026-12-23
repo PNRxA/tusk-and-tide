@@ -26,3 +26,5 @@ mod tests;
 mod modes_tests;
 #[cfg(test)]
 mod duo_tests;
+#[cfg(test)]
+mod aim_tests;
