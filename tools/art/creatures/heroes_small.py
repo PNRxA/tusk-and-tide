@@ -1,4 +1,4 @@
-"""Pip and Kite: two of the five youngsters who took up knighthood with whatever the kitchen had."""
+"""Pip and Kite, small and serious: two of the five who took up knighthood with whatever the kitchen had."""
 from .base import *
 from .gang import blush, eyes, soften
 
@@ -87,7 +87,7 @@ def cousin(c, x, y, look=0, alt=False, blink=False):
 @creature("hyrax_alt", 64, 64, flip=True, cast=True, lunge=7, lean=.08, alt=True)
 @creature("hyrax", 64, 64, flip=True, cast=True, lunge=7, lean=.08)
 def hyrax(c, p):
-    """Pip: baby rock hyrax, technically an elephant. A tin for a helm, a fork for a spear, a cousin for company."""
+    """Pip: rock hyrax, technically an elephant. A tin for a helm, a fork for a spear, a cousin for company."""
     R = "fur"
     F = dict(lo=2, amb=.02, tex=fur(.2, 1, 2), tuft=3)
     B, SL = ("teal", "night") if p.alt else ("red", R)
@@ -182,15 +182,16 @@ def spoon(c):
     c.line([(2, -19), (1, -17)], "steel", 4)
 
 
-def pencil(c):
-    """For correcting maps, and opinions."""
-    c.part(poly([(-3, -21), (0, -32), (3, -21)]), "bone", lo=3, con=1.1)
-    c.part(poly([(-1.3, -27), (0, -32), (1.3, -27)]), "stone", flat=1, line=None, shadow=0)
-    c.part(poly([(-3, 8), (-3, -20), (-1, -22), (1, -20), (3, -22), (3, 8)]), "ember", flat=4)
-    c.part(rect(-3, -20, 2, 28), "ember", flat=5, line=None, shadow=0)
-    c.part(rect(1.4, -20, 1.6, 28), "ember", flat=3, line=None, shadow=0)
-    c.part(rect(-3.4, 8, 6.8, 3), "steel", flat=4)
-    c.part(blob([(-3, 11, 1), (3, 11, 1), (3, 14.5), (-3, 14.5)]), "pink", amb=.1)
+def pen(c):
+    """A fountain pen the length of a lance, for correcting maps, and opinions."""
+    c.part(poly([(-3, -21), (-1, -29), (0, -33), (1, -29), (3, -21)]), "gold", lo=3, con=1.2, amb=.15)
+    c.line([(0, -31), (0, -25)], "gold", 0)
+    c.px(0, -24, "gold", 1)
+    c.part(limb([(0, -20, 2.4), (0, -14, 3)], smooth=False), "stone", con=1.2)
+    c.part(limb([(0, -13, 3.2), (0, 9, 3.2), (0, 12, 2.4)], smooth=False), "night", con=1.3, amb=.16)
+    c.line([(-2, -11), (-2, 8)], "night", 5)
+    for y in (-13, 0):
+        c.part(limb([(-3, y, 1.1), (3, y, 1.1)], smooth=False), "gold", con=1.2, amb=.1)
 
 
 def paper_hat(c):
@@ -216,7 +217,7 @@ def teacup(c):
 @creature("ptero_alt", 64, 64, flip=True, cast=True, lunge=8, lean=.07, alt=True)
 @creature("ptero", 64, 64, flip=True, cast=True, lunge=8, lean=.07)
 def ptero(c, p):
-    """Kite: a very young pterosaur who has read about knights. The hat is yesterday's news, the spoon is somebody's."""
+    """Kite: a pterosaur who has read about knights. The hat is yesterday's news, the spoon is somebody's."""
     # hide, wing skin, scarf, crest stripe, crest edge, goggles, lens
     R, WG, SC, C1, C2, GO, LN = ("teal", "gold", "red", "gold", "red", "steel", "ember") if p.alt else ("plum", "pink", "bone", "pink", "gold", "gold", "teal")
     w = p.s * 1.3
@@ -247,7 +248,7 @@ def ptero(c, p):
     hx, hy, rot = mix(p, (-1, 48, -8), (7, 50, -52), (-8, 49, -80), (3, 34, 6))
     hy += p.b * .5
     with c.at(dx=hx, dy=hy, rot=rot):
-        (pencil if p.alt else spoon)(c)
+        (pen if p.alt else spoon)(c)
     c.part(limb([(20, 48, 3.6), ((20 + hx) / 2 + 1, (48 + hy) / 2 + 3.5 * (1 - p.hit), 3), (hx, hy, 2.9)]), R, amb=-.02)
     body = c.part(blob([(17, 47), (25, 40), (38, 40), (45, 48), (44, 57), (36, 61.5), (24, 61), (17, 55)]), R, lo=2, amb=.1)
     c.mark(blob([(8, 42), (24, 42), (31, 50), (30, 60), (24, 66), (8, 66)]), "bone", within=body)
@@ -285,7 +286,7 @@ def ptero(c, p):
             for q in ([(40, 12), (53, 7), (65, -2)], [(46, 19), (57, 12), (67, 2)]):
                 c.line(q, R, 1, smooth=True, over=True)
         c.part(blob([(7, 31), (10, 20), (20, 12), (34, 12), (45, 20), (48, 32), (42, 42), (29, 46), (14, 43)]), R, lo=2, amb=.06)
-        # beak: long and straight, two milk teeth, growing out of the brow rather than stuck on
+        # beak: long and straight, two small teeth, growing out of the brow rather than stuck on
         with c.at(rot=-p.mouth * 14, cx=24, cy=41):
             c.part(blob([(25, 39), (12, 40), (2, 42.4), (12, 45.5), (23, 44.5)]), "gold", amb=-.12)
             if p.mouth > .25:
