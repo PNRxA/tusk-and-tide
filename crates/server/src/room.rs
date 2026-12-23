@@ -60,6 +60,8 @@ pub enum RoomMsg {
     Resume {
         id: PlayerId,
         out: Out,
+        /// Dropped once the player has been shown the room.
+        done: oneshot::Sender<()>,
     },
     /// Give up a seat; `done` is dropped once the room will send this player nothing more.
     Leave {
@@ -935,7 +937,7 @@ pub async fn run(mut room: Room, hub: Arc<Hub>, mut rx: mpsc::Receiver<RoomMsg>)
                 match m {
                     None => break,
                     Some(RoomMsg::Join { seat, reply }) => { let r = room.join(seat, &hub.cfg); let _ = reply.send(r); }
-                    Some(RoomMsg::Resume { id, out }) => room.resume(id, out),
+                    Some(RoomMsg::Resume { id, out, done }) => { room.resume(id, out); drop(done); }
                     Some(RoomMsg::Leave { id, done }) => { room.leave(id, &hub); drop(done); }
                     Some(RoomMsg::Show { id }) => room.send_view(id),
                     Some(RoomMsg::Evict) if room.anyone_here() => lock(&room.meta).closing = false,

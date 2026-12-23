@@ -202,7 +202,11 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr) {
             out.send_msg(&ServerMsg::Welcome { player: w.id, token: w.token, version: PROTOCOL_VERSION, resumed: w.room.is_some() });
             tracing::info!(%ip, player = w.id, %name, resumed = w.room.is_some(), "signed in");
             if let Some(room) = &w.room {
-                let _ = room.tx.send(RoomMsg::Resume { id: w.id, out: out.clone() }).await;
+                // Shown before anything else is asked for: otherwise the old room could turn up after a new one that was
+                // asked for in the same breath, and the client would take the old one for the place where it is.
+                let (done, shown) = oneshot::channel();
+                let _ = room.tx.send(RoomMsg::Resume { id: w.id, out: out.clone(), done }).await;
+                let _ = shown.await;
             }
             Some(Session { hub: hub.clone(), out: out.clone(), id: w.id, name, token_hash: w.token_hash, ip })
         }
