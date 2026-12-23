@@ -216,7 +216,9 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr, door: Arc<Door>) {
     };
 
     if let Some(me) = me {
+        me.door.signed_in(out.conn, me.ip, me.id);
         me.pump(&mut stream).await;
+        me.door.gone(out.conn);
         if let Some(room) = hub.sign_out(me.id, out.conn) {
             let _ = room.tx.send(RoomMsg::Gone { id: me.id, conn: out.conn }).await;
         }

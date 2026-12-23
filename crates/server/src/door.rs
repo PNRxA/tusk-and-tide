@@ -10,6 +10,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 use tokio::sync::oneshot;
+use tt_core::protocol::PlayerId;
 
 /// Turns the address a connection comes from into the one that counts for limits.
 pub type Who = Arc<dyn Fn(SocketAddr) -> IpAddr + Send + Sync>;
@@ -22,12 +23,14 @@ pub(crate) struct Door {
     /// `None`: the main listener, where addresses are what they seem.
     guests: Option<Who>,
     /// Guests of a game at somebody's home: the code of the room the host is in, "" for none.
-    home: Option<Arc<Mutex<String>>>,
+    home: Option<Mutex<String>>,
+    /// Who is signed in through here: connection, address, player.
+    inside: Mutex<Vec<(u64, IpAddr, PlayerId)>>,
 }
 
 impl Door {
     pub fn main() -> Door {
-        Door { guests: None, home: None }
+        Door { guests: None, home: None, inside: Mutex::default() }
     }
     pub fn who(&self, from: SocketAddr) -> IpAddr {
         self.guests.as_ref().map_or(from.ip(), |who| who(from)).to_canonical()
@@ -43,6 +46,12 @@ impl Door {
     /// Behind a proxy everybody has the same address until the header is read.
     pub fn sockets_per_ip(&self, cfg: &Config) -> Option<usize> {
         (self.trust(cfg) == TrustProxy::No).then(|| self.connections_per_ip(cfg))
+    }
+    pub fn signed_in(&self, conn: u64, ip: IpAddr, id: PlayerId) {
+        lock(&self.inside).push((conn, ip, id));
+    }
+    pub fn gone(&self, conn: u64) {
+        lock(&self.inside).retain(|i| i.0 != conn);
     }
     pub fn is_home(&self) -> bool {
         self.home.is_some()
@@ -64,26 +73,26 @@ impl Doors {
         listener.set_nonblocking(true)?;
         let listener = tokio::net::TcpListener::from_std(listener)?;
         let addr = listener.local_addr()?;
-        let room = Arc::new(Mutex::new(String::new()));
-        let door = Arc::new(Door { guests: Some(who), home: home.then(|| room.clone()) });
+        let door = Arc::new(Door { guests: Some(who), home: home.then(Mutex::default), inside: Mutex::default() });
         let (open, closed) = oneshot::channel::<()>();
-        let hub = self.0.clone();
+        let (hub, way_in) = (self.0.clone(), door.clone());
         tokio::spawn(async move {
             let mut shutdown = hub.shutdown.subscribe();
             tokio::select! {
                 _ = closed => {}
                 _ = shutdown.wait_for(|s| *s) => {}
-                () = accept_loop(&hub, &listener, door) => {}
+                () = accept_loop(&hub, &listener, way_in) => {}
             }
         });
-        Ok(GuestDoor { addr, room, _open: open })
+        Ok(GuestDoor { addr, hub: self.0.clone(), door, _open: open })
     }
 }
 
 /// A listener for guests only. Dropping it lets nobody else in; those who are inside stay.
 pub struct GuestDoor {
     addr: SocketAddr,
-    room: Arc<Mutex<String>>,
+    hub: Arc<Hub>,
+    door: Arc<Door>,
     _open: oneshot::Sender<()>,
 }
 
@@ -94,9 +103,15 @@ impl GuestDoor {
     }
     /// For a game at home: the room that guests are led to; "" while there is none.
     pub fn lead_to(&self, code: &str) {
-        let mut room = lock(&self.room);
-        if *room != code {
+        if let Some(mut room) = self.door.home.as_ref().map(lock)
+            && *room != code
+        {
             *room = code.into();
         }
+    }
+    /// The player whom the guest with this address (as `who` said it) is, if they have a seat in the room `code`.
+    pub fn player(&self, ip: IpAddr, code: &str) -> Option<PlayerId> {
+        let here: Vec<PlayerId> = lock(&self.door.inside).iter().filter(|i| i.1 == ip).map(|i| i.2).collect();
+        here.into_iter().find(|id| self.hub.is_seated(*id, code))
     }
 }

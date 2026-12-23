@@ -277,6 +277,10 @@ impl Hub {
         st.rooms.get(st.players.get(&id)?.room.as_ref()?).cloned()
     }
 
+    pub fn is_seated(&self, id: PlayerId, code: &str) -> bool {
+        lock(&self.state).players.get(&id).is_some_and(|p| p.room.as_deref() == Some(code))
+    }
+
     /// Record a new seat; returns the room left behind, if it is a different one.
     pub fn seat(&self, id: PlayerId, code: &str) -> Option<RoomHandle> {
         let mut st = lock(&self.state);

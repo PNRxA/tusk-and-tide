@@ -212,7 +212,7 @@ impl TtClient {
 
     /// Guests follow us from room to room, and the screen is told when something has changed.
     fn look_after_hosting(&mut self) {
-        let info = match &self.hosted {
+        let info = match &mut self.hosted {
             Some(h) => {
                 h.lead_to(&self.code);
                 h.info()
@@ -220,7 +220,8 @@ impl TtClient {
             None => json!({}),
         };
         // Pings change all the time and are not worth a signal.
-        let gist = |v: &Value| (v["status"].clone(), v["code"].clone(), v["error"].clone(), v["guests"].as_array().map_or(0, Vec::len));
+        let who = |v: &Value| -> Vec<_> { v["guests"].as_array().into_iter().flatten().map(|g| (g["id"].clone(), g["player"].clone())).collect() };
+        let gist = |v: &Value| (v["status"].clone(), v["code"].clone(), v["error"].clone(), who(v));
         if gist(&info) != gist(&self.hosted_told) {
             self.hosted_told = info;
             let info = dict(&self.hosted_told);
@@ -969,7 +970,7 @@ impl TtClient {
             (_, None) => return false,
         };
         match opened {
-            Ok(h) => {
+            Ok(mut h) => {
                 h.lead_to(&self.code);
                 self.hosted = Some(h);
                 true
@@ -989,7 +990,7 @@ impl TtClient {
     fn is_hosting_online(&self) -> bool {
         self.hosted.is_some()
     }
-    /// `{status, code, error, error_code, guests: [{id, route, ping}], max_guests}`, or `{}` when not hosting online.
+    /// `{status, code, error, error_code, guests: [{id, player, route, ping}], max_guests}`, or `{}` when not hosting online.
     /// Status: "starting", "online", "retrying" (the code stays good), "failed" (it has given up; the game goes on).
     /// Route: "direct" or "relayed"; ping in milliseconds.
     #[func]

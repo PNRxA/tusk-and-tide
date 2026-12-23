@@ -93,9 +93,9 @@ setting `online_relay_only = true` hides the player's IP address from the others
 | | |
 |---|---|
 | `host_online() -> bool` | Put it online. False with an `error`: `not_local`, `no_room`, `online_not_set_up`, `online_bad_server`. Again after `"failed"` = try anew |
-| `online_host() -> Dictionary` | `{status, code, error, error_code, guests: [{id, route, ping}], max_guests}`, or `{}` when not hosting online |
+| `online_host() -> Dictionary` | `{status, code, error, error_code, guests: [{id, player, route, ping}], max_guests}`, or `{}` when not hosting online |
 | `is_hosting_online()`, `stop_hosting_online()` | Stopping cuts the guests off; the game goes on. Closing the local game stops it, too |
-| signal `online_host_changed(info)` | The same as `online_host()`, whenever status, code, error or the number of guests changes; `{}` at the end. Not for every ping |
+| signal `online_host_changed(info)` | The same as `online_host()`, whenever status, code, error or who is there changes; `{}` at the end. Not for every ping |
 
 | `status` | Show |
 |---|---|
@@ -104,8 +104,8 @@ setting `online_relay_only = true` hides the player's IP address from the others
 | `"retrying"` | `error` and "Trying again…". The code stays good, and friends who are connected directly play on. `code` is `""` if there never was one |
 | `"failed"` | `error`. It has given up; the game itself goes on. Offer LAN play or another try |
 
-`id` names a guest while they are connected; `route` is `"direct"` or `"relayed"`, `ping` in milliseconds. The code is a new one every time. Guests can only join the room the
-host is in, not open others (`not_here`). `set_lan()` is refused while hosting online (`hosting_online`), because it restarts the server; do it before.
+`id` names a guest while they are connected; `player` is their player id in the room, 0 until they have a seat; `route` is `"direct"` or `"relayed"`, `ping` in milliseconds. The code is a new one every time. Guests can only join the room the
+host is in, not open others (`not_here`). `set_lan()` is refused while hosting online (`hosting_online`), because it restarts the server; do it before, or after `stop_hosting_online()` or `"failed"`.
 
 **Joining.**
 

@@ -90,6 +90,7 @@ pub struct Hosted {
     // Dropped in this order.
     hosting: Hosting,
     door: GuestDoor,
+    room: String,
 }
 
 impl Hosted {
@@ -98,11 +99,14 @@ impl Hosted {
         let who: Who = Arc::new(move |from| peers.guest_ip(from));
         let door = server.open_guests(who)?;
         let hosting = lily.host(door.addr(), HostOptions { max_guests: MAX_PLAYERS - 1, relay_only, ..Default::default() });
-        Ok(Hosted { hosting, door })
+        Ok(Hosted { hosting, door, room: String::new() })
     }
     /// The room that friends are led to; "" while there is none.
-    pub fn lead_to(&self, room: &str) {
+    pub fn lead_to(&mut self, room: &str) {
         self.door.lead_to(room);
+        if self.room != room {
+            self.room = room.into();
+        }
     }
 
     /// Not given up. While the Lilypad server is away it still is.
@@ -110,7 +114,13 @@ impl Hosted {
         !matches!(self.hosting.status(), HostStatus::Failed(_))
     }
 
-    /// `{status, code, error, error_code, guests: [{id, route, ping}], max_guests}`
+    fn guest(&self, p: &Peer) -> Value {
+        // Not seated yet: not `null`, which scripts would have to check for before every comparison.
+        let player = self.door.player(p.stand_in_ip(), &self.room).unwrap_or(0);
+        json!({ "id": p.id.to_string(), "player": player, "route": route(p.route), "ping": millis(p.ping) })
+    }
+
+    /// `{status, code, error, error_code, guests: [{id, player, route, ping}], max_guests}`
     pub fn info(&self) -> Value {
         let (status, problem) = match self.hosting.status() {
             HostStatus::Starting => ("starting", None),
@@ -120,15 +130,12 @@ impl Hosted {
         };
         // Of no use to anybody once hosting has failed.
         let code = self.hosting.code().filter(|_| status != "failed").map_or(String::new(), |c| c.to_string());
-        let guests: Vec<Value> = self.hosting.peers().iter().map(guest).collect();
+        let guests: Vec<Value> = self.hosting.peers().iter().map(|p| self.guest(p)).collect();
         let (error_code, error) = problem.map_or(("", String::new()), |p| (p.code, p.text));
         json!({ "status": status, "code": code, "error": error, "error_code": error_code, "guests": guests, "max_guests": MAX_PLAYERS - 1 })
     }
 }
 
-fn guest(p: &Peer) -> Value {
-    json!({ "id": p.id.to_string(), "route": route(p.route), "ping": millis(p.ping) })
-}
 fn route(r: Route) -> &'static str {
     match r {
         Route::Direct => "direct",
@@ -269,7 +276,7 @@ mod tests {
             });
             let room = lobby(&link).code;
             let mut online = Online::default();
-            let hosted = Hosted::open(&server, online.at(pad.at.clone(), &PROTOCOL_VERSION.to_string()).unwrap(), false).unwrap();
+            let mut hosted = Hosted::open(&server, online.at(pad.at.clone(), &PROTOCOL_VERSION.to_string()).unwrap(), false).unwrap();
             hosted.lead_to(&room);
             let code = until("the code", || (hosted.info()["status"] == "online").then(|| hosted.info()["code"].as_str().unwrap().to_string()));
             Host { link, server, hosted, _online: online, room, code, _dir: dir }
@@ -341,6 +348,8 @@ mod tests {
         let l = enter(&link);
         assert_eq!((l.code, l.players.len()), (host.room.clone(), 2));
         until("guest listed", || (host.hosted.info()["guests"].as_array().unwrap().len() == 1).then_some(()));
+        let me = l.players.iter().find(|p| p.name == "Ana").unwrap().id;
+        assert_eq!(host.hosted.info()["guests"][0]["player"], me, "the host can tell who is who");
         assert!(matches!(first.info()["route"].as_str().unwrap(), "direct" | "relayed"));
         drop((link, first));
 
