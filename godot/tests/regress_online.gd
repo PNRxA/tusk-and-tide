@@ -640,6 +640,49 @@ func test_online_down() -> void:
 	await clean()
 	_done = true
 
+## With `--old`: LILYPAD_SERVER is a 0.1.0, which cannot change a code.
+func test_online_old_server() -> void:
+	if not opt.has("old"):
+		_done = true
+		return
+	Online.fake = {}
+	TtClient.forget_local_save()
+	var friend := TtClient.new()
+	add_child(friend)
+	await title()
+	Client.play_solo("Dino", 0, "REGRESS")
+	await until(at("run"), "the run")
+	await wait(1.0)
+	await key(KEY_ESCAPE)
+	await press("Friends Online")
+	await until(func() -> bool: return Online.host().get("status") == "online", "a code")
+	var code := Online.code()
+	friend.join_online(code, "Seal", "Marlowe")
+	await until(func() -> bool: return Game.view.players.size() == 2 and Online.host().guests.size() == 1 and int(Online.host().guests[0].player) > 0, "the friend")
+	await wait(0.7)
+	await press("Remove")
+	await wait(0.3)
+	await press("Keep out")
+	await until(func() -> bool: return top() is ConfirmDialog, "word that the code stays")
+	await wait(0.3)
+	print("  old server: ", _all_text(top()), " / ", toasts())
+	check(friend.state() == "offline" and Online.code() == code, "gone, same code")
+	await shoot("online_old_server")
+	await press("Close to new guests")
+	await until(func() -> bool: return not Online.host().open, "the door")
+	await wait(0.2)
+	check("Nobody can join now" in labels(top()) and not (top() as OnlineDialog)._open.button_pressed, "closed: " + labels(top()))
+	var heard := []
+	friend.disconnected.connect(func(c: String, _m: String) -> void: heard.append(c))
+	friend.join_online(code, "Seal", "Marlowe")
+	await until(func() -> bool: return not heard.is_empty(), "an answer")
+	check(heard == ["online_not_open"], "kept out: %s" % [heard])
+	friend.queue_free()
+	Client.stop_hosting_online()
+	await clean()
+	TtClient.forget_local_save()
+	_done = true
+
 func test_online_seat() -> void:
 	TtProfile.set_setting("seat", {"url": "lilypad:" + CODE, "code": "FERNY", "class": "Seal", "act": 2, "floor": 21})
 	await title()

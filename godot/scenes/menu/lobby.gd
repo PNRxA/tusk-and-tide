@@ -75,6 +75,7 @@ func _ready() -> void:
 	Game.lobby_changed.connect(_on_lobby)
 	_hosted = str(Online.host().get("status", ""))
 	Client.online_host_changed.connect(_on_hosting)
+	Client.server_url_changed.connect(func(_url: String) -> void: _refresh())
 	var beat := Timer.new()
 	beat.autostart = true
 	beat.timeout.connect(func() -> void:

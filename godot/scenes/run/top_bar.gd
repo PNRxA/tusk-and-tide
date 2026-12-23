@@ -78,6 +78,7 @@ func _ready() -> void:
 	Ui.tip(_code, _code_help)
 	row.add_child(_code)
 	Client.online_host_changed.connect(_show_code)
+	Client.server_url_changed.connect(func(_url: String) -> void: _show_code())
 	_social.append(_button(row, Assets.tex("emotes/wave.png"), "Emote [G]", emote_pressed))
 	_social.append(_button(row, Assets.tex("ui/chat.png"), "Chat [T]", chat_pressed))
 	_button(row, Assets.tex("ui/map.png"), "Map [M]", map_pressed)

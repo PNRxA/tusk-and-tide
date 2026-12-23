@@ -77,6 +77,7 @@ func _text(color: Color) -> Label:
 func _ready() -> void:
 	super()
 	Client.online_host_changed.connect(_changed)
+	Client.server_url_changed.connect(func(_url: String) -> void: _draw_all())
 	if _hosts() and not Online.is_hosting():
 		_start()
 	_draw_all()
