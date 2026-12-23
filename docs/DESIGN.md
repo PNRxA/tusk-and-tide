@@ -81,6 +81,10 @@ Archetypes: **Avalanche** (`rumble`, at most 12: heavy cards tagged `stomp` buil
 Starter: 4 Trunk Swat (`trunk_swat`), 4 Woolly Hug (`woolly_hug`), 1 Heavy Step (`heavy_step`), 1 Recollect (`recollect`). Relic `grandmothers_bell`.
 Loop rule: nothing that returns cards costs 0 without Exhaust.
 
+## Balance targets
+What the planner bot wins at Extinction 0, story told, keepsake on (`TT_STORY=5`, `examples/simulate.rs`): 15-20% alone, each hero 12-24%, parties of 2-4 within 5 points of that and at most 22%.
+The last bosses are the hardest fight: 30-40% of those who reach either one lose to it, at every party size. Other loadouts are as strong as the classic. `examples/arena.rs` compares bosses with the same parties.
+
 ## Bond (unlocks)
 Each class has a Bond level 0-5 from its total run score, at 150 / 400 / 800 / 1400 / 2200 (`tune::BOND`, helpers in `tt_core::bond`). `unlock: n` on a card, relic or potion asks for that Bond with the picker's class;
 starters, basics and at least 80% of every pool are at 0 (validated), so a class unlocks 2-3 cards a level and neutral things fill up the rest. Personal rewards, shops, events, Discover and transforms look at that player's Bond.
