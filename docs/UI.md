@@ -95,7 +95,9 @@ Friends anywhere join with one code (Lilypad; the calls are in `docs/CLIENT_API.
 - `disconnected("online_...", sentence)` ends at the title with that sentence and "Try again". Never show an address there.
 - Tests make up every state with `Online.fake`. `LILYPAD_SERVER=... regress.tscn -- --only=online_real` tries the real thing (`cargo run -p tt-server
   --example lilypad` prints an address), and tours play it: `--host --online --codefile=F` and `--join=@ --online --codefile=F`, also halfway up.
-  `--only=online_down --down` wants an address where nobody answers, `--only=online_old_server --old` a Lilypad server 0.1.0.
+  `--only=online_down --down` wants an address where nobody answers, `--only=online_old_server --old` a Lilypad server 0.1.0. `--only=online_server --server-code=CODE
+  --server=ws://...` looks at the rooms of a running `tt-server` that has a code. In tours `--remove=NAME:5` sends a guest away and `--back` comes back after
+  a broken connection (`kill -STOP` a guest for 45 s).
 
 ## First fights
 
