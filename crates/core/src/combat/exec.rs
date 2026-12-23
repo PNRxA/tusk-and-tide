@@ -508,6 +508,15 @@ impl Fight<'_> {
 
     // ------------------------------------------------------------ effects
 
+    /// Do one effect to a copy of the fight: nothing answers to it and nobody hears of it. Only for effects that need no luck.
+    pub(super) fn rehearse(c: &mut Combat, players: &[Player], db: &'static Content, e: &Effect, ctx: &Ctx) {
+        let (mut players, mut ev, mut uid) = (players.to_vec(), vec![], 0);
+        let mut f = Fight {
+            c, players: &mut players, db, ev: &mut ev, uid: &mut uid, fired: vec![], steps: 0, depth: DEPTH_LIMIT, via: None, reacting: false, acting: None, spared: vec![], quiet: true,
+        };
+        f.effect(e, &mut Frame::new(ctx.clone(), &[]));
+    }
+
     fn effect(&mut self, e: &Effect, f: &mut Frame) -> Option<Ask> {
         let me = f.ctx.me;
         let num = |s: &Self, a: &Amount, f: &Frame| s.look().amount(a, &f.ctx);

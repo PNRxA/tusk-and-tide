@@ -220,7 +220,8 @@ stand. Always read it with `get`: other cards, other piles and older hosts leave
   changes in it, not damage to everybody or at random. Numbers are `[up]` or `[down]` compared with the printed ones.
 - `hits` is the damage aimed at that enemy, `[{damage, base, times}]`, missing for cards without any. `damage` is per hit after all modifiers and before
   Block (Dodge is not counted either), `base` the number before modifiers, to colour it by. Hits of different sizes are separate entries, in order.
-- What the card itself, or an answer to its first hit, changes before a later hit is not foreseen.
+- Statuses the card surely gives its own side before a hit count, here and in every `card.text` in a fight ("Gain High Tide. Deal 7 damage").
+  What it changes on the enemy, and what answers to it or to its first hit (hooks of statuses and relics), is not foreseen.
 
 ## Modes
 

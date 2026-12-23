@@ -300,32 +300,55 @@ impl<'a> Look<'a> {
     }
 
     /// Damage a card deals to `ctx.target`, before Block: only what is aimed at it, not what hits everybody or somebody at random.
-    /// Taken as things stand now: what the card or the target changes along the way is not foreseen, except how much `Discard(All)` discards.
+    /// Taken as things stand now: of what the card changes along the way, only `foresee` and how much `Discard(All)` discards is counted in.
     pub fn aimed_hits(self, effects: &[Effect], card: &Card, ctx: &Ctx) -> Vec<HitView> {
         let mut out = vec![];
-        if let Some(to) = ctx.target { self.aim(effects, card, to, &mut ctx.clone(), 1, &mut out); }
+        // What comes after the last hit changes nothing here, and a copy of the fight costs time.
+        let end = effects.iter().rposition(|e| matches!(e, Effect::Damage { .. } | Effect::RawDamage { .. } | Effect::If { .. } | Effect::Repeat { .. })).map_or(0, |i| i + 1);
+        if let Some(to) = ctx.target { self.aim(&effects[..end], card, to, &mut ctx.clone(), &mut None, &mut out); }
         out
     }
-    fn aim(self, v: &[Effect], card: &Card, to: UnitId, ctx: &mut Ctx, mult: i32, out: &mut Vec<HitView>) {
+    fn aim(self, v: &[Effect], card: &Card, to: UnitId, ctx: &mut Ctx, ahead: &mut Option<Combat>, out: &mut Vec<HitView>) {
         for e in v {
+            let now = self.at(ahead);
             let (base, damage, times) = match e {
                 Effect::Damage { amount, times, to: Who::Target } => (
-                    self.amount(amount, ctx) + ctx.bonus, self.hit(ctx.me, Some(to), self.base_damage(amount, ctx), Some(card), ctx.kind), self.hits(times, ctx).clamp(0, 99)),
-                Effect::RawDamage { amount, to: Who::Target } => { let n = self.amount(amount, ctx).max(0); (n, self.after_cap(to, n), 1) }
-                Effect::If { cond, then, otherwise } => { self.aim(if self.cond(cond, ctx, &mut |_| false) { then } else { otherwise }, card, to, ctx, mult, out); continue; }
-                Effect::Repeat { times, effects } => { self.aim(effects, card, to, ctx, mult.saturating_mul(self.amount(times, ctx).clamp(0, 50)), out); continue; }
+                    now.amount(amount, ctx) + ctx.bonus, now.hit(ctx.me, Some(to), now.base_damage(amount, ctx), Some(card), ctx.kind), now.hits(times, ctx).clamp(0, 99)),
+                Effect::RawDamage { amount, to: Who::Target } => { let n = now.amount(amount, ctx).max(0); (n, now.after_cap(to, n), 1) }
+                Effect::If { cond, then, otherwise } => {
+                    let v = if now.cond(cond, ctx, &mut |_| false) { then } else { otherwise };
+                    let before = cond.unsure().then(|| ahead.clone());
+                    self.aim(v, card, to, ctx, ahead, out);
+                    if let Some(before) = before { *ahead = before; }
+                    continue;
+                }
+                Effect::Repeat { times, effects } => { for _ in 0..now.amount(times, ctx).clamp(0, 50) { self.aim(effects, card, to, ctx, ahead, out); } continue; }
                 Effect::Discard { pick: Pick::All, filter } => {
                     ctx.last_cards = self.fighter(ctx.me).map_or(0, |f| f.hand.iter().filter(|c| c.uid != card.uid && self.fits(f.unit, c, filter)).count() as i32);
                     continue;
                 }
-                _ => continue,
+                _ => { self.foresee(e, ctx, ahead); continue; }
             };
-            let times = times.saturating_mul(mult);
             match out.last_mut() {
                 _ if times <= 0 => {}
                 Some(h) if (h.damage, h.base) == (damage, base) => h.times += times,
                 _ => out.push(HitView { damage, base, times }),
             }
+        }
+    }
+
+    /// The fight as the effects before this one leave it, see `foresee`.
+    pub(crate) fn at(self, ahead: &'a Option<Combat>) -> Look<'a> { Look { c: ahead.as_ref().unwrap_or(self.c), ..self } }
+    /// Carry into `ahead` what `e` surely does to the statuses of its hero or party, so that what follows counts it.
+    /// Hooks that answer to it are left out: they may draw cards or roll dice.
+    pub(crate) fn foresee(self, e: &Effect, ctx: &Ctx, ahead: &mut Option<Combat>) {
+        match e {
+            Effect::Apply { to, .. } | Effect::Remove { to, .. } | Effect::MultiplyStatus { to, .. } if matches!(to, Who::Me | Who::AllAllies | Who::OtherAllies) =>
+                Fight::rehearse(ahead.get_or_insert_with(|| self.c.clone()), self.players, self.db, e, ctx),
+            Effect::If { cond, then, otherwise } if !cond.unsure() =>
+                for e in if self.at(ahead).cond(cond, ctx, &mut |_| false) { then } else { otherwise } { self.foresee(e, ctx, ahead); },
+            Effect::Repeat { times, effects } => for _ in 0..self.at(ahead).amount(times, ctx).clamp(0, 50) { for e in effects { self.foresee(e, ctx, ahead); } },
+            _ => {}
         }
     }
 

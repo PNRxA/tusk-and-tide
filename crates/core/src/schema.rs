@@ -676,6 +676,12 @@ impl Trigger {
     pub fn by_foes(self) -> bool { matches!(self, Trigger::HpLost | Trigger::Attacked | Trigger::BlockBroken) }
 }
 
+impl Cond {
+    /// Not to be known before the moment comes.
+    pub(crate) fn unsure(&self) -> bool {
+        match self { Cond::Chance(_) | Cond::Killed => true, Cond::Not(c) => c.unsure(), Cond::All(v) | Cond::Any(v) => v.iter().any(Cond::unsure), _ => false }
+    }
+}
 impl Amount {
     /// Taken from damage or another event rather than written in the data.
     pub fn derived(&self) -> bool {
