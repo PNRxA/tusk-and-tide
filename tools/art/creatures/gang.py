@@ -1,7 +1,7 @@
-"""The gang's common hand: five children playing knights.
+"""The gang's common hand: five heroes, knighted out of the kitchen drawer. They look young; they are not children.
 
 A very big round head (about half the height) turned three-quarters to the viewer, both eyes large, dark and wet,
-a soft blush, a small round body, and heroic gear out of the kitchen drawer that is far too large.
+a soft blush, a small round body, and heroic gear from about the house, worn with total seriousness.
 Figures are drawn in a 64x64 frame, facing LEFT, feet at y=64; the head sits at about x 8..50, y 12..49.
 
     head(c, "steel", tex=fur(.2, 1, 2), tuft=2, tdir=(2, 1))      # the round head

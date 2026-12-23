@@ -1,4 +1,4 @@
-"""Rexa, Marlow and Hilda, children of the gang. Pip and Kite are in heroes_small.py.
+"""Rexa, Marlow and Hilda, of the gang. Pip and Kite are in heroes_small.py.
 
 For pictures: Pose.mood "soft" or "laugh", Pose.bare leaves out the helmet, Pose.empty the weapon and shield,
 Pose.nod bows the head by that many degrees.
@@ -192,7 +192,7 @@ def breadboard(c, x, y):
 @creature("seal_alt", 64, 64, flip=True, cast=True, lunge=6, lean=.13, alt=True)
 @creature("seal", 64, 64, flip=True, cast=True, lunge=6, lean=.13)
 def marlow(c, p):
-    """Honour. Duty. Herring. All three rather larger than he is."""
+    """Honour. Duty. Herring. In that order."""
     R, h, w = "steel", p.hit, p.s
     W = dict(lo=3, amb=.3)
     FT = fur(.2, 1, 2)
@@ -288,7 +288,7 @@ def saucepan(c, p):
 
 
 def crown(c, p):
-    """Cardboard and crayon. The points are not all the same, and one has been mended."""
+    """Cardboard and gold paint, made in a hurry. The points are not all the same, and one has been mended."""
     c.part(blob([(14, 8, 1), (20, 2), (32, 0), (44, 2), (51, 8, 1), (32, 12)]), "gold", hi=2, amb=-.2)
     m = c.part(poly([(12, 15), (11, -4), (18, 5), (23, -8), (30, 4), (35, -10), (40, 4), (47, -7), (48, 5), (55, -2), (53, 15), (43, 17.5), (32, 18.5), (21, 17.5)]), "gold", con=.7, amb=.14)
     c.mark(limb([(8, 14, 1.2), (21, 16.2, 1.2), (32, 17, 1.2), (43, 16.2, 1.2), (57, 14, 1.2)]), "red", within=m)
@@ -408,7 +408,7 @@ def needle(c):
 
 
 def sunflower(c):
-    """Taller than she is, which is the point of a sunflower."""
+    """From the south wall of the garden."""
     c.part(limb([(0, 11, 1.5), (0, -12, 1.4), (-1, -28, 1.4)]), "fern", con=1.2)
     c.part(blob([(0, -8), (5, -13), (10, -13, 1), (7, -8), (1, -6)]), "fern", amb=.08)
     c.part(blob([(0, -15), (-5, -20), (-9, -19, 1), (-6, -15), (-1, -13)]), "fern", amb=.08)
