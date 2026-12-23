@@ -1,0 +1,554 @@
+extends "res://tests/regress_modes.gd"
+## Playing with friends anywhere, with a code: every state and every error, made up through `Online.fake`.
+## `--like=online` runs only these. The real thing is tried with two or three tours, see docs/UI.md.
+
+const CODE := "7K3M-QX9D"
+const OFF := "Online play is not set up in this build."
+## Lilypad's own sentences, by the code they come with.
+const SENTENCES := {
+	"online_no_such_code": "No game with that code is online. Check the code, and that your friend's game is still open.",
+	"online_host_full": "That game is full.",
+	"online_host_gone": "The host has closed the game or lost their connection.",
+	"online_version": "Your friend's game has a different version (8). Both of you need the same one.",
+	"online_wrong_game": "That code belongs to a different game.",
+	"online_timeout": "The host could not be reached. Try again in a moment.",
+	"online_unreachable": "The online server can't be reached. Check your internet connection and try again.",
+	"online_not_trusted": "The online server is not the one this game expects. Update the game or check the server address.",
+	"online_server_full": "The online server is full right now. Try again later.",
+	"online_too_many": "Too many attempts. Wait a minute and try again.",
+	"online_failed": "Something went wrong on this computer: address already in use (os error 98)"}
+
+func hosting(status: String, guests := 0, code := CODE, error := "") -> Dictionary:
+	var g := []
+	for i in guests:
+		g.append({"id": "g%d" % i, "route": "relayed" if i == 1 else "direct", "ping": 23 + 100 * i})
+	return {"status": status, "code": code, "error": error, "error_code": "", "guests": g, "max_guests": 3}
+
+func news(h: Dictionary) -> void:
+	Online.fake.host = h
+	Client.online_host_changed.emit(h)
+	await wait(0.2)
+
+func clean() -> void:
+	Online.fake = {}
+	Net.code = ""
+	Net.dedicated = false
+	await title()
+
+## The pop-up on top, as whatever it should be.
+func top() -> Modal:
+	return Ui.modals.back() if Ui.has_popup() else null
+
+# ------------------------------------------------------------------ not set up
+
+## Without a Lilypad server the options are there, grey, and say why. All else works.
+func test_online_off() -> void:
+	TtProfile.set_setting("server", "")
+	Online.fake = {"problem": OFF}
+	await title()
+	await press("Play Together")
+	await wait(0.5)
+	check(not _enabled(scene(), "Join with Code") and _enabled(scene(), "Host Game") and _enabled(scene(), "Join a Game"), "only the code is off")
+	check(OFF in labels(scene()), "and it says why: " + labels(scene()))
+	inside(scene(), "the menu")
+	await shoot("online_off_menu")
+	await press("Host Game")
+	await wait(0.3)
+	var h := top() as HostDialog
+	check(h._way == "lan" and not h._ok.disabled, "hosting starts with the same network")
+	await press("With a code")
+	check(h._ok.disabled and h._note.text == OFF and h._set.visible, "a code is not possible, and why")
+	inside(h, "the host dialog")
+	await shoot("online_off_host")
+	await press("Cancel")
+	Client.start_local(true)
+	Client.create_room("Dino")
+	await until(func() -> bool: return not Game.lobby.is_empty(), "a room")
+	await to("lobby", {"mode": "host"})
+	var b: Button = scene().find_child("HostOnline", true, false)
+	check(b != null and b.disabled, "the lobby has it, grey")
+	b.grab_focus()
+	await wait(0.2)
+	check(OFF in _all_text(Ui._tips), "with the reason for whoever stops there: " + _all_text(Ui._tips))
+	await shoot("online_off_lobby")
+	await clean()
+	TtClient.forget_local_save()
+	_done = true
+
+# ------------------------------------------------------------------ joining
+
+func test_online_typing() -> void:
+	for e in [["7k3m qx9d", "7K3M QX9D"], ["Come and join me: 7k3m-qx9d!", CODE], [" 7K3MQX9D\n", "7K3MQX9D"], ["my game is up, code 7K3M-QX9D", CODE], ["", ""]]:
+		check(Online.code_in(e[0]) == e[1], "%s is read as %s" % e + ", not " + Online.code_in(e[0]))
+	Online.fake = {"problem": ""}
+	await title()
+	await press("Play Together")
+	await wait(0.4)
+	await press("Join with Code")
+	await wait(0.3)
+	var d := top() as CodeDialog
+	check(d != null and d._code.has_focus() and d._go.disabled, "ready to type")
+	for ch in "7k3m":
+		var k := InputEventKey.new()
+		k.unicode = ch.unicode_at(0)
+		k.pressed = true
+		Input.parse_input_event(k)
+		await get_tree().process_frame
+	await wait(0.1)
+	check(d._code.text == "7K3M" and not d._go.disabled, "typed small, shown large: " + d._code.text)
+	DisplayServer.clipboard_set("Come and join me: 7k3m-qx9d")
+	await press("Paste")
+	check(d._code.text == CODE and d._go.has_focus(), "pasted, and ready to go: " + d._code.text)
+	await wait(0.1)
+	await shoot("online_code")
+	inside(d, "the code dialog")
+	await press("Cancel")
+	check(not Ui.has_popup(), "closed")
+	await clean()
+	_done = true
+
+## Every reason is shown as it came, in the dialog, and the code stays for another try.
+func test_online_refusals() -> void:
+	Online.fake = {"problem": ""}
+	await title()
+	var d: CodeDialog = Ui.open(CodeDialog.new().with(CODE))
+	await wait(0.2)
+	for why: String in SENTENCES:
+		await press("Join")
+		check(d._wait.is_visible_in_tree() and not d._go.is_visible_in_tree() and d._back.has_focus(), "connecting, and a way to cancel")
+		await wait(0.05)
+		if why == "online_no_such_code":
+			inside(d, "connecting")
+			await shoot("online_connecting")
+		Client.disconnected.emit(why, SENTENCES[why])
+		await wait(0.2)
+		check(top() == d and d._note.is_visible_in_tree() and d._note.text == SENTENCES[why], "%s: %s" % [why, d._note.text])
+		check(Router.current == "title" and toasts() == "", "nothing else says it, too: " + toasts())
+		check(not d._go.disabled and d._code.text == CODE and not Net.joining, "ready for another try")
+		inside(d, why)
+		if why in ["online_no_such_code", "online_not_trusted"]:
+			await shoot(why)
+	await press("Join")
+	Client.error.emit("online_bad_code", "That is not a valid code. Codes look like 7K3M-QX9D.")
+	await wait(0.2)
+	check(d._note.text.begins_with("That is not a valid code") and d._state == "typing" and toasts() == "", "typed wrong")
+	await press("Join")
+	await key(KEY_ESCAPE)
+	check(top() == d and d._state == "typing" and d._entry.is_visible_in_tree(), "Esc cancels the attempt, not the dialog")
+	await key(KEY_ESCAPE)	# out of the field
+	await key(KEY_ESCAPE)
+	check(not Ui.has_popup(), "and then the dialog")
+	await clean()
+	_done = true
+
+func test_online_joined() -> void:
+	Online.fake = {"problem": "", "join": {"status": "connected", "code": CODE, "route": "relayed", "ping": 1234}}
+	await title()
+	var d: CodeDialog = Ui.open(CodeDialog.new().with(CODE))
+	await wait(0.2)
+	await Shot.click(self, d._heads.Seal.get_global_rect().get_center())
+	check(TtProfile.setting("last_class", "") == "Seal", "somebody chosen")
+	await press("Join")
+	var l: Dictionary = Shot.fixture("r_lobby").view.duplicate(true)
+	l.merge({"mode": "Custom", "modifiers": [TWISTS[0]], "endless": false, "score_pct": 110, "extinction": 0, "code": "FERNY"}, true)
+	Game._on_lobby(l)
+	await until(at("lobby"), "the lobby")
+	await wait(0.5)
+	check(not Ui.has_popup() and not Net.joining, "no dialog left")
+	var s := scene()
+	check(CODE in labels(s) and not "FERNY" in labels(s) and "relayed, 1234 ms" in labels(s), "one code, and how: " + labels(s._head))
+	inside(s, "a guest's lobby")
+	await shoot("online_guest_lobby")
+	await clean()
+	_done = true
+
+## A code that leads to a server: its rooms, a room code, or a room of one's own.
+func test_online_rooms() -> void:
+	Online.fake = {"problem": ""}
+	await title()
+	var d: CodeDialog = Ui.open(CodeDialog.new().with(CODE, true))
+	await wait(0.3)
+	check(d._state == "connecting", "it starts by itself")
+	var r := {"code": "FERNY", "host": "Sixteen Letters.", "players": 2, "max_players": 4, "act": 2, "floor": 21, "extinction": 3, "started": true, "mode": "Custom"}
+	Client.online_rooms.emit([r, r.merged({"code": "KELPY", "started": false, "mode": "Standard"}, true), r.merged({"code": "TUSKY", "players": 4}, true)])
+	await wait(0.3)
+	check(d._state == "rooms" and d._list.get_child_count() == 3 and d._list.get_child(2).disabled and d._list.get_child(0).has_focus(), "the rooms")
+	inside(d, "the rooms")
+	await shoot("online_rooms")
+	await Shot.click(self, d._list.get_child(0).get_global_rect().get_center())
+	await wait(0.2)
+	check(errors == ["offline"] or d._state == "asking", "asked for: %s" % [errors])
+	if d._state == "asking":
+		Client.error.emit("room_full", "That room is full.")
+	await wait(0.2)
+	check(d._state == "rooms" and top() == d, "refused, so the list again: " + d._note.text)
+	Client.rooms.emit([])
+	await wait(0.2)
+	check(d._list.get_child_count() == 0, "gone")
+	await press("Cancel")
+	check(d._state == "typing", "back to the code")
+	await clean()
+	_done = true
+
+# ------------------------------------------------------------------ hosting
+
+func test_online_hosting() -> void:
+	Online.fake = {"problem": "", "host": hosting("starting", 0, "")}
+	await title()
+	var d: OnlineDialog = Ui.open(OnlineDialog.new())
+	await wait(0.2)
+	check("Going online" in labels(d) and not d._copy.visible and d._stop.visible, "on its way")
+	inside(d, "starting")
+	await shoot("online_starting")
+	await news(hosting("online"))
+	check(CODE in labels(d) and d._copy.is_visible_in_tree() and "Join with Code" in labels(d), "the code")
+	DisplayServer.clipboard_set("")
+	await press("Copy")
+	check(DisplayServer.clipboard_get() == CODE and d._copy.text == "Copied", "copied, and says so")
+	await wait(1.9)
+	check(d._copy.text == "Copy", "for a moment")
+	await news(hosting("online", 3))
+	check(d._list.get_child_count() == 3 and "relayed, 123 ms" in labels(d) and "Friend 3" in labels(d), "the friends")
+	inside(d, "a full house")
+	await shoot("online_guests")
+	var h := hosting("online", 3)
+	h.guests[1].merge({"route": "direct", "ping": 7}, true)
+	Online.fake.host = h
+	await wait(0.8)
+	check("direct, 7 ms" in labels(d), "a better way is seen without news")
+	await news(hosting("retrying", 1, CODE, SENTENCES.online_unreachable))
+	check(SENTENCES.online_unreachable in labels(d) and "Trying again..." in labels(d) and "stays good" in labels(d), "trying again")
+	inside(d, "retrying")
+	await shoot("online_retrying")
+	await news(hosting("retrying", 0, "", SENTENCES.online_unreachable))
+	check(not d._copy.visible and not "stays good" in labels(d) and d._lan.visible, "there never was a code")
+	for why in ["online_not_trusted", "online_too_many", "online_failed"]:
+		await news(hosting("failed", 0, "", SENTENCES[why]))
+		check(SENTENCES[why] in labels(d) and d._again.is_visible_in_tree() and d._lan.is_visible_in_tree() and "same network" in labels(d), "given up, and what is left: " + why)
+		inside(d, why)
+	await shoot("online_failed")
+	await clean()
+	_done = true
+
+## In a lobby there is one code, whatever is going on, and it fits.
+func test_online_lobby() -> void:
+	Online.fake = {"problem": "", "host": hosting("online", 2)}
+	await title()
+	var l: Dictionary = Shot.fixture("r_lobby").view.duplicate(true)
+	l.merge({"mode": "Custom", "modifiers": [TWISTS[0]], "endless": true, "score_pct": 110, "extinction": 0, "code": "FERNY"}, true)
+	Game._on_lobby(l)
+	var s := await to("lobby", {"mode": "host"})
+	check(CODE in labels(s) and not "FERNY" in labels(s) and not "Room code" in labels(s), "only this code")
+	inside(s, "the host's lobby")
+	await shoot("online_lobby")
+	for h: Dictionary in [hosting("starting", 0, ""), hosting("retrying", 1, CODE, SENTENCES.online_unreachable)]:
+		await news(h)
+		check(Online.WORDS[h.status] in labels(s) and (CODE in labels(s)) == (h.code != ""), h.status)
+		inside(s, h.status)
+		await shoot("online_lobby_" + h.status)
+	await news(hosting("failed", 0, "", SENTENCES.online_not_trusted))
+	check(top() is OnlineDialog and SENTENCES.online_not_trusted in labels(top()), "giving up is said at once")
+	await clean()
+	_done = true
+
+# ------------------------------------------------------------------ in a run
+
+func test_online_run() -> void:
+	Online.fake = {"problem": "", "host": hosting("online", 1)}
+	var v := room(["Me", "Other", "Third", "Fourth"], {})
+	v.merge({"mode": "Custom", "loop": 2, "endless": true, "twists": TWISTS, "code": "FERNY"}, true)
+	await show(v)
+	var bar: TopBar = scene()._bar
+	check(bar._code.is_visible_in_tree() and bar._code.text == CODE, "the code is at the top")
+	inside(bar, "the bar")
+	await shoot("online_run")
+	scene().room._finish()	# the first press belongs to the page
+	DisplayServer.clipboard_set("")
+	await Shot.click(self, bar._code.get_global_rect().get_center())
+	await wait(0.1)
+	check(DisplayServer.clipboard_get() == CODE, "to copy")
+	await news(hosting("retrying", 1, CODE, SENTENCES.online_unreachable))
+	check(SENTENCES.online_unreachable in toasts(), "trouble is told: " + toasts())
+	# As a guest.
+	Online.fake = {"problem": "", "join": {"status": "connected", "code": CODE, "route": "direct", "ping": 23}}
+	bar.update_view(Game.view)
+	check(bar._code.text == CODE and "Direct, 23 Ms" in str(bar._code_help()) or "irect, 23 ms" in str(bar._code_help()), "a guest sees the same: %s" % [bar._code_help()])
+	await key(KEY_ESCAPE)
+	await wait(0.3)
+	check(top() != null and CODE in labels(top()) and "direct, 23 ms" in labels(top()) and not "FERNY" in labels(top()), "in the menu, too")
+	inside(top(), "a guest's menu")
+	await shoot("online_guest_menu")
+	await key(KEY_ESCAPE)
+	# On a server the room code counts.
+	Net.dedicated = true
+	bar.update_view(Game.view)
+	check(bar._code.text == "FERNY", "a server has rooms")
+	Net.dedicated = false
+	# And then the host goes home.
+	Online.fake = {"problem": ""}
+	Net.code = CODE
+	Client.disconnected.emit("online_host_gone", SENTENCES.online_host_gone)
+	await until(func() -> bool: return Router.current == "title" and top() is ConfirmDialog, "the end")
+	await wait(0.4)
+	check(SENTENCES.online_host_gone in _all_text(top()) and not SENTENCES.online_host_gone in toasts(), "said once, in Lilypad's words: " + toasts())
+	await shoot("online_ended")
+	await press("Try again")
+	await wait(0.4)
+	check(top() is CodeDialog and top()._state == "connecting" and top()._code.text == CODE, "the same code again")
+	await clean()
+	# Pointless with another version.
+	Net.code = CODE
+	Client.disconnected.emit("online_version", SENTENCES.online_version)
+	await until(func() -> bool: return top() is ConfirmDialog, "the end")
+	check(not _enabled(top(), "Try again"), "no use in trying")
+	await clean()
+	_done = true
+
+func _buttons() -> String:
+	return " | ".join(top().find_children("*", "Button", true, false).map(func(b: Button) -> String: return b.text))
+
+func _all_text(root: Node) -> String:
+	return labels(root) + " ".join(root.find_children("*", "RichTextLabel", true, false).map(func(r: RichTextLabel) -> String: return r.get_parsed_text()))
+
+## The menu of one's own run opens the dialog, by gamepad only.
+func test_online_run_menu() -> void:
+	TtClient.forget_local_save()
+	await title()
+	Client.play_solo("Dino", 0, "REGRESS")
+	await until(at("run"), "the run")
+	await wait(1.0)
+	Online.fake = {"problem": "", "host": hosting("online", 0)}
+	scene()._bar.update_view(Game.view)
+	check(scene()._bar._code.is_visible_in_tree(), "even alone")
+	await pad(JOY_BUTTON_START)
+	await wait(0.3)
+	check(CODE in labels(top()) and not "Open to Friends" in _buttons(), "code yes, network no")
+	inside(top(), "the menu")
+	await shoot("online_menu")
+	await push(top(), "Friends Online")
+	await wait(0.3)
+	check(top() is OnlineDialog, "the dialog")
+	Online.fake = {"problem": OFF}
+	Ui.close_all()
+	await wait(0.2)
+	scene().show_menu()
+	await wait(0.2)
+	check(top().find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == "Friends Online" and b.disabled) and "Open to Friends" in _buttons(), "grey without a server")
+	await clean()
+	TtClient.forget_local_save()
+	_done = true
+
+# ------------------------------------------------------------------ the rest
+
+func test_online_by_pad() -> void:
+	Online.fake = {"problem": ""}
+	await title()
+	await push(scene(), "Play Together")
+	await push(scene(), "Join with Code")
+	var d := top() as CodeDialog
+	check(d != null, "the dialog")
+	DisplayServer.clipboard_set("7k3m-qx9d")
+	await push(d, "Paste")
+	check(d._code.text == CODE and d._go.has_focus(), "pasted")
+	await walk(d._heads.Hyrax, "Pip")
+	await pad(JOY_BUTTON_A)
+	check(d._class == "Hyrax", "chosen")
+	await push(d, "Join")
+	check(d._state == "connecting", "off")
+	await pad(JOY_BUTTON_A)
+	check(d._state == "typing", "Cancel is where the thumb is")
+	await clean()
+	_done = true
+
+func test_online_settings() -> void:
+	await title()
+	var had: Variant = TtProfile.setting("lilypad_server", "")
+	Ui.open(SettingsDialog.new())
+	await wait(0.2)
+	await press("Online")
+	await wait(0.2)
+	var d := top() as SettingsDialog
+	check(d._lily.is_visible_in_tree() and d._lily.secret, "masked")
+	d._lily.text = " nonsense here:x "
+	d._lily.text_changed.emit(d._lily.text)
+	check(TtProfile.setting("lilypad_server", "") == "nonsense here:x" and d._lily_says.text == (TtClient.online_problem() if TtClient.online_problem() != "" else "Brings friends together who play with a code.") and (TtClient.online_problem() != "") == (OS.get_environment("LILYPAD_SERVER") == ""), "kept, and what is wrong with it: " + d._lily_says.text)
+	await press("Relay only")
+	check(TtProfile.setting("online_relay_only", false) == true, "relay only")
+	inside(d, "the settings")
+	await wait(0.1)
+	await shoot("online_settings")
+	await press("Relay only")
+	TtProfile.set_setting("lilypad_server", had)
+	await clean()
+	_done = true
+
+## The real thing, if there is a Lilypad server to try it with (LILYPAD_SERVER). The friend is a second client in here.
+func test_online_real() -> void:
+	if OS.get_environment("LILYPAD_SERVER") == "":
+		print("  no LILYPAD_SERVER, not tried")
+		_done = true
+		return
+	Online.fake = {}
+	TtClient.forget_local_save()
+	TtProfile.set_setting("seat", {})
+	var friend := TtClient.new()
+	add_child(friend)
+	# We host, and keep our address to ourselves.
+	TtProfile.set_setting("online_relay_only", true)
+	await title()
+	await press("Play Together")
+	await wait(0.4)
+	await press("Host Game")
+	await wait(0.3)
+	check((top() as HostDialog)._way == "code", "a code comes first")
+	await press("Open the room")
+	await until(at("lobby"), "the lobby")
+	await until(func() -> bool: return Online.host().get("status") == "online", "a code")
+	await wait(0.3)
+	var code := Online.code()
+	check(code.length() == 9 and code in labels(scene()) and not Client.room_code() in labels(scene()), "and only this code: " + labels(scene()._head))
+	await shoot("online_real_alone")
+	friend.join_online(code, "Seal", "Marlowe")
+	await until(func() -> bool: return Game.lobby.get("players", []).size() == 2 and Online.host().guests.size() == 1, "the friend")
+	await press("Friends")
+	await wait(1.0)
+	check("Marlowe" in labels(top()) and "relayed, " in labels(top()), "by name: " + labels(top()))
+	await shoot("online_real_friends")
+	TtProfile.set_setting("online_relay_only", false)
+	await press("Stop hosting")
+	await wait(0.3)
+	await press("Stop")
+	await until(func() -> bool: return friend.state() == "offline", "the friend to be cut off")
+	await wait(0.4)
+	check(not Online.is_hosting() and Router.current == "lobby" and Client.is_online(), "the lobby stays")
+	# Offered again, from the lobby.
+	var b: Button = scene().find_child("HostOnline", true, false)
+	check(b != null and not b.disabled, "online again")
+	await Shot.click(self, b.get_global_rect().get_center())
+	await until(func() -> bool: return Online.host().get("status") == "online", "another code")
+	check(Online.code() != code, "a new one")
+	await wait(0.2)
+	await press("Stop hosting")
+	await wait(0.3)
+	# In a run, out to the network when hosting is over.
+	await title()
+	TtClient.forget_local_save()
+	# The friend hosts.
+	friend.start_local()
+	friend.create_room("Seal")
+	await until(func() -> bool: return friend.room_code() != "", "a friend's room")
+	friend.host_online()
+	await until(func() -> bool: return friend.online_host().get("status") == "online", "their code")
+	await press("Play Together")
+	await wait(0.4)
+	await press("Join with Code")
+	await wait(0.3)
+	var d := top() as CodeDialog
+	d._code.text = "7K3M-QX9"
+	d._refresh()
+	await press("Join")
+	await until(func() -> bool: return d._state == "typing", "an answer")
+	await wait(0.1)
+	check(d._note.text.begins_with("That is not a valid code"), "typed wrong: " + d._note.text)
+	d._code.text = "7K3M-QX9D"
+	await press("Join")
+	await until(func() -> bool: return d._state == "typing", "an answer")
+	await wait(0.1)
+	check(d._note.text == SENTENCES.online_no_such_code, "nobody there: " + d._note.text)
+	await shoot("online_real_wrong")
+	code = friend.online_host().code
+	d._code.text = code.to_lower().replace("-", " ")
+	await press("Join")
+	await until(at("lobby"), "the friend's lobby")
+	await wait(1.5)
+	check(code in labels(scene()) and not friend.room_code() in labels(scene()) and " ms" in labels(scene()), "in there: " + labels(scene()._head))
+	check(Net.seat().get("url") == "lilypad:" + code and Net.name_of(Net.seat()) == code, "the seat goes by the code")
+	await shoot("online_real_guest")
+	# Out and back in.
+	await title()
+	await press("Rejoin " + code)
+	await until(at("lobby"), "the lobby again")
+	await wait(0.5)
+	friend.stop_hosting_online()
+	await until(func() -> bool: return Router.current == "title" and top() is ConfirmDialog, "the end")
+	await wait(0.4)
+	check(SENTENCES.online_host_gone in _all_text(top()) and not "127.0.0.1" in _all_text(top()) + toasts(), "why: " + _all_text(top()) + toasts())
+	await press("Try again")
+	await until(func() -> bool: return top() is CodeDialog and top()._state == "typing" and top()._note.text == SENTENCES.online_no_such_code, "the same code, which is gone")
+	await wait(0.2)
+	# The host leaves for good.
+	friend.host_online()
+	await until(func() -> bool: return friend.online_host().get("status") == "online", "a third code")
+	d = top() as CodeDialog
+	d._code.text = friend.online_host().code
+	await press("Join")
+	await until(at("lobby"), "the lobby")
+	await wait(0.5)
+	friend.disconnect_from_server()
+	await until(func() -> bool: return at("title").call() and (Ui.has_popup() or toasts() != ""), "word of it")
+	await wait(0.5)
+	print("  the host left: ", toasts(), " / ", _all_text(top()) if top() else "-")
+	check(not "restarting" in toasts() and SENTENCES.online_host_gone in _all_text(top()) and Client.state() == "offline", "and nothing else")
+	await shoot("online_real_left")
+	# Hosting in a run, then the network instead.
+	Ui.close_all()
+	await done_hosting(friend)
+	Client.play_solo("Dino", 0, "REGRESS")
+	await until(at("run"), "the run")
+	await wait(1.0)
+	await key(KEY_ESCAPE)
+	await press("Friends Online")
+	await until(func() -> bool: return Online.host().get("status") == "online", "a code in a run")
+	await wait(0.3)
+	check(scene()._bar._code.text == Online.code() and scene()._bar._code.is_visible_in_tree(), "at the top")
+	(top() as OnlineDialog)._to_lan()
+	await until(func() -> bool: return Client.is_lan() and Client.is_online(), "the network")
+	await wait(1.0)
+	check(Router.current == "run" and not Online.is_hosting() and scene()._bar._code.text == str(Game.view.code), "on the network, by room code: " + toasts())
+	await clean()
+	TtClient.forget_local_save()
+	_done = true
+
+## With `--down`: LILYPAD_SERVER is set, but nobody answers there.
+func test_online_down() -> void:
+	if not opt.has("down"):
+		_done = true
+		return
+	await title()
+	Client.play_solo("Dino", 0, "REGRESS")
+	await until(at("run"), "the run")
+	await wait(1.0)
+	await key(KEY_ESCAPE)
+	await press("Friends Online")
+	var t := Time.get_ticks_msec()
+	await until(func() -> bool: return Online.host().get("error", "") != "", "a reason")
+	await wait(0.2)
+	print("  hosting, after %d ms: %s" % [Time.get_ticks_msec() - t, Online.host()])
+	check(str(Online.host().error) in labels(top()), "on screen")
+	await shoot("online_down_host")
+	await press("Stop hosting")
+	await clean()
+	TtClient.forget_local_save()
+	Ui.open(CodeDialog.new().with(CODE, true))
+	await wait(0.1)
+	t = Time.get_ticks_msec()
+	while (top() as CodeDialog)._state != "typing" and Time.get_ticks_msec() - t < 40000:
+		await wait(0.1)
+	await wait(0.2)
+	print("  joining, after %d ms: %s" % [Time.get_ticks_msec() - t, (top() as CodeDialog)._note.text])
+	await shoot("online_down_join")
+	await clean()
+	_done = true
+
+func test_online_seat() -> void:
+	TtProfile.set_setting("seat", {"url": "lilypad:" + CODE, "code": "FERNY", "class": "Seal", "act": 2, "floor": 21})
+	await title()
+	check("Rejoin " + CODE in " ".join(scene().find_children("*", "Button", true, false).map(func(b: Button) -> String: return b.text)), "named after the code")
+	inside(scene(), "the title")
+	await shoot("online_seat")
+	Net.code = CODE
+	Client.disconnected.emit("online_no_such_code", SENTENCES.online_no_such_code)
+	await wait(0.6)
+	check(Net.seat().is_empty(), "a dead code keeps no seat")
+	await clean()
+	_done = true

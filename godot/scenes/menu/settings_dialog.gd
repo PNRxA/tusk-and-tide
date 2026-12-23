@@ -2,13 +2,15 @@ class_name SettingsDialog
 extends Modal
 ## All settings; opens from the title and during a run: `Ui.open(SettingsDialog.new())`.
 ## Everything is saved in the profile as it changes. Keys: volume_*, fullscreen, window_scale, screen_shake,
-## reduced_motion, fast_mode, text_speed, status_shapes, server.
+## reduced_motion, fast_mode, text_speed, status_shapes, server, lilypad_server, online_relay_only.
 
 var _pages := {}
 var _tabs := {}
 var _box: VBoxContainer
 var _name: LineEdit
 var _server: LineEdit
+var _lily: LineEdit
+var _lily_says: Label
 
 ## Window settings at start-up and on change.
 static func apply_window() -> void:
@@ -35,8 +37,8 @@ func _init() -> void:
 	var tabs := MenuKit.hbox(2)
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	body.add_child(tabs)
-	for n in ["Sound", "Display", "Play", "Account"]:
-		var b := MenuKit.tab(n, _show.bind(n), 74)
+	for n in ["Sound", "Display", "Play", "Online", "Account"]:
+		var b := MenuKit.tab(n, _show.bind(n), 62)
 		_tabs[n] = b
 		tabs.add_child(b)
 	var hold := PanelContainer.new()
@@ -46,6 +48,7 @@ func _init() -> void:
 	_sound(_page(hold, "Sound"))
 	_display(_page(hold, "Display"))
 	_play(_page(hold, "Play"))
+	_online(_page(hold, "Online"))
 	_account(_page(hold, "Account"))
 	var ok := Ui.button("Done", cancel, 90)
 	ok.theme_type_variation = "Primary"
@@ -160,18 +163,40 @@ func _account(v: Control) -> void:
 	_name.focus_exited.connect(_save_name)
 	_name.text_submitted.connect(func(_t: String) -> void: _save_name())
 	_row(v, "Your name", _name)
-	_server = LineEdit.new()
-	_server.placeholder_text = "Such as play.example.com"
-	_server.text = str(TtProfile.setting("server", ""))
-	_server.custom_minimum_size.x = 170
-	_server.text_changed.connect(func(t: String) -> void: TtProfile.set_setting("server", t.strip_edges()))
-	_row(v, "Online server", _server)
-	v.add_child(MenuKit.para("For playing online and the leaderboard. Solo and the same network need none.", 290, "text", Pal.DIM))
 	var r := Ui.button("Reset progress", _reset)
 	r.theme_type_variation = "Red"
 	r.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	r.disabled = Router.current == "run"
 	v.add_child(r)
+
+func _online(v: Control) -> void:
+	v.add_theme_constant_override("separation", 5)
+	_server = LineEdit.new()
+	_server.placeholder_text = "Such as play.example.com"
+	_server.text = str(TtProfile.setting("server", ""))
+	_server.custom_minimum_size.x = 170
+	_server.text_changed.connect(func(t: String) -> void: TtProfile.set_setting("server", t.strip_edges()))
+	_row(v, "Game server", _server)
+	v.add_child(MenuKit.para("For the leaderboard and public rooms. Friends with a code need none.", 290, "text", Pal.DIM))
+	# Part of the address is a secret, so it is not for everybody who looks over the shoulder.
+	_lily = LineEdit.new()
+	_lily.secret = true
+	_lily.placeholder_text = "Leave empty for the usual one"
+	_lily.text = str(TtProfile.setting("lilypad_server", ""))
+	_lily.custom_minimum_size.x = 170
+	_lily.text_changed.connect(func(t: String) -> void:
+		TtProfile.set_setting("lilypad_server", t.strip_edges())
+		_check_lily())
+	_row(v, "Lilypad server", _lily)
+	_lily_says = MenuKit.para("", 306, "text", Pal.DIM)
+	v.add_child(_lily_says)
+	_check_lily()
+	_toggle(v, "Relay only", "online_relay_only", false, "Hides your internet address from friends, but is slower.")
+
+func _check_lily() -> void:
+	var why := Online.problem()
+	_lily_says.text = "Brings friends together who play with a code." if why == "" else why
+	_lily_says.add_theme_color_override("font_color", Pal.DIM if why == "" else Pal.RED_LIGHT)
 
 func _save_name() -> void:
 	if _name.text.strip_edges() != "" and _name.text != TtProfile.player_name():

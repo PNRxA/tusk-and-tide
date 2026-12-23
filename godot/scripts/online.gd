@@ -1,0 +1,76 @@
+class_name Online
+## Playing with friends anywhere, with a code (Lilypad, see "Online with a code" in docs/CLIENT_API.md): what the screens
+## need to know of it, in one place, and the few pieces of interface that show it everywhere alike.
+
+## Made-up answers for tests and pictures: `problem`, `host`, `join`. Empty: ask the real thing.
+static var fake := {}
+
+## Why there is no online play with a code; "" when there is.
+static func problem() -> String:
+	return fake.problem if fake.has("problem") else TtClient.online_problem()
+
+static func available() -> bool:
+	return problem() == ""
+
+## {status, code, error, error_code, guests, max_guests} of the game we host, or {}.
+static func host() -> Dictionary:
+	return fake.host if fake.has("host") else Client.online_host()
+
+static func is_hosting() -> bool:
+	return not host().is_empty()
+
+## {status, code, route, ping} of a friend's game we are in, or {}.
+static func guest() -> Dictionary:
+	return fake.join if fake.has("join") else Client.online_join()
+
+## The code friends need for the game we are in, ours or a friend's. "" when there is none.
+static func code() -> String:
+	return str(host().get("code", "")) if is_hosting() else str(guest().get("code", ""))
+
+## "direct, 23 ms".
+static func way(g: Dictionary) -> String:
+	return "%s, %d ms" % [g.route, g.ping] if str(g.get("route", "")) != "" else "..."
+
+## The game we are in goes by a code for friends and not by a room code: ours when online, or a friend's.
+static func by_code() -> bool:
+	return is_hosting() or (not guest().is_empty() and not Net.dedicated)
+
+## Opens the dialog about our own game, or says why that cannot be.
+static func host_button(text: String, width := 0) -> Button:
+	var b := Ui.button(text, func() -> void: Ui.open(OnlineDialog.new()), width)
+	b.disabled = not available() and not is_hosting()
+	Ui.tip(b, func() -> Array: return [{"title": "", "text": problem() if b.disabled else "Friends anywhere join with a code."}])
+	return b
+
+static func way_help(g: Dictionary) -> String:
+	return "Relayed: by way of the online server. Slower, but it always works." if g.get("route") == "relayed" else "Direct: straight from one computer to the other."
+
+const WORDS := {"starting": "Going online...", "online": "Online", "retrying": "Trying again...", "failed": "Not online"}
+static func color(status: String) -> Color:
+	return {"online": Pal.GREEN, "retrying": Pal.GOLD, "failed": Pal.RED_LIGHT}.get(status, MenuKit.SOFT)
+
+## The code out of whatever was pasted: "Join me! 7k3m-qx9d" is as good as the code alone.
+static func code_in(text: String) -> String:
+	for p in ["(?i)(?<![0-9a-z])([0-9a-z]{4}[-\\x{2010}-\\x{2015}_][0-9a-z]{4})(?![0-9a-z])", "(?i)(?<![0-9a-z])([0-9a-z]{4} ?[0-9a-z]{4})[^0-9a-z]*$"]:
+		var m := RegEx.create_from_string(p).search(text)
+		if m:
+			return m.get_string(1).to_upper()
+	return text.strip_edges().to_upper()
+
+## A button that puts `what()` on the clipboard and says so in its place.
+static func copy_button(what: Callable) -> Button:
+	var b := Ui.button("Copy", Callable(), 62)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(str(what.call()))
+		b.text = "Copied"
+		b.add_theme_color_override("font_color", Pal.GREEN)
+		b.add_theme_color_override("font_hover_color", Pal.GREEN)
+		b.add_theme_color_override("font_focus_color", Pal.GREEN)
+		var t := b.create_tween()
+		t.tween_interval(1.6)
+		t.tween_callback(func() -> void:
+			b.text = "Copy"
+			for c in ["font_color", "font_hover_color", "font_focus_color"]:
+				b.remove_theme_color_override(c)))
+	return b

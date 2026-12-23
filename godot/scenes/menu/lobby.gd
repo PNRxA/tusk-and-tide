@@ -1,7 +1,7 @@
 extends Control
 ## Choosing a climber, for every way of playing: solo, daily, hosting, joining (also a run that is already
 ## under way) and quick play. When a room exists it is also the lobby.
-## setup({mode: solo|host|join|quick, climb, code, address, lan, seed, public}); `climb` is Standard, Daily, Weekly, Custom or Endless
+## setup({mode: solo|host|join|quick, climb, code, address, lan, online, seed, public}); `climb` is Standard, Daily, Weekly, Custom or Endless
 ## and also understood as mode: "daily" is a daily for one.
 
 var _mode := "solo"
@@ -11,6 +11,9 @@ var _climb := "Standard"
 ## What was picked for a Custom climb; in a room the lobby knows best.
 var _rules := {}
 var _late: Timer
+## "direct, 23 ms", for guests with a code.
+var _way_label: Label
+var _hosted := ""
 var _known_rules := ""
 var _class := "Dino"
 var _extinction := 0
@@ -70,6 +73,14 @@ func _ready() -> void:
 	_bottom.size = Vector2(640, 96)
 	add_child(_bottom)
 	Game.lobby_changed.connect(_on_lobby)
+	_hosted = str(Online.host().get("status", ""))
+	Client.online_host_changed.connect(_on_hosting)
+	var beat := Timer.new()
+	beat.autostart = true
+	beat.timeout.connect(func() -> void:
+		if is_instance_valid(_way_label):
+			_way_label.text = Online.way(Online.guest()))
+	add_child(beat)
 	Client.error.connect(func(_c: String, _m: String) -> void:
 		_busy = false
 		if _lobby.is_empty():
@@ -84,6 +95,13 @@ func _on_presence(_id: int, who: String, what: String) -> void:
 	if what in ["joined", "left"]:
 		Audio.sfx("player_join" if what == "joined" else "player_leave")
 		Ui.toast("%s %s." % [who, "is here" if what == "joined" else "left"], "good" if what == "joined" else "info")
+
+func _on_hosting(info: Dictionary) -> void:
+	var now := str(info.get("status", ""))
+	if now == "failed" and _hosted != "failed" and not Ui.has_popup():
+		Ui.open(OnlineDialog.new())
+	_hosted = now
+	_refresh()
 
 func setup(args: Dictionary) -> void:
 	_with = args
@@ -113,10 +131,10 @@ func _connect_first() -> void:
 
 func _open_room() -> void:
 	_asked = true
-	if _with.get("lan", false):
+	if _with.get("lan", false) or _with.get("online", false):
 		# The saved run was given up in the dialog; it should not open instead.
 		TtClient.forget_local_save()
-		if not Client.start_local(true):
+		if not Client.start_local(_with.get("lan", false)):
 			Ui.toast("Could not open a room on this computer.", "bad")
 			return
 	else:
@@ -146,6 +164,8 @@ func _on_lobby(l: Dictionary) -> void:
 		_show_class()
 	if not had:
 		Audio.sfx("player_join")
+		if _with.get("online", false) and not Online.is_hosting():
+			Client.host_online.call_deferred()
 	_extinction = int(l.extinction)
 	var now := JSON.stringify([l.get("modifiers", []).map(func(t: Dictionary) -> String: return t.id), l.get("endless", false), l.extinction])
 	if had and now != _known_rules and not is_host():
@@ -170,7 +190,7 @@ func _name_of(id: int) -> String:
 
 ## A room of our own on this computer that nobody else can reach.
 func _alone() -> bool:
-	return in_room() and Client.is_local() and not Client.is_lan()
+	return in_room() and Client.is_local() and not Client.is_lan() and not Online.is_hosting() and not _with.get("online", false) and _lobby.players.size() < 2
 
 func is_host() -> bool:
 	return in_room() and int(_lobby.host) == Client.player_id()
@@ -507,8 +527,10 @@ func _refresh() -> void:
 		_head.add_child(_climb_button())
 	elif in_room() and _climb != "Standard":
 		_head.add_child(_climb_plate())
-	if in_room() and not _alone():
-		_head.add_child(_code_plate())
+	if _alone():
+		_head.add_child(Online.host_button("Host online", 90))
+	elif in_room():
+		_head.add_child(_online_plate() if Online.by_code() else _code_plate())
 	MenuKit.clear(_bottom)
 	var bar := Ui.panel("panel_dark")
 	bar.position = Vector2(8, 0)
@@ -721,8 +743,53 @@ func _seed_box() -> Control:
 	v.add_child(Ui.label("Same seed, same mountain.", "text", Pal.DIM))
 	return v
 
+## The one code friends need, wherever they are. The room code would only confuse.
+func _online_plate() -> Control:
+	var h := MenuKit.hbox(6)
+	var host := Online.host()
+	var status := str(host.get("status", "online"))
+	if Client.is_lan():
+		h.add_child(_near())
+	if host.is_empty():
+		_way_plate(h)
+	elif status != "online":
+		h.add_child(Ui.label(Online.WORDS[status], "text", Online.color(status), 2))
+	var code := Online.code()
+	if code != "":
+		h.add_child(_big(code, Pal.GOLD if status == "online" else Pal.DIM))
+		h.add_child(Online.copy_button(Online.code))
+	if not host.is_empty():
+		var b := Online.host_button("Friends", 56)
+		b.size_flags_vertical = SIZE_SHRINK_CENTER
+		h.add_child(b)
+	return h
+
+func _way_plate(h: Control) -> void:
+	_way_label = Ui.label(Online.way(Online.guest()), "text", MenuKit.SOFT, 2)
+	_way_label.mouse_filter = MOUSE_FILTER_STOP
+	Ui.tip(_way_label, func() -> Array: return [{"title": "", "text": Online.way_help(Online.guest())}])
+	h.add_child(_way_label)
+
+func _near() -> Control:
+	var near := Ui.icon(Assets.tex("ui/nearby.png"))
+	near.size_flags_vertical = SIZE_SHRINK_CENTER
+	near.mouse_filter = MOUSE_FILTER_STOP
+	Ui.tip(near, func() -> Array: return [{"title": "Seen nearby", "text": "Everybody on this network has this game in their list under Join a Game." + ("" if Online.by_code() else " Address and code work too.")}])
+	return near
+
+## The big letters may stand taller than the bar without pushing it down.
+func _big(code: String, color: Color) -> Control:
+	var slot := Control.new()
+	slot.custom_minimum_size = Vector2(Ui.font("huge").get_string_size(code, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x, 24)
+	var l := Ui.label(code, "huge", color, 4)
+	l.position = Vector2(0, -7)
+	slot.add_child(l)
+	return slot
+
 func _code_plate() -> Control:
 	var h := MenuKit.hbox(6)
+	if not Online.guest().is_empty():
+		_way_plate(h)
 	if is_host() and not Client.is_local():
 		var c := CheckBox.new()
 		c.text = "Public"
@@ -730,21 +797,11 @@ func _code_plate() -> Control:
 		c.toggled.connect(func(on: bool) -> void: Client.set_public(on))
 		h.add_child(c)
 	elif Client.is_lan():
-		var near := Ui.icon(Assets.tex("ui/nearby.png"))
-		near.size_flags_vertical = SIZE_SHRINK_CENTER
-		near.mouse_filter = MOUSE_FILTER_STOP
-		Ui.tip(near, func() -> Array: return [{"title": "Seen nearby", "text": "Everybody on this network has this game in their list under Join a Game. Address and code work too."}])
-		h.add_child(near)
+		h.add_child(_near())
 	if Client.is_local() and str(Client.lan_address()) != "":
 		h.add_child(Ui.label("Address %s" % Client.lan_address(), "text", MenuKit.SOFT, 2))
 	h.add_child(Ui.label("Room code", "text", MenuKit.SOFT, 2))
-	var l := Ui.label(_lobby.code, "huge", Pal.GOLD, 4)
-	# The big letters may stand taller than the bar without pushing it down.
-	var slot := Control.new()
-	slot.custom_minimum_size = Vector2(Ui.font("huge").get_string_size(_lobby.code, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x, 24)
-	l.position = Vector2(0, -7)
-	slot.add_child(l)
-	h.add_child(slot)
+	h.add_child(_big(_lobby.code, Pal.GOLD))
 	var b := Ui.button("Copy", func() -> void:
 		DisplayServer.clipboard_set(_lobby.code)
 		Ui.toast("Code copied. Send it to a friend.", "good"))
@@ -761,6 +818,12 @@ func _party() -> Control:
 		var v := MenuKit.vbox(1)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		p.add_child(v)
+		if i == _lobby.players.size() and Client.is_local() and not Online.is_hosting():
+			var b := Online.host_button("Host\nonline", 62)
+			b.name = "HostOnline"
+			b.size_flags_vertical = SIZE_EXPAND_FILL
+			v.add_child(b)
+			continue
 		if i >= _lobby.players.size():
 			var e := Ui.label("Open", "text", Color("544857"))
 			e.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

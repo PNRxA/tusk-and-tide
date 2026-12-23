@@ -13,7 +13,7 @@ func _ready() -> void:
 	var head := MenuKit.header("Open Rooms", _back)
 	add_child(head)
 	head.add_child(MenuKit.gap())
-	head.add_child(Ui.button("Join with Code", _code, 100))
+	head.add_child(Ui.button("Room Code", _code, 100))
 	var p := Ui.panel("panel")
 	p.position = Vector2(60, 40)
 	p.custom_minimum_size = Vector2(520, 274)

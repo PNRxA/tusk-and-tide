@@ -73,10 +73,11 @@ func _ready() -> void:
 	_code.focus_mode = FOCUS_NONE
 	_code.add_theme_color_override("font_color", Pal.BLUE_LIGHT)
 	_code.pressed.connect(func() -> void:
-		DisplayServer.clipboard_set(str(_view.get("code", "")))
-		Ui.toast("Room code copied.", "good"))
+		DisplayServer.clipboard_set(_code.text)
+		Ui.toast("Code copied. Send it to a friend." if Online.by_code() else "Room code copied.", "good"))
 	Ui.tip(_code, _code_help)
 	row.add_child(_code)
+	Client.online_host_changed.connect(_show_code)
 	_social.append(_button(row, Assets.tex("emotes/wave.png"), "Emote [G]", emote_pressed))
 	_social.append(_button(row, Assets.tex("ui/chat.png"), "Chat [T]", chat_pressed))
 	_button(row, Assets.tex("ui/map.png"), "Map [M]", map_pressed)
@@ -117,9 +118,31 @@ func _button(row: Control, tex: Texture2D, title: String, sig: Signal) -> Button
 	row.add_child(b)
 	return b
 
+## A friend needs one code: the one for playing online if there is one, else that of the room.
+func _show_code(_info := {}) -> void:
+	if _view.is_empty():
+		return
+	var code := Online.code() if Online.by_code() else ""
+	_code.text = code if code != "" else str(_view.code)
+	_code.add_theme_color_override("font_color", Pal.BLUE_LIGHT if str(Online.host().get("status", "online")) == "online" else Pal.DIM)
+	_code.visible = code != "" if Online.by_code() else _view.players.size() > 1 or not Game.client.is_local() or Game.client.is_lan()
+
 func _code_help() -> Array:
+	var friend := Online.guest()
+	var out := []
+	if Online.by_code() and not friend.is_empty():
+		out.append({"title": _code.text, "text": "Your friend's game. Others can join with this code, too. Click to copy."})
+	elif Online.by_code():
+		var h := Online.host()
+		out.append({"title": _code.text, "text": "Friends anywhere join with this code, at any time. Click to copy."})
+		if h.status == "retrying":
+			out.append({"title": Online.WORDS.retrying, "text": h.error, "color": Pal.GOLD})
+	if not friend.is_empty():
+		out.append({"title": Online.way(friend).capitalize(), "text": Online.way_help(friend), "color": MenuKit.SOFT})
+	if Online.by_code():
+		return out
 	var at: Dictionary = Game.client.lan_info()
-	return [{"title": "Room %s" % _view.get("code", ""), "text": "Friends can join with this code at any time%s. Click to copy." % (
+	return out + [{"title": "Room %s" % _view.get("code", ""), "text": "Friends can join with this code at any time%s. Click to copy." % (
 		", on the same network at [b]%s[/b]" % " or ".join(at.addresses.slice(0, 2)) if not at.is_empty() else "")}]
 
 ## What sort of climb this is; its rules are listed by the icons beside it, and all of them by a press.
@@ -176,8 +199,7 @@ func update_view(view: Dictionary) -> void:
 	_place.text = "%s  %d" % [view.act_name, view.floor]
 	_draw_rules()
 	var coop: bool = view.players.size() > 1
-	_code.text = view.code
-	_code.visible = coop or not Game.client.is_local() or Game.client.is_lan()
+	_show_code()
 	for c in _social:
 		c.visible = coop
 	_draw_potions(view.me.potions)

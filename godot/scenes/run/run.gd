@@ -313,7 +313,10 @@ func show_menu() -> void:
 	m.body.add_child(Ui.button("Settings", func() -> void: Ui.open(SettingsDialog.new())))
 	if not Game.view.get("twists", []).is_empty():
 		m.body.add_child(Ui.button("Rules of This Climb", _bar.show_rules))
-	if solo and not Game.client.is_lan():
+	if solo or (not Online.guest().is_empty() and not Net.dedicated):
+		var h := Online.host()
+		m.body.add_child(_online_line(h) if solo and not h.is_empty() else Online.host_button("Friends Online") if solo else _online_line(Online.guest()))
+	if solo and not Game.client.is_lan() and not Online.is_hosting():
 		m.body.add_child(Ui.button("Open to Friends (LAN)", func() -> void:
 			m.close(null)
 			if Game.client.set_lan(true):
@@ -321,7 +324,7 @@ func show_menu() -> void:
 				Ui.toast("Friends nearby see it under Join a Game, or join %s with code %s." % [at.addresses[0], at.code], "good")
 			else:
 				Ui.toast("Could not open the game to the network.", "bad")))
-	elif Game.client.is_lan():
+	elif Game.client.is_lan() and not Online.is_hosting():
 		var at: Dictionary = Game.client.lan_info()
 		var l := Ui.rich("[center]Friends nearby find this climb under Join a Game, or at\n[color=#f4d069]%s[/color]\nwith code [color=#f4d069]%s[/color][/center]" % [" or ".join(at.addresses.slice(0, 2)), at.code])
 		l.custom_minimum_size.x = 150
@@ -337,6 +340,24 @@ func show_menu() -> void:
 	give_up.theme_type_variation = "Red"
 	m.body.add_child(give_up)
 	Ui.open(m)
+
+## The code and a way to everything about it.
+func _online_line(g: Dictionary) -> Control:
+	var v := MenuKit.vbox(3)
+	var top := MenuKit.hbox(6)
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	var code := str(g.get("code", ""))
+	top.add_child(Ui.label(code if code != "" else Online.WORDS.get(str(g.status), ""), "title" if code != "" else "text", Pal.GOLD if code != "" else MenuKit.SOFT))
+	if code != "":
+		top.add_child(Online.copy_button(Online.code))
+	v.add_child(top)
+	if g.has("route"):
+		var l := Ui.label("Your friend's game: " + Online.way(g), "text", MenuKit.SOFT)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+	else:
+		v.add_child(Online.host_button("Friends Online"))
+	return v
 
 func _potion_menu(slot: int) -> void:
 	var p: Variant = Game.view.me.potions[slot]

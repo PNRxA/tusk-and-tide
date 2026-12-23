@@ -1,6 +1,7 @@
 class_name JoinDialog
 extends Modal
-## Games nearby on the left, one click to join; a room code on the right, online or at an address on the same network.
+## Games nearby on the left, one click to join; a room code on the right, on a game server or at an address on the same network.
+## Friends anywhere else come with `CodeDialog`.
 ## `closed` carries the lobby screen's arguments.
 
 var _code: LineEdit
@@ -26,12 +27,12 @@ func _init() -> void:
 		halves.add_child(line)
 	var right := MenuKit.vbox(7)
 	halves.add_child(right)
-	var t := Ui.label("Join with a code", "title", Pal.GOLD)
+	var t := Ui.label("Join a room", "title", Pal.GOLD)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	right.add_child(t)
 	_code = LineEdit.new()
 	_code.max_length = 6
-	_code.placeholder_text = "CODE"
+	_code.placeholder_text = "ROOM"
 	_code.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_code.custom_minimum_size = Vector2(200, 44)
 	_code.add_theme_font_override("font", Ui.font("huge"))
@@ -43,7 +44,7 @@ func _init() -> void:
 	var row := MenuKit.hbox(6)
 	row.add_child(Ui.label("Where"))
 	_where = OptionButton.new()
-	_where.add_item("Online")
+	_where.add_item("Game server")
 	_where.add_item("Same network")
 	_where.size_flags_horizontal = SIZE_EXPAND_FILL
 	_where.select(0 if Net.has_server() else 1)
@@ -129,15 +130,16 @@ func show_games(games: Array) -> void:
 	if games.is_empty():
 		_empty()
 	for g: Dictionary in games:
-		var b := _game(g)
+		var b := game(g, func() -> void: close({"mode": "join", "code": g.code, "address": g.address}))
+		b.set_meta("id", str(g.id))
 		_near.add_child(b)
 		if on == str(g.id):
 			b.grab_focus()
 
-func _game(g: Dictionary) -> Button:
+## One open game: whose, where, how many. `g` as in `lan_games` or `rooms`.
+static func game(g: Dictionary, act_: Callable, width := 238) -> Button:
 	var full: bool = g.players >= g.max_players
-	var b := MenuKit.plaque(Vector2(238, 44), func() -> void: close({"mode": "join", "code": g.code, "address": g.address}))
-	b.set_meta("id", str(g.id))
+	var b := MenuKit.plaque(Vector2(width, 44), act_)
 	b.toggle_mode = false
 	b.add_theme_stylebox_override("pressed", Ui.box("panel_dark"))
 	b.add_theme_stylebox_override("disabled", Ui.box("panel_dark"))

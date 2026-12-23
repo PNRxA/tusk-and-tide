@@ -2,7 +2,10 @@ class_name HostDialog
 extends Modal
 ## Where to host, optional seed. `closed` carries the lobby screen's arguments.
 
-var _lan := false
+## code (friends anywhere), lan (same network) or server.
+var _way := "code"
+var _lan: bool:
+	get: return _way == "lan"
 var _tabs: Array[Button] = []
 var _note: Label
 var _seed: LineEdit
@@ -20,12 +23,13 @@ func _init() -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(t)
 	var row := MenuKit.hbox(6)
-	for e in [["Online", false], ["Same network", true]]:
-		var b := MenuKit.tab(e[0], func() -> void: _pick(e[1]), 118)
+	for e in [["With a code", "code"], ["Same network", "lan"], ["Game server", "server"]]:
+		var b := MenuKit.tab(e[0], func() -> void: _pick(e[1]), 92)
+		b.set_meta("way", e[1])
 		_tabs.append(b)
 		row.add_child(b)
 	body.add_child(row)
-	_note = MenuKit.para("", 242, "text", MenuKit.SOFT)
+	_note = MenuKit.para("", 288, "text", MenuKit.SOFT)
 	_note.custom_minimum_size.y = 28
 	body.add_child(_note)
 	_set = Ui.button("Settings", _settings, 90)
@@ -56,7 +60,7 @@ func _init() -> void:
 	_ok.theme_type_variation = "Primary"
 	foot.add_child(_ok)
 	body.add_child(foot)
-	_pick(not Net.has_server())
+	_pick("code" if Online.available() else "server" if Net.has_server() else "lan")
 
 func _choose() -> void:
 	var d := ModePicker.new().with(true)
@@ -64,31 +68,38 @@ func _choose() -> void:
 	var id: Variant = await d.closed
 	if id != null and is_inside_tree():
 		_climb = id
-		_pick(_lan)
+		_pick(_way)
 
 func _settings() -> void:
 	await Net.ask_for_server()
-	_pick(_lan)
+	_pick(_way)
 
-func _pick(lan: bool) -> void:
-	_lan = lan
-	_tabs[0].set_pressed_no_signal(not lan)
-	_tabs[1].set_pressed_no_signal(lan)
+func _pick(way: String) -> void:
+	_way = way
+	for b in _tabs:
+		b.set_pressed_no_signal(b.get_meta("way") == way)
+		b.modulate = Color.WHITE if _missing(b.get_meta("way")) == "" else Color(0.6, 0.6, 0.7)
 	var m := MenuKit.mode(_climb)
 	_how.text = m.name
 	_how.icon = Assets.tex("ui/%s.png" % m.icon)
 	# Daily, weekly and custom climbs bring their own.
 	_seed_row.modulate.a = 1.0 if _climb in ["Standard", "Endless"] else 0.4
 	_seed.editable = _climb in ["Standard", "Endless"]
-	var nowhere := not lan and not Net.has_server()
+	var nowhere := _missing(way) != ""
 	_set.visible = nowhere
 	_ok.disabled = nowhere
-	_public.disabled = lan or nowhere
+	_public.disabled = way != "server" or nowhere
 	_public.modulate.a = 0.45 if _public.disabled else 1.0
-	_note.text = Net.NO_SERVER if nowhere else "Runs on this computer. Everybody on this network finds the game under Join a Game, now or halfway up." if lan \
-		else "Runs on the server in Settings. Friends anywhere join with the code, now or halfway up."
+	_note.text = _missing(way) if nowhere else {
+		"code": "Runs on this computer. You get a code, and friends anywhere join with it, now or halfway up.",
+		"lan": "Runs on this computer. Everybody on this network finds the game under Join a Game, now or halfway up.",
+		"server": "Runs on the game server in Settings. Friends who play on it, too, join with the room code."}[way]
+
+## What stands in the way of hosting so, as a sentence.
+func _missing(way: String) -> String:
+	return Online.problem() if way == "code" else Net.NO_SERVER if way == "server" and not Net.has_server() else ""
 
 func _go() -> void:
-	if _lan and not TtClient.local_save().is_empty() and not await Ui.confirm("Start over?", "Your saved solo run will be abandoned.", "Host", "Keep it"):
+	if _way != "server" and not TtClient.local_save().is_empty() and not await Ui.confirm("Start over?", "Your saved solo run will be abandoned.", "Host", "Keep it"):
 		return
-	close({"mode": "host", "lan": _lan, "climb": _climb, "seed": _seed.text.strip_edges() if _seed.editable else "", "public": _public.button_pressed and not _lan})
+	close({"mode": "host", "lan": _lan, "online": _way == "code", "climb": _climb, "seed": _seed.text.strip_edges() if _seed.editable else "", "public": _public.button_pressed and _way == "server"})

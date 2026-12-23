@@ -9,7 +9,7 @@ func build(seat: Dictionary) -> void:
 	body.add_theme_constant_override("separation", 7)
 	var where := "act %d, floor %d" % [seat.act, seat.floor] if int(seat.act) > 0 else "in the lobby"
 	var r := Ui.rich("[center]Room [color=#f4d069]%s[/color] keeps a place for %s, %s. Going anywhere else on this server gives it up.[/center]" % [
-		TtClient.escape_bbcode(str(seat.code)), MenuKit.hero(str(seat["class"])).name, where])
+		TtClient.escape_bbcode(Net.name_of(seat)), MenuKit.hero(str(seat["class"])).name, where])
 	r.custom_minimum_size.x = 270
 	body.add_child(r)
 	var row := MenuKit.hbox(8)

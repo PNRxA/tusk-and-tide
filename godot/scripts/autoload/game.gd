@@ -63,16 +63,21 @@ func _on_left(reason: String) -> void:
 	Ui.toast("The room was closed." if reason == "closed" else "Your seat in that room is gone.", "bad")
 	Router.go("title")
 
-func _on_error(_code: String, message: String) -> void:
+func _on_error(code: String, message: String) -> void:
+	# A friend who closes their game is not a server that comes back. What it is follows in a moment.
+	if code == "server_restarting" and str(client.server_url()).begins_with(Net.LILYPAD) and not Net.dedicated:
+		return
 	Audio.sfx("ui_error")
-	Ui.toast(message, "bad")
+	if not Net.joining:
+		Ui.toast(message, "bad")
 
-func _on_disconnected(_code: String, reason: String) -> void:
-	if Net.quiet:
+func _on_disconnected(code: String, reason: String) -> void:
+	if Net.quiet or Net.joining:
 		return	# the screen that asked stays and says so
 	view = {}
 	lobby = {}
-	Ui.toast(reason if reason != "" else "Disconnected.", "bad")
+	if not code.begins_with("online_"):	# Net asks whether to try again
+		Ui.toast(reason if reason != "" else "Disconnected.", "bad")
 	Router.go("title")
 
 ## Feed a view without a server (tests, previews).

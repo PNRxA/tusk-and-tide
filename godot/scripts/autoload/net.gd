@@ -3,7 +3,7 @@ extends CanvasLayer
 ## errors, and keyboard/gamepad focus for menus.
 
 const DEFAULT_SERVER := "ws://127.0.0.1:7777"
-const NO_SERVER := "No online server is set. Enter one under Settings."
+const NO_SERVER := "No game server is set. Enter one under Settings."
 ## What to say when the connection is given up, by code. Anything else shows the server's own words.
 const FRIENDLY := {
 	"unreachable": ["Nobody answers", "The server could not be reached. Check your connection and the address under Settings, then try again."],
@@ -15,6 +15,12 @@ const FRIENDLY := {
 
 ## A screen that says itself what is wrong with the connection sets this.
 var quiet := false
+## A dialog is on its way into a game and says itself how that goes.
+var joining := false
+## The last code we joined with, to try it again. "" for none.
+var code := ""
+## The game behind that code is a server with rooms, not a friend's own.
+var dedicated := false
 ## Achievements of the current run, for its last screen.
 var earned: Array[Dictionary] = []
 ## Records it broke, and what it opened: {kind, class, value, before}.
@@ -79,6 +85,7 @@ func _ready() -> void:
 		for p in l.players:
 			if int(p.id) == Client.player_id():
 				_remember(l.code, p["class"], 0, 0))
+	Client.online_host_changed.connect(_on_hosting)
 	Client.left.connect(func(_reason: String) -> void: _forget())
 	Client.achievement_unlocked.connect(func(a: Dictionary) -> void: earned.append(a))
 	Client.record_set.connect(func(r: Dictionary) -> void: records.append(r))
@@ -102,7 +109,7 @@ func has_server() -> bool:
 ## Settings, open where the server is entered. Returns when they are closed.
 func ask_for_server() -> void:
 	var d := SettingsDialog.new()
-	d._show("Account")
+	d._show("Online")
 	Ui.open(d)
 	await d.closed
 
@@ -163,11 +170,17 @@ func settle_seat(address := "") -> bool:
 			_: return false
 	return true
 
+const LILYPAD := "lilypad:"
+
+## What a kept seat is called: the code of a friend's game, else the room.
+func name_of(s: Dictionary) -> String:
+	return str(s.url).trim_prefix(LILYPAD) if str(s.get("url", "")).begins_with(LILYPAD) and not s.get("rooms", false) else str(s.get("code", ""))
+
 func _remember(code: String, class_: String, act: int, floor_: int) -> void:
 	var url := str(Client.server_url())
 	if url == "":
 		return
-	var s := {"url": url, "code": code, "class": class_, "act": act, "floor": floor_}
+	var s := {"url": url, "code": code, "class": class_, "act": act, "floor": floor_, "rooms": dedicated and url.begins_with(LILYPAD)}
 	var old := seat()
 	if str(old.get("code", "")) != code or int(old.get("floor", -1)) != floor_ or int(old.get("act", -1)) != act or old.get("url") != url:
 		TtProfile.set_setting("seat", s)
@@ -182,6 +195,9 @@ func rejoin() -> bool:
 	if s.is_empty() or _rejoining or not Client.connect_to(s.url):
 		return false
 	_rejoining = true
+	dedicated = s.get("rooms", false)
+	if str(s.url).begins_with(LILYPAD):
+		code = str(s.url).trim_prefix(LILYPAD)
 	var got: Variant = await signed_in()
 	_rejoining = false
 	if got is bool and got:
@@ -196,7 +212,7 @@ func rejoin() -> bool:
 		# The server answered, and does not know us any more.
 		TtProfile.set_setting("seat", {})
 		Client.disconnect_from_server()
-		Ui.toast("Room %s is closed." % s.code)
+		Ui.toast("Room %s is closed." % name_of(s))
 	return false
 
 var _rejoining := false
@@ -243,7 +259,7 @@ func _process(delta: float) -> void:
 		_since = 0.0
 	_since += delta
 	# Quick connections need no notice.
-	var show_it := (s == "connecting" and _since > 0.6) or s == "reconnecting"
+	var show_it := (s == "connecting" and _since > 0.6 and not joining) or s == "reconnecting"
 	if show_it != _bar.visible:
 		_bar.visible = show_it
 	if not show_it:
@@ -256,13 +272,36 @@ func _process(delta: float) -> void:
 		_bar_text.text = "Connection lost. Try %d%s" % [maxi(_attempt, 1), " in %d s" % left if left > 0 else dots]
 	_bar_spin.modulate.a = 0.55 + 0.45 * sin(_since * 6.0)
 
-func _on_disconnected(code: String, reason: String) -> void:
-	if quiet:
+func _on_disconnected(why: String, reason: String) -> void:
+	if quiet or joining:
 		return
-	var f: Array = FRIENDLY.get(code, ["Disconnected", reason])
+	if why == "online_no_such_code":
+		_forget_code()
+	var f: Array = FRIENDLY.get(why, ["Disconnected", TtClient.escape_bbcode(reason)])
 	if Router.busy:
 		await Router.changed
+	if why.begins_with("online_") and code != "" and not why in ["online_version", "online_wrong_game"]:
+		if await Ui.confirm(f[0], f[1], "Try again", "All right") and Router.current == "title":
+			Ui.open(CodeDialog.new().with(code, true))
+		return
 	Ui.confirm(f[0], f[1], "All right", "")
+
+var _hosting := ""
+
+## During a run nothing else would say so.
+func _on_hosting(info: Dictionary) -> void:
+	var now := str(info.get("status", ""))
+	if now != _hosting and Router.current == "run" and not (Ui.has_popup() and Ui.modals.back() is OnlineDialog):
+		if now in ["retrying", "failed"]:
+			Ui.toast(str(info.error), "bad")
+		elif now == "online":
+			Ui.toast("Online. Friends join with %s." % info.code, "good")
+	_hosting = now
+
+## Codes are new every time, so a seat behind one that is gone is gone, too.
+func _forget_code() -> void:
+	if str(seat().get("url", "")).begins_with(LILYPAD):
+		TtProfile.set_setting("seat", {})
 
 # ------------------------------------------------------------------ focus
 

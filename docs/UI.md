@@ -72,10 +72,23 @@ All are `rooms/event`. `room.council` adds `CouncilTable`, which says who has ch
 - `BondBar` shows level and progress. `over.gd` fills it up after a run; a new level opens `BondDialog`, which reveals what it unlocked.
   Locked things in the compendium say "Bond 3 with Kite".
 - A fresh copy has no online server. `Net.has_server()` says whether one was entered; without one nothing online is tried: hosting and joining start
-  with the same network, the daily is climbed on this computer, and the rest shows `Net.NO_SERVER` and a way to Settings (`Net.ask_for_server()`).
+  with a code or the same network, the daily is climbed on this computer, and the rest shows `Net.NO_SERVER` and a way to Settings (`Net.ask_for_server()`).
 - `scenes/menu/leaderboard.gd` shows the daily and weekly boards of the online server. "Climb online" on the Daily Climb screen opens a daily room there;
   without an answer the daily is climbed on this computer and does not count for the board.
 - `JoinDialog` listens for games on the network while it is open.
+
+## Online with a code
+
+Friends anywhere join with one code (Lilypad; the calls are in `docs/CLIENT_API.md`). `Online` (`scripts/online.gd`) is what the screens ask:
+`problem()` ("" when it can be offered), `host()`, `guest()`, `code()`, `by_code()`, and it makes the buttons that look the same everywhere.
+
+- `CodeDialog` (title: Join with Code) takes the code and a climber, connects, and shows whatever goes wrong as the sentence that came with it.
+  A code that belongs to a server lists its rooms. While it is at work `Net.joining` keeps everybody else quiet.
+- `OnlineDialog` is the host's side, from the lobby and from the menu of a run: code, state, who is here and how. `HostDialog` offers "With a code" first.
+- Who plays by code sees only that code; the room code is for the same network and for servers (`Net.dedicated`).
+- `disconnected("online_...", sentence)` ends at the title with that sentence and "Try again". Never show an address there.
+- Tests make up every state with `Online.fake`. `LILYPAD_SERVER=... regress.tscn -- --only=online_real` tries the real thing (`cargo run -p tt-server
+  --example lilypad` prints an address), and tours play it: `--host --online --codefile=F` and `--join=@ --online --codefile=F`, also halfway up.
 
 ## First fights
 

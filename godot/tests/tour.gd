@@ -4,6 +4,7 @@ extends Node
 ##       [--god=0] [--host [--party=2]] [--join=CODE] [--server=localhost:7811] [--codefile=path] [--max=600] [--menus] [--floors=12] [--again]
 ##       [--board]   after a daily run: look myself up on the leaderboard
 ##       [--nearby=NAME]   with --join: pick that host's game from the games nearby instead of typing a code
+##       [--online]   with --host or --join=@: friends anywhere, by code (needs LILYPAD_SERVER)
 ##       [--mode=Daily|Weekly|Custom|Endless] [--rules=big_game,haunted] [--endless] [--loops=2]   rest at the gate after so many loops
 ##       [--loadout=1] [--story]   go for every meeting
 ##       [--seed=X] [--quick] [--film] [--social] [--each=2] [--until=act2] [--extinction]
@@ -171,6 +172,10 @@ func _run() -> void:
 				(Ui.modals.back() as HostDialog)._seed.text = opt.seed
 			if opt.has("lan"):
 				await press("Same network")
+			elif opt.has("online"):
+				await press("With a code")
+			else:
+				await press("Game server")
 			if opt.has("public"):
 				await press("Show in the public")
 			if opt.has("mode"):
@@ -192,7 +197,7 @@ func _run() -> void:
 					code = f.get_as_text().strip_edges()
 					code = code if code != "" else "@"
 			if code != "":
-				await press("Join a Game")
+				await press("Join with Code" if opt.has("online") else "Join a Game")
 				await wait(0.5)
 			if opt.has("address"):
 				var d: JoinDialog = Ui.modals.back()
@@ -214,7 +219,13 @@ func _run() -> void:
 			if code != "":
 				await wait(0.3)
 				await shoot("join_dialog")
-				await press("Next")
+				if opt.has("online"):
+					await press_c((Ui.modals.back() as CodeDialog)._heads[opt.get("class", "Dino")])
+					await press("Join")
+					await wait(0.2)
+					await shoot("join_connecting")
+				else:
+					await press("Next")
 	else:
 		if opt.has("daily"):
 			opt.mode = "Daily"
@@ -230,6 +241,12 @@ func _run() -> void:
 		await shoot("seat_dialog")
 		await press("Give it up")
 	await wait(2.0)
+	for i in 60:
+		if opt.has("online") and Router.current == "title":
+			await wait(0.5)
+	if opt.has("online") and opt.has("join") and Router.current == "run":
+		await _climb()	# they had set out already
+		return
 	if Router.current != "lobby":
 		await fail("no lobby, at " + Router.current)
 		return
@@ -258,7 +275,9 @@ func _run() -> void:
 	if opt.has("host"):
 		await wait(1.0)
 		var f := FileAccess.open(str(opt.get("codefile", "/tmp/tt_room_code")), FileAccess.WRITE)
-		f.store_string(Client.room_code())
+		while opt.has("online") and Online.code() == "":
+			await wait(0.5)
+		f.store_string(Online.code() if opt.has("online") else str(Client.room_code()))
 		f.close()
 		while Game.lobby.get("players", []).size() < int(opt.get("party", "2")):
 			await wait(0.5)
@@ -363,7 +382,7 @@ func _menus() -> void:
 	Ui.close_all()
 	await wait(0.4)
 	await press("Settings")
-	for t in ["Sound", "Display", "Play", "Account"]:
+	for t in ["Sound", "Display", "Play", "Online", "Account"]:
 		await wait(0.4)
 		if not await press(t):
 			await fail("no settings tab " + t)
@@ -477,7 +496,8 @@ func _step() -> bool:
 			await wait(0.3)
 		var n := maxi(1, int(v.me.choice.min))
 		for i in mini(n, d._items.size()):
-			await press_c(d._items[i])
+			if is_instance_valid(d):	# the party may have moved on
+				await press_c(d._items[i])
 		await wait(0.5)
 		if is_instance_valid(d) and Ui.modals.has(d):
 			await shoot(picture + "_picked")

@@ -127,7 +127,7 @@ func _main() -> void:
 		_item("Continue", _continue, "%s, %sact %d, floor %d" % [who, "loop %d, " % save.loop if int(save.get("loop", 0)) > 0 else "", save.get("act", 1), save.get("floor", 0)], Pal.GOLD)
 	var seat := Net.seat()
 	if not seat.is_empty():
-		_item("Rejoin %s" % seat.code, _rejoin, "%s, act %d, floor %d" % [MenuKit.hero(seat["class"]).name, seat.act, seat.floor] if int(seat.act) > 0 else "In the lobby", Pal.GOLD)
+		_item("Rejoin %s" % Net.name_of(seat), _rejoin, ("Floor %d" % seat.floor if str(seat.url).begins_with(Net.LILYPAD) else "%s, act %d, floor %d" % [MenuKit.hero(seat["class"]).name, seat.act, seat.floor]) if int(seat.act) > 0 else "In the lobby", Pal.GOLD)
 	_item("Play Solo", func() -> void: _new_run({"mode": "solo"}), "", Pal.TEXT if not save.is_empty() or not seat.is_empty() else Pal.GOLD)
 	_item("Play Together", _together, "2 to 4 players")
 	_item("Other Climbs", _other, "Daily, weekly, your own")
@@ -146,22 +146,27 @@ func _other() -> void:
 
 func _together() -> void:
 	MenuKit.clear(_menu)
-	_item("Host Game", _host, "Share a code")
-	_item("Join a Game", _join, "Nearby or by code")
+	var why := Online.problem()
+	_item("Host Game", _host, "Share a code" if why == "" else "")
+	_off(_item("Join with Code", _join_code, "Friends anywhere" if why == "" else ""), why != "")
+	_item("Join a Game", _join, "Nearby or by address")
 	var some := Net.has_server()
 	for b: Button in [_item("Quick Play", func() -> void: Net.visit("lobby", {"mode": "quick"}), "Any open party" if some else ""),
 			_item("Browse Rooms", func() -> void: Net.visit("browser"))]:
-		if not some:
-			b.disabled = true
-			b.focus_mode = FOCUS_NONE
-			b.add_theme_color_override("font_disabled_color", Pal.DIM)
-	if not some:
-		var l := MenuKit.para(Net.NO_SERVER, 190, "text", MenuKit.SOFT)
+		_off(b, not some)
+	if not some or why != "":
+		var l := MenuKit.para("\n".join([why, "" if some else Net.NO_SERVER].filter(func(t: String) -> bool: return t != "")), 196, "text", MenuKit.SOFT)
 		l.add_theme_constant_override("outline_size", 2)
 		l.add_theme_color_override("font_outline_color", Pal.INK)
 		_menu.add_child(l)
 		_item("Settings", _enter_server)
 	_item("Back", _main, "", Pal.DIM)
+
+func _off(b: Button, off: bool) -> void:
+	if off:
+		b.disabled = true
+		b.focus_mode = FOCUS_NONE
+		b.add_theme_color_override("font_disabled_color", Pal.DIM)
 
 func _enter_server() -> void:
 	await Net.ask_for_server()
@@ -198,6 +203,9 @@ func _host() -> void:
 		Net.visit("lobby", r)
 	elif is_inside_tree():
 		_together()	# a server may have been entered meanwhile
+
+func _join_code() -> void:
+	Ui.open(CodeDialog.new().with(Net.code))
 
 func _join() -> void:
 	var d := JoinDialog.new()
