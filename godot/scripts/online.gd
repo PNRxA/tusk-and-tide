@@ -16,6 +16,19 @@ static func available() -> bool:
 static func host() -> Dictionary:
 	return fake.host if fake.has("host") else Client.online_host()
 
+## Who is connected to it: `guests` without the dead connections of friends who are back already, which linger for half a minute.
+static func guests() -> Array:
+	return host().get("guests", []).filter(func(g: Dictionary) -> bool: return int(g.get("player", 0)) > 0 or not _seated.has(str(g.id)))
+
+## Connections that have had a seat. Net keeps this up.
+static var _seated := {}
+static func note_seats(info: Dictionary) -> void:
+	if info.is_empty():
+		_seated.clear()
+	for g: Dictionary in info.get("guests", []):
+		if int(g.get("player", 0)) > 0:
+			_seated[str(g.id)] = true
+
 static func is_hosting() -> bool:
 	return not host().is_empty()
 

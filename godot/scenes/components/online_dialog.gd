@@ -112,7 +112,7 @@ func _draw_all() -> void:
 	_open.set_pressed_no_signal(h.get("open", true))
 	_said.text = _words(h)
 	_list.visible = _hosts()
-	var guests: Array = h.get("guests", []) if _hosts() else []
+	var guests := Online.guests() if _hosts() else []
 	var key := PartyDialog.key_of(guests)
 	if key != _key:
 		_key = key
@@ -147,15 +147,15 @@ func _process(delta: float) -> void:
 	_age = 0.0
 	# Pings change without a signal.
 	var h := Online.host() if _hosts() else Online.guest()
-	if str(h.get("status", "failed")) != _status or PartyDialog.key_of(h.get("guests", [])) != _key:
+	if str(h.get("status", "failed")) != _status or PartyDialog.key_of(Online.guests()) != _key:
 		_draw_all()
 	elif not _hosts():
 		_state.text = Online.way(h).capitalize()
 	else:
-		PartyDialog.refresh(_list, h.get("guests", []))
+		PartyDialog.refresh(_list, Online.guests())
 
 func _end() -> void:
-	var n: int = Online.host().get("guests", []).size()
+	var n := Online.guests().size()
 	if n > 0 and not await Ui.confirm("Stop hosting?", "%s cut off. Your game goes on." % ("Your friend is" if n == 1 else "Your friends are"), "Stop", "Keep it"):
 		return
 	Client.stop_hosting_online()

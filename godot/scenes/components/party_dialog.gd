@@ -67,7 +67,7 @@ static func _row(p: Dictionary, g: Dictionary) -> Control:
 		hd.size_flags_vertical = SIZE_SHRINK_CENTER
 		hd.modulate.a = 1.0 if p.connected else 0.4
 		r.add_child(hd)
-	var n := Ui.label(str(p.get("name", "Somebody at the door")), "text", Pal.TEXT if p.get("connected", true) else Pal.DIM)
+	var n := Ui.label(str(p.get("name", "Without a seat")), "text", Pal.TEXT if p.get("connected", true) else Pal.DIM)
 	n.clip_text = true
 	n.custom_minimum_size.x = 120
 	n.size_flags_vertical = SIZE_SHRINK_CENTER

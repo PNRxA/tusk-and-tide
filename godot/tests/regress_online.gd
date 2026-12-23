@@ -219,9 +219,17 @@ func test_online_hosting() -> void:
 	check(d._list.get_child_count() == 3 and "Marla" in labels(d) and "relayed, 123 ms" in labels(d), "the friends: " + labels(d))
 	Game.lobby.players[1].id = 117
 	await wait(0.7)
-	check(d._list.get_child_count() == 4 and "Somebody at the door" in labels(d) and "Away" in labels(d) and "is full" in labels(d), "news of a seat: " + labels(d))
+	check(d._list.get_child_count() == 4 and "Without a seat" in labels(d) and "Away" in labels(d) and "is full" in labels(d), "news of a seat: " + labels(d))
 	Game.lobby.players[1].id = 116
 	await wait(0.7)
+	# Marla's game crashed and is back: the old connection stays in the list for a while.
+	var twice := full.duplicate(true)
+	twice.guests.append(twice.guests[0].duplicate())
+	twice.guests[0].player = 0
+	twice.guests[2].id = "g9"
+	await news(twice)
+	check(d._list.get_child_count() == 3 and not "Without a seat" in labels(d) and "Marla" in labels(d), "nobody twice: " + labels(d))
+	await news(full)
 	inside(d, "a full house")
 	await shoot("online_guests")
 	var h := full.duplicate(true)
@@ -938,6 +946,53 @@ func test_online_dialog_focus() -> void:
 	await pad(JOY_BUTTON_B)
 	await wait(0.2)
 	check(Ui.modals.size() == 1 and opens.has_focus(), "and back")
+	await clean()
+	_done = true
+
+## With `--server-code=CODE --server=ADDRESS`: a real server that also goes by a code.
+func test_online_server() -> void:
+	if not opt.has("server-code"):
+		_done = true
+		return
+	Online.fake = {}
+	TtProfile.set_setting("seat", {})
+	var friend := TtClient.new()
+	add_child(friend)
+	friend.connect_to(opt.server)
+	friend.create_room_with("Seal", {"mode": "Standard", "public": true})
+	await until(func() -> bool: return friend.room_code() != "", "a public room")
+	await title()
+	Ui.open(CodeDialog.new().with(str(opt["server-code"]), true))
+	await until(func() -> bool: return top()._state == "rooms", "the rooms")
+	await wait(0.5)
+	print("  rooms: ", labels(top()._list), " / ", top()._note.text)
+	check(top()._list.get_child_count() == 1 and Net.dedicated, "one room")
+	inside(top(), "the rooms")
+	await shoot("online_server_rooms")
+	await Shot.click(self, top()._list.get_child(0).get_global_rect().get_center())
+	await until(at("lobby"), "their lobby")
+	await wait(1.2)
+	check(friend.room_code() in labels(scene()) and not str(opt["server-code"]) in labels(scene()), "by room code: " + labels(scene()._head))
+	await shoot("online_server_lobby")
+	# Away with the seat kept, and back through the same code: straight in, and still a server.
+	await title()
+	check(Net.seat().get("rooms", false), "remembered as a server")
+	Ui.open(CodeDialog.new().with(str(opt["server-code"]), true))
+	await until(at("lobby"), "the lobby again")
+	await wait(0.6)
+	check(Net.dedicated and friend.room_code() in labels(scene()) and not str(opt["server-code"]) in labels(scene()), "still by room code: " + labels(scene()._head))
+	await Net.leave()
+	await until(at("title"), "the title")
+	# A room of our own there.
+	Ui.open(CodeDialog.new().with(str(opt["server-code"]), true))
+	await until(func() -> bool: return top()._state == "rooms", "the rooms")
+	await press("Open a room")
+	await until(at("lobby"), "a room of our own")
+	await wait(0.5)
+	check(str(Client.room_code()) in labels(scene()) and _enabled(scene(), "Public"), "ours to show: " + labels(scene()._head))
+	await shoot("online_server_own")
+	await Net.leave()
+	friend.queue_free()
 	await clean()
 	_done = true
 

@@ -331,6 +331,7 @@ var _hosting := ""
 
 ## During a run nothing else would say so.
 func _on_hosting(info: Dictionary) -> void:
+	Online.note_seats(info)
 	var now := str(info.get("status", ""))
 	if now != _hosting and Router.current == "run" and not (Ui.has_popup() and Ui.modals.back() is OnlineDialog):
 		if now in ["retrying", "failed"]:

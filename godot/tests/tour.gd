@@ -5,6 +5,7 @@ extends Node
 ##       [--board]   after a daily run: look myself up on the leaderboard
 ##       [--nearby=NAME]   with --join: pick that host's game from the games nearby instead of typing a code
 ##       [--online]   with --host or --join=@: friends anywhere, by code (needs LILYPAD_SERVER)
+##       [--back]   with those: whenever the connection ends, try again      [--remove=NAME:5]   the host keeps that player out from floor 5
 ##       [--mode=Daily|Weekly|Custom|Endless] [--rules=big_game,haunted] [--endless] [--loops=2]   rest at the gate after so many loops
 ##       [--loadout=1] [--story]   go for every meeting
 ##       [--seed=X] [--quick] [--film] [--social] [--each=2] [--until=act2] [--extinction]
@@ -347,6 +348,9 @@ func _climb() -> void:
 		if Router.current == "run" and not Game.view.is_empty() and not Router.busy:
 			if await _step():
 				break
+		elif opt.has("online") and Router.current == "title" and not Router.busy and Ui.has_popup() and Ui.modals.back() is ConfirmDialog:
+			if not await _ended():
+				break
 		else:
 			await wait(0.4)
 	print("steps: %d, cards: %d, turns: %d, misses: %d, target gone: %d, answer: %s" % [steps, hands.plays, hands.turns, hands.misses, hands.beaten, hands.latency_text()])
@@ -370,6 +374,54 @@ func _climb() -> void:
 			return
 	print("TOUR OK")
 	Audio.quit_game(0)
+
+## The game by code is over for us. Whether we go back in.
+func _ended() -> bool:
+	await wait(0.6)
+	var d := Ui.modals.back() as ConfirmDialog
+	var why := " ".join(d.find_children("*", "RichTextLabel", true, false).map(func(l: RichTextLabel) -> String: return l.get_parsed_text()))
+	var again: Button = null
+	for b: Button in d.find_children("*", "Button", true, false):
+		if b.text == "Try again":
+			again = b
+	print("ended: ", why, " (can try again)" if again else "", " with ", Net.code)
+	await shoot("ended")
+	if again == null or not opt.has("back"):
+		Ui.close_all()
+		return false
+	await press_c(again)
+	for i in 80:
+		await wait(0.5)
+		if Router.current == "run":
+			print("back in, at floor %d as player %d" % [Game.view.floor, Game.my_id()])
+			await shoot("back_in")
+			return true
+		var c: Modal = Ui.modals.back() if Ui.has_popup() else null
+		if c is CodeDialog and c._state == "typing":
+			print("not yet: ", c._note.text)
+			await press("Join")
+	return false
+
+## Send a player away for good, the way a host does: through the menu.
+func _remove(who: String) -> void:
+	for p: Dictionary in Game.view.players:
+		if p.name == who:
+			get_tree().current_scene.show_menu()
+			await wait(0.4)
+			await press("Friends Online")
+			await wait(0.6)
+			await shoot("remove_guests")
+			for b: Button in Ui.modals.back()._list.find_children("*", "Button", true, false):
+				if b.get_parent().find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == who):
+					await press_c(b)
+					break
+			await wait(0.4)
+			await shoot("remove_dialog")
+			await press("Keep out")
+			await wait(3.0)
+			await shoot("removed")
+			print("kept out: ", who, ", the code is now ", Online.code())
+			Ui.close_all()
 
 ## Every page of every menu, by clicking through it.
 func _menus() -> void:
@@ -477,6 +529,11 @@ func _step() -> bool:
 		await wait(0.2)
 		return false
 	var mine := Game.player(v.me.id)
+	if opt.has("remove") and int(v.floor) >= int(str(opt.remove).get_slice(":", 1)) and not Ui.has_popup():
+		var who := str(opt.remove).get_slice(":", 0)
+		opt.erase("remove")
+		await _remove(who)
+		return false
 	if v.me.choice != null:
 		await wait(0.9)
 		if not Ui.has_popup():
