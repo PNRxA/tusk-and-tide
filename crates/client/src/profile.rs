@@ -42,6 +42,8 @@ saved! {
         pub last_bond: Option<BondGain>,
         /// Key of the last run written to the history. `runs` has them too, but not in profiles from before that.
         pub last_recorded: String,
+        /// Progress was reset at some time: runs from before may still know of it.
+        pub was_reset: bool,
         /// Own results by week, "2026-W52".
         pub weeks: BTreeMap<String, WeekRecord>,
         pub custom: CustomRecord,
@@ -165,6 +167,13 @@ saved! {
         pub loop_: i32,
         /// Seen under way, so that its end is news even if it ends just like the last one.
         pub live: bool,
+        /// Somebody else was there for a while. Servers call that a party's climb, whoever is left at the end.
+        pub party: bool,
+        /// Began before a reset: what it knows of the story is to stay forgotten.
+        pub forgotten: bool,
+        /// Highest loop and Extinction from before this run beat them.
+        pub loop_before: Option<i32>,
+        pub extinction_before: Option<i32>,
         /// A Custom run: no feats.
         pub custom: bool,
         /// Duo cards played in this fight.
@@ -478,15 +487,25 @@ impl Profile {
         }
     }
 
+    /// Forget all progress.
+    pub fn reset(&mut self) {
+        *self = Profile { name: std::mem::take(&mut self.name), settings: std::mem::take(&mut self.settings), was_reset: true, ..Default::default() };
+    }
+
     /// Learn from one server update. Returns achievements earned just now.
     pub fn observe(&mut self, events: &[GameEvent], view: &GameView) -> Vec<&'static Achievement> {
         let mut won = vec![];
         let key = format!("{}/{}", view.code, view.seed);
-        if self.current.key != key || view.floor == 0 && self.current.fights_won > 0 {
-            self.current = Tracker { key, act: view.act, loop_: view.loop_, ..Default::default() };
+        let over = matches!(view.room, RoomView::Over { .. });
+        let ahead = view.players.iter().any(|p| p.id == view.me.id && view.me.story.chapter > self.story(p.class).chapter);
+        // The next run in a room may even have the seed of the last one.
+        if self.current.key != key || !over && !self.current.live || view.floor == 0 && self.current.fights_won > 0 {
+            self.current = Tracker { key, act: view.act, loop_: view.loop_, forgotten: self.was_reset, ..Default::default() };
         }
+        self.current.forgotten &= ahead;
+        self.current.party |= view.players.len() > 1;
         self.current.custom = view.mode == Mode::Custom;
-        self.current.live |= !matches!(view.room, RoomView::Over { .. });
+        self.current.live |= !over;
         self.discover(view);
         if !view.region.is_empty() && !self.seen.regions.contains(&view.region) {
             self.seen.regions.insert(view.region.clone());
@@ -567,7 +586,7 @@ impl Profile {
         }
         let (now, theirs) = (now(), &view.me.story);
         let chapter = theirs.chapter.min(CHAPTERS);
-        if view.mode.shared() || chapter <= self.story(class).chapter {
+        if view.mode.shared() || self.current.forgotten || chapter <= self.story(class).chapter {
             return;
         }
         let (telling, pages) = (self.current.telling, std::mem::take(&mut self.current.pages));
@@ -702,8 +721,20 @@ impl Profile {
                 self.unlock(id, won);
             }
         }
-        if view.twists.iter().filter(|t| t.toll).map(|t| t.count).sum::<i32>() >= 5 {
-            self.unlock("tolls_5", won);
+        if view.loop_ > self.current.loop_ {
+            if view.twists.iter().filter(|t| t.toll).map(|t| t.count).sum::<i32>() >= 5 {
+                self.unlock("tolls_5", won);
+            }
+            // Now, not at the end: by then another run may have been in between, and this one looks like joined half-way.
+            if let Some(class) = view.players.iter().find(|p| p.id == view.me.id && view.mode != Mode::Custom).map(|p| class_key(p.class)) {
+                self.climbed(class, view.extinction, view.mode);
+                let mut c = self.class(class);
+                if view.mode == Mode::Endless && view.loop_ > c.best_loop {
+                    self.current.loop_before.get_or_insert(c.best_loop);
+                    c.best_loop = view.loop_;
+                    self.classes.insert(class.into(), c);
+                }
+            }
         }
         if let Some(p) = view.players.iter().find(|p| p.id == view.me.id) {
             if p.relics.len() >= 20 {
@@ -735,6 +766,18 @@ impl Profile {
                 self.unlock("venom_30", won);
             }
         }
+    }
+
+    /// The mountain was climbed to the top at this Extinction.
+    fn climbed(&mut self, class: &str, extinction: i32, mode: Mode) {
+        let mut c = self.class(class);
+        c.best_win = c.best_win.max(extinction);
+        let next = (extinction + 1).min(MAX_EXTINCTION);
+        if !mode.shared() && next > c.max_extinction {
+            self.current.extinction_before.get_or_insert(c.max_extinction);
+            c.max_extinction = next;
+        }
+        self.classes.insert(class.into(), c);
     }
 
     fn discover(&mut self, v: &GameView) {
@@ -787,8 +830,11 @@ impl Profile {
         self.last_recorded = key.clone();
         self.news.run = true;
         self.current.in_fight = false;
-        let party = s.players.len();
+        let party = s.players.len() > 1 || self.current.party;
         let class = class_key(mine.class).to_string();
+        if victory && s.mode != Mode::Custom {
+            self.climbed(&class, s.extinction, s.mode);
+        }
 
         let me = view.players.iter().find(|p| p.id == view.me.id);
         let loadout = me.map(|p| p.loadout.clone()).unwrap_or_default();
@@ -813,8 +859,8 @@ impl Profile {
             l.cards_played += i64::from(mine.cards_played);
             l.healing += i64::from(mine.healing);
             l.dailies += i32::from(s.daily);
-            l.coop_runs += i32::from(party > 1);
-            l.coop_wins += i32::from(party > 1 && victory);
+            l.coop_runs += i32::from(party);
+            l.coop_wins += i32::from(party && victory);
 
             c.runs += 1;
             c.best_score = c.best_score.max(s.score);
@@ -827,23 +873,18 @@ impl Profile {
                     self.news.endless = Some(by);
                 }
             }
-            // Whoever has begun a second climb has finished the first.
-            if victory || s.loop_ > 0 {
-                c.best_win = c.best_win.max(s.extinction);
-                if !s.mode.shared() {
-                    c.max_extinction = c.max_extinction.max((s.extinction + 1).min(MAX_EXTINCTION));
-                }
-            }
             if s.mode == Mode::Endless {
                 self.endless.runs += 1;
                 self.endless.best_score = self.endless.best_score.max(s.score);
-                if s.loop_ > c.best_loop {
-                    self.news.records.push(RecordNews { kind: "loop", class: class.clone(), value: s.loop_, before: c.best_loop });
-                    c.best_loop = s.loop_;
+            }
+            let (more, higher) = (self.current.loop_before.take(), self.current.extinction_before.take());
+            for (kind, value, before) in [("loop", c.best_loop, more), ("extinction", c.max_extinction, higher)] {
+                if let Some(before) = before {
+                    self.news.records.push(RecordNews { kind, class: class.clone(), value, before });
                 }
             }
             if let Some(week) = tt_server::util::period_of_seed(&s.seed).filter(|_| s.mode == Mode::Weekly) {
-                self.weekly_run(week, best, party > 1);
+                self.weekly_run(week, best, party);
             }
         }
         self.classes.insert(class.clone(), c);
@@ -883,7 +924,7 @@ impl Profile {
         if victory {
             self.unlock("dawn", won);
             self.unlock(["dino_win", "seal_win", "hyrax_win", "ptero_win", "mammoth_win"][mine.class as usize], won);
-            if party > 1 {
+            if party {
                 self.unlock("coop_win", won);
             }
             for (level, id) in [(1, "extinction_1"), (5, "extinction_5"), (10, "extinction_10"), (15, "extinction_15")] {
@@ -1473,8 +1514,9 @@ mod tests {
     fn ended(seed: &str, mode: Mode, victory: bool, score: i32, loop_: i32) -> GameView {
         let mut v = scored(seed, score, Class::Hyrax);
         let RoomView::Over { summary, victory: won, .. } = &mut v.room else { unreachable!() };
+        let summary_extinction = summary.extinction;
         (summary.mode, summary.loop_, summary.endless, *won) = (mode, loop_, mode == Mode::Endless, victory);
-        (v.mode, v.loop_) = (mode, loop_);
+        (v.mode, v.loop_, v.extinction) = (mode, loop_, summary_extinction);
         v
     }
 
@@ -1536,7 +1578,7 @@ mod tests {
         p.observe(&[], &ended("E", Mode::Endless, false, 400, 2));
         assert_eq!((p.class("Hyrax").best_loop, p.class("Hyrax").wins, p.class("Hyrax").max_extinction, p.best_loop()), (2, 0, 1, 2));
         assert!(p.achievements.contains_key("loop_1") && !p.achievements.contains_key("loop_3") && !p.achievements.contains_key("rest_here"));
-        assert_eq!(p.news.records, [RecordNews { kind: "loop", class: "Hyrax".into(), value: 2, before: 0 }]);
+        assert_eq!(records(&mut p), [("loop", 2, 0), ("extinction", 1, 0)]);
         p.observe(&[], &ended("F", Mode::Endless, true, 100, 0));
         assert!(p.achievements.contains_key("rest_here"));
         assert_eq!((p.endless.runs, p.endless.best_score, p.class("Hyrax").best_loop), (2, 400, 2));
@@ -1704,5 +1746,110 @@ mod tests {
             assert!(!p.journal(class)[4].pages.is_empty(), "{class:?} has an ending");
             assert!(!chapter_news(class, 4).keepsake.is_empty() && !chapter_news(class, 5).title.is_empty());
         }
+    }
+
+    /// A run under way in a mode, in this loop.
+    fn climbing(seed: &str, mode: Mode, loop_: i32, extinction: i32) -> GameView {
+        GameView { seed: seed.into(), mode, loop_, extinction, floor: 1 + loop_ * 50, ..view(RoomView::Map, 1) }
+    }
+    fn ended_at(extinction: i32, mut v: GameView) -> GameView {
+        let RoomView::Over { summary, .. } = &mut v.room else { unreachable!() };
+        (summary.extinction, v.extinction) = (extinction, extinction);
+        v
+    }
+    fn records(p: &mut Profile) -> Vec<(&'static str, i32, i32)> {
+        std::mem::take(&mut p.news).records.into_iter().map(|r| (r.kind, r.value, r.before)).collect()
+    }
+
+    #[test]
+    fn joining_far_up_is_no_climb() {
+        let mut p = Profile::default();
+        let tolls = |mut v: GameView| {
+            let id = content().modifiers.values().find(|m| m.toll).unwrap().id.clone();
+            v.twists = modes::twist_views(content(), &vec![id; 5]);
+            assert_eq!(v.twists.iter().map(|t| t.count).sum::<i32>(), 5);
+            v
+        };
+        p.observe(&[], &tolls(climbing("A", Mode::Endless, 5, 14)));
+        p.observe(&[], &ended_at(14, ended("A", Mode::Endless, false, 400, 5)));
+        let c = p.class("Hyrax");
+        assert_eq!((c.max_extinction, c.best_win, c.best_loop, c.runs), (0, -1, 0, 1));
+        assert!(!p.achievements.contains_key("tolls_5"));
+        assert_eq!(records(&mut p), []);
+
+        // Climbed there, then another run, then back: what was earned stays earned.
+        p.observe(&[], &climbing("B", Mode::Endless, 0, 2));
+        p.observe(&[], &tolls(climbing("B", Mode::Endless, 1, 2)));
+        assert!(p.achievements.contains_key("tolls_5"));
+        p.observe(&[], &climbing("C", Mode::Standard, 0, 0));
+        p.observe(&[], &climbing("B", Mode::Endless, 1, 2));
+        p.observe(&[], &ended_at(2, ended("B", Mode::Endless, false, 400, 1)));
+        let c = p.class("Hyrax");
+        assert_eq!((c.max_extinction, c.best_win, c.best_loop), (3, 2, 1));
+    }
+
+    #[test]
+    fn a_new_extinction_is_news_once() {
+        let mut p = Profile::default();
+        let win = |seed: &str, mode, extinction| ended_at(extinction, ended(seed, mode, true, 100, 0));
+        p.observe(&[], &win("A", Mode::Standard, 2));
+        assert_eq!(records(&mut p), [("extinction", 3, 0)]);
+        p.observe(&[], &win("B", Mode::Standard, 2));
+        p.observe(&[], &win("C", Mode::Custom, 9));
+        p.observe(&[], &win("WEEKLY-2026-W52", Mode::Weekly, 9));
+        assert_eq!((records(&mut p), p.class("Hyrax").max_extinction), (vec![], 3));
+        // Earned on the way, told at the end, along with the loops.
+        p.observe(&[], &climbing("D", Mode::Endless, 0, 3));
+        p.observe(&[], &climbing("D", Mode::Endless, 1, 3));
+        assert_eq!((records(&mut p), p.class("Hyrax").max_extinction), (vec![], 4));
+        p.observe(&[], &climbing("D", Mode::Endless, 2, 3));
+        p.observe(&[], &ended_at(3, ended("D", Mode::Endless, false, 100, 2)));
+        assert_eq!(records(&mut p), [("loop", 2, 0), ("extinction", 4, 3)]);
+        // At the top there is nothing more to unlock.
+        p.observe(&[], &win("E", Mode::Standard, 15));
+        assert_eq!(records(&mut p), [("extinction", 15, 4)]);
+        p.observe(&[], &win("F", Mode::Standard, 15));
+        assert_eq!(records(&mut p), []);
+    }
+
+    #[test]
+    fn a_reset_forgets_the_story_a_run_still_knows() {
+        let told = |seed: &str, chapter: i32| {
+            let mut v = climbing(seed, Mode::Standard, 0, 0);
+            v.me.story.chapter = chapter;
+            v
+        };
+        let mut p = Profile { name: "Pip".into(), ..Default::default() };
+        p.observe(&[], &told("A", 4));
+        assert_eq!(p.story(Class::Hyrax).chapter, 4, "one missed is made up for");
+        p.reset();
+        p.news = News::default();
+        assert_eq!(p.name, "Pip");
+        p.observe(&[], &told("A", 4));
+        p.observe(&[], &told("A", 5));
+        assert!(p.stories.is_empty() && p.news.chapters.is_empty() && !p.achievements.contains_key("story_1"));
+        // The next run starts from the beginning and counts.
+        p.observe(&[], &told("B", 0));
+        p.observe(&[], &told("B", 1));
+        assert_eq!((p.story(Class::Hyrax).chapter, p.news.chapters.len()), (1, 1));
+    }
+
+    #[test]
+    fn a_helper_who_left_makes_it_a_partys_climb() {
+        let mut p = Profile::default();
+        let seed = "WEEKLY-2026-W52";
+        let alone = climbing(seed, Mode::Weekly, 0, 0);
+        let mut two = alone.clone();
+        two.players.push(PlayerSummary { id: 8, ..two.players[0].clone() });
+        for v in [&alone, &two, &alone, &ended(seed, Mode::Weekly, true, 90, 0)] {
+            p.observe(&[], v);
+        }
+        let w = &p.weeks["2026-W52"];
+        assert_eq!((w.best_party.as_ref().map(|b| b.score), w.best_solo.is_none(), p.lifetime.coop_wins), (Some(90), true, 1));
+        // Again in the same room, really alone.
+        p.observe(&[], &GameView { floor: 0, ..alone });
+        p.observe(&[], &ended(seed, Mode::Weekly, false, 70, 0));
+        let w = &p.weeks["2026-W52"];
+        assert_eq!((w.best_party.as_ref().unwrap().score, w.best_solo.as_ref().map(|b| b.score)), (90, Some(70)));
     }
 }

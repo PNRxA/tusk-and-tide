@@ -94,11 +94,11 @@ Joining a friend on the LAN by hand is `connect_to("192.168.1.5:7777")`. Bare na
 | `achievement_unlocked(achievement: Dictionary)` | Right after the `game_updated` that earned it |
 | `lan_games(games: Array)` | The whole list each time, joinable ones first: `id, address, code, host, players, max_players, act, floor, extinction, started, mode, daily, compatible`. `compatible == false`: another version of the game, joining will fail. `players == max_players`: full. A game that goes quiet disappears within 7 s. Names are already safe |
 | `daily_board(board: Dictionary)` | `date, solo, party, mine`. Entries, best first, at most 100 each: `rank, score, floors, victory, players: [{name, class}]`. `mine` is your own entry or `null`, also when you are too far down for the list; `mine.players.size() > 1` = party board. `rank` starts at 1 |
-| `weekly_board(board: Dictionary)` | `week` instead of `date`, otherwise like `daily_board`. Attempts are unlimited and the best one counts, alone and in a party separately; `mine` is the better of the two |
+| `weekly_board(board: Dictionary)` | `week` instead of `date`, otherwise like `daily_board`. Attempts are unlimited and the best one counts, alone and in a party separately. `mine_solo` and `mine_party` are your own entries on either board, each `null` or an entry with its `rank`; `mine` is the better of the two. `daily_board` has both fields too, but there at most one is set. A server from before these fields leaves them out: fall back to `mine` |
 | `story_advanced(news: Dictionary)` | A chapter of your own story is finished (and saved): `{class, chapter, name, ending, title, keepsake}`. `ending` is true for chapter 5; `keepsake` is a relic id with chapter 4, else `""`; `title` is set with chapter 5, else `""` |
 | `morning_opened()` | All five stories are told: show `TtProfile.morning()` once you like. Right after the `story_advanced` that did it |
 | `endless_opened(by: Dictionary)` | The first victory: Endless may be chosen from now on. `TtProfile.endless().opened_by` |
-| `record_set(record: Dictionary)` | The run that just ended beat an earlier one: `{kind, class, value, before}`. `kind`: `"loop"` (Endless, per class), `"weekly_solo"`, `"weekly_party"`, `"custom"` (scores) |
+| `record_set(record: Dictionary)` | The run that just ended beat an earlier one: `{kind, class, value, before}`. `kind`: `"loop"` (Endless, per class), `"weekly_solo"`, `"weekly_party"`, `"custom"` (scores), `"extinction"` (this run newly unlocked a level: `value` is the new `max_extinction`, `before` the old one). There may be several for one run |
 | `bond_gained(gain: Dictionary)` | Right after the `game_updated` that ended a run: `TtProfile.last_bond()` |
 | `error(code: String, message: String)` | A refused request; `message` is fit to show. After a refused in-game command `game_updated([], view)` follows with the unchanged state, so that an open choice can be asked again. A command given while offline fails with `offline`; the state then comes after `connected` |
 
@@ -162,7 +162,7 @@ multiplied by, in percent. The server drops unknown, doubled and excluded modifi
 What counts for what:
 
 - Custom runs count for Bond, the history, discoveries, stories and `custom()`, and for nothing else. A feat whose goal is reached by one of those is given with the next run of another mode.
-- Extinction progress: a Standard or Endless victory, and an Endless run that got past its first climb.
+- Extinction progress: a Standard or Endless victory, and every climb finished in an Endless run, as soon as it is. Loops that were finished before you joined count for nothing.
 - The first victory outside Custom opens Endless. A profile from an older version that has one starts with it open.
 - Daily and Weekly runs tell no stories.
 
@@ -233,7 +233,7 @@ to players whose Bond with *their* class is at least that (daily runs offer ever
 | `potions` | `{pool, unlock, potion: PotionView}` |
 | `enemies` | `{id, name, hp: [min, max], lore, act, tier, statuses, moves: [{name, intent, text}]}` |
 | `statuses`, `keywords` | `{id, name, text}` (+ `kind` for statuses), also for `[kw=id]` tooltips |
-| `events` | `{id, name, acts, art, text}` |
+| `events` | `{id, name, acts, region, art, text, options}`; `options` are the labels of the first page, which is what the option numbers in `council.reveal` count |
 | `modifiers` | `{id, name, text, score_pct, feel, group, toll, party_only}`: `feel` is `"Harder"`, `"Easier"` or `"Strange"`; two of one `group` exclude each other; `toll` ones are only met between loops |
 | `loadouts` | as in `TtProfile.loadouts()`, without `unlocked` and `chosen` |
 | `stories` | `{id, class, name, title, keepsake: RelicView or null, chapters: [{name, summary, event, pages: [{text, if_flag}]}], ending}`; `morning` is the shared one. Full of spoilers: show `TtProfile.journal()` |

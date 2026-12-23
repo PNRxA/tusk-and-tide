@@ -332,7 +332,7 @@ impl TtProfile {
     /// Forget everything except the name and settings.
     #[func]
     fn reset_progress() {
-        with(|p| *p = Profile { name: std::mem::take(&mut p.name), settings: std::mem::take(&mut p.settings), ..Default::default() });
+        with(Profile::reset);
         save();
     }
     /// Where the profile and local saves live (absolute path).

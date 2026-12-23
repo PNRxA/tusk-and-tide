@@ -15,7 +15,13 @@ const SECTIONS: [&str; 10] = ["cards", "relics", "potions", "enemies", "statuses
 fn book() -> &'static Book {
     static BOOK: OnceLock<Book> = OnceLock::new();
     BOOK.get_or_init(|| {
-        let all = serde_json::to_value(tt_core::compendium::compendium()).unwrap_or_default();
+        let mut all = serde_json::to_value(tt_core::compendium::compendium()).unwrap_or_default();
+        // What an event asks first, for whoever comes back to a council that has decided.
+        for e in all["events"].as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
+            let def = e.get("id").and_then(Value::as_str).and_then(|id| tt_core::content::content().events.get(id));
+            let labels = def.and_then(|d| d.pages.first()).into_iter().flat_map(|p| &p.options).map(|o| Value::from(o.label.as_str()));
+            e.insert("options".into(), labels.collect());
+        }
         let mut index = HashMap::new();
         for section in SECTIONS {
             for (i, e) in all[section].as_array().into_iter().flatten().enumerate() {
@@ -78,5 +84,20 @@ impl TtContent {
     #[func]
     fn version() -> GString {
         GString::from(env!("CARGO_PKG_VERSION"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn events_know_their_first_options() {
+        let events = entries("events");
+        assert!(!events.is_empty());
+        for e in events {
+            let def = &tt_core::content::content().events[e["id"].as_str().unwrap()];
+            assert_eq!(crate::client::strings(&e["options"]), def.pages[0].options.iter().map(|o| o.label.clone()).collect::<Vec<_>>());
+        }
     }
 }

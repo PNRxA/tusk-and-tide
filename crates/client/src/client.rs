@@ -178,6 +178,7 @@ impl TtClient {
                 remember_token(&self.token_key, &token);
                 self.state = State::Online;
                 self.player = i64::from(player);
+                self.told = after_sign_in(self.told.take());
                 if resumed {
                     profile::with(|p| p.missed_updates());
                 }
@@ -449,6 +450,11 @@ fn introduction(m: &ClientMsg) -> Option<Climber> {
         | ClientMsg::SetClass { class, bond, loadout, story } => Some(Climber { class: *class, bond: *bond, loadout: loadout.clone(), story: story.clone() }),
         _ => None,
     }
+}
+/// Whatever was sent before the line was noticed to be dead may never have arrived, so nothing counts as told.
+/// The next lobby introduces us once more.
+fn after_sign_in(_told: Option<Climber>) -> Option<Climber> {
+    None
 }
 /// Back in the lobby after a run the Bond may have grown and a chapter may be finished, and the next run should know.
 /// `me` is who we are in the class our seat shows. When that is another class than the one last asked for, the answer to
@@ -1024,8 +1030,10 @@ mod tests {
         // The player has just picked another class; a lobby from before that must not undo it.
         told = introduction(&set_class(me(Seal, 3)));
         assert!(!must_introduce(told.as_ref(), &me(Dino, 1)));
-        // After a restart of the game nothing is known to have been said.
+        // After a restart of the game nothing is known to have been said, nor after the line was down.
         assert!(must_introduce(None, &me(Dino, 0)));
+        told = introduction(&set_class(me(Dino, 1)));
+        assert!(must_introduce(after_sign_in(told).as_ref(), &me(Dino, 1)), "it may have been sent into a dead line");
     }
 
     #[test]
