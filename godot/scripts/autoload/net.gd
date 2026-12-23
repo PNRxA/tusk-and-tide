@@ -86,6 +86,8 @@ func _ready() -> void:
 			if int(p.id) == Client.player_id():
 				_remember(l.code, p["class"], 0, 0))
 	Client.online_host_changed.connect(_on_hosting)
+	Client.server_url_changed.connect(_on_new_code)
+	Client.error.connect(_on_error)
 	Client.left.connect(func(_reason: String) -> void: _forget())
 	Client.achievement_unlocked.connect(func(a: Dictionary) -> void: earned.append(a))
 	Client.record_set.connect(func(r: Dictionary) -> void: records.append(r))
@@ -275,16 +277,33 @@ func _process(delta: float) -> void:
 func _on_disconnected(why: String, reason: String) -> void:
 	if quiet or joining:
 		return
-	if why == "online_no_such_code":
+	if why in ["online_no_such_code", "online_kicked"]:
 		_forget_code()
 	var f: Array = FRIENDLY.get(why, ["Disconnected", TtClient.escape_bbcode(reason)])
 	if Router.busy:
 		await Router.changed
-	if why.begins_with("online_") and code != "" and not why in ["online_version", "online_wrong_game", "online_wrong_party"]:
+	if why.begins_with("online_") and code != "" and not why in ["online_version", "online_wrong_game", "online_wrong_party", "online_kicked"]:
 		if await Ui.confirm(f[0], f[1], "Try again", "All right") and Router.current == "title":
 			Ui.open(CodeDialog.new().with(code, true))
 		return
 	Ui.confirm(f[0], f[1], "All right", "")
+
+## There can be no other code, so whoever was sent away still has a good one.
+const CODE_STAYS := ["online_server_too_old", "online_code_permanent"]
+
+func _on_error(why: String, message: String) -> void:
+	if why in CODE_STAYS and Online.host().get("open", true):
+		if await Ui.confirm("The code stays", TtClient.escape_bbcode(message), "Close to new guests", "Leave open"):
+			Client.set_online_open(false)
+
+## The friend's game we are in goes by another code from now on.
+func _on_new_code(url: String) -> void:
+	code = url.trim_prefix(LILYPAD)
+	var s := seat()
+	if str(s.get("url", "")).begins_with(LILYPAD):
+		s = s.duplicate()
+		s.url = url
+		TtProfile.set_setting("seat", s)
 
 var _hosting := ""
 

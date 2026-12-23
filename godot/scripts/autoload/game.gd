@@ -70,6 +70,8 @@ func _on_error(code: String, message: String) -> void:
 	# A friend who closes their game is not a server that comes back. What it is follows in a moment.
 	if code == "server_restarting" and str(client.server_url()).begins_with(Net.LILYPAD) and not Net.dedicated:
 		return
+	if code in Net.CODE_STAYS:
+		return	# Net asks what to do about it
 	_removed = code == "removed"
 	Audio.sfx("ui_error")
 	if not Net.joining:

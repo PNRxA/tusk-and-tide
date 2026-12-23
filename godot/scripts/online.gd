@@ -12,7 +12,7 @@ static func problem() -> String:
 static func available() -> bool:
 	return problem() == ""
 
-## {status, code, error, error_code, guests, max_guests} of the game we host, or {}.
+## {status, code, open, error, error_code, guests, max_guests} of the game we host, or {}.
 static func host() -> Dictionary:
 	return fake.host if fake.has("host") else Client.online_host()
 

@@ -80,8 +80,8 @@ static func _row(p: Dictionary, g: Dictionary) -> Control:
 		w.name = "Way"
 		w.set_meta("guest", str(g.id))
 		Ui.tip(r, func() -> Array: return [{"title": "", "text": Online.way_help(g)}])
-	if not p.is_empty():
-		var b := Ui.button("Remove", remove.bind(p), 60)
+	if not p.is_empty() or not g.is_empty():
+		var b := Ui.button("Remove", remove.bind(p if not p.is_empty() else {"guest": str(g.id)}), 60)
 		b.size_flags_vertical = SIZE_SHRINK_CENTER
 		r.add_child(b)
 	return box
@@ -91,5 +91,19 @@ static func may() -> bool:
 	return Client.is_local() or Online.is_hosting()
 
 static func remove(p: Dictionary) -> void:
-	if await Ui.confirm("Remove %s?" % p.name, "Their seat is gone for good, and all they carried with it.", "Remove", "Keep"):
-		Client.remove_player(int(p.id))
+	var id := int(p.get("id", 0))
+	var m := RemoveDialog.new()
+	m.build(str(p.get("name", "")), Online.is_hosting())
+	Ui.open(m)
+	var how: Variant = await m.closed
+	if how == null:
+		return
+	# Whoever came by code is sent away as a guest. They may have come back in the meantime, as another one.
+	for g: Dictionary in Online.host().get("guests", []):
+		if int(g.get("player", 0)) == id if id > 0 else str(g.id) == str(p.get("guest", "")):
+			Client.remove_online_guest(g.id, how == "keep_out")
+			return
+	if id > 0:
+		if how == "keep_out":
+			Client.new_online_code()
+		Client.remove_player(id)

@@ -8,6 +8,8 @@ const OFF := "Online play is not set up in this build."
 const SENTENCES := {
 	"online_no_such_code": "No game with that code is online. Check the code, and that your friend's game is still open.",
 	"online_host_full": "That game is full.",
+	"online_not_open": "That game is not letting anybody new in at the moment.",
+	"online_kicked": "The host removed you from the game.",
 	"online_host_gone": "The host has closed the game or lost their connection.",
 	"online_version": "Your friend's game has a different version (8). Both of you need the same one.",
 	"online_wrong_game": "That code belongs to a different game.",
@@ -23,7 +25,7 @@ func hosting(status: String, guests := 0, code := CODE, error := "") -> Dictiona
 	var g := []
 	for i in guests:
 		g.append({"id": "g%d" % i, "route": "relayed" if i == 1 else "direct", "ping": 23 + 100 * i})
-	return {"status": status, "code": code, "error": error, "error_code": "", "guests": g, "max_guests": 3}
+	return {"status": status, "code": code, "error": error, "error_code": "", "open": true, "guests": g, "max_guests": 3}
 
 func news(h: Dictionary) -> void:
 	Online.fake.host = h
@@ -229,8 +231,25 @@ func test_online_hosting() -> void:
 	check("direct, 7 ms" in labels(d), "a better way is seen without news")
 	await press("Remove")
 	await wait(0.2)
-	check(top() is ConfirmDialog and "Remove Marla?" in labels(top()), "asked first")
-	await press("Keep")
+	check(top() is RemoveDialog and "Remove Marla?" in labels(top()) and "come back with the code" in labels(top()), "asked first")
+	inside(top(), "how to remove")
+	await shoot("online_remove")
+	await press("Cancel")
+	# The door.
+	check(d._open.button_pressed and d._open.is_visible_in_tree(), "open")
+	h.open = false
+	await news(h)
+	check(not d._open.button_pressed and "Nobody can join now" in labels(d), "closed")
+	inside(d, "closed")
+	await shoot("online_closed")
+	for why: String in Net.CODE_STAYS:
+		h.open = true
+		await news(h)
+		Client.error.emit(why, "The online server is too old to give out a new code. They can come back with the old one. Close the game to newcomers to keep them out.")
+		await wait(0.3)
+		check(top() is ConfirmDialog and "They can come back" in _all_text(top()) and toasts() == "", "the code stays: " + toasts())
+		await shoot("online_code_stays")
+		await press("Leave open")
 	Game.lobby = {}
 	await news(hosting("retrying", 1, CODE, SENTENCES.online_unreachable))
 	check(SENTENCES.online_unreachable in labels(d) and "Trying again..." in labels(d) and "stays good" in labels(d), "trying again")
@@ -318,6 +337,16 @@ func test_online_run() -> void:
 	await press("Try again")
 	await wait(0.4)
 	check(top() is CodeDialog and top()._state == "connecting" and top()._code.text == CODE, "the same code again")
+	await clean()
+	# Sent away: that is that.
+	Net.code = CODE
+	TtProfile.set_setting("seat", {"url": "lilypad:" + CODE, "code": "FERNY", "class": "Dino", "act": 1, "floor": 5})
+	Client.server_url_changed.emit("lilypad:NEW1-CODE")
+	check(Net.code == "NEW1-CODE" and Net.name_of(Net.seat()) == "NEW1-CODE", "another code to come back with")
+	Client.disconnected.emit("online_kicked", SENTENCES.online_kicked)
+	await wait(0.4)
+	check(SENTENCES.online_kicked in _all_text(top()) and not "Try again" in labels(top()) and Net.seat().is_empty(), "no way back offered")
+	await shoot("online_kicked")
 	await clean()
 	# Pointless with another version.
 	Net.code = CODE
@@ -441,10 +470,11 @@ func test_online_real() -> void:
 	await Shot.click(self, x.get_global_rect().get_center())
 	await wait(0.2)
 	var heard := []
-	friend.error.connect(func(c: String, m: String) -> void: heard.append([c, m]))
+	friend.disconnected.connect(func(c: String, m: String) -> void: heard.append([c, m]))
 	await press("Remove")
 	await until(func() -> bool: return Game.lobby.players.size() == 1 and not heard.is_empty(), "them to be gone")
-	check(heard[0][0] == "removed", "they are told: %s" % [heard])
+	print("  heard: ", heard)
+	check(heard[0][0] == "online_kicked", "they are told: %s" % [heard])
 	friend.join_online(code, "Seal", "Marlowe")
 	await until(func() -> bool: return Game.lobby.players.size() == 2, "them to come back")
 	await press("Friends")
@@ -513,22 +543,37 @@ func test_online_real() -> void:
 	await press("Try again")
 	await until(func() -> bool: return top() is CodeDialog and top()._state == "typing" and top()._note.text == SENTENCES.online_no_such_code, "the same code, which is gone")
 	await wait(0.2)
-	# Sent away, as told by the game itself.
+	# Sent away, as told by the game itself; the old code is no good then.
 	friend.host_online()
 	await until(func() -> bool: return friend.online_host().get("status") == "online", "another code of theirs")
 	d = top() as CodeDialog
 	d._code.text = friend.online_host().code
+	d._refresh()
 	await press("Join")
 	await until(at("lobby"), "the lobby")
+	await until(func() -> bool: return friend.online_host().guests.size() == 1 and int(friend.online_host().guests[0].player) > 0, "me at their place")
+	code = friend.online_host().code
+	friend.new_online_code()
+	await until(func() -> bool: return Net.code != code and Net.code != "", "news of another code")
+	await wait(0.6)
+	check(Net.code in labels(scene()) and not code in labels(scene()) and Net.name_of(Net.seat()) == Net.code, "the new one is on screen: " + labels(scene()._head))
+	friend.remove_online_guest(friend.online_host().guests[0].id, true)
+	await until(func() -> bool: return at("title").call() and top() is ConfirmDialog, "the title")
+	await wait(0.4)
+	print("  sent away: ", toasts(), " / ", _all_text(top()))
+	check(SENTENCES.online_kicked in _all_text(top()) and not "Try again" in labels(top()) and Net.seat().is_empty() and not "taken you out" in toasts(), "said once, no way back")
+	await shoot("online_real_kicked")
+	Ui.close_all()
+	# A closed door.
+	await until(func() -> bool: return friend.online_host().get("status") == "online", "their newest code")
+	friend.set_online_open(false)
 	await wait(0.5)
-	friend.remove_player(Client.player_id())
-	await until(at("title"), "the title")
-	await wait(0.2)
-	print("  removed: ", toasts())
-	check(toasts().ends_with("The host has taken you out of the party.") and Client.state() == "offline" and Net.seat().is_empty(), "one sentence, no seat: " + toasts())
+	Ui.open(CodeDialog.new().with(friend.online_host().code, true))
+	await until(func() -> bool: return top()._state == "typing", "an answer")
+	await wait(0.1)
+	print("  closed: ", top()._note.text)
+	check(top()._note.text == SENTENCES.online_not_open, "closed: " + top()._note.text)
 	friend.stop_hosting_online()
-	await wait(0.2)
-	Ui.open(CodeDialog.new())
 	await wait(0.2)
 	# The host leaves for good.
 	friend.host_online()

@@ -13,6 +13,7 @@ var _again: Button
 var _lan: Button
 var _stop: Button
 var _said: Label
+var _open: CheckBox
 var _status := ""
 var _key := ""
 var _age := 1.0
@@ -42,6 +43,11 @@ func _init() -> void:
 	line.add_child(_spin)
 	_state = Ui.label("")
 	line.add_child(_state)
+	_open = CheckBox.new()
+	_open.text = "Open to new guests"
+	_open.toggled.connect(func(on: bool) -> void: Client.set_online_open(on))
+	Ui.tip(_open, func() -> Array: return [{"title": "", "text": "While closed, the code lets nobody in, not even a friend who has just lost the connection."}])
+	line.add_child(_open)
 	body.add_child(line)
 	_why = _text(Pal.TEXT)
 	_said = _text(MenuKit.SOFT)
@@ -102,6 +108,8 @@ func _draw_all() -> void:
 	_again.visible = _hosts() and _status == "failed"
 	_lan.visible = _hosts() and code == "" and _status in ["failed", "retrying"] and not Client.is_lan()
 	_stop.visible = _hosts() and _status != "failed"
+	_open.visible = _hosts() and _status in ["online", "retrying"]
+	_open.set_pressed_no_signal(h.get("open", true))
 	_said.text = _words(h)
 	_list.visible = _hosts()
 	_key = PartyDialog.key_of(h.get("guests", []))
@@ -117,6 +125,8 @@ func _words(h: Dictionary) -> String:
 				else "Your game goes on. You can also open it to friends on the same network."
 		"retrying":
 			return "The code stays good. Friends with a direct line play on." if str(h.code) != "" else "Meanwhile you can open your game to friends on the same network."
+		"online" when not h.get("open", true):
+			return "Closed. Nobody can join now, not even a friend who has just lost the connection."
 		"online":
 			return "Friends choose Join with Code and type this. Nothing else is needed, now or halfway up." if PartyDialog.others().size() < 3 else "Your party is full. Seats of friends who are away stay theirs until you remove them."
 	return ""
