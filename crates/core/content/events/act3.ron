@@ -71,7 +71,7 @@
         pages: [
             (id: "start", text: "It is a small cave, for something so large to have grown up in. There are two sets of claw marks up the wall, measuring height, side by side. One set stops. The other goes on up, and across the ceiling, and does not look like measuring any more.", options: [
                 (label: "Add your own mark at the bottom", hint: "Gain 7 max HP.", effects: [MaxHp(7)], result: "You scratch it in under the two of them. There is a gap at that height, as though it had been left."),
-                (label: "Take the scale stuck in the wall", hint: "Gain A Brother's Scale. Add a Dread to your deck.", effects: [Relic("brothers_scale"), AddCard("dread")], result: "It is black, and under the black it is green. It is still very slightly warm."),
+                (label: "Take the scale stuck in the wall", hint: "Gain A Brother's Scale. Add a Dread to your deck.", effects: [Relic("brothers_scale"), AddCard("dread")], result: "It is black, and under the black it is orange. It is still very slightly warm."),
                 (label: "Finish the drawing", hint: "Rexa only. Upgrade 3 cards.", requires: IsClass(Dino), effects: [UpgradeCards(3)], result: "Rexa draws for a long time with her small, careful arms. When she has done, there are two of them again, and the star is only a star."),
                 (label: "Leave it as it is", hint: "Heal 12 HP.", effects: [Hp(12)], result: "You sit with it a while. Some rooms only want someone to sit in them."),
             ]),

@@ -316,8 +316,8 @@
             (on: CombatStart, when: HpBelowPct(Me, 60), effects: [Apply(status: "might", amount: N(2), to: Me), Apply(status: "thorns", amount: N(3), to: Me)]),
         ],
         text: "At the start of each combat, if you are below 60% HP, gain 2 Might and 3 Thorns.",
-        flavor: "Same green as hers, under the soot.",
-        icon: "soot-black dinosaur scale with a green edge",
+        flavor: "Same orange as hers, under the soot.",
+        icon: "soot-black dinosaur scale with an orange edge",
     ),
     (
         id: "three_way_pact",

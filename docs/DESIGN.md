@@ -68,14 +68,14 @@ Archetypes: **Colony** (`colony`: cousins that nip a random enemy each turn end;
 Starter: 4 Nip (`nip`), 4 Scurry (`scurry`), 1 Sentinel Call (`sentinel_call`), 1 Sunpatch (`sunpatch`). Relic `warm_stone`.
 
 ### Ptero: Kite, Not Technically a Dinosaur (60 HP). "Pterosaur. It's a whole different branch. There's a chart."
-A lanky, vain young pterosaur with an oversized crest, aviator scarf and a satchel of stolen shiny things. Colours: magenta/plum, cream belly; card frames plum + brass. Low HP, high tempo.
+A vain young pterosaur with an oversized crest, aviator scarf and a satchel of stolen shiny things. Colours: magenta/plum, cream belly; card frames plum + brass. Low HP, high tempo.
 Archetypes: **Altitude** (`altitude`, at most 10: +1 Block from cards per stack, unblocked hits cost 2; cards tagged `dive` spend it all), **Gale** (draw, discard; `gust` n: the next n cards drawn this turn cost 1 less;
 `fair_wind`: Gust next turn), **Magpie** (cards tagged `shiny`: 0-cost Exhaust trinkets `shiny_button`, `shiny_spoon`, `shiny_tooth`, `shiny_compass`, and payoffs for them).
 Starter: 4 Peck (`peck`), 4 Tuck Wings (`tuck_wings`), 1 Updraft (`updraft`), 1 Swoop (`swoop`). Relic `brass_goggles`.
 **Loop rule** (the validator enforces it): a card without Exhaust never both draws and gives Gust, and Kite's own 0-cost cards never draw without Exhaust. `examples/loops.rs` hunts for endless combos.
 
 ### Mammoth: Hilda, the Little Cousin (92 HP). "She was the small one, in her family."
-A woolly mammoth, enormous and shy, with a knitted hat, a brass bell on a ribbon and beautiful manners. Colours: russet wool, cream tusks, teal knitwear; card frames walnut + teal. High HP, slow, heavy cards.
+A shy woolly mammoth, with a knitted hat, a brass bell on a ribbon and beautiful manners. Colours: russet wool, cream tusks, teal knitwear; card frames walnut + teal. High HP, slow, heavy cards.
 Archetypes: **Avalanche** (`rumble`, at most 12: heavy cards tagged `stomp` build it; at 12 it breaks for 26 damage to all enemies), **Wool** (`wool` n: up to n of your Block stays at the start of your turn),
 **Memory** (tag `memory`: brings cards back from the discard or Exhaust pile, repeats last turn; Keepsakes grow each time they return).
 Starter: 4 Trunk Swat (`trunk_swat`), 4 Woolly Hug (`woolly_hug`), 1 Heavy Step (`heavy_step`), 1 Recollect (`recollect`). Relic `grandmothers_bell`.

@@ -31,7 +31,7 @@
             (on: Attacked, when: Plays(Source, Seal), once_per_turn: true, effects: [Apply(status: "exposed", amount: N(1), to: Me)]),
         ],
         text: "It is playing Marlow. The first time each turn that the real Marlow attacks it, it forgets its lines and gains 1 Exposed.",
-        icon: "saucepan worn as a knight helmet",
+        icon: "flowerpot worn as a knight helmet",
     ),
     (
         id: "costume_hyrax",

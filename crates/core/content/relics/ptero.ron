@@ -9,7 +9,7 @@
             (on: CombatStart, effects: [Apply(status: "altitude", amount: N(2), to: Me)]),
         ],
         text: "At the start of each combat, gain 2 Altitude.",
-        flavor: "There is no glass in them. The look is the point.",
+        flavor: "They have never been over the eyes. The look is the point.",
         icon: "brass aviator goggles with a leather strap",
     ),
     (
