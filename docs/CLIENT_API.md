@@ -93,19 +93,31 @@ setting `online_relay_only = true` hides the player's IP address from the others
 | | |
 |---|---|
 | `host_online() -> bool` | Put it online. False with an `error`: `not_local`, `no_room`, `online_not_set_up`, `online_bad_server`. Again after `"failed"` = try anew |
-| `online_host() -> Dictionary` | `{status, code, error, error_code, guests: [{id, player, route, ping}], max_guests}`, or `{}` when not hosting online |
+| `online_host() -> Dictionary` | `{status, code, open, error, error_code, guests: [{id, player, route, ping}], max_guests}`, or `{}` when not hosting online |
 | `is_hosting_online()`, `stop_hosting_online()` | Stopping cuts the guests off; the game goes on. Closing the local game stops it, too |
-| signal `online_host_changed(info)` | The same as `online_host()`, whenever status, code, error or who is there changes; `{}` at the end. Not for every ping |
+| `remove_online_guest(id, keep_out := false) -> bool` | Send a guest away, see below. False with `no_such_guest` |
+| `new_online_code() -> bool` | Another code; the present one lets nobody in from this moment. False with an `error`: `online_server_too_old` (a Lilypad server before 0.1.1), `online_code_permanent`. The code stays then |
+| `set_online_open(open)` | Close the game to newcomers, or open it again; `open` in the dictionary says how it is. It starts open each time |
+| signal `online_host_changed(info)` | The same as `online_host()`, whenever status, code, open, error or who is there changes; `{}` at the end. Not for every ping |
 
 | `status` | Show |
 |---|---|
-| `"starting"` | Going online… |
+| `"starting"` | Going online…; also for a moment after `new_online_code()`, with `code` = `""` |
 | `"online"` | `code`, large, with a button to copy it |
 | `"retrying"` | `error` and "Trying again…". The code stays good, and friends who are connected directly play on. `code` is `""` if there never was one |
 | `"failed"` | `error`. It has given up; the game itself goes on. Offer LAN play or another try |
 
 `id` names a guest while they are connected; `player` is their player id in the room, 0 until they have a seat; `route` is `"direct"` or `"relayed"`, `ping` in milliseconds. The code is a new one every time. Guests can only join the room the
 host is in, not open others (`not_here`). `set_lan()` is refused while hosting online (`hosting_online`), because it restarts the server; do it before, or after `stop_hosting_online()` or `"failed"`.
+
+**Sending somebody away.** `remove_online_guest(id)` with the `id` from `guests` works for everybody listed there, seated or not, and takes their seat as
+`remove_player` does. They get `disconnected("online_kicked", "The host removed you from the game.")`, and can come back as somebody new with the
+same code. To keep them out: `remove_online_guest(id, true)`, which gets a new code first. If the code has to stay, the guest is sent away all the same,
+and an `error` with `online_server_too_old` or `online_code_permanent` says so; offer `set_online_open(false)` then. For friends on the LAN there is only `remove_player`.
+
+After a new code everybody who is in the game plays on, and hears the new code by itself: `server_url_changed(url)`, and `server_url()` is the new one from
+then on, so use that and not the one from the beginning for "Rejoin". Who is away at that moment needs the new code from the host, and gets the
+old seat with it. While the game is closed nobody comes in, not even a friend who has just lost the connection: they hear `online_not_open`.
 
 **Joining.**
 
@@ -120,7 +132,7 @@ host is in, not open others (`not_here`). `set_lan()` is refused while hosting o
 tries again. `is_local()` is false for guests. When it is over, `disconnected(code, reason)` comes with one of these, and `reason`
 is the sentence to show, not a text of your own; nothing is retried:
 
-`online_no_such_code`, `online_host_full`, `online_host_gone` (also in the middle of a game), `online_version`, `online_wrong_game`, `online_timeout`,
+`online_no_such_code`, `online_host_full`, `online_not_open` (closed to newcomers), `online_kicked` (offer no "Rejoin": the seat is gone), `online_host_gone` (also in the middle of a game), `online_version`, `online_wrong_game`, `online_timeout`,
 `online_wrong_party` (the host pretends to be somebody else), `online_unreachable`, `online_not_trusted`, `online_server_full`, `online_too_many` (the Lilypad server), `online_failed`.
 
 **Another day.** The host continues the saved run with `start_local()` and `host_online()`; the code is a new one. A friend who joins with it gets the old seat

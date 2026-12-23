@@ -249,7 +249,7 @@ async fn session(hub: Arc<Hub>, ws: Ws, ip: IpAddr, door: Arc<Door>) {
 
 /// Somebody at the door who has asked which party this is.
 struct Knock {
-    code: String,
+    codes: Vec<String>,
     room: String,
     party: Option<String>,
     friends_nonce: String,
@@ -257,16 +257,20 @@ struct Knock {
 }
 impl Knock {
     fn new(hub: &Hub, door: &Door, friends_nonce: String) -> Knock {
-        let (code, room) = (door.code(), door.leads_to().unwrap_or_default());
+        let (codes, room) = (door.codes(), door.leads_to().unwrap_or_default());
         // Without a code no proof would be worth anything.
-        let party = hub.party(&room).filter(|_| !code.is_empty());
-        Knock { code, room, party, friends_nonce, hosts_nonce: util::new_id() }
+        let party = hub.party(&room).filter(|_| !codes.is_empty());
+        Knock { codes, room, party, friends_nonce, hosts_nonce: util::new_id() }
     }
     /// Tells them that we know their seat as well, and gives it to them.
     fn claim(self, hub: &Hub, proofs: &[String], out: &Out) -> Option<Welcome> {
-        let claim = Claim { code: &self.code, party: self.party.as_deref()?, friends_nonce: &self.friends_nonce, hosts_nonce: &self.hosts_nonce };
+        let party = self.party.as_deref()?;
         let proofs = &proofs[..proofs.len().min(MAX_PROOFS)];
-        let w = hub.claim(&self.room, proofs, |hash, proof| claim.holds(Side::Friend, hash, proof), out)?;
+        let (claim, w) = self.codes.iter().rev().find_map(|code| {
+            let claim = Claim { code, party, friends_nonce: &self.friends_nonce, hosts_nonce: &self.hosts_nonce };
+            let w = hub.claim(&self.room, proofs, |hash, proof| claim.holds(Side::Friend, hash, proof), out)?;
+            Some((claim, w))
+        })?;
         out.send_msg(&ServerMsg::SeatProof { proof: claim.proof(Side::Host, &w.token_hash)? });
         Some(w)
     }

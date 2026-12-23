@@ -227,7 +227,7 @@ impl TtClient {
         };
         // Pings change all the time and are not worth a signal.
         let who = |v: &Value| -> Vec<_> { v["guests"].as_array().into_iter().flatten().map(|g| (g["id"].clone(), g["player"].clone())).collect() };
-        let gist = |v: &Value| (v["status"].clone(), v["code"].clone(), v["error"].clone(), who(v));
+        let gist = |v: &Value| (v["status"].clone(), v["code"].clone(), v["open"].clone(), v["error"].clone(), who(v));
         if gist(&info) != gist(&self.hosted_told) {
             self.hosted_told = info;
             let info = dict(&self.hosted_told);
@@ -437,6 +437,13 @@ impl TtClient {
             "party" if self.embedded.is_none() => {
                 self.party = json["party"].as_str().unwrap_or("").into();
                 change_seats(|s| s.add(&self.party, &self.token_key, &self.token));
+                let code = json["code"].as_str().unwrap_or("");
+                if let Some(j) = &mut self.joined
+                    && j.moved(code)
+                {
+                    let url = j.name_now();
+                    self.signals().server_url_changed().emit(url.as_str());
+                }
             }
             "party" => {}
             "error" => self.signals().error().emit(&string(&json["code"]), &string(&json["message"])),
@@ -589,6 +596,7 @@ fn relay_only() -> bool {
     profile::with(|p| p.settings.get("online_relay_only").and_then(Value::as_bool).unwrap_or(false))
 }
 
+const NOT_HOSTING: &str = "You are not playing online with a code.";
 const BAD_CLASS: &str = "Choose Dino, Seal, Hyrax, Ptero or Mammoth.";
 
 fn set_class(c: Climber) -> ClientMsg {
@@ -692,6 +700,9 @@ impl TtClient {
     /// The code led to a server without a host: the public rooms there, for the player to join one or create their own.
     #[signal]
     fn online_rooms(list: VarArray);
+    /// The friend's game that we are in has another code: this is `server_url()` from now on, for coming back later.
+    #[signal]
+    fn server_url_changed(url: GString);
     /// `LobbyView`. Also arrives when the party returns to the lobby after a run.
     #[signal]
     fn lobby_updated(lobby: VarDictionary);
@@ -972,7 +983,11 @@ impl TtClient {
     /// An address, or "lilypad:7K3M-QX9D" for a game joined with a code.
     #[func]
     fn server_url(&self) -> GString {
-        GString::from(if (self.link.is_none() && self.joined.is_none()) || self.embedded.is_some() { "" } else { self.token_key.as_str() })
+        match &self.joined {
+            Some(j) => GString::from(j.name_now().as_str()),
+            None if self.link.is_none() || self.embedded.is_some() => GString::new(),
+            None => GString::from(self.token_key.as_str()),
+        }
     }
 
     // ------------------------------------------------------ online with a code
@@ -1029,7 +1044,51 @@ impl TtClient {
     fn is_hosting_online(&self) -> bool {
         self.hosted.is_some()
     }
-    /// `{status, code, error, error_code, guests: [{id, player, route, ping}], max_guests}`, or `{}` when not hosting online.
+    /// Whether newcomers with the code are let in while hosting online; they are at first. Those who are here play on either way, but with a
+    /// closed door they cannot come back after losing their connection.
+    #[func]
+    fn set_online_open(&mut self, open: bool) {
+        match &self.hosted {
+            Some(h) => h.set_open(open),
+            None => self.fail("not_hosting_online", NOT_HOSTING),
+        }
+    }
+    /// Another code: the present one lets nobody in from now on. Those who are here play on and hear the new one. `online_host_changed`
+    /// brings it, usually in less than a second. False with an `error` if the code has to stay.
+    #[func]
+    fn new_online_code(&mut self) -> bool {
+        match self.hosted.as_ref().map(Hosted::new_code) {
+            Some(Ok(())) => return true,
+            Some(Err(p)) => self.fail(p.code, &p.text),
+            None => self.fail("not_hosting_online", NOT_HOSTING),
+        }
+        false
+    }
+    /// Send a guest away, by the `id` in `online_host().guests`, seated or not. Their seat goes with them.
+    /// With `keep_out` there is a new code first, or they could join again with the one they know. If the code has to stay, an `error` says
+    /// so and they are sent away all the same; `set_online_open(false)` keeps them out then. False if there is no such guest.
+    #[func]
+    fn remove_online_guest(&mut self, id: GString, #[opt(default = false)] keep_out: bool) -> bool {
+        let Some(h) = &self.hosted else {
+            self.fail("not_hosting_online", NOT_HOSTING);
+            return false;
+        };
+        let id = id.to_string();
+        if !h.is_here(&id) {
+            self.fail("no_such_guest", "That guest is not here any more.");
+            return false;
+        }
+        // In this order: they must not be back before the code is another one.
+        let stays = if keep_out { h.new_code().err() } else { None };
+        for player in h.kick(&id).unwrap_or_default() {
+            self.send(ClientMsg::RemovePlayer { player });
+        }
+        if let Some(p) = stays {
+            self.fail(p.code, &format!("{} They can come back with the old one. Close the game to newcomers to keep them out.", p.text));
+        }
+        true
+    }
+    /// `{status, code, open, error, error_code, guests: [{id, player, route, ping}], max_guests}`, or `{}` when not hosting online.
     /// Status: "starting", "online", "retrying" (the code stays good), "failed" (it has given up; the game goes on).
     /// Route: "direct" or "relayed"; ping in milliseconds.
     #[func]

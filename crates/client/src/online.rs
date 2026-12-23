@@ -46,8 +46,12 @@ impl From<Error> for Problem {
             Error::WrongGame => "online_wrong_game",
             Error::VersionMismatch { .. } => "online_version",
             Error::HostFull => "online_host_full",
+            Error::HostNotOpen => "online_not_open",
             Error::HostGone => "online_host_gone",
+            Error::Kicked => "online_kicked",
             Error::TimedOut => "online_timeout",
+            Error::CodeIsPermanent => "online_code_permanent",
+            Error::ServerTooOld => "online_server_too_old",
             _ => "online_failed",
         };
         Problem { code, text: e.to_string() }
@@ -115,13 +119,34 @@ impl Hosted {
         !matches!(self.hosting.status(), HostStatus::Failed(_))
     }
 
+    /// Whether newcomers are let in. Those who are here play on either way.
+    pub fn set_open(&self, open: bool) {
+        self.hosting.set_open(open);
+    }
+    /// From now on the present code lets nobody in. Those who are here play on, and are told the new one when it is there.
+    pub fn new_code(&self) -> Result<(), Problem> {
+        Ok(self.hosting.new_code()?)
+    }
+    pub fn is_here(&self, id: &str) -> bool {
+        self.hosting.peers().iter().any(|p| p.id.to_string() == id)
+    }
+    /// Cut off the guest with this `id`. Whose seats that leaves empty; `None` if there is no such guest.
+    /// To keep somebody out, get a new code before this.
+    pub fn kick(&self, id: &str) -> Option<Vec<tt_core::protocol::PlayerId>> {
+        let p = self.hosting.peers().into_iter().find(|p| p.id.to_string() == id)?;
+        // They are gone from the door soon after.
+        let players = self.door.players(p.stand_in_ip(), &self.room);
+        self.hosting.kick(p.id);
+        Some(players)
+    }
+
     fn guest(&self, p: &Peer) -> Value {
         // Not seated yet: not `null`, which scripts would have to check for before every comparison.
         let player = self.door.player(p.stand_in_ip(), &self.room).unwrap_or(0);
         json!({ "id": p.id.to_string(), "player": player, "route": route(p.route), "ping": millis(p.ping) })
     }
 
-    /// `{status, code, error, error_code, guests: [{id, player, route, ping}], max_guests}`
+    /// `{status, code, open, error, error_code, guests: [{id, player, route, ping}], max_guests}`
     pub fn info(&self) -> Value {
         let (status, problem) = match self.hosting.status() {
             HostStatus::Starting => ("starting", None),
@@ -135,7 +160,7 @@ impl Hosted {
         // First the server, then everybody else.
         self.door.known_as(&code);
         let (error_code, error) = problem.map_or(("", String::new()), |p| (p.code, p.text));
-        json!({ "status": status, "code": code, "error": error, "error_code": error_code, "guests": guests, "max_guests": MAX_PLAYERS - 1 })
+        json!({ "status": status, "code": code, "open": self.hosting.is_open(), "error": error, "error_code": error_code, "guests": guests, "max_guests": MAX_PLAYERS - 1 })
     }
 }
 
@@ -151,17 +176,35 @@ fn millis(d: Duration) -> u64 {
 
 /// A friend's game that we are in, or on our way to. Dropping it cuts the connection.
 pub struct Joined {
+    /// As it was typed. Whatever we prove to the host is about this one, for as long as we are connected.
     code: Code,
+    /// The one that leads there now, if the host has told us another.
+    now: Code,
     joining: Joining,
 }
 
 impl Joined {
     pub fn start(lily: &Lilypad, code: Code, relay_only: bool) -> Result<Joined, Problem> {
-        Ok(Joined { code, joining: lily.join(&code.to_string(), JoinOptions { relay_only })? })
+        Ok(Joined { code, now: code, joining: lily.join(&code.to_string(), JoinOptions { relay_only })? })
     }
-    /// What this server is filed under, and what `connect_to` takes to come back.
+    /// What this server is filed under.
     pub fn name(&self) -> String {
         name_of(self.code)
+    }
+    /// What `connect_to` takes to come back.
+    pub fn name_now(&self) -> String {
+        name_of(self.now)
+    }
+    /// The host says that the game has this code now. True if that is news. Nothing hangs on whether it is true: the code is only for
+    /// joining anew, and then what we prove is about that code.
+    pub fn moved(&mut self, code: &str) -> bool {
+        match parse_code(code) {
+            Ok(c) if c != self.now => {
+                self.now = c;
+                true
+            }
+            _ => false,
+        }
     }
     /// Where to connect to, once there is a way. For the link and nobody else.
     pub fn url(&self) -> Option<String> {
@@ -184,7 +227,7 @@ impl Joined {
             JoinStatus::Connected { route: r, ping, .. } => ("connected", route(r), millis(ping)),
             JoinStatus::Ended(_) => ("ended", "", 0),
         };
-        json!({ "status": status, "code": self.code.to_string(), "route": r, "ping": ping })
+        json!({ "status": status, "code": self.now.to_string(), "route": r, "ping": ping })
     }
 }
 
@@ -287,6 +330,7 @@ mod tests {
     struct Pad {
         rt: tokio::runtime::Runtime,
         server: Option<lilypad_server::Server>,
+        _old: Option<lilypad_server_old::Server>,
         at: ServerAddr,
     }
     impl Pad {
@@ -298,7 +342,17 @@ mod tests {
                 rt.block_on(lilypad_server::Server::start(c)).ok()
             });
             let at = server.as_ref().expect("a free port").address("127.0.0.1");
-            Pad { rt, server, at }
+            Pad { rt, server, _old: None, at }
+        }
+        /// A server of the first version, 0.1.0.
+        fn old() -> Pad {
+            let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+            let old = (0..20).find_map(|_| {
+                let c = lilypad_server_old::Config::new(([127, 0, 0, 1], 0).into(), iroh_base::SecretKey::generate());
+                rt.block_on(lilypad_server_old::Server::start(c)).ok()
+            });
+            let at = old.as_ref().expect("a free port").address("127.0.0.1").to_string().parse().unwrap();
+            Pad { rt, server: None, _old: old, at }
         }
         fn stop(&mut self) {
             self.rt.block_on(self.server.take().unwrap().shut_down());
@@ -510,7 +564,7 @@ mod tests {
                 s.link.send(ClientMsg::QuickPlay { class: self.class, bond: 3, loadout: String::new(), story: StoryProgress::default() });
             }
             let party = message(&s.link, |m| match m {
-                ServerMsg::Party { party } => Some(party),
+                ServerMsg::Party { party, .. } => Some(party),
                 ServerMsg::Error { code, .. } => panic!("{}: {code}", self.name),
                 _ => None,
             });
@@ -597,6 +651,162 @@ mod tests {
         let classes: Vec<Class> = v.players.iter().map(|p| p.class).collect();
         assert_eq!(classes, [Class::Dino, Class::Seal, Class::Hyrax]);
         assert_eq!(v.players.iter().find(|p| p.id == ids.0).map(|p| (p.name.as_str(), p.class)), Some(("Ana", Class::Seal)));
+    }
+
+    impl Host {
+        /// Get another code, and wait for it.
+        fn another_code(&mut self) -> String {
+            self.hosted.new_code().unwrap();
+            let code = until("another code", || {
+                let i = self.hosted.info();
+                (i["status"] == "online").then(|| i["code"].as_str().unwrap().to_string())
+            });
+            std::mem::replace(&mut self.code, code)
+        }
+        fn guest(&self, player: u32) -> String {
+            let i = self.hosted.info();
+            i["guests"].as_array().unwrap().iter().find(|g| g["player"] == player).unwrap()["id"].as_str().unwrap().to_string()
+        }
+        /// What `TtClient::remove_online_guest` does.
+        fn remove(&self, player: u32) {
+            for player in self.hosted.kick(&self.guest(player)).unwrap() {
+                self.link.send(ClientMsg::RemovePlayer { player });
+            }
+        }
+        fn chat(&self, text: &str, friends: &[&Friend]) {
+            self.link.send(ClientMsg::Chat { text: text.into() });
+            for f in friends {
+                message(&f.sitting().link, |m| matches!(m, ServerMsg::Chat { text: t, .. } if t == text).then_some(()));
+            }
+        }
+    }
+    impl Friend {
+        fn hears_code(&mut self, code: &str) {
+            let s = self.now.as_mut().unwrap();
+            message(&s.link, |m| matches!(m, ServerMsg::Party { code: c, .. } if c == code).then_some(()));
+            assert!(s.way.moved(code) && !s.way.moved(code) && !s.way.moved("7K3M") && !s.way.moved(""));
+        }
+        /// The connection in the tunnel breaks, and the link signs in again through the same one.
+        fn reconnect(&mut self) -> (u32, bool) {
+            let s = self.now.as_mut().unwrap();
+            s.link = Link::open_home(s.way.url().unwrap(), self.name.into(), None, s.way.way_back(self.seats.clone())).unwrap();
+            wait(&s.link, |e| match e {
+                Event::Connected { player, resumed, .. } => Some((player, resumed)),
+                Event::Disconnected { code, .. } => panic!("{code}"),
+                _ => None,
+            })
+        }
+    }
+
+    #[test]
+    fn a_new_code_disturbs_nobody_who_is_here() {
+        let pad = Pad::start();
+        let (mut host, mut ana, mut ben) = party(&pad);
+        let ids = (ana.sitting().id, ben.sitting().id);
+        host.hosted.new_code().unwrap();
+        assert_eq!(ana.reconnect(), (ids.0, true), "while there is no code at all");
+        let first = host.another_code();
+        let second = host.another_code();
+        assert!(first != second && second != host.code);
+        let mut late = Online::default();
+        for old in [&first, &second] {
+            assert_eq!(end_of(&pad.join(&mut late, old)).code, "online_no_such_code");
+        }
+        ana.hears_code(&host.code);
+        ben.hears_code(&host.code);
+        assert_eq!(ana.reconnect(), (ids.0, true), "with the code before the last, through the connection she has had all along");
+        assert_eq!(ana.sitting().way.way_back(Seats::default()).code, first, "what she proves is about the code she typed");
+        host.chat("Still here?", &[&ana, &ben]);
+
+        // The way there is lost as well: back with the new code, which nobody had to type.
+        let name = ana.sitting().way.name_now();
+        assert_eq!((name.clone(), ana.sitting().way.info()["code"].as_str().unwrap()), (format!("lilypad:{}", host.code), host.code.as_str()));
+        ana.join(&pad, &name).unwrap();
+        assert!(ana.sitting().resumed && ana.sitting().id == ids.0);
+        // Whoever was away when the code changed asks the host for it, as on another day.
+        ben.now = None;
+        host.another_code();
+        ben.join(&pad, &host.code).unwrap();
+        assert!(ben.sitting().resumed && ben.sitting().id == ids.1);
+
+        // Former codes are the host's own. That of a stranger still opens nothing, and neither does the stranger naming the real one.
+        ana.sit();
+        ana.now = None;
+        let stranger = Middleman::start(&pad, &host.code, false);
+        ana.join(&pad, &stranger.code).unwrap();
+        assert!(!ana.sitting().resumed);
+        ana.now.as_mut().unwrap().way.moved(&host.code);
+        assert!(!ana.reconnect().1, "still about the code she typed");
+    }
+
+    #[test]
+    fn a_guest_is_sent_away_and_kept_out() {
+        let pad = Pad::start();
+        let (mut host, ana, mut ben) = party(&pad);
+        let (id, known) = (ben.sitting().id, host.code.clone());
+        assert_eq!(host.hosted.kick("nobody"), None);
+
+        // Only sent away: the seat is gone, and they can come in again as somebody new.
+        host.remove(id);
+        assert_eq!(end_of(&ben.sitting().way), Problem { code: "online_kicked", text: "The host removed you from the game.".into() });
+        until("an empty seat", || (ana.view().players.len() == 2).then_some(()));
+        ben.join(&pad, &host.code).unwrap();
+        assert!(!ben.sitting().resumed && ben.sitting().id != id);
+        ben.sit();
+        // With a second seat from the same computer.
+        let second = Link::open(ben.sitting().way.url().unwrap(), "Ben too".into(), None).unwrap();
+        connected(&second);
+        second.send(ClientMsg::QuickPlay { class: Class::Ptero, bond: 0, loadout: String::new(), story: StoryProgress::default() });
+        until("four of us", || (ana.view().players.len() == 4).then_some(()));
+
+        let ip = host.hosted.hosting.peers().iter().find(|p| p.id.to_string() == host.guest(ben.sitting().id)).unwrap().stand_in_ip();
+        until("both to be known at the door", || (host.hosted.door.players(ip, &host.room).len() == 2).then_some(()));
+
+        // And now for good: first the code, then the guest.
+        host.hosted.new_code().unwrap();
+        host.remove(ben.sitting().id);
+        until("both seats empty", || (ana.view().players.len() == 2).then_some(()));
+        assert_eq!(end_of(&ben.sitting().way).code, "online_kicked");
+        let code = until("another code", || Some(host.hosted.info()["code"].as_str().unwrap().to_string()).filter(|c| !c.is_empty()));
+        host.code = code;
+        host.chat("Just us.", &[&ana]);
+        for link in [&ben.sitting().link, &second] {
+            while let Ok(e) = link.rx.recv_timeout(Duration::from_millis(300)) {
+                assert!(!matches!(e, Event::Message { json, .. } if json.to_string().contains(&host.code)), "they do not hear the new code");
+            }
+        }
+        assert_eq!(end_of(&pad.join(&mut ben.online, &known)).code, "online_no_such_code");
+    }
+
+    #[test]
+    fn a_closed_game_goes_on_for_those_who_are_in_it() {
+        let pad = Pad::start();
+        let (host, mut ana, ben) = party(&pad);
+        assert_eq!(host.hosted.info()["open"], true);
+        host.hosted.set_open(false);
+        assert_eq!((&host.hosted.info()["open"], &host.hosted.info()["code"]), (&json!(false), &json!(host.code)));
+        let mut late = Online::default();
+        let p = end_of(&pad.join(&mut late, &host.code));
+        assert_eq!((p.code, p.text.as_str()), ("online_not_open", "That game is not letting anybody new in at the moment."));
+        assert!(ana.reconnect().1);
+        host.chat("Just us.", &[&ana, &ben]);
+        host.hosted.set_open(true);
+        way(&pad.join(&mut late, &host.code));
+    }
+
+    #[test]
+    fn a_lilypad_server_of_the_first_version_will_do() {
+        let pad = Pad::old();
+        let (host, ana, mut ben) = party(&pad);
+        let p = host.hosted.new_code().unwrap_err();
+        assert_eq!((p.code, p.text.as_str()), ("online_server_too_old", "The online server is too old to give out a new code."));
+        assert_eq!((&host.hosted.info()["code"], &host.hosted.info()["status"]), (&json!(host.code), &json!("online")), "the code stays");
+        // What is left to do.
+        host.remove(ben.sitting().id);
+        assert_eq!(end_of(&ben.sitting().way).code, "online_kicked");
+        host.hosted.set_open(false);
+        assert_eq!(end_of(&pad.join(&mut ben.online, &host.code)).code, "online_not_open");
+        host.chat("Just us.", &[&ana]);
     }
 
     #[test]

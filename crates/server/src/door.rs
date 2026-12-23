@@ -3,6 +3,7 @@ use crate::{
     accept_loop,
     config::{Config, TrustProxy},
     hub::{Hub, lock},
+    room::RoomMsg,
 };
 use std::{
     io,
@@ -18,21 +19,24 @@ pub type Who = Arc<dyn Fn(SocketAddr) -> IpAddr + Send + Sync>;
 /// Connections of one guest in a game at somebody's home. All guests together must leave room for the player at this
 /// computer among `Config::max_connections`.
 const HOME_CONNECTIONS_PER_IP: usize = 4;
+/// So many former codes are remembered.
+const MAX_CODES: usize = 50;
 
 pub(crate) struct Door {
     /// `None`: the main listener, where addresses are what they seem.
     guests: Option<Who>,
     /// Guests of a game at somebody's home: the code of the room the host is in, "" for none.
     home: Option<Mutex<String>>,
-    /// The code that guests have typed to get here, "" while there is none.
-    code: Mutex<String>,
+    /// The codes that guests have typed to get here, the present one last. Former ones let nobody in any more, but those who have come
+    /// with them are still here, and come back through the same connection. They have all been ours and nobody else's.
+    codes: Mutex<Vec<String>>,
     /// Who is signed in through here: connection, address, player.
     inside: Mutex<Vec<(u64, IpAddr, PlayerId)>>,
 }
 
 impl Door {
     pub fn main() -> Door {
-        Door { guests: None, home: None, code: Mutex::default(), inside: Mutex::default() }
+        Door { guests: None, home: None, codes: Mutex::default(), inside: Mutex::default() }
     }
     pub fn who(&self, from: SocketAddr) -> IpAddr {
         self.guests.as_ref().map_or(from.ip(), |who| who(from)).to_canonical()
@@ -55,8 +59,8 @@ impl Door {
     pub fn gone(&self, conn: u64) {
         lock(&self.inside).retain(|i| i.0 != conn);
     }
-    pub fn code(&self) -> String {
-        lock(&self.code).clone()
+    pub fn codes(&self) -> Vec<String> {
+        lock(&self.codes).clone()
     }
     /// The main listener: LAN, and the player at this computer.
     pub fn is_main(&self) -> bool {
@@ -82,7 +86,7 @@ impl Doors {
         listener.set_nonblocking(true)?;
         let listener = tokio::net::TcpListener::from_std(listener)?;
         let addr = listener.local_addr()?;
-        let door = Arc::new(Door { guests: Some(who), home: home.then(Mutex::default), code: Mutex::default(), inside: Mutex::default() });
+        let door = Arc::new(Door { guests: Some(who), home: home.then(Mutex::default), codes: Mutex::default(), inside: Mutex::default() });
         let (open, closed) = oneshot::channel::<()>();
         let (hub, way_in) = (self.0.clone(), door.clone());
         tokio::spawn(async move {
@@ -93,7 +97,7 @@ impl Doors {
                 () = accept_loop(&hub, &listener, way_in) => {}
             }
         });
-        Ok(GuestDoor { addr, hub: self.0.clone(), door, _open: open })
+        Ok(GuestDoor { addr, hub: self.0.clone(), door, told: Mutex::default(), _open: open })
     }
 }
 
@@ -102,6 +106,8 @@ pub struct GuestDoor {
     addr: SocketAddr,
     hub: Arc<Hub>,
     door: Arc<Door>,
+    /// Which room has heard which code.
+    told: Mutex<(String, String)>,
     _open: oneshot::Sender<()>,
 }
 
@@ -118,17 +124,37 @@ impl GuestDoor {
             *room = code.into();
         }
     }
-    /// The code that guests come with. Until it is set none of them can prove that a seat is theirs, so set it before
-    /// anybody can know the code.
+    /// The code that guests come with, "" while there is none. Until the first one is set nobody can prove that a seat is theirs, so set it
+    /// before anybody can know the code. The members of a party at home are told: call this again and again, in case they could not
+    /// be reached.
     pub fn known_as(&self, code: &str) {
-        let mut own = lock(&self.door.code);
-        if *own != code {
-            *own = code.into();
+        if code.is_empty() {
+            return;
+        }
+        let mut codes = lock(&self.door.codes);
+        if codes.last().is_none_or(|c| c != code) {
+            codes.push(code.into());
+            let spare = codes.len().saturating_sub(MAX_CODES);
+            codes.drain(..spare);
+        }
+        drop(codes);
+        let Some(room) = self.door.leads_to() else { return };
+        let mut told = lock(&self.told);
+        if (told.0 != room || told.1 != code)
+            && let Some(r) = self.hub.room(&room)
+            && r.tx.try_send(RoomMsg::Online { code: code.into() }).is_ok()
+        {
+            *told = (room, code.into());
         }
     }
     /// The player whom the guest with this address (as `who` said it) is, if they have a seat in the room `code`.
     pub fn player(&self, ip: IpAddr, code: &str) -> Option<PlayerId> {
-        let here: Vec<PlayerId> = lock(&self.door.inside).iter().filter(|i| i.1 == ip).map(|i| i.2).collect();
-        here.into_iter().find(|id| self.hub.is_seated(*id, code))
+        self.players(ip, code).into_iter().next()
+    }
+    /// All of them: a guest can have more than one connection.
+    pub fn players(&self, ip: IpAddr, code: &str) -> Vec<PlayerId> {
+        let mut here: Vec<PlayerId> = lock(&self.door.inside).iter().filter(|i| i.1 == ip).map(|i| i.2).collect();
+        here.retain(|id| self.hub.is_seated(*id, code));
+        here
     }
 }

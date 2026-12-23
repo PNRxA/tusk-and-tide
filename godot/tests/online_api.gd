@@ -9,6 +9,7 @@ var errors := []
 var ended := []
 var signed_in := []
 var news := []
+var moves := []
 
 func _initialize() -> void:
 	create_timer(50.0).timeout.connect(func() -> void: _fail("timed out"))
@@ -20,6 +21,7 @@ func _initialize() -> void:
 		c.error.connect(func(code: String, _m: String) -> void: errors.append(code))
 	guest.disconnected.connect(func(code: String, reason: String) -> void: ended.append([code, reason]))
 	guest.connected.connect(func(_id: int, resumed: bool) -> void: signed_in.append(resumed))
+	guest.server_url_changed.connect(func(url: String) -> void: moves.append(url))
 	host.online_host_changed.connect(func(i: Dictionary) -> void: news.append(i))
 	_run.call_deferred()
 
@@ -66,6 +68,10 @@ func _run() -> void:
 	await _until(func() -> bool: return news.back().get("guests", []).size() == 1, "news of the guest")
 
 	await _until(func() -> bool: return news.back().guests.size() == 1 and news.back().guests[0].player == guest.player_id(), "who that is")
+	_check(host.online_host().open, "open")
+	host.set_online_open(false)
+	await _until(func() -> bool: return not news.back().open, "news that it is closed")
+	host.set_online_open(true)
 	var tokens: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TtProfile.data_path().path_join("tokens.json")))
 	var filed := tokens.keys()
 	filed.sort()
@@ -111,12 +117,46 @@ func _run() -> void:
 	_check("lilypad:" + host.online_host().code in seats and not "127.0.0.1" in seats, "filed by party and code")
 	guest.remove_player(host.player_id())
 	await _error("not_host")
+
+	# Another code for all, and nobody has to do anything.
+	var before: String = host.online_host().code
+	_check(host.new_online_code(), "another code")
+	await _until(func() -> bool: return host.online_host().status == "online" and moves.size() == 1, "news of it for the friend")
+	var now: String = host.online_host().code
+	_check(now != before and moves == ["lilypad:" + now] and guest.server_url() == moves[0] and guest.online_join().code == now, "the new one: %s" % [moves])
+	guest.disconnect_from_server()
+	_check(guest.connect_to(moves[0]), "back with it")
+	await _until(func() -> bool: return not guest.view().is_empty(), "the friend again")
+	_check(guest.player_id() == seat and signed_in.back() == true, "in the old seat again")
+
+	_check(not host.remove_online_guest("nobody"), "nobody like that")
+	await _error("no_such_guest")
+	await _until(func() -> bool: return host.online_host().guests.any(func(g: Dictionary) -> bool: return g.player == seat), "the friend on the list")
+	var id: String = host.online_host().guests.filter(func(g: Dictionary) -> bool: return g.player == seat)[0].id
+	ended.clear()
+	_check(host.remove_online_guest(id, true), "out, and for good")
+	await _until(func() -> bool: return ended.size() == 1 and host.view().players.size() == 1, "an empty seat")
+	_check(ended[0] == ["online_kicked", "The host removed you from the game."] and guest.state() == "offline", "said why: %s" % [ended])
+	_check(moves.size() == 1, "the newest code is not for them")
+	ended.clear()
+	_check(guest.join_online(now, "Dino"), "the code they know")
+	await _until(func() -> bool: return ended.size() == 1, "an answer")
+	_check(ended[0][0] == "online_no_such_code", "is good for nothing: %s" % [ended])
+	await _until(func() -> bool: return host.online_host().status == "online", "the newest code")
+	_check(guest.join_online(host.online_host().code, "Dino"), "given to them after all")
+	await _until(func() -> bool: return not guest.view().is_empty(), "somebody new")
+	_check(guest.player_id() != seat, "not in the old seat")
+	seat = guest.player_id()
 	host.remove_player(seat)
 	await _error("removed")
 	await _until(func() -> bool: return guest.room_code() == "" and host.view().players.size() == 1, "an empty seat")
 	guest.disconnect_from_server()
 	ended.clear()
 	host.stop_hosting_online()
+	_check(not host.new_online_code() and not host.remove_online_guest(id), "nothing to change any more")
+	await _until(func() -> bool: return errors.size() == 2, "two errors")
+	_check(errors == ["not_hosting_online", "not_hosting_online"], "%s" % [errors])
+	errors.clear()
 	_check(host.set_lan(true), "and to the network again")
 	await _until(func() -> bool: return host.is_online() and not host.view().is_empty(), "the run again")
 	_check(host.room_code() == room, "still the same room")

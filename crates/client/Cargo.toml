@@ -24,6 +24,8 @@ socket2 = "0.6"
 
 [dev-dependencies]
 lilypad-server.workspace = true
+# The first version, which some people still run: it cannot give out new codes.
+lilypad-server-old = { package = "lilypad-server", git = "https://github.com/PNRxA/lilypad", rev = "ad128bf35341c7d87514c2a94b4781ec16abda48" }
 iroh-base = { version = "1", features = ["key"] }
 rand.workspace = true
 tokio = { version = "1", features = ["io-util"] }

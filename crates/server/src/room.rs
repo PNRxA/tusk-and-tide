@@ -72,6 +72,10 @@ pub enum RoomMsg {
     Remove {
         id: PlayerId,
     },
+    /// Friends can join with this online code now.
+    Online {
+        code: String,
+    },
     /// The server needs the space. Ignored if somebody is here.
     Evict,
     /// Send the current state once more, to a client whose request was dropped.
@@ -148,6 +152,8 @@ pub struct Room {
     /// When the host last changed what is about to be played.
     rules_changed: Option<Instant>,
     host: PlayerId,
+    /// The online code that leads here, "" for none.
+    online: String,
     seats: Vec<Seat>,
     game: Option<Game>,
     /// Set once the room runs. Results are entered there.
@@ -252,6 +258,7 @@ impl Room {
             rules_changed: None,
             opts,
             host,
+            online: String::new(),
             seats,
             game: None,
             snapshot: None,
@@ -704,7 +711,7 @@ impl Room {
     /// Members of a party at home hear its lasting name, to find their seat again wherever it is next.
     fn name_party(&self, id: PlayerId, cfg: &Config) {
         if cfg.at_home {
-            self.tell(id, &ServerMsg::Party { party: lock(&self.meta).party.clone() });
+            self.tell(id, &ServerMsg::Party { party: lock(&self.meta).party.clone(), code: self.online.clone() });
         }
     }
 
@@ -975,6 +982,10 @@ pub async fn run(mut room: Room, hub: Arc<Hub>, mut rx: mpsc::Receiver<RoomMsg>)
                     Some(RoomMsg::Resume { id, out, done }) => { room.resume(id, out); room.name_party(id, &hub.cfg); drop(done); }
                     Some(RoomMsg::Leave { id, done }) => { room.leave(id, &hub); drop(done); }
                     Some(RoomMsg::Remove { id }) => room.remove(id, &hub),
+                    Some(RoomMsg::Online { code }) => {
+                        room.online = code;
+                        room.seats.iter().for_each(|s| room.name_party(s.id, &hub.cfg));
+                    }
                     Some(RoomMsg::Show { id }) => room.send_view(id),
                     Some(RoomMsg::Evict) if room.anyone_here() => lock(&room.meta).closing = false,
                     Some(RoomMsg::Evict) => {

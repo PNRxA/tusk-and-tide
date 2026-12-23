@@ -156,7 +156,7 @@ async fn guests_get_nothing_that_is_for_the_player_at_home() {
 
     // One guest after the other: what one takes is not missing for the next, nor for the owner.
     let of_ana = fill(a, |_| None).await;
-    let of_stranger = fill(door.addr(), |_| None).await;
+    let of_stranger = fill(door.addr(), |_| Some("127.0.0.1".into())).await;
     assert_eq!((of_ana.len() + 1, of_stranger.len() + 1), (4, 4));
     let of_ben = fill(b, |i| Some(format!("203.0.113.{i}"))).await;
     assert_eq!(of_ben.len(), 4, "whatever a guest says about its address");
@@ -181,6 +181,9 @@ async fn a_dedicated_server_counts_guests_one_by_one_behind_a_proxy_too() {
     let (mut of_a, of_b) = (fill(a, header).await, fill(b, header).await);
     let of_stranger = fill(door.addr(), header).await;
     assert_eq!((of_a.len(), of_b.len(), of_stranger.len()), (2, 2, 2), "their headers are not believed");
+    // Nor that they are at this computer, where there are no limits.
+    let (_c, c) = join(&theirs, code).await;
+    assert_eq!(fill(c, |_| Some("127.0.0.1".into())).await.len(), 2);
     for i in 0..5 {
         assert!(Player::enter(addr, header(i).as_deref()).await.is_some(), "those of our proxy are");
     }

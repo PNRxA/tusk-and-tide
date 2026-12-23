@@ -5,10 +5,15 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call: # release.yml
+    inputs:
+      part:
+        description: all, macos, or rest (everything else). "macos" uses what "rest" has built earlier in the same run.
+        type: string
+        default: all
 
 concurrency:
   # Called by release.yml, github.workflow is "Release": such a build is never cancelled by another.
-  group: ci-${{ github.workflow == 'CI' && github.ref || github.run_id }}
+  group: ci-${{ github.workflow == 'CI' && github.ref || github.run_id }}-${{ inputs.part }}
   cancel-in-progress: true
 
 permissions:
@@ -24,6 +29,7 @@ env:
 jobs:
   check:
     name: Format, lint, test
+    if: inputs.part != 'macos'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -45,6 +51,7 @@ jobs:
 
   art:
     name: Art
+    if: inputs.part != 'macos'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -54,6 +61,7 @@ jobs:
   server:
     name: Server
     needs: check
+    if: inputs.part != 'macos'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -70,6 +78,7 @@ jobs:
   extension:
     name: Extension (${{ matrix.name }})
     needs: check
+    if: inputs.part != 'macos'
     strategy:
       fail-fast: false
       matrix:
@@ -96,6 +105,7 @@ jobs:
   game:
     name: Game
     needs: extension
+    if: inputs.part != 'macos'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -140,6 +150,7 @@ jobs:
   extension-macos:
     name: Extension (macos)
     needs: check
+    if: ${{ !failure() && !cancelled() && inputs.part != 'rest' }} # what it needs is left out for "macos"
     # An Intel machine: GitHub is short of ARM ones ("not acquired by Runner"), which is what macos-latest and macos-15 ask for.
     # Both halves of the universal library are cross-compiled where needed.
     runs-on: macos-15-intel
@@ -165,6 +176,7 @@ jobs:
   game-macos:
     name: Game (macos)
     needs: [extension, extension-macos]
+    if: ${{ !failure() && !cancelled() && inputs.part != 'rest' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

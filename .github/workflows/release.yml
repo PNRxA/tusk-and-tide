@@ -1,8 +1,9 @@
 # Two ways to release the version in Cargo.toml, both with the same build:
-# - "Run workflow" on main with `publish`: when everything has succeeded, makes the tag and the release vX.Y.Z with all files.
+# - "Run workflow" on main with `publish`: when everything but the Mac has succeeded, makes the tag and the release vX.Y.Z with all files.
 #   All in one run, as GitHub starts no workflow for a release that a workflow has made.
 # - Publishing a release with that tag on GitHub: builds everything and attaches it.
-# If something fails, "Re-run failed jobs". Without `publish` it is a trial: the files stay with the run.
+# GitHub's Mac machines are scarce, so nothing waits for one: the Mac's archive is added to the same release when it is ready.
+# If something fails, "Re-run failed jobs"; if that was the Mac, the rest of the release is out and stays as it is. Without `publish` it is a trial: the files stay with the run.
 name: Release
 on:
   release:
@@ -16,10 +17,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  # One publishing run at a time. Trials have groups of their own, so that they never take the place of one that waits.
-  group: release-${{ (github.event_name == 'release' || inputs.publish) && 'publish' || github.run_id }}
 
 jobs:
   version:
@@ -55,11 +52,20 @@ jobs:
   build:
     needs: version
     uses: ./.github/workflows/ci.yml
+    with:
+      part: rest
+
+  mac:
+    needs: [version, build] # no Mac is asked for before it is worth it
+    uses: ./.github/workflows/ci.yml
+    with:
+      part: macos
 
   publish:
     name: Publish
-    needs: [version, build] # all of it: a release has every system or none
+    needs: [version, build] # all of it; not the Mac
     if: needs.version.outputs.publish == 'true'
+    concurrency: release-${{ needs.version.outputs.tag }} # a version of its own holds up no other
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -77,7 +83,7 @@ jobs:
       - run: |
           mkdir release
           cd files
-          mv tusk-and-tide-linux.tar.gz tusk-and-tide-windows.zip tusk-and-tide-macos.zip tt-server-linux-x86_64.tar.gz ../release
+          mv tusk-and-tide-linux.tar.gz tusk-and-tide-windows.zip tt-server-linux-x86_64.tar.gz ../release
           cd ../release
           sha256sum -- * > ../SHA256SUMS
           mv ../SHA256SUMS .
@@ -109,3 +115,37 @@ jobs:
           [[ -z $found ]] || fail "There is a tag $TAG already, at another commit."
           # It stays a draft until all files are there.
           gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes SHA256SUMS ./*.tar.gz ./*.zip
+
+  publish-mac:
+    name: Publish (macos)
+    needs: [version, publish, mac] # so the release is there, and has everything else
+    if: needs.version.outputs.publish == 'true'
+    concurrency: release-${{ needs.version.outputs.tag }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: t*-*
+          path: files
+          merge-multiple: true
+      # All sums anew, from the same files as in "Publish": should an attempt break off halfway, the next one does not depend on what it left.
+      - run: |
+          mkdir release
+          cd files
+          mv tusk-and-tide-linux.tar.gz tusk-and-tide-windows.zip tusk-and-tide-macos.zip tt-server-linux-x86_64.tar.gz ../release
+          cd ../release
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          cat SHA256SUMS
+      - name: Add the Mac to the release
+        working-directory: release
+        # Adding files leaves alone which release is the latest. The checksums go first here, too.
+        run: |
+          gh release upload "$TAG" --clobber SHA256SUMS
+          gh release upload "$TAG" --clobber tusk-and-tide-macos.zip
