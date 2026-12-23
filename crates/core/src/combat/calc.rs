@@ -96,14 +96,14 @@ impl<'a> Look<'a> {
             Amount::HpLostOf(w) => sum(w, &|u| u.hp_lost),
             Amount::CountOf(w) => self.who(w, ctx).len() as i32,
             Amount::CardsInPile(p) => f.map_or(0, |f| f.pile(*p).len() as i32),
-            Amount::CardsMatching(p, flt) => f.map_or(0, |f| f.pile(*p).iter().filter(|c| c.matches(self.db, flt)).count() as i32),
+            Amount::CardsMatching(p, flt) => f.map_or(0, |f| f.pile(*p).iter().filter(|c| self.fits(f.unit, c, flt)).count() as i32),
             Amount::CardsPlayedThisTurn => f.map_or(0, |f| f.played),
             Amount::AttacksPlayedThisTurn => f.map_or(0, |f| f.attacks),
             Amount::SkillsPlayedThisTurn => f.map_or(0, |f| f.skills),
             Amount::CardsDrawnThisTurn => f.map_or(0, |f| f.drawn),
             Amount::CardsDiscardedThisTurn => f.map_or(0, |f| f.dropped),
-            Amount::PlayedThisTurn(flt) => f.map_or(0, |f| f.plays.iter().filter(|c| c.matches(self.db, flt)).count() as i32),
-            Amount::PlayedLastTurn(flt) => f.map_or(0, |f| f.before.iter().filter(|c| c.matches(self.db, flt)).count() as i32),
+            Amount::PlayedThisTurn(flt) => f.map_or(0, |f| f.plays.iter().filter(|c| self.fits(f.unit, c, flt)).count() as i32),
+            Amount::PlayedLastTurn(flt) => f.map_or(0, |f| f.before.iter().filter(|c| self.fits(f.unit, c, flt)).count() as i32),
             Amount::TimesPlayed => ctx.times_played,
             Amount::LastDamage => ctx.last_damage,
             Amount::LastCards => ctx.last_cards,
@@ -129,7 +129,11 @@ impl<'a> Look<'a> {
             Cond::AtLeast(a, n) => self.amount(a, ctx) >= *n,
             Cond::HandEmpty => self.fighter(ctx.me).is_none_or(|f| f.hand.is_empty()),
             Cond::Chance(p) => roll(*p),
-            Cond::CardIs(f) => ctx.subject.as_ref().is_some_and(|c| c.matches(self.db, f)),
+            Cond::CardIs(f) => {
+                // An enemy asks about the card of whoever played it.
+                let owner = if self.fighter(ctx.me).is_some() { ctx.me } else { ctx.source.unwrap_or(ctx.me) };
+                ctx.subject.as_ref().is_some_and(|c| self.fits(owner, c, f))
+            }
             Cond::StatusIs(s) => ctx.status.as_ref() == Some(s),
             Cond::Party(n) => self.players.len() as i32 >= *n,
             Cond::Hero(class) => self.c.fighters.iter().any(|f| self.player(f.player).is_some_and(|p| p.class == *class)),
@@ -182,7 +186,7 @@ impl<'a> Look<'a> {
         for (m, n) in &mods {
             match m {
                 Modifier::DamageDealt(v) => flat += i64::from(*v) * i64::from(*n),
-                Modifier::CardDamage(f, v) if card.is_some_and(|c| c.matches(self.db, f)) => flat += i64::from(*v) * i64::from(*n),
+                Modifier::CardDamage(f, v) if card.is_some_and(|c| self.fits(from, c, f)) => flat += i64::from(*v) * i64::from(*n),
                 _ => {}
             }
         }
@@ -238,13 +242,28 @@ impl<'a> Look<'a> {
 
     pub fn max_energy(self, unit: UnitId) -> i32 { (3 + self.sum(unit, |m| match m { Modifier::EnergyPerTurn(v) => Some(*v), _ => None })).clamp(0, 99) }
 
+    /// `Card::own_cost` for this hero: where every card has the same price, that is its printed cost.
+    fn own_cost(self, unit: UnitId, card: &Card) -> Option<i32> {
+        let own = card.own_cost(self.db)?;
+        if card.free || !matches!(card.face(self.db)?.cost, Cost::E(_)) { return Some(own); }
+        let fixed = self.mods(unit).into_iter().find_map(|(m, _)| match m { Modifier::EveryCardCosts(n) => Some(*n), _ => None });
+        Some(fixed.map_or(own, |n| (n + card.cost_turn + card.cost_combat).max(0)))
+    }
+    /// `Card::matches` for a card of this hero in a fight, by the cost it really has.
+    pub fn fits(self, unit: UnitId, card: &Card, f: &CardFilter) -> bool {
+        match f {
+            CardFilter::CostAtMost(n) => self.own_cost(unit, card).is_some_and(|c| c <= *n),
+            CardFilter::CostAtLeast(n) => self.own_cost(unit, card).is_some_and(|c| c >= *n),
+            CardFilter::Not(f) => !self.fits(unit, card, f),
+            f => card.matches(self.db, f),
+        }
+    }
+
     /// None = X or unplayable.
     pub fn cost(self, f: &Fighter, card: &Card) -> Option<i32> {
-        let mut own = card.own_cost(self.db)?;
+        let own = self.own_cost(f.unit, card)?;
         if card.free { return Some(0); }
-        let fixed = self.mods(f.unit).into_iter().find_map(|(m, _)| match m { Modifier::EveryCardCosts(n) => Some(*n), _ => None });
-        if let Some(n) = fixed && matches!(card.face(self.db)?.cost, Cost::E(_)) { own = (n + card.cost_turn + card.cost_combat).max(0); }
-        let delta = self.sum(f.unit, |m| match m { Modifier::CardCost(flt, v) if card.matches(self.db, flt) => Some(*v), _ => None });
+        let delta = self.sum(f.unit, |m| match m { Modifier::CardCost(flt, v) if self.fits(f.unit, card, flt) => Some(*v), _ => None });
         Some(own.saturating_add(delta).clamp(0, 99))
     }
 
@@ -264,7 +283,7 @@ impl<'a> Look<'a> {
         if face.keywords.contains(&Keyword::Unplayable) || face.cost == Cost::None { return Some("Unplayable"); }
         if self.c.side != Side::Players { return Some("Not your turn"); }
         if !self.can_act(f.unit) { return Some("You are Stunned"); }
-        if self.mods(f.unit).iter().any(|(m, n)| *n > 0 && matches!(m, Modifier::CantPlay(flt) if card.matches(self.db, flt))) {
+        if self.mods(f.unit).iter().any(|(m, n)| *n > 0 && matches!(m, Modifier::CantPlay(flt) if self.fits(f.unit, card, flt))) {
             return Some("You cannot play this kind of card");
         }
         if self.cost(f, card).is_some_and(|c| c > f.energy) { return Some("Not enough Energy"); }

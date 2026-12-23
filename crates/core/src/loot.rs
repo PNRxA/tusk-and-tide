@@ -221,6 +221,10 @@ impl Run {
                 if let Some(p) = self.p(pid) { p.relics.retain(|r| r.id != *id); }
                 self.resize_potions(pid);
             }
+            RunEffect::LoseStarter => {
+                let Some(id) = self.pr(pid).and_then(|p| db.loadout(p.class, &p.loadout, p.bond)).map(|l| l.relic.clone()) else { return };
+                self.effects_into(pid, &[RunEffect::LoseRelic(id)], out);
+            }
             RunEffect::Potion(id) => self.find_potion(pid, id),
             RunEffect::RandomPotion => if let Some(id) = self.roll_potion(pid) { self.find_potion(pid, &id); },
             RunEffect::FillPotions => {
@@ -421,7 +425,7 @@ impl Run {
         if poor { gold = gold * 3 / 4; }
         gold += gold * rich / 100;
         let mut out = vec![];
-        if !p.has_mod(db, &Modifier::NoGold) { out.push(Reward::Gold(gold)); }
+        if gold > 0 && !p.has_mod(db, &Modifier::NoGold) { out.push(Reward::Gold(gold)); }
         let potion = !p.has_mod(db, &Modifier::NoPotions) && percent(&mut p.rng, p.potion_chance + lucky);
         p.potion_chance = (p.potion_chance + if potion { -10 } else { 10 }).clamp(0, 100);
         let mut found: Vec<Id> = vec![];

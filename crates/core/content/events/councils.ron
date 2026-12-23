@@ -110,6 +110,7 @@
         acts: [1, 2, 3],
         art: "night small camp ringed by darkness with two slow glowing eyes walking past the firelight",
         council: Secret(outcomes: [
+            (when: [Nobody(2), AllDifferent], text: "Nobody has to sit up twice, and nobody is up at four. It comes in then, with its slow walk, and goes through all of your pockets, and sits down by the fire to count what was in them. By morning it seems to think that it owes you something. It has shown each of you how it does that.", everyone: [Gold(-35), UpgradeCards(1)]),
             (when: [Nobody(2)], text: "At four o'clock there is nobody up but the thing with the slow walk. It goes through all of your pockets. It is very tidy about it, and before it leaves it puts the blanket back over somebody's feet.", everyone: [Gold(-35)]),
             (when: [AllDifferent], text: "There is somebody at four, and nobody has to sit up twice. Late on it comes right up to the edge of the light, and has a look, and somebody is looking back. So it sits down. By morning it has shown each of you something that it knows.", everyone: [UpgradeCards(1)]),
             (text: "It goes round a few more times, and then it loses interest. Two of you have spent a whole watch sitting side by side, each waiting for the other one to go to bed."),

@@ -38,12 +38,12 @@ pub enum Op {
     LateDecay(UnitId),
     Act(UnitId),
     /// A card finished one play: count it and tell everyone.
-    Played { player: PlayerId, card: Card, target: Option<UnitId>, spent: i32 },
+    Played { player: PlayerId, card: Card, target: Option<UnitId>, spent: i32, #[serde(default)] x: i32 },
     /// Put a played card where it belongs.
     CardDone { player: PlayerId, uid: CardUid },
     PlayTop { player: PlayerId, exhaust: bool },
     /// Play a memory of last turn's card.
-    Relive { player: PlayerId, card: Card },
+    Relive { player: PlayerId, card: Card, /** the X it was played with */ #[serde(default)] x: i32 },
 }
 
 /// Work left to do; the next op is last.
@@ -173,13 +173,18 @@ impl Fight<'_> {
                 for uid in uids { self.fire_card(Trigger::InHandTurnEnd, p, uid); }
             }
             Op::DiscardHand(p) => self.discard_hand(p),
-            Op::Played { player, card, target, spent } => {
+            Op::Played { player, card, target, spent, x } => {
                 let kind = self.db.cards.get(&card.id).map(|d| d.kind);
                 let Some(f) = self.fighter(player) else { return };
                 f.played += 1;
                 f.attacks += i32::from(kind == Some(CardKind::Attack));
                 f.skills += i32::from(kind == Some(CardKind::Skill));
-                if !card.ghost && f.plays.len() < 200 { f.plays.push(card.clone()); }
+                if !card.ghost && f.plays.len() < 200 {
+                    // A save from before `xs`, in the middle of a turn.
+                    for i in f.xs.len()..f.plays.len() { f.xs.push(f.plays[i].paid.unwrap_or(0)); }
+                    f.plays.push(card.clone());
+                    f.xs.push(x);
+                }
                 if let Some(c) = f.card_mut(card.uid) { c.played += 1; }
                 let unit = f.unit;
                 if let Some(p) = self.player(player) { p.tally.cards_played += 1; }
@@ -187,10 +192,10 @@ impl Fight<'_> {
             }
             Op::CardDone { player, uid } => self.card_done(player, uid),
             Op::PlayTop { player, exhaust } => self.play_top(player, exhaust),
-            Op::Relive { player, card } => {
+            Op::Relive { player, card, x } => {
                 if self.c.foes().is_empty() { return; }
                 let card = Card { uid: self.new_uid(), free: true, ghost: true, doomed: false, paid: None, cost_turn: 0, ..card };
-                self.play_free(player, card);
+                self.play_free(player, card, Some(x));
             }
         }
     }
@@ -213,6 +218,7 @@ impl Fight<'_> {
             f.drawn = 0;
             f.dropped = 0;
             f.before = std::mem::take(&mut f.plays);
+            f.before_xs = std::mem::take(&mut f.xs);
             f.echo.clear();
             for c in f.hand.iter_mut().chain(&mut f.draw).chain(&mut f.discard) { for h in &mut c.hooks { h.turn = false; } }
         }
@@ -324,6 +330,7 @@ impl Fight<'_> {
         if face.cost == Cost::X { card.paid = Some(spent); }
         let look = self.look();
         let Some(f) = self.c.fighter(p) else { return };
+        let echoed = f.echo.iter().position(|(n, flt)| *n > 0 && look.fits(f.unit, &card, flt));
         let mut ctx = look.card_ctx(f, &card);
         ctx.x = x;
         ctx.target = target;
@@ -334,13 +341,13 @@ impl Fight<'_> {
         }
         let mut plays = 1;
         if let Some(f) = self.fighter(p) {
-            if let Some(e) = f.echo.iter_mut().find(|(n, flt)| *n > 0 && card.matches(db, flt)) { e.0 -= 1; plays = 2; }
+            if let Some(e) = echoed.and_then(|i| f.echo.get_mut(i)) { e.0 -= 1; plays = 2; }
             f.echo.retain(|e| e.0 > 0);
             f.limbo.push(card.clone());
         }
         for _ in 0..plays {
             self.fired.push(Op::Frame(Frame::new(ctx.clone(), face.effects)));
-            self.fired.push(Op::Played { player: p, card: card.clone(), target, spent });
+            self.fired.push(Op::Played { player: p, card: card.clone(), target, spent, x });
         }
         self.fired.push(Op::CardDone { player: p, uid: card.uid });
     }
@@ -373,11 +380,11 @@ impl Fight<'_> {
         let Some(mut c) = f.draw.pop() else { return };
         c.doomed |= exhaust;
         c.free = true;
-        self.play_free(p, c);
+        self.play_free(p, c, None);
     }
 
-    /// Play a card that is in no pile, for nothing and at a random target.
-    fn play_free(&mut self, p: PlayerId, c: Card) {
+    /// Play a card that is in no pile, for nothing and at a random target. X is the Energy at hand unless given.
+    fn play_free(&mut self, p: PlayerId, c: Card, x: Option<i32>) {
         let db = self.db;
         let Some(f) = self.fighter(p) else { return };
         let (unit, energy) = (f.unit, f.energy.max(0));
@@ -391,7 +398,7 @@ impl Fight<'_> {
             return;
         }
         let target = pick(&mut self.c.rng, &targets).copied();
-        let x = if face.cost == Cost::X { energy } else { 0 };
+        let x = if face.cost == Cost::X { x.unwrap_or(energy) } else { 0 };
         self.play_card(p, c, target, x, 0);
     }
 
@@ -589,7 +596,7 @@ impl Fight<'_> {
             }
             Effect::AddRandom { from, pile, count, upgraded, to } => {
                 let n = num(self, count, f).clamp(0, 20);
-                let ids: Vec<&'static Id> = self.db.cards.values().filter(|c| Card::new(0, &c.id, 0).matches(self.db, from)).map(|c| &c.id).collect();
+                let ids: Vec<&'static Id> = self.db.cards.values().filter(|c| self.look().fits(f.ctx.me, &Card::new(0, &c.id, 0), from)).map(|c| &c.id).collect();
                 for p in self.who_players(to, &f.ctx) {
                     for _ in 0..n {
                         let Some(id) = self.player(p).and_then(|x| pick(&mut x.draw_rng, &ids).copied()) else { break };
@@ -641,10 +648,13 @@ impl Fight<'_> {
             Effect::RepeatLastTurn { count, filter } => {
                 let (n, player, db) = (num(self, count, f).clamp(0, 10), own?, self.db);
                 let x = self.c.fighter(player)?;
-                let mut last: Vec<Card> = x.before.iter().rev().filter(|c| c.matches(db, filter) && !c.face(db).is_some_and(|x| repeats(x.effects))).take(n as usize).cloned().collect();
+                let look = self.look();
+                // Saves from before `before_xs` only know what was paid.
+                let was = |i: usize, c: &Card| x.before_xs.get(i).copied().or(c.paid).unwrap_or(0);
+                let mut last: Vec<(Card, i32)> = x.before.iter().enumerate().rev().filter(|(_, c)| look.fits(x.unit, c, filter) && !c.face(db).is_some_and(|x| repeats(x.effects))).take(n as usize).map(|(i, c)| (c.clone(), was(i, c))).collect();
                 last.reverse();
                 f.ctx.last_cards = last.len() as i32;
-                if self.steps < STEP_LIMIT { for card in last { self.fired.push(Op::Relive { player, card }); } }
+                if self.steps < STEP_LIMIT { for (card, x) in last { self.fired.push(Op::Relive { player, card, x }); } }
             }
             Effect::Echo { count, filter } => {
                 let n = num(self, count, f);
@@ -1015,7 +1025,7 @@ impl Fight<'_> {
         f.ctx.last_cards = 0;
         let x = self.look().fighter(f.ctx.me)?;
         let p = x.player;
-        let mut cards: Vec<Card> = x.pile(from).iter().filter(|c| c.matches(db, filter) && (act != PickAct::Upgrade || c.upgradable(db))).cloned().collect();
+        let mut cards: Vec<Card> = x.pile(from).iter().filter(|c| self.look().fits(x.unit, c, filter) && (act != PickAct::Upgrade || c.upgradable(db))).cloned().collect();
         if cards.is_empty() { return None; }
         let len = cards.len() as i32;
         let (min, max) = match how {

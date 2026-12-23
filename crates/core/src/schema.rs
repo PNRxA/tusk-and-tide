@@ -481,6 +481,8 @@ data! {
         Relic(Id),
         RandomRelic(Option<Rarity>),
         LoseRelic(Id),
+        /// The relic of the loadout this climb began with.
+        LoseStarter,
         Potion(Id),
         RandomPotion,
         /// A random potion for every empty slot.

@@ -602,3 +602,253 @@ fn the_last_boss_stays_at_home() {
     assert_eq!(met.len(), 2);
     assert!(strangers > 10, "earlier bosses still travel");
 }
+
+// ---------------------------------------------------------------- findings of the second expansion's review
+
+/// The shipped content, on this floor and act of a Custom run.
+fn real(m: &[&str], act: i32, floor: i32) -> Run {
+    let mut r = Run::with_content(RunConfig { modifiers: mods(m), ..RunConfig::new("T", "real", 0, Mode::Custom) }, content());
+    assert_eq!(r.mods, mods(m));
+    (r.act, r.floor, r.region) = (act, floor, home_region(act).into());
+    r
+}
+fn upgrades(r: &Run, p: PlayerId) -> i32 {
+    let of = |c: &RunChoice| match c { RunChoice::Upgrade { n, .. } => *n, RunChoice::Then(e) => e.iter().map(|e| if let RunEffect::UpgradeCards(n) = e { *n } else { 0 }).sum(), _ => 0 };
+    r.pr(p).unwrap().choices.iter().map(of).sum()
+}
+
+#[test]
+fn the_shut_shop_of_the_finale_is_an_event() {
+    for region in ["long_night", "hollow_star"] {
+        let mut r = real(&["closed_for_winter"], 4, 48);
+        r.region = region.into();
+        r.players.clear();
+        r.add_player(1, "x", Class::Dino);
+        for _ in 0..40 {
+            let id = r.draw_event().expect("an event");
+            let e = &r.db.events[&id];
+            assert!(e.acts.contains(&3) && e.region.is_none() && e.story.is_none() && e.council.is_none(), "{id}");
+        }
+    }
+    // Everywhere else events stay at home.
+    let mut r = real(&[], 1, 3);
+    r.add_player(1, "x", Class::Dino);
+    for _ in 0..40 { let id = r.draw_event().unwrap(); assert!(r.fits_here(&r.db.events[&id]), "{id}"); }
+}
+
+#[test]
+fn latecomers_do_not_pay_the_bill_again() {
+    for m in [&["toll_the_bill"][..], &["toll_the_bill", "one_purse"]] {
+        let mut r = real(&[], 1, 0);
+        for i in 1..=2 { r.add_player(i, "x", Class::Dino); }
+        r.floor = 60;
+        r.mods = mods(m);
+        r.common = 500;
+        for p in &mut r.players { p.gold = 500; }
+        r.add_player(3, "x", Class::Seal);
+        assert_eq!(golds(&r), [500; 3], "{m:?}");
+    }
+}
+
+#[test]
+fn latecomers_of_a_later_loop_catch_up() {
+    for (loop_, act, n) in [(0, 1, 0), (0, 4, 6), (1, 1, 8), (2, 3, 20)] {
+        let mut r = real(&[], act, 12);
+        r.loop_ = loop_;
+        r.add_player(1, "x", Class::Dino);
+        assert_eq!(upgrades(&r, 1), n, "loop {loop_}, act {act}");
+    }
+}
+
+#[test]
+fn a_shared_purse_does_not_grow_by_leaving() {
+    let mut r = real(&["one_purse"], 1, 0);
+    for i in 1..=2 { r.add_player(i, "x", Class::Dino); }
+    let full = golds(&r);
+    // What the blessing gave goes along as well.
+    r.p(2).unwrap().gold += 100;
+    r.finish_call();
+    assert_eq!(golds(&r), [full[0] + 100; 2]);
+    for _ in 0..5 {
+        r.remove_player(2);
+        assert_eq!(golds(&r), [full[0] / 2]);
+        r.add_player(2, "x", Class::Dino);
+        assert_eq!(golds(&r), full);
+    }
+    // On the way the purse stays with the party, even an empty one.
+    r.floor = 5;
+    for i in 1..=2 { r.remove_player(i); }
+    r.add_player(2, "x", Class::Dino);
+    assert_eq!(golds(&r), full[..1]);
+}
+
+#[test]
+fn a_toll_that_changes_nothing_is_not_offered() {
+    for (m, toll) in [("closed_for_winter", "toll_shut_doors"), ("cold_forge", "toll_cold_anvil")] {
+        let offered = |m: &[&str]| (0..200).any(|n| {
+            let mut r = real(m, 4, 50);
+            r.map_rng = stream(&n.to_string(), "map");
+            r.crossroads();
+            matches!(&r.room, Room::Toll(v) if v.contains(&toll.to_string()))
+        });
+        assert!(offered(&[]) && !offered(&[m]), "{m}");
+    }
+}
+
+#[test]
+fn thin_air_is_as_thin_for_latecomers() {
+    for (floor, hp) in [(0, 80), (40, 40), (200, 1)] {
+        let mut r = run(Mode::Custom, &["thin"], 1);
+        r.floor = floor;
+        r.add_player(2, "x", Class::Dino);
+        let p = r.pr(2).unwrap();
+        assert_eq!((p.max_hp, p.hp), (hp, hp), "floor {floor}");
+    }
+}
+
+#[test]
+fn no_gold_is_not_a_reward() {
+    for (m, gold) in [(&["potluck"][..], false), (&[], true)] {
+        let mut r = real(m, 1, 3);
+        r.add_player(1, "x", Class::Dino);
+        r.fight_rewards(1, Tier::Normal);
+        assert_eq!(r.players[0].here.rewards.iter().any(|x| matches!(x, Reward::Gold(_))), gold, "{m:?}");
+    }
+}
+
+/// The hints of the watch: no two alike = an upgrade, nobody at four = 35 Gold gone. Both can be true.
+#[test]
+fn the_watch_pays_what_its_hints_say() {
+    for votes in [vec![0, 1], vec![0, 2], vec![1, 1], vec![0, 1, 3], vec![2, 2, 0], vec![0, 0, 1], vec![0, 1, 2, 3]] {
+        let mut r = real(&[], 2, 5);
+        for i in 1..=votes.len() as u32 { r.add_player(i, "x", Class::Dino); }
+        for p in &mut r.players { p.choices.clear(); p.gold = 200; }
+        at(&mut r, "council_watch");
+        for (i, v) in votes.iter().enumerate() { option(&mut r, i as u32 + 1, *v); }
+        let alike = votes.iter().enumerate().any(|(i, v)| votes[..i].contains(v));
+        for (i, v) in votes.iter().enumerate() {
+            let p = &r.players[i];
+            assert_eq!(upgrades(&r, p.id), i32::from(!alike), "{votes:?}");
+            assert_eq!(p.gold, 200 + if *v == 1 { 20 } else { 0 } - if votes.contains(&2) { 0 } else { 35 }, "{votes:?}");
+        }
+    }
+}
+
+#[test]
+fn a_chapter_left_halfway_was_not_told() {
+    let c = content();
+    let mut r = real(&[], 1, 3);
+    for i in 1..=2 { r.add_climber(i, "x", &Climber { story: StoryProgress::default(), ..Climber::new(Class::Dino) }); }
+    for p in &mut r.players { p.choices.clear(); p.catching_up = false; }
+    let ordinary = c.events.values().find(|e| r.fits_here(e) && e.story.is_none() && e.council.is_none() && !e.acts.contains(&0)).unwrap().id.clone();
+    let flags = |r: &Run| r.pr(1).unwrap().story.flags.clone();
+    at(&mut r, &ordinary);
+    for i in [0, 0] { option(&mut r, 1, i); }
+    assert_eq!(flags(&r), ["dino_called"]);
+    r.set_connected(1, false);
+    let mut r: Run = serde_json::from_value(serde_json::to_value(&r).unwrap()).unwrap();
+    while r.page(r.pr(2).unwrap()).is_some() { option(&mut r, 2, 0); }
+    r.apply(2, Command::Proceed).unwrap();
+    assert_eq!(r.room, Room::Map);
+    assert!(flags(&r).is_empty());
+    assert_eq!(r.pr(2).unwrap().story.flags, ["dino_called"], "that one was told to the end");
+    r.set_connected(1, true);
+    at(&mut r, &ordinary);
+    for i in [0, 1, 0] { option(&mut r, 1, i); }
+    assert_eq!((flags(&r), r.pr(1).unwrap().story.chapter), (mods(&["dino_hello"]), 1));
+    r.leave();
+    assert_eq!(flags(&r), ["dino_hello"]);
+}
+
+#[test]
+fn a_new_seat_does_not_tell_more_chapters() {
+    let mut r = run(Mode::Standard, &[], 1);
+    r.act = 2;
+    at(&mut r, "plain");
+    for i in [0, 0] { option(&mut r, 1, i); }
+    let story = r.pr(1).unwrap().story.clone();
+    assert_eq!(story.chapter, 1);
+    r.remove_player(1);
+    r.add_climber(1, "x", &Climber { story: story.clone(), ..Climber::new(Class::Dino) });
+    at(&mut r, "plain");
+    assert_eq!(event_view(&r, 1).0, "plain", "one chapter an act");
+    r.act = 3;
+    at(&mut r, "plain");
+    assert_eq!(event_view(&r, 1).0, "d2");
+    r.add_climber(2, "x", &Climber { story, ..Climber::new(Class::Dino) });
+    assert_eq!(event_view(&r, 2).0, "d2", "somebody else has heard nothing yet");
+}
+
+#[test]
+fn the_crown_costs_every_loadout_its_relic() {
+    let c = content();
+    for l in c.loadouts.values() {
+        let mut r = real(&[], 1, 0);
+        r.add_climber(1, "x", &Climber { loadout: l.id.clone(), ..Climber::new(l.class) });
+        assert!(r.players[0].has_relic(&l.relic), "{}", l.id);
+        let kept = r.players[0].relics.len();
+        r.players[0].here.page = Some("remembers".into());
+        r.room = Room::Event("tortoise".into());
+        option(&mut r, 1, 1);
+        let p = &r.players[0];
+        assert!(!p.has_relic(&l.relic), "{}", l.id);
+        assert_eq!(p.relics.len(), kept, "{}", l.id);
+        assert_eq!(p.relics.iter().filter(|x| c.relics[&x.id].rarity == Rarity::Boss).count(), 1, "{}", l.id);
+    }
+}
+
+/// Hilda in a fight of the shipped content, with these cards in hand.
+fn hilda(m: &[&str], cards: &[&str]) -> (Run, Vec<CardUid>) {
+    let mut r = real(m, 1, 3);
+    r.add_player(1, "x", Class::Mammoth);
+    r.players[0].choices.clear();
+    r.players[0].catching_up = false;
+    r.fight(Some("a1_mossback".into()));
+    let v = deal(&mut r, cards);
+    (r, v)
+}
+fn deal(r: &mut Run, cards: &[&str]) -> Vec<CardUid> {
+    let cards: Vec<Card> = cards.iter().map(|c| r.new_card(c, 0)).collect();
+    let Room::Combat(c) = &mut r.room else { panic!("no fight") };
+    c.fighters[0].hand.clone_from(&cards);
+    for u in &mut c.units { if u.player.is_none() { (u.hp, u.max_hp, u.block) = (999, 999, 0); u.statuses.clear(); } else { (u.hp, u.max_hp, u.block) = (900, 900, 0); u.statuses.retain(|s| s.id != "weary"); } }
+    cards.iter().map(|c| c.uid).collect()
+}
+fn play(r: &mut Run, card: CardUid, target: Option<UnitId>) { r.apply(1, Command::PlayCard { card, target }).unwrap(); }
+
+#[test]
+fn one_price_is_what_a_card_costs() {
+    for (m, heavy) in [(&[][..], true), (&["one_price"], false)] {
+        let (mut r, v) = hilda(m, &["heavy_step", "kettle_on"]);
+        let it = foe(&r).id;
+        let block = |r: &Run| combat(r).units.iter().find(|u| u.player.is_some()).unwrap().block;
+        if let Room::Combat(c) = &mut r.room { c.fighters[0].energy = 9; }
+        let before = block(&r);
+        play(&mut r, v[0], Some(it));
+        assert_eq!(block(&r) > before, heavy, "the Bell, with {m:?}");
+        // Nothing to lower when nothing costs 2.
+        let v = deal(&mut r, &["heavy_step", "kettle_on"]);
+        play(&mut r, v[1], None);
+        let f = &combat(&r).fighters[0];
+        assert_eq!(f.pending.is_some() || f.hand.iter().any(|c| c.cost_turn < 0), heavy, "the Kettle, with {m:?}");
+    }
+}
+
+#[test]
+fn a_repeated_x_card_keeps_its_x() {
+    // Energy for the X card, played for nothing or not, and what is left when it comes back.
+    for (x, free, left) in [(3, false, 1), (1, false, 6), (2, true, 1)] {
+        let (mut r, v) = hilda(&[], &["one_foot_after_another"]);
+        let fighter = |r: &mut Run, f: &dyn Fn(&mut crate::combat::Fighter)| if let Room::Combat(c) = &mut r.room { f(&mut c.fighters[0]); };
+        let hits = |ev: &[GameEvent], it: UnitId| ev.iter().filter(|e| matches!(e, GameEvent::Damage { to, attack: true, .. } if *to == it)).count() as i32;
+        fighter(&mut r, &|f| { f.energy = x; f.hand[0].free = free; });
+        let it = foe(&r).id;
+        let ev = r.apply(1, Command::PlayCard { card: v[0], target: None }).unwrap();
+        assert_eq!(hits(&ev, it), x);
+        r.apply(1, Command::EndTurn { ready: true }).unwrap();
+        let v = deal(&mut r, &["where_was_i"]);
+        fighter(&mut r, &|f| f.energy = left);
+        let ev = r.apply(1, Command::PlayCard { card: v[0], target: None }).unwrap();
+        assert_eq!(hits(&ev, it), x, "X {x}, free {free}, {left} left");
+    }
+}

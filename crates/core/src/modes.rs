@@ -105,11 +105,22 @@ impl Run {
     pub(crate) fn rule_effects(&self, f: impl Fn(&'static Rule) -> Option<&'static Vec<RunEffect>>) -> Vec<RunEffect> { self.rules().filter_map(f).flatten().cloned().collect() }
     pub(crate) fn share_rules(&mut self) { for p in &mut self.players { p.rules.clone_from(&self.mods); } }
 
+    /// Whoever gives up a seat before the first floor takes along what they brought: they get it again with a new one.
+    pub(crate) fn take_back(&mut self, id: PlayerId) {
+        let Some(n) = self.brought.remove(&id).filter(|_| self.floor == 0 && self.has_rule(&Rule::SharedPurse)) else { return };
+        self.common = (self.common - n).clamp(0, BIG);
+        for p in &mut self.players { p.gold = self.common; }
+    }
+
     /// One purse for all: whatever anybody gained or spent since the last time, everybody did.
     pub(crate) fn share_purse(&mut self) {
         if !self.has_rule(&Rule::SharedPurse) { return; }
-        let change: i32 = self.players.iter().map(|p| p.gold - self.common).sum();
-        self.common = (self.common + change).clamp(0, BIG);
+        let mut sum = self.common;
+        for p in &self.players {
+            sum += p.gold - self.common;
+            if self.floor == 0 { *self.brought.entry(p.id).or_default() += p.gold - self.common; }
+        }
+        self.common = sum.clamp(0, BIG);
         for p in &mut self.players { p.gold = self.common; }
     }
 
@@ -120,8 +131,10 @@ impl Run {
 
     /// After the last boss of an Endless run.
     pub(crate) fn crossroads(&mut self) {
+        // Paying with something that is already so would be a present.
+        let idle = |d: &ModifierDef| d.rules.iter().all(|r| matches!(r, Rule::Swap(..) | Rule::NoRemoval | Rule::Hero(Modifier::NoSmith)) && self.has_rule(r));
         let taken = |id: &Id| self.mods.iter().filter(|m| *m == id).count() as i32;
-        let open: Vec<Id> = self.db.modifiers.values().filter(|d| d.toll && (d.max <= 0 || taken(&d.id) < d.max) && (!d.party_only || self.players.len() > 1)).map(|d| d.id.clone()).collect();
+        let open: Vec<Id> = self.db.modifiers.values().filter(|d| d.toll && !idle(d) && (d.max <= 0 || taken(&d.id) < d.max) && (!d.party_only || self.players.len() > 1)).map(|d| d.id.clone()).collect();
         let v = sample(&mut self.map_rng, &open, TOLLS);
         if v.is_empty() { return self.next_act(); }
         self.room = Room::Toll(v);
@@ -223,11 +236,16 @@ impl Run {
         let want = Some((p.class, p.story.chapter + 1));
         self.db.events.values().find(|e| e.story == want && self.fits_here(e) && e.requires.as_ref().is_none_or(|c| self.holds(p.id, c)))
     }
+    /// The party moves on: a chapter that somebody did not finish was not told, and what they chose in it will be asked again.
+    pub(crate) fn untell(&mut self) {
+        for (id, flags) in std::mem::take(&mut self.half_told) { if let Some(p) = self.p(id) { p.story.flags = flags; } }
+    }
     /// Does an event belong in this act and region?
     pub(crate) fn fits_here(&self, e: &EventDef) -> bool { (e.acts.is_empty() || e.acts.contains(&self.land())) && e.region.as_deref().is_none_or(|r| r == self.region()) }
 
     pub(crate) fn advance_story(&mut self, id: PlayerId) {
         let here = (self.loop_, self.act);
+        self.half_told.remove(&id);
         let Some(p) = self.p(id) else { return };
         p.story.chapter += 1;
         p.told.push(here);

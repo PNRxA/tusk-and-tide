@@ -97,6 +97,9 @@ pub struct Fighter {
     /// Cards played this turn and last turn, as they were then. Repeats of last turn's cards do not count.
     #[serde(default)] pub plays: Vec<Card>,
     #[serde(default)] pub before: Vec<Card>,
+    /// The X each of them was played with.
+    #[serde(default)] pub xs: Vec<i32>,
+    #[serde(default)] pub before_xs: Vec<i32>,
     pub echo: Vec<(i32, CardFilter)>,
     pub pending: Option<Pending>,
     pub queue: VecDeque<Task>,
@@ -263,7 +266,7 @@ impl Fight<'_> {
         self.c.units.push(unit);
         self.c.fighters.push(Fighter {
             player: pid, unit: id, fresh: true, energy: 0, hand: vec![], draw, discard: vec![], exhaust: vec![], limbo: vec![], ready: false, ended: false,
-            played: 0, attacks: 0, skills: 0, drawn: 0, dropped: 0, plays: vec![], before: vec![], echo: vec![], pending: None, queue: VecDeque::new(),
+            played: 0, attacks: 0, skills: 0, drawn: 0, dropped: 0, plays: vec![], before: vec![], xs: vec![], before_xs: vec![], echo: vec![], pending: None, queue: VecDeque::new(),
         });
         if lifts > 0 { self.set_status(id, "might", lifts); }
         for (s, n) in self.c.hero_start.clone() { self.set_status(id, &s, n); }

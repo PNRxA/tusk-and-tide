@@ -2,6 +2,7 @@
 use crate::{combat::*, content::{Content, content}, map::Map, model::*, modes::*, protocol::*, schema::*, tune, view::*};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RunConfig {
@@ -72,6 +73,12 @@ pub struct Run {
     #[serde(default)] pub(crate) route: Vec<String>,
     /// What everybody has under `Rule::SharedPurse`.
     #[serde(default)] pub(crate) common: i32,
+    /// What each player added to it before the first floor.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub(crate) brought: BTreeMap<PlayerId, i32>,
+    /// Story flags of those in the middle of a chapter, from before it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub(crate) half_told: BTreeMap<PlayerId, Vec<Id>>,
+    /// `Player::told` of those who gave up their seat, in case they come back.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub(crate) heard: BTreeMap<PlayerId, Vec<(i32, i32)>>,
     /// The council in this room has decided.
     #[serde(default)] pub(crate) decided: Option<Decided>,
     /// Normal fights so far this act.
@@ -104,7 +111,7 @@ impl Run {
         let seed = cfg.seed.clone();
         let mut run = Run {
             db, act: 0, region: String::new(), floor: 0, map: Map { nodes: vec![], at: None, visited: vec![] }, boss: String::new(), encore: None, room: Room::Map, players: vec![], seats: 0, uid: 0,
-            mods: cfg.modifiers.clone(), loop_: 0, route: vec![], common: 0, decided: None, fights: 0, seen_events: vec![], seen_fights: vec![], brawl: None, purse: vec![], slain: [0; 3],
+            mods: cfg.modifiers.clone(), loop_: 0, route: vec![], common: 0, brought: BTreeMap::new(), half_told: BTreeMap::new(), heard: BTreeMap::new(), decided: None, fights: 0, seen_events: vec![], seen_fights: vec![], brawl: None, purse: vec![], slain: [0; 3],
             map_rng: stream(&seed, "map"), fight_rng: stream(&seed, "combat"), event_rng: stream(&seed, "events"), ev: vec![], depth: 0, quiet: false, cfg,
         };
         run.next_act();
@@ -149,7 +156,7 @@ impl Run {
         let shared = self.cfg.mode.shared();
         let avg = |f: &dyn Fn(&Player) -> i32| if self.players.is_empty() { None } else { Some(self.players.iter().map(f).sum::<i32>() / self.players.len() as i32) };
         let own = self.rules().find_map(|r| match r { Rule::StartGold(n) => Some(*n), _ => None }).unwrap_or(tune::START_GOLD);
-        let gold = match avg(&|p| p.gold).filter(|_| self.floor > 0) { Some(n) => n, None if self.has_rule(&Rule::SharedPurse) => own + self.common, None => own };
+        let gold = match avg(&|p| p.gold).filter(|_| self.floor > 0) { Some(n) => n, None if self.has_rule(&Rule::SharedPurse) => if self.floor > 0 { self.common } else { own + self.common }, None => own };
         let mut p = Player::new(id, name, class, self.seats, &self.cfg.seed);
         self.seats += 1;
         p.gold = gold;
@@ -162,10 +169,13 @@ impl Run {
         let start = self.rule_effects(|r| match r { Rule::Start(e) => Some(e), _ => None });
         for e in &start { if let RunEffect::MaxHp(n) = e { p.max_hp = (p.max_hp + n).max(1); } }
         if ext >= 14 { p.max_hp -= p.max_hp / 12; }
+        // What the floors so far have cost everybody else.
+        for e in self.rule_effects(|r| match r { Rule::EachFloor(e) => Some(e), _ => None }) { if let RunEffect::MaxHp(n) = e { p.max_hp = (p.max_hp + n * self.floor).max(1); } }
         p.hp = if ext >= 6 && self.floor == 0 { (p.max_hp * 9 / 10).max(1) } else { p.max_hp };
         for (card, n) in loadout.map_or(&[][..], |l| &l.deck) { for _ in 0..*n { if db.cards.contains_key(card) { self.uid += 1; p.deck.push(Card::new(self.uid, card, 0)); } } }
         if let Some(l) = loadout && db.relics.contains_key(&l.relic) { p.relics.push(Relic { id: l.relic.clone(), hooks: vec![] }); }
         if let Some(k) = db.story_of(class).and_then(|s| s.keepsake.as_ref()) && p.story.chapter >= 4 && p.story.keepsake && !p.has_relic(k) { p.relics.push(Relic { id: k.clone(), hooks: vec![] }); }
+        p.told = self.heard.remove(&id).unwrap_or_default();
         self.players.push(p);
         let deck = self.rule_sum(|r| match r { Rule::RandomDeck(n) => Some(*n), _ => None });
         if deck > 0 {
@@ -177,10 +187,12 @@ impl Run {
 
         let mut extra = vec![];
         if ext >= 10 { extra.push(RunEffect::RandomCard { pool: Some(Pool::Curse), rarity: None }); }
-        extra.extend(start.into_iter().filter(|e| !matches!(e, RunEffect::MaxHp(_))));
+        // The party's average Gold already is what the rules left of it.
+        extra.extend(start.into_iter().filter(|e| !matches!(e, RunEffect::MaxHp(_)) && (self.floor == 0 || !matches!(e, RunEffect::Gold(_)))));
         for _ in 0..self.floor / 6 { extra.push(RunEffect::RandomRelic(None)); }
         for _ in 0..self.floor / 2 { extra.push(RunEffect::CardReward { pool: None, rarity: None, upgraded: false }); }
-        if self.act > 1 { extra.push(RunEffect::UpgradeCards(2 * (self.act - 1))); }
+        let acts = 4 * self.loop_ + self.act - 1;
+        if acts > 0 { extra.push(RunEffect::UpgradeCards(2 * acts)); }
         self.effects(id, &extra);
         if self.floor > 0 && let Some(p) = self.p(id) { p.catching_up = !p.choices.is_empty(); }
         self.welcome(id);
@@ -213,6 +225,7 @@ impl Run {
             Room::Event(e) => {
                 let own = self.pr(id).and_then(|p| self.next_chapter(p)).map(|e| e.id.clone());
                 let page = self.db.events.get(own.as_ref().unwrap_or(e)).and_then(|e| e.pages.first()).map(|p| p.id.clone());
+                if own.is_some() && let Some(f) = self.pr(id).map(|p| p.story.flags.clone()) { self.half_told.insert(id, f); }
                 if let Some(p) = self.p(id) { p.here.page = page; p.here.chapter = own; }
             }
             Room::Shop => self.stock_shop(id),
@@ -236,7 +249,10 @@ impl Run {
     pub fn remove_player(&mut self, id: PlayerId) -> Vec<GameEvent> {
         if self.pr(id).is_none() { return vec![]; }
         self.with_fight(|f| f.drop_player(id));
+        if let Some(told) = self.pr(id).map(|p| p.told.clone()).filter(|t| !t.is_empty()) { self.heard.insert(id, told); }
+        self.half_told.remove(&id);
         self.players.retain(|p| p.id != id);
+        self.take_back(id);
         self.finish_call()
     }
 
@@ -598,8 +614,10 @@ impl Run {
 
     pub(crate) fn draw_event(&mut self) -> Option<Id> {
         let party = self.awaited().len() > 1;
+        // The finale has no events of its own. Where one takes the place of its shop, act 3 lends one.
+        let bare = self.land() == 4 && !self.db.events.values().any(|e| self.fits_here(e) && !e.acts.contains(&0) && e.story.is_none());
         let ok = |e: &&EventDef, seen: bool| {
-            self.fits_here(e) && !e.acts.contains(&0) && e.story.is_none() && (party || e.council.is_none()) && (seen || !self.seen_events.contains(&e.id))
+            (self.fits_here(e) || (bare && e.region.is_none() && e.acts.contains(&3))) && !e.acts.contains(&0) && e.story.is_none() && (party || e.council.is_none()) && (seen || !self.seen_events.contains(&e.id))
                 && e.requires.as_ref().is_none_or(|c| self.players.iter().any(|p| self.holds(p.id, c)))
         };
         let mut v: Vec<Id> = self.db.events.values().filter(|e| ok(e, false)).map(|e| e.id.clone()).collect();
@@ -674,7 +692,8 @@ impl Run {
     }
 
     /// Everyone is done here.
-    fn leave(&mut self) {
+    pub(crate) fn leave(&mut self) {
+        self.untell();
         for p in self.ids() { self.collect_leftovers(p); }
         for p in &mut self.players {
             p.here = Here::default();
