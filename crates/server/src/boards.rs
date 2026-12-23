@@ -56,22 +56,6 @@ impl Kind {
         let (length, keep) = self.periods();
         self.looks_like_one(id) && (0..keep).any(|i| self.at(now.saturating_sub(i * length)) == id)
     }
-    fn answer(self, id: String, solo: Vec<DailyEntry>, party: Vec<DailyEntry>, mine: Option<DailyEntry>) -> ServerMsg {
-        match self {
-            Kind::Daily => ServerMsg::Daily { date: id, solo, party, mine },
-            Kind::Weekly => ServerMsg::Weekly { week: id, solo, party, mine },
-        }
-    }
-}
-
-/// What goes over the wire: the message of the protocol, and the player's own entry on each of the two boards.
-/// `mine` in the message can only be one of them, but a week ranks the same player alone and in a party.
-#[derive(Serialize)]
-pub struct Answer {
-    #[serde(flatten)]
-    pub board: ServerMsg,
-    pub mine_solo: Option<DailyEntry>,
-    pub mine_party: Option<DailyEntry>,
 }
 
 /// Entries sent per board.
@@ -207,7 +191,7 @@ impl Boards {
     }
 
     /// The answer to `GetDaily` or `GetWeekly`. An empty id means today or this week. `None` = not on offer.
-    pub fn show(&self, id: &str, identity: &str, now: u64) -> Option<Answer> {
+    pub fn show(&self, id: &str, identity: &str, now: u64) -> Option<ServerMsg> {
         let id = if id.is_empty() { self.kind.at(now) } else { id.to_string() };
         if !self.kind.on_offer(&id, now) {
             return None;
@@ -228,8 +212,12 @@ impl Boards {
         let mine = match (&mine_solo, &mine_party) {
             (Some(a), Some(b)) => Some(if b.score > a.score { b } else { a }),
             (a, b) => a.as_ref().or(b.as_ref()),
-        };
-        Some(Answer { board: self.kind.answer(id, solo, party, mine.cloned()), mine_solo, mine_party })
+        }
+        .cloned();
+        Some(match self.kind {
+            Kind::Daily => ServerMsg::Daily { date: id, solo, party, mine, mine_solo, mine_party },
+            Kind::Weekly => ServerMsg::Weekly { week: id, solo, party, mine, mine_solo, mine_party },
+        })
     }
 
     /// Write what has changed. Blocks on the disk. False if some of it could not be written: call again later.
@@ -272,7 +260,7 @@ mod tests {
     }
     type Shown = (Vec<(u32, i32)>, Vec<(u32, i32)>, Option<(u32, i32)>);
     fn shown(b: &Boards, date: &str, who: &str, now: u64) -> Option<Shown> {
-        let (ServerMsg::Daily { solo, party, mine, .. } | ServerMsg::Weekly { solo, party, mine, .. }) = b.show(date, who, now)?.board else { unreachable!() };
+        let (ServerMsg::Daily { solo, party, mine, .. } | ServerMsg::Weekly { solo, party, mine, .. }) = b.show(date, who, now)? else { unreachable!() };
         let short = |v: Vec<DailyEntry>| v.iter().map(|e| (e.rank, e.score)).collect();
         Some((short(solo), short(party), mine.map(|e| (e.rank, e.score))))
     }
@@ -292,7 +280,7 @@ mod tests {
         assert_eq!(shown(&b, today, "dan", NOW).unwrap().2, Some((1, 500)));
         assert_eq!(shown(&b, "", "ann", NOW).unwrap(), (vec![(1, 300), (2, 300), (3, 100)], vec![(1, 500)], Some((3, 100))));
         assert!(b.record("2026-12-30", result(1, &["ann"]), NOW), "another day");
-        let ServerMsg::Daily { solo, .. } = b.show(today, "", NOW).unwrap().board else { unreachable!() };
+        let ServerMsg::Daily { solo, .. } = b.show(today, "", NOW).unwrap() else { unreachable!() };
         assert_eq!(solo[0].players[0].name, "bob", "names are cleaned");
     }
 

@@ -115,10 +115,11 @@ wire! {
         /// The party is waiting for these players; the server acts for them when `seconds` runs out.
         /// Empty `waiting_for` = timer cancelled.
         TurnTimer { waiting_for: Vec<PlayerId>, seconds: u32 },
-        /// Best first, at most 100 each. `mine` is the asker's own entry, ranked even when it is not in the list.
-        Daily { date: String, solo: Vec<DailyEntry>, party: Vec<DailyEntry>, mine: Option<DailyEntry> },
+        /// Best first, at most 100 each. `mine_solo` and `mine_party` are the asker's own entries, ranked even when they
+        /// are not in the list; `mine` is the better of the two. Servers from before the two only send `mine`.
+        Daily { date: String, solo: Vec<DailyEntry>, party: Vec<DailyEntry>, mine: Option<DailyEntry>, #[serde(default)] mine_solo: Option<DailyEntry>, #[serde(default)] mine_party: Option<DailyEntry> },
         /// Like `Daily`. Unlimited attempts, the best one counts.
-        Weekly { week: String, solo: Vec<DailyEntry>, party: Vec<DailyEntry>, mine: Option<DailyEntry> },
+        Weekly { week: String, solo: Vec<DailyEntry>, party: Vec<DailyEntry>, mine: Option<DailyEntry>, #[serde(default)] mine_solo: Option<DailyEntry>, #[serde(default)] mine_party: Option<DailyEntry> },
         Error { code: String, message: String },
     }
 
