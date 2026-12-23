@@ -10,6 +10,11 @@ func _ready() -> void:
 	add_child(MenuKit.motes("motes", 16))
 	var head := MenuKit.header(TtProfile.player_name() if TtProfile.player_name() != "" else "Profile", _back)
 	add_child(head)
+	# The row is full: a wide name gives way.
+	var who: Label = head.get_child(1)
+	who.clip_text = true
+	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	who.custom_minimum_size.x = minf(124, ceilf(who.get_theme_font("font").get_string_size(who.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x) + 4)
 	head.add_child(MenuKit.gap())
 	for t in ["Climbers", "Runs", "Achievements"]:
 		var b := MenuKit.tab(t, open_tab.bind(t), 82)
@@ -76,9 +81,9 @@ func _climbers() -> void:
 		v.add_child(BondBar.make(c, 100))
 		_pair(v, "Won", "%d of %d" % [s.wins, s.runs] if int(s.runs) > 0 else "-")
 		_pair(v, "Best score", str(s.best_score), Pal.GOLD)
-		_pair(v, "Highest floor", str(s.best_floor))
+		var loop := int(s.get("best_loop", 0))
+		_pair(v, "Highest" if loop > 0 else "Highest floor", str(s.best_floor) + (", loop %d" % loop if loop > 0 else ""))
 		_pair(v, "Extinction", str(s.max_extinction))
-		_pair(v, "Best loop", str(s.get("best_loop", 0)) if int(s.get("best_loop", 0)) > 0 else "-")
 		MenuKit.enter(p, i)
 		i += 1
 	var l: Dictionary = TtProfile.lifetime()

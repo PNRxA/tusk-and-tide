@@ -13,6 +13,9 @@ var _book: StoryBook
 var _table: CouncilTable
 var _last_text := ""
 var _said := false
+## An answer is on its way: another press would answer a page nobody has read yet.
+var _sent := false
+var _held_until := 0
 var _writing: bool:
 	get: return _text != null and _text.writing
 
@@ -24,6 +27,10 @@ func is_council() -> bool:
 
 func music() -> String:
 	return "journal" if is_story() else "map"
+
+func _ready() -> void:
+	Client.error.connect(func(_c: String, _m: String) -> void: _sent = false)
+	Client.connected.connect(func(_id: int, _resumed: bool) -> void: _sent = false)
 
 func _build() -> void:
 	if is_story():
@@ -153,6 +160,7 @@ func signature() -> String:
 	return JSON.stringify(room) + str(i_am_done())
 
 func _refresh() -> void:
+	_sent = false
 	var focused := _focused()
 	MenuKit.clear(_options)
 	_done.visible = room.done
@@ -175,6 +183,7 @@ func _refresh() -> void:
 		_scroll.scroll_vertical = 0
 		var wait := _table.pause() if _table else 0.0
 		if wait > 0.0:
+			_held_until = Time.get_ticks_msec() + int(wait * 1000 / Engine.time_scale)
 			# First who chose what, then what came of it.
 			_text.text = ""
 			get_tree().create_timer(wait).timeout.connect(_tell.bind(room.text))
@@ -183,6 +192,10 @@ func _refresh() -> void:
 	var apart := get_node_or_null("Apart") as PanelContainer
 	if apart:
 		set_chip(apart, "This is your own story. The others have a meeting of their own meanwhile." if room.done and not i_am_done() else "", MenuKit.SOFT)
+
+## Seconds until everybody has seen who chose what; a question that comes of it waits as long.
+func hold() -> float:
+	return maxf(0.0, (_held_until - Time.get_ticks_msec()) / 1000.0 * Engine.time_scale)
 
 func _tell(text: String) -> void:
 	if text != _last_text or not is_inside_tree():
@@ -211,11 +224,19 @@ func _focused() -> int:
 func _option(i: int, o: Dictionary) -> Button:
 	var council := is_council()
 	var b := MenuKit.plaque(Vector2(_options.size.x, 30 if room.options.size() < (4 if council else 5) else 27), func() -> void:
+		if council:
+			# What is lit is what the server knows.
+			for k in _options.get_child_count():
+				(_options.get_child(k) as Button).set_pressed_no_signal(_my_vote() == k)
 		if _writing:
 			_finish()
 			return
 		if council:
 			Audio.sfx("council_vote")
+		elif _sent:
+			return
+		else:
+			_send_once()
 		Client.pick_event_option(i))
 	b.toggle_mode = council
 	if council:
@@ -248,6 +269,14 @@ func _option(i: int, o: Dictionary) -> Button:
 		row.add_child(m)
 	b.add_child(row)
 	return b
+
+func _my_vote() -> int:
+	return int(room.council.mine) if is_council() and room.council.get("mine") != null else -1
+
+## Until the next page, a refusal, a new connection, or long enough for a page that says the same again.
+func _send_once() -> void:
+	_sent = true
+	get_tree().create_timer(4.0).timeout.connect(func() -> void: _sent = false)
 
 func _finish() -> void:
 	_text.finish()

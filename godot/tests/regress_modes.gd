@@ -281,6 +281,237 @@ func test_climb_toll() -> void:
 			inside(scene(), "the gate, half voted")
 	_done = true
 
+## A lone vote that got lost on the way can be given again, and what is lit is what the server knows.
+func test_climb_lost_votes() -> void:
+	var opts := [TWISTS[3].merged({"count": 1}, true), TWISTS[3].merged({"id": "toll_thick_hides", "name": "Thick Hides"}, true)]
+	var v := room(["Me"], {})
+	v.merge({"mode": "Endless", "loop": 1, "endless": true, "twists": []}, true)
+	v.room = {"t": "toll", "next": 2, "options": opts, "votes": [], "rest": []}
+	var r := await show(v)
+	for k in 2:
+		errors.clear()
+		await Shot.click(self, r._row.get_child(k).get_global_rect().get_center())
+		await wait(0.2)
+		check(errors == ["offline"], "vote %d is sent, and refused: %s" % [k, errors])
+		check(not r._row.get_child(k).button_pressed, "a refused vote is not lit")
+	r._picked = true
+	Client.connected.emit(int(v.me.id), true)
+	check(not r._picked, "a new connection asks again")
+	var c := room(["Me", "Other"], {"id": "council_supper", "name": "One Pot", "text": "Pot.", "options": [{"label": "A", "hint": "", "enabled": true}, {"label": "B", "hint": "", "enabled": true}], "done": false, "chapter": null, "council": {"kind": "vote", "voted": [], "mine": 1, "reveal": [], "winner": null}})
+	c.room.council.voted = [int(c.me.id)]
+	r = await show(c)
+	r._finish()
+	for k in 2:
+		await Shot.click(self, r._options.get_child(k).get_global_rect().get_center())
+		await wait(0.1)
+		check(r._options.get_child(1).button_pressed and not r._options.get_child(0).button_pressed, "the vote that counts stays lit")
+	_done = true
+
+## A second press is not an answer to the page that has not come yet.
+func test_climb_one_answer() -> void:
+	var v := room(["Me"], {"id": "story_dino_1", "name": "Three Toes", "text": "One.", "options": [{"label": "Go on", "hint": "", "enabled": true}], "done": false, "chapter": 1, "council": null})
+	var r := await show(v)
+	r._finish()
+	r._send_once()
+	errors.clear()
+	await Shot.click(self, r._options.get_child(0).get_global_rect().get_center())
+	check(errors.is_empty(), "nothing is sent while an answer is on its way")
+	var w: Dictionary = v.duplicate(true)
+	w.room.text = "Two."
+	Game.inject([], w)
+	await wait(0.3)
+	r._finish()
+	await Shot.click(self, r._options.get_child(0).get_global_rect().get_center())
+	check(errors == ["offline"], "the next page is answered")
+	_done = true
+
+## Away during one meeting, back in the next: it is a new room, whatever kinds the two are of.
+func test_climb_meeting_to_meeting() -> void:
+	var plain := {"id": "hot_spring", "name": "A Warm Pool", "text": "Steam.", "options": [{"label": "In", "hint": "", "enabled": true}], "done": false, "chapter": null, "council": null}
+	var council := plain.merged({"id": "council_supper", "name": "One Pot", "council": {"kind": "vote", "voted": [], "mine": null, "reveal": [], "winner": null}}, true)
+	var story := plain.merged({"id": "story_dino_1", "name": "Three Toes", "chapter": 1}, true)
+	var floor_ := 5
+	for pair in [[council, plain], [plain, council], [story, plain], [council, council], [plain, story]]:
+		var v := room(["Me", "Other"], pair[0])
+		v.floor = floor_
+		var r := await show(v)
+		var w := room(["Me", "Other"], pair[1])
+		w.floor = floor_ + 2
+		Game.inject([], w)
+		await until(func() -> bool: return is_instance_valid(scene().room) and scene().room != r and not Router.busy, "the next meeting")
+		await wait(0.5)
+		r = scene().room
+		check((r._table != null) == (pair[1].council != null) and (r._book != null) == (pair[1].chapter != null), "%s after %s looks like itself" % [pair[1].id, pair[0].id])
+		# The same meeting goes on in the same room.
+		var x: Dictionary = w.duplicate(true)
+		x.room.text = "More steam."
+		Game.inject([], x)
+		await wait(0.3)
+		check(scene().room == r, "a page does not change the room")
+		floor_ += 4
+	_done = true
+
+## What a council brings is asked once everybody has seen who chose what.
+func test_climb_reveal_first() -> void:
+	var v := room(["Me", "Other"], {"id": "council_supper", "name": "One Pot", "text": "Pot.", "options": [{"label": "A", "hint": "", "enabled": true}, {"label": "B", "hint": "", "enabled": true}], "done": false, "chapter": null, "council": {"kind": "secret", "voted": [], "mine": null, "reveal": [], "winner": null}})
+	var r := await show(v)
+	var x: Dictionary = v.duplicate(true)
+	var ids := [int(v.me.id), int(v.me.id) + 1]
+	x.room.merge({"options": [], "done": true, "text": "Done."}, true)
+	x.room.council.merge({"voted": ids, "reveal": [[ids[0], 0], [ids[1], 1]]}, true)
+	x.me.choice = Shot.fixture("pick").view.me.choice
+	Game.inject([{"e": "council_decided", "winner": null}], x)
+	await wait(0.5)
+	check(not Ui.has_popup() and r.hold() > 0.0, "first the reveal")
+	await until(func() -> bool: return Ui.has_popup(), "the question")
+	check(r.hold() <= 0.0, "then the question")
+	_done = true
+
+## A press during the picture shows the first page and no more; the music under it comes back, however it is closed.
+func test_climb_ending_hurry() -> void:
+	await title()
+	var under := Audio.current
+	var ending := {"id": "dino", "name": "Door", "title": "The First Rex", "pages": [LONG, "Noon.", "The end."]}
+	var d: EndingScreen = Ui.open(EndingScreen.new().with(ending, true))
+	await wait(0.3)
+	await key(KEY_RIGHT)
+	await key(KEY_ENTER)
+	check(d._at == 0 and d._band.modulate.a == 1.0, "the first page, to be seen: %d" % d._at)
+	await wait(4.0)
+	check(d._at == 0, "and nothing turns it")
+	check(Audio.current == "ending", "with its music")
+	await key(KEY_ESCAPE)
+	await wait(0.3)
+	check(not Ui.has_popup() and Audio.current == under, "Esc brings %s back: %s" % [under, Audio.current])
+	d = Ui.open(EndingScreen.new().with(ending))
+	await wait(0.3)
+	d._finish()
+	await wait(0.2)
+	Ui.close_all()
+	await wait(0.2)
+	check(not is_instance_valid(d) and Audio.current == under, "a lost connection closes it, too")
+	await wait(3.6)
+	check(Audio.current == under, "and nothing comes after")
+	_done = true
+
+## The bag shown is the bag carried; a climb cannot change while a room is on its way; an open list of rules follows the host.
+func test_climb_shared_bag() -> void:
+	TtProfile.set_setting("server", "")
+	await title()
+	var s := await to("lobby", {"mode": "solo", "climb": "Standard"})
+	var filled := func() -> Node: return scene()._info.get_child(-1)
+	var was: Node = filled.call()
+	s._choose_climb()
+	await wait(0.3)
+	Ui.modals[-1].close("Weekly")
+	await wait(0.3)
+	check(s._climb == "Weekly" and filled.call() != was, "the bag is packed again for the weekly")
+	s._busy = true
+	s._refresh()
+	check(s.find_child("Climb", true, false).disabled, "no other climb while one is on its way")
+	s._choose_climb()
+	await wait(0.2)
+	check(not Ui.has_popup() and s._climb == "Weekly", "not by any way")
+	s._busy = false
+	var l: Dictionary = Shot.fixture("r_lobby").view.duplicate(true)
+	l.merge({"mode": "Weekly", "modifiers": [TWISTS[0]], "endless": false, "score_pct": 110, "extinction": 0, "host": 999}, true)
+	Router.current = ""
+	Game.lobby = {}
+	s = await to("lobby", {"mode": "join", "code": "KELP7"})
+	was = filled.call()
+	s._climb = "Standard"
+	s._on_lobby(l)
+	await wait(0.2)
+	check(filled.call() != was and s._shared(), "a guest's bag, too")
+	l = l.duplicate(true)
+	l.mode = "Custom"
+	s._on_lobby(l)
+	s._read_rules()
+	await wait(0.2)
+	check("Big Game" in labels(Ui.modals[-1]), "the rules are read")
+	l = l.duplicate(true)
+	l.modifiers = [TWISTS[1]]
+	s._on_lobby(l)
+	await wait(0.3)
+	check(Ui.modals.size() == 1 and "Haunted" in labels(Ui.modals[-1]) and not "Big Game" in labels(Ui.modals[-1]), "and follow the host")
+	Ui.close_all()
+	_done = true
+
+## A room handed on keeps its Endless, though the new host has not opened it.
+func test_climb_kept_endless() -> void:
+	TtProfile.reset_progress()
+	await title()
+	var d := RulePicker.new().with({"modifiers": [], "extinction": 0, "endless": true}, 15, "", 2)
+	Ui.open(d)
+	await wait(0.2)
+	check(d.rules().endless, "looking changes nothing")
+	d.cancel()
+	await wait(0.2)
+	_done = true
+
+## The Journal is read to the end without a mouse, and the arrows can leave it again.
+func test_climb_journal_keys() -> void:
+	await title()
+	var j := Journal.new().with("Dino")
+	Ui.open(j)
+	await wait(0.3)
+	j._say((LONG + "\n\n").repeat(12), "Long")
+	await wait(0.2)
+	j._scroll.grab_focus()
+	for i in 60:
+		await Shot.key(self, KEY_DOWN)
+		if not j._scroll.has_focus():
+			break
+	var bar := j._scroll.get_v_scroll_bar()
+	check(j._scroll.scroll_vertical >= bar.max_value - bar.page - 1 and bar.max_value > bar.page + 200, "to the last line: %d of %d" % [j._scroll.scroll_vertical, bar.max_value - bar.page])
+	j._scroll.grab_focus()
+	await Shot.key(self, KEY_UP)
+	check(j._scroll.scroll_vertical < bar.max_value - bar.page - 1, "and back up")
+	j.cancel()
+	await wait(0.2)
+	_done = true
+
+## My own best is shown on either side of the weekly, and a server that knows only the better one still works.
+func test_climb_weekly_mine() -> void:
+	TtProfile.set_setting("server", "")
+	await title()
+	var s := await to("leaderboard", {"back": "weekly", "board": "Weekly"})
+	var one := {"rank": 40, "score": 777, "victory": false, "floors": 20, "players": [{"name": "Me", "class": "Dino"}]}
+	var two := {"rank": 50, "score": 888, "victory": false, "floors": 20, "players": [{"name": "Me", "class": "Dino"}, {"name": "Bo", "class": "Seal"}]}
+	var board := {"week": s._board.get("week", ""), "date": "", "solo": [], "party": [], "mine": two, "mine_solo": one, "mine_party": two}
+	for old in [false, true]:
+		var b: Dictionary = board.duplicate(true)
+		if old:
+			b.erase("mine_solo")
+			b.erase("mine_party")
+		s._board = b
+		s._show_side(false)
+		await wait(0.2)
+		check(("777" in labels(s._mine)) == not old, "alone")
+		s._show_side(true)
+		await wait(0.2)
+		check("888" in labels(s._mine), "together")
+	_done = true
+
+## A wide name and a hero with every honour fit the profile.
+func test_climb_profile() -> void:
+	TtProfile.set_player_name("WWWWWWWWWWWWWWWWWWWW")
+	var s := await to("profile")
+	inside(s, "the profile of a wide name")
+	for p: Control in s._page.get_children():
+		if p is PanelContainer and p.position.y < 100:
+			var v: VBoxContainer = p.get_child(0)
+			var sub := Ui.label("Somebody Trying the Door", "text")
+			sub.clip_text = true
+			if v.get_child(2) is Label:
+				sub.free()
+			else:
+				v.add_child(sub)
+			await wait(0.05)
+			check(p.get_global_rect().end.y <= 280, "a card with a title ends at %d" % p.get_global_rect().end.y)
+	TtProfile.set_player_name("Regress")
+	_done = true
+
 ## Pages turn one press at a time, the title is said once, and the results follow.
 func test_climb_ending() -> void:
 	var f := Shot.fixture("r_over_win")
@@ -321,18 +552,27 @@ func test_climb_long_over() -> void:
 		sum.loop = 2
 		v.merge({"mode": "Endless", "loop": 2}, true)
 		v.room.victory = true
-		Net.records.assign([{"kind": "loop", "class": "Dino", "value": 2, "before": 1}])
+		Net.records.assign([{"kind": "loop", "class": "Dino", "value": 2, "before": 1}, {"kind": "extinction", "class": "Dino", "value": 1, "before": 0}, {"kind": "extinction", "class": "Dino", "value": 2, "before": 1}])
 		Net.earned.assign(cards.slice(0, 9))
 		Router.current = ""
 		Game.view = v
 		await to("run")
-		await until(func() -> bool: return "and 8 more" in labels(scene()), "the notes")
+		await until(func() -> bool: return "and 9 more" in labels(scene()), "the notes")
 		await wait(0.6)
 		inside(scene(), "long results")
 		var panels := scene().find_children("*", "PanelContainer", true, false).filter(func(p: Control) -> bool: return p.is_visible_in_tree() and p.size.y > 200)
 		check(panels.size() >= 2, "both tables are there")
 		for p: Control in panels:
 			check(p.get_global_rect().end.y <= 326, "a table reaches down to %d" % p.get_global_rect().end.y)
+		var more: Button = scene().find_child("MoreRelics", true, false)
+		check(more != null and more.text == ("+4" if n == 1 else "+25"), "the rest of the relics is counted")
+		await walk(more, "the rest of the relics")
+		await pad(JOY_BUTTON_A)
+		await wait(0.3)
+		check(Ui.has_popup() and Ui.modals[-1] is RelicList, "and listed by gamepad")
+		inside(Ui.modals[-1], "all relics")
+		Ui.close_all()
+		await wait(0.2)
 		check("3 mountains climbed. The next one will still be there tomorrow." in labels(scene()), "three mountains count as three")
 	Net.records.clear()
 	Net.earned.clear()
@@ -399,6 +639,14 @@ func test_climb_rumble() -> void:
 	_done = true
 
 ## Every new card can be drawn, small and big, and duo cards carry their mark.
+func _all_said(views: Array) -> void:
+	for i in 3:
+		await get_tree().process_frame
+	for v: CardView in views:
+		check(not v.overflow, "%s says more than fits: %s" % [v.card.name, v.card.text])
+		v.queue_free()
+	views.clear()
+
 func test_climb_cards() -> void:
 	await title()
 	var n := 0
@@ -414,6 +662,16 @@ func test_climb_cards() -> void:
 		if n % 10 == 0:
 			await get_tree().process_frame
 	check(n >= 60, "%d cards" % n)
+	# Every card of every pool has room for all it says, upgraded too.
+	var views := []
+	for e: Dictionary in TtContent.all("cards"):
+		for c: Variant in [e.base, e.get("upgraded")]:
+			if c != null:
+				views.append(CardView.make(c))
+				scene().add_child(views[-1])
+		if views.size() >= 80:
+			await _all_said(views)
+	await _all_said(views)
 	_done = true
 
 # ------------------------------------------------------------------ without a mouse

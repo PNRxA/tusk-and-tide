@@ -128,6 +128,7 @@ func _say(text: String, title := "", pic: Texture2D = null) -> void:
 	_scroll = MenuKit.scroll(_book.right.size - Vector2(6, 4))
 	_scroll.position = Vector2(5, 2)
 	_scroll.focus_mode = FOCUS_ALL
+	_scroll.gui_input.connect(_read_on)
 	_book.right.add_child(_scroll)
 	var v := MenuKit.vbox(6)
 	_scroll.add_child(v)
@@ -149,6 +150,17 @@ func _say(text: String, title := "", pic: Texture2D = null) -> void:
 	var t := Teller.make(w)
 	t.text = t.dress(text)
 	v.add_child(t)
+
+## Arrows and Page keys read on; at either end they go on to whatever is next to the page.
+func _read_on(e: InputEvent) -> void:
+	var step := 0
+	for a: Array in [["ui_down", 30], ["ui_up", -30], ["ui_page_down", 200], ["ui_page_up", -200]]:
+		if e.is_action_pressed(a[0], true):
+			step = a[1]
+	var was := _scroll.scroll_vertical
+	_scroll.scroll_vertical += step
+	if _scroll.scroll_vertical != was:
+		_scroll.accept_event()
 
 ## The last chapter is a picture; here is a small one, and the way back into it.
 func _ending(c: Dictionary) -> void:

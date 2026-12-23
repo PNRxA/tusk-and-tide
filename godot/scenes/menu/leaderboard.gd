@@ -179,7 +179,8 @@ func _show_side(party: bool) -> void:
 		return
 	_say("")
 	var all: Array = _board.party if party else _board.solo
-	var mine: Variant = _board.mine
+	# The weekly has a best climb of each kind; an older server only tells the better one.
+	var mine: Variant = _board.get("mine_party" if party else "mine_solo", _board.get("mine"))
 	if mine != null and (mine.players.size() > 1) != party:
 		mine = null
 	var listed := false

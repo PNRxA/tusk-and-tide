@@ -6,6 +6,8 @@ const MUSIC := {"map": "map", "shop": "shop_rest", "rest": "shop_rest", "event":
 
 var room: Control
 var room_type := ""
+## Where the room is: after a lost connection the next view may be of another room of the same kind.
+var _room_at := []
 var _room_layer: Control
 var _bar: TopBar
 var _party: PartyPanel
@@ -74,7 +76,7 @@ func _pump() -> void:
 			room.backlog = _queue.size() - 1
 		var kind: String = view.room.t
 		# Two fights in a row are still two rooms.
-		var changed := kind != room_type or events.any(func(e: Dictionary) -> bool: return e.e == "combat_started")
+		var changed := kind != room_type or events.any(func(e: Dictionary) -> bool: return e.e == "combat_started") or _where(view) != _room_at
 		var leaving := changed and room is CombatScreen
 		if leaving:
 			await room.play(events, view)
@@ -101,9 +103,17 @@ func _pump() -> void:
 		_bar.update_view(view)
 		_party.update_view(view)
 		_queue.pop_front()
+		if _queue.is_empty() and view.me.get("choice") != null and room.has_method("hold") and room.hold() > 0.0:
+			await get_tree().create_timer(room.hold()).timeout
+			if not is_inside_tree():
+				return
 		if _queue.is_empty():
 			_show_choice(view.me.get("choice"))
 	_pumping = false
+
+func _where(view: Dictionary) -> Array:
+	var kind: String = view.room.t
+	return [] if kind in ["combat", "map", "over"] else [kind, int(view.floor), str(view.room.get("id", ""))]
 
 ## A new fight has seen nothing of what came on the way into it. In order and once each: a peek must never go back in time.
 func _catch_up() -> void:
@@ -133,6 +143,7 @@ func _swap(view: Dictionary, new_act := false) -> void:
 				return
 	Ui.close_all()
 	room_type = kind
+	_room_at = _where(view)
 	# The last screen shows everything itself.
 	_bar.visible = kind != "over"
 	_party.visible = kind != "over"

@@ -31,7 +31,8 @@ var _done_b: Button
 func with(rules: Dictionary, cap := 15, seed_ := "", party := 1) -> RulePicker:
 	_cap = cap
 	_extinction = clampi(int(rules.get("extinction", 0)), 0, cap)
-	_endless = bool(rules.get("endless", false)) and ModePicker.open("Endless")
+	# A room handed on may be endless though its new host has not opened that yet: it stays as it is.
+	_endless = bool(rules.get("endless", false))
 	var order := ["Harder", "Easier", "Strange"]
 	_all = TtContent.all("modifiers").filter(func(m: Dictionary) -> bool: return not m.toll)
 	_all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:

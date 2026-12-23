@@ -19,7 +19,7 @@ func _run() -> void:
 	TtProfile.set_setting("seen_howto", true)
 	TtProfile.set_player_name("Looker")
 	for m in ["lobby", "profile", "compendium", "join", "board", "bond", "acts", "map", "party", "tips", "hints", "dive", "names",
-			"modes", "rules", "story", "council", "heroes", "toll", "ending", "journal", "acts2", "hilda", "duo", "morning", "rooms", "weekly", "strip", "pages", "readme", "long"]:
+			"modes", "rules", "story", "council", "heroes", "toll", "ending", "journal", "acts2", "hilda", "duo", "morning", "rooms", "weekly", "strip", "pages", "readme", "long", "wordy"]:
 		if only.is_empty() or m in only:
 			await call("_" + m)
 	Audio.quit_game()
@@ -386,6 +386,34 @@ func _long() -> void:
 		Game.view = v
 		await open("run")
 		await snap("long_%d" % n, 7.0)
+
+## The cards with the most to say, base and upgraded, in the hand's size and the large one.
+func _wordy() -> void:
+	var v := Control.new()
+	Router.go("title", {}, true)
+	await Router.changed
+	add_child(v)
+	v.z_index = 50
+	var dark := ColorRect.new()
+	dark.color = Pal.NIGHT
+	dark.size = Vector2(640, 360)
+	v.add_child(dark)
+	var names := ["The Whole Mountain", "Room for a Thousand", "Fish Supper", "Well-Worn Path", "Air Cousins"]
+	var all: Array = TtContent.all("cards").filter(func(e: Dictionary) -> bool: return e.base.name in names)
+	for i in all.size():
+		for u in 2:
+			var c := CardView.make(all[i].base if u == 0 else all[i].upgraded)
+			c.position = Vector2(8 + i * 126, 20 + u * 130)
+			v.add_child(c)
+	await snap("wordy_hand", 0.5)
+	for i in all.size():
+		for u in 2:
+			var c := CardView.make(all[i].base if u == 0 else all[i].upgraded, 2)
+			c.position = Vector2(8 + (i * 2 + u) % 4 * 158, 130 if false else 70)
+			v.add_child(c)
+			if (i * 2 + u) % 4 == 3 or i * 2 + u == all.size() * 2 - 1:
+				await snap("wordy_big_%d" % ((i * 2 + u) / 4), 0.5)
+	v.queue_free()
 
 func _journal() -> void:
 	await open("profile")

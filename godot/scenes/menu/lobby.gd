@@ -23,6 +23,7 @@ var _tabs := {}
 var _stage: Control
 var _hero: UnitSprite
 var _shadow: Control
+var _reading: Modal
 ## The panel about the climber ends above the bar at the bottom.
 const INFO_HIGH := 226.0
 var _info: PanelContainer
@@ -133,18 +134,25 @@ func _on_lobby(l: Dictionary) -> void:
 	var had := in_room()
 	_lobby = l
 	_busy = false
+	var climb := str(l.get("mode", "Standard"))
+	var redraw := climb != _climb
+	_climb = climb
 	for p in l.players:
 		if int(p.id) == Client.player_id():
 			if str(p["class"]) != _class:
 				_class = str(p["class"])
-				_show_class()
+				redraw = true
+	if redraw:
+		_show_class()
 	if not had:
 		Audio.sfx("player_join")
-	_climb = str(l.get("mode", "Standard"))
 	_extinction = int(l.extinction)
 	var now := JSON.stringify([l.get("modifiers", []).map(func(t: Dictionary) -> String: return t.id), l.get("endless", false), l.extinction])
 	if had and now != _known_rules and not is_host():
 		Ui.toast("%s changed the rules." % _name_of(int(l.host)))
+		if is_instance_valid(_reading):
+			_reading.close(null)
+			_read_rules()
 	_known_rules = now
 	_refresh()
 
@@ -236,13 +244,16 @@ func _set_extinction(to: int) -> void:
 # ------------------------------------------------------------------ the way to climb and its rules
 
 func _choose_climb() -> void:
+	if _busy:
+		return
 	var d := ModePicker.new().with(false)
 	Ui.open(d)
 	var id: Variant = await d.closed
-	if id == null or not is_inside_tree() or in_room():
+	if id == null or not is_inside_tree() or in_room() or _busy:
 		return
 	_climb = id
 	_extinction = mini(int(_rules.get("extinction", 0)), _cap()) if _climb == "Custom" else 0
+	_show_class()
 	_refresh()
 
 func _pick_rules() -> void:
@@ -278,7 +289,7 @@ func _send_rules() -> void:
 
 func _read_rules() -> void:
 	var name_: String = {"Daily": "Rules of the day", "Weekly": "Rules of the week"}.get(_climb, "Rules of this climb")
-	Ui.open(RulesDialog.new().with(name_, _twists(), _score_pct()))
+	_reading = Ui.open(RulesDialog.new().with(name_, _twists(), _score_pct()))
 
 ## The rules as they stand: from the room, the week, or our own picks.
 func _twists() -> Array:
@@ -379,9 +390,13 @@ func _honours(story: Dictionary) -> void:
 	var keep := str(story.get("keepsake", ""))
 	if keep != "":
 		var k: Dictionary = Game.thing("relics", keep)
-		v.add_child(_token(Assets.relic(keep), story.keepsake_on, func() -> void:
+		var home := _shared()
+		v.add_child(_token(Assets.relic(keep), story.keepsake_on and not home, func() -> void:
+			if home:
+				_show_class()
+				return
 			TtProfile.set_keepsake(_class, not story.keepsake_on)
-			_show_class(), k.get("name", "Keepsake"), "%s\n[color=#a894b0]%s[/color]" % [k.get("text", ""), "Carried along. Press to leave it at home." if story.keepsake_on else "At home. Press to carry it."]))
+			_show_class(), k.get("name", "Keepsake"), "%s\n[color=#a894b0]%s[/color]" % [k.get("text", ""), "Stays at home this time: everybody climbs this one alike." if home else "Carried along. Press to leave it at home." if story.keepsake_on else "At home. Press to carry it."]))
 	if story.get("alt_open", false):
 		v.add_child(_token(Assets.tex("ui/head_%s.png" % MenuKit.hero(_class).id), story.alt, func() -> void:
 			TtProfile.set_alt(_class, not story.alt)
@@ -558,6 +573,7 @@ func _climb_button() -> Button:
 	var b := Ui.button(m.name, _choose_climb, 116)
 	b.icon = Assets.tex("ui/%s.png" % m.icon)
 	b.name = "Climb"
+	b.disabled = _busy
 	Ui.tip(b, func() -> Array: return [{"title": m.name, "text": m.line + "\nPress to climb another way."}])
 	return b
 
@@ -599,6 +615,7 @@ func _online_daily() -> bool:
 
 ## The daily or weekly on the server, where the leaderboard is. Without an answer it is climbed here.
 func _board_room() -> void:
+	var climb := _climb
 	if not await Net.settle_seat():
 		_busy = false
 		if is_inside_tree():
@@ -615,10 +632,10 @@ func _board_room() -> void:
 	if not is_inside_tree() or Router.current != "lobby":
 		return
 	if ok == null:
-		_busy = Client.play_solo_with(_class, {"mode": _climb})
+		_busy = Client.play_solo_with(_class, {"mode": climb})
 		Ui.toast("The leaderboard does not answer. Climbing without it.")
 	else:
-		Client.create_room_with(_class, {"mode": _climb})
+		Client.create_room_with(_class, {"mode": climb})
 
 func _go_box() -> Control:
 	var v := MenuKit.vbox(5)

@@ -191,8 +191,13 @@ func _count_up(s: Dictionary) -> void:
 	var notes := []
 	if mode != "Custom" and int(stats.get("best_score", 0)) <= int(s.score) and int(s.score) > 0:
 		notes.append(["New best for %s" % MenuKit.hero(mine).name, Pal.GOLD])
-	if room.victory and mode in ["Standard", "Endless"] and int(TtProfile.max_extinction(mine)) == int(s.extinction) + 1:
-		notes.append(["Extinction %d unlocked" % (int(s.extinction) + 1), Pal.RED_LIGHT])
+	# An endless climb can open several, one after the other: the last says it all.
+	var opened := 0
+	for r: Dictionary in Net.records:
+		if r.kind == "extinction":
+			opened = maxi(opened, int(r.value))
+	if opened > 0:
+		notes.append(["Extinction %d unlocked" % opened, Pal.RED_LIGHT])
 	for r: Dictionary in Net.records:
 		var said := ""
 		match str(r.kind):
@@ -248,6 +253,20 @@ func _roll_to(l: Label, to: int, time: float) -> void:
 
 # ------------------------------------------------------------------ the party
 
+func _more_relics(q: Dictionary, shown: int) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = "Flat"
+	b.text = "+%d" % (q.relics.size() - shown)
+	b.name = "MoreRelics"
+	for st in ["normal", "hover", "pressed", "focus", "hover_pressed", "disabled"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color("544857") if st in ["hover", "focus", "pressed"] else Color("382f41")
+		b.add_theme_stylebox_override(st, box)
+	b.custom_minimum_size = Vector2(34, 16)
+	b.pressed.connect(func() -> void: Ui.open(RelicList.new().with("%s's Relics" % q.name, q.relics)))
+	Ui.tip(b, func() -> Array: return [{"title": "%d more" % (q.relics.size() - shown), "text": ", ".join(q.relics.slice(shown).map(func(r: Dictionary) -> String: return r.name))}])
+	return b
+
 func _table(p: Control, s: Dictionary) -> void:
 	var v := MenuKit.vbox(5)
 	p.add_child(v)
@@ -285,12 +304,15 @@ func _table(p: Control, s: Dictionary) -> void:
 		v.add_child(row)
 		if s.players.size() <= 3:
 			var flow := HFlowContainer.new()
-			# An endless climb collects a lot: at most two rows alone and one in a party, closer together if need be.
-			var each := ceili(q.relics.size() / (2.0 if solo else 1.0))
-			flow.add_theme_constant_override("h_separation", 3 if each <= 21 else maxi(-12, floori((400.0 - 16 * each) / (each - 1))))
+			# An endless climb collects a lot: two rows alone, one in a party, and the rest behind a "+12".
+			var fit := 42 if solo else 21
 			many = q.relics.size() > 21
-			for r: Dictionary in q.relics:
+			flow.add_theme_constant_override("h_separation", 3)
+			var room_for: int = fit - 2 if q.relics.size() > fit else q.relics.size()
+			for r: Dictionary in q.relics.slice(0, room_for):
 				flow.add_child(RelicIcon.make(r))
+			if q.relics.size() > room_for:
+				flow.add_child(_more_relics(q, room_for))
 			v.add_child(flow)
 		if i < s.players.size() - 1:
 			var line := ColorRect.new()

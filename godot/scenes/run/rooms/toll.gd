@@ -6,7 +6,12 @@ const CARD := Vector2(158, 128)
 var _row: HBoxContainer
 var _rest: Button
 var _hint: PanelContainer
+## A lone vote settles it, so it is sent once, until the server says no or the line was cut.
 var _picked := false
+
+func _ready() -> void:
+	Client.error.connect(func(_c: String, _m: String) -> void: _picked = false)
+	Client.connected.connect(func(_id: int, _resumed: bool) -> void: _picked = false)
 
 func _build() -> void:
 	var bg := MenuKit.bg("loop" if Assets.has("bg/loop.png") else "title", 0.45)
@@ -68,6 +73,9 @@ func _refresh() -> void:
 
 func _toll(i: int, t: Dictionary) -> Button:
 	var b := MenuKit.plaque(CARD, func() -> void:
+		# What is lit is what the server knows.
+		for k in _row.get_child_count():
+			(_row.get_child(k) as Button).set_pressed_no_signal(_mine() == k)
 		if _picked:
 			return
 		Audio.sfx("vote")

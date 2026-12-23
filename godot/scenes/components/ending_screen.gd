@@ -13,6 +13,8 @@ var _skip: Button
 var _after := {}
 var _before := ""
 var _pic: Control
+var _intro: Tween
+var _naming := false
 
 func with(ending: Dictionary, again := false) -> EndingScreen:
 	_after = ending
@@ -43,6 +45,7 @@ func with(ending: Dictionary, again := false) -> EndingScreen:
 	_band.add_child(_text)
 	_next = Ui.button("", _forward, 78)
 	_next.theme_type_variation = "Primary"
+	_next.position = Vector2(554, 334)
 	add_child(_next)
 	_skip = Ui.button("Skip", _finish, 50)
 	_skip.position = Vector2(582, 6)
@@ -65,15 +68,28 @@ func _ready() -> void:
 	for c: Control in [_next, _dots]:
 		c.modulate.a = 0.0
 	var late := 0.2 if Fx.reduced else 1.6
-	var t := create_tween()
+	_intro = create_tween()
+	var t := _intro
 	t.tween_property(_pic, "modulate", Color.WHITE, late)
 	# A moment for the picture alone; a press ends it.
 	if not Fx.reduced:
 		t.tween_interval(1.4)
 	t.tween_property(_band, "modulate:a", 1.0, 0.4)
-	t.tween_callback(_forward)
+	t.tween_callback(_begin)
 	t.parallel().tween_property(_next, "modulate:a", 1.0, 0.2)
 	t.parallel().tween_property(_dots, "modulate:a", 1.0, 0.2)
+
+func _begin() -> void:
+	if _at < 0 and not _naming:
+		_forward()
+
+## Enough of the picture: the first page, at once.
+func _hurry() -> void:
+	_intro.kill()
+	_pic.modulate = Color.WHITE
+	for c: Control in [_band, _next, _dots]:
+		c.modulate.a = 1.0
+	_begin()
 
 func _forward() -> void:
 	if _text.writing:
@@ -98,31 +114,38 @@ func _refresh() -> void:
 	_dots.queue_redraw()
 
 func _input(e: InputEvent) -> void:
-	if _done or Ui.modals.is_empty() or Ui.modals[-1] != self or _at < 0:
+	if _done or Ui.modals.is_empty() or Ui.modals[-1] != self or _naming:
 		return
 	var press: bool = e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT
 	if press and _skip.get_global_rect().has_point(e.position):
 		return
 	if press or e.is_action_pressed("ui_accept") and not _skip.has_focus():
 		get_viewport().set_input_as_handled()
-		_forward()
+		if _at < 0:
+			_hurry()
+		else:
+			_forward()
 
 func _finish() -> void:
-	if _done:
+	if _done or _naming:
 		return
+	_intro.kill()
 	var title := str(_after.get("title", ""))
 	if title != "" and not cancellable:
 		await _name_it(title)
-	if _before != "":
-		Audio.music(_before, 0.8)
 	close(true)
+
+## However it ends, the music of the place under it comes back.
+func close(result: Variant) -> void:
+	if not _done and _before != "" and Audio.current == "ending":
+		Audio.music(_before, 0.8)
+	super(result)
 
 ## The hero is called something else from now on.
 func _name_it(title: String) -> void:
 	for c: Control in [_band, _next, _skip, _dots]:
 		c.hide()
-	_at = -1
-	_done = true
+	_naming = true
 	var shade := ColorRect.new()
 	shade.color = Color(Pal.NIGHT, 0.6)
 	shade.position = Vector2(0, 244)
@@ -135,4 +158,3 @@ func _name_it(title: String) -> void:
 	MenuKit.centered(self, "A new look is waiting where you choose your climber.", Vector2(320, 318), "text", MenuKit.SOFT, 2, 600)
 	Fx.burst(self, Vector2(320, 286), [Pal.GOLD, Pal.WHITE, Pal.TEAL], {"count": 40, "speed": 120.0})
 	await get_tree().create_timer(1.0 if Fx.reduced else 3.4).timeout
-	_done = false

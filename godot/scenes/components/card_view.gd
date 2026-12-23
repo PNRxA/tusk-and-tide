@@ -16,6 +16,8 @@ var hovered := false
 ## Halo colour; transparent for none.
 var glow := Color.TRANSPARENT: set = set_glow
 
+## The text does not fit, however tight; the large card has all of it.
+var overflow := false
 var _glow: NinePatchRect
 var _root: Control
 
@@ -143,7 +145,8 @@ func _build() -> void:
 	var left := 20 if cost != -2 else 10
 	# Kite's frame has a goggle lens in the corner: small names pass under it, big ones end before it.
 	var lens := pool == "ptero"
-	var right := 70 if lens and k > 1 else 76
+	# Hilda's has the end of a scarf there.
+	var right := 70 if (lens or pool == "mammoth") and k > 1 else 76
 	# Long names get tighter spaces or a smaller font first, then a second line.
 	var title: String = card.get("name", "?")
 	var style := "small"
@@ -247,4 +250,18 @@ func _fit(r: RichTextLabel, st: String) -> void:
 			r.add_theme_font_size_override(f + "_size", 8)
 		r.add_theme_constant_override("line_separation", 1)
 		return
+	# The wordiest: narrower spaces, and right up to the frame.
+	for f in ["normal_font", "bold_font", "italics_font"]:
+		r.add_theme_font_override(f, Ui.tight_font())
+	r.position = Vector2(3, 63)
+	# It may touch the ornaments in the corners there.
+	r.add_theme_color_override("font_outline_color", Color(Pal.NIGHT, 0.9))
+	r.add_theme_constant_override("outline_size", 2)
+	r.size = Vector2(72, 41)
+	r.custom_minimum_size = r.size
+	for s in [-2, -3]:
+		r.add_theme_constant_override("line_separation", s)
+		if r.get_content_height() <= r.size.y - (6 if s == -2 else 0):
+			return
+	overflow = true
 	r.vertical_alignment = VERTICAL_ALIGNMENT_TOP
