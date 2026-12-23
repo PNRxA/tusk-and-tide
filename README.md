@@ -100,8 +100,8 @@ make tour       # a robot plays the real interface and takes pictures
 make export     # a Linux build in dist/ (needs Godot's export templates)
 ```
 
-CI builds the server and the game for Linux, Windows and macOS on every push to `main`; the builds are attached to the run. They are not signed,
-so Windows and macOS will ask before opening them.
+CI builds the server and the game for Linux and Windows on every push to `main`; the builds are attached to the run. macOS is only built for
+releases and by a trial run of the Release workflow. The builds are not signed, so Windows and macOS will ask before opening them.
 
 **Releasing:** set the version in `Cargo.toml` and `godot/project.godot` (`scripts/version.sh` checks that they agree), then either
 run the workflow "Release" on `main` with `publish` ticked, which makes the tag and the release once everything has been built and tested, or publish a
