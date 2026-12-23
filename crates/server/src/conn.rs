@@ -2,7 +2,7 @@
 use crate::{
     config::TrustProxy,
     hub::{Hub, RoomHandle, Slot},
-    room::{Out, RoomMsg, Seat},
+    room::{Out, RoomMsg, Seat, encode},
     rules::RoomOptions,
     util::{self, Bucket},
 };
@@ -377,7 +377,7 @@ impl Session {
     fn board(&self, mode: Mode, period: &str, unknown: (&str, &str)) {
         match self.hub.boards(mode).map(|b| b.show(period, &self.token_hash, util::unix_now())) {
             None => self.out.error("not_offered", "Only online servers keep a leaderboard."),
-            Some(Some(m)) => self.out.send_msg(&m),
+            Some(Some(m)) => self.out.send(encode(&m)),
             Some(None) => self.out.error(unknown.0, unknown.1),
         }
     }

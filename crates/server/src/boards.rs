@@ -64,6 +64,16 @@ impl Kind {
     }
 }
 
+/// What goes over the wire: the message of the protocol, and the player's own entry on each of the two boards.
+/// `mine` in the message can only be one of them, but a week ranks the same player alone and in a party.
+#[derive(Serialize)]
+pub struct Answer {
+    #[serde(flatten)]
+    pub board: ServerMsg,
+    pub mine_solo: Option<DailyEntry>,
+    pub mine_party: Option<DailyEntry>,
+}
+
 /// Entries sent per board.
 const SHOWN: usize = 100;
 /// Entries remembered per board, for "you are number 734" and to know who has played.
@@ -197,7 +207,7 @@ impl Boards {
     }
 
     /// The answer to `GetDaily` or `GetWeekly`. An empty id means today or this week. `None` = not on offer.
-    pub fn show(&self, id: &str, identity: &str, now: u64) -> Option<ServerMsg> {
+    pub fn show(&self, id: &str, identity: &str, now: u64) -> Option<Answer> {
         let id = if id.is_empty() { self.kind.at(now) } else { id.to_string() };
         if !self.kind.on_offer(&id, now) {
             return None;
@@ -208,17 +218,18 @@ impl Boards {
             DailyEntry { rank: i as u32 + 1, score: e.score, floors: e.floors, victory: e.victory, players: e.players.clone() }
         };
         let top = |board: &[Entry]| (0..board.len().min(SHOWN)).map(|i| ranked(board, i)).collect::<Vec<_>>();
-        let (mut solo, mut party, mut mine) = (vec![], vec![], None);
+        let (mut solo, mut party, mut mine_solo, mut mine_party) = (vec![], vec![], None, None);
         if let Some(p) = st.periods.get(&id) {
             (solo, party) = (top(&p.solo), top(&p.party));
             let own = |board: &[Entry]| board.iter().position(|e| e.is_of(identity)).map(|i| ranked(board, i));
-            mine = match (own(&p.solo), own(&p.party)) {
-                (Some(a), Some(b)) => Some(if b.score > a.score { b } else { a }),
-                (a, b) => a.or(b),
-            };
+            (mine_solo, mine_party) = (own(&p.solo), own(&p.party));
         }
         drop(st);
-        Some(self.kind.answer(id, solo, party, mine))
+        let mine = match (&mine_solo, &mine_party) {
+            (Some(a), Some(b)) => Some(if b.score > a.score { b } else { a }),
+            (a, b) => a.as_ref().or(b.as_ref()),
+        };
+        Some(Answer { board: self.kind.answer(id, solo, party, mine.cloned()), mine_solo, mine_party })
     }
 
     /// Write what has changed. Blocks on the disk. False if some of it could not be written: call again later.
@@ -261,7 +272,7 @@ mod tests {
     }
     type Shown = (Vec<(u32, i32)>, Vec<(u32, i32)>, Option<(u32, i32)>);
     fn shown(b: &Boards, date: &str, who: &str, now: u64) -> Option<Shown> {
-        let (ServerMsg::Daily { solo, party, mine, .. } | ServerMsg::Weekly { solo, party, mine, .. }) = b.show(date, who, now)? else { unreachable!() };
+        let (ServerMsg::Daily { solo, party, mine, .. } | ServerMsg::Weekly { solo, party, mine, .. }) = b.show(date, who, now)?.board else { unreachable!() };
         let short = |v: Vec<DailyEntry>| v.iter().map(|e| (e.rank, e.score)).collect();
         Some((short(solo), short(party), mine.map(|e| (e.rank, e.score))))
     }
@@ -281,7 +292,7 @@ mod tests {
         assert_eq!(shown(&b, today, "dan", NOW).unwrap().2, Some((1, 500)));
         assert_eq!(shown(&b, "", "ann", NOW).unwrap(), (vec![(1, 300), (2, 300), (3, 100)], vec![(1, 500)], Some((3, 100))));
         assert!(b.record("2026-12-30", result(1, &["ann"]), NOW), "another day");
-        let ServerMsg::Daily { solo, .. } = b.show(today, "", NOW).unwrap() else { unreachable!() };
+        let ServerMsg::Daily { solo, .. } = b.show(today, "", NOW).unwrap().board else { unreachable!() };
         assert_eq!(solo[0].players[0].name, "bob", "names are cleaned");
     }
 
@@ -325,6 +336,14 @@ mod tests {
         assert!(record(250, &["ann", "bob"]), "a party is another matter");
         assert_eq!(shown(&b, "", "ann", NOW).unwrap(), (vec![(1, 300), (2, 200)], vec![(1, 250)], Some((1, 300))));
         assert_eq!(shown(&b, "", "bob", NOW).unwrap().2, Some((1, 250)), "the better of the two");
+        // Each board can point out the player's own entry on it, however far down it is.
+        let own = |who| serde_json::to_value(b.show("", who, NOW).unwrap()).unwrap();
+        let ann = own("ann");
+        assert_eq!(
+            (&ann["t"], &ann["mine"]["score"], &ann["mine_solo"]["score"], &ann["mine_party"]["score"]),
+            (&"weekly".into(), &300.into(), &300.into(), &250.into())
+        );
+        assert!(own("eve")["mine_solo"].is_null() && own("eve")["mine_party"].is_null());
         // Ann climbs higher with Cat; the climb with Bob stays on the board for Bob.
         assert!(record(400, &["ann", "cat"]));
         assert_eq!(shown(&b, "", "bob", NOW).unwrap().1, vec![(1, 400), (2, 250)]);

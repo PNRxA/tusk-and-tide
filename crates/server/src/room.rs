@@ -8,6 +8,7 @@ use crate::{
     store::{Departed, RoomHeader, SAVE_FORMAT, SavedSeat},
     util,
 };
+use serde::Serialize;
 use std::{
     net::IpAddr,
     sync::{Arc, Mutex},
@@ -44,7 +45,7 @@ impl Out {
     }
 }
 
-pub fn encode(m: &ServerMsg) -> Utf8Bytes {
+pub fn encode(m: &impl Serialize) -> Utf8Bytes {
     serde_json::to_string(m).expect("protocol messages always serialise").into()
 }
 
@@ -192,6 +193,10 @@ pub fn restore(h: RoomHeader, run: Option<String>, cfg: &Config) -> Result<Room,
     let mut r = Room::with_seats(h.code, opts.cleaned(), h.host, seats);
     (r.act, r.floor, r.loop_) = (h.act, h.floor, h.loop_);
     r.over = game.as_ref().is_some_and(Game::is_over);
+    // The day or week that is being climbed may be over by now.
+    if let Some(g) = game.as_ref().filter(|_| r.opts.mode.shared()) {
+        r.period = Some(g.seed().into());
+    }
     r.game = game;
     r.boosted = h.boosted;
     r.departed = h.departed;
@@ -971,6 +976,30 @@ mod tests {
         r.over = true;
         r.client(1, ClientMsg::ReturnToLobby, &cfg);
         assert!(!r.lobby_view().daily);
+    }
+
+    /// The room list tells the Extinction of the climb under way, also once a restart found another week.
+    #[test]
+    fn a_restored_weekly_keeps_its_own_week() {
+        let header = |mode: Mode| -> RoomHeader {
+            let (first, _rx) = seat(1);
+            let r = Room::new("ABCDE".into(), RoomOptions { mode, ..RoomOptions::default() }, first);
+            r.header()
+        };
+        let extinctions: Vec<i32> = (1..=20)
+            .map(|week| {
+                let seed = format!("WEEKLY-2024-W{week:02}");
+                let cfg = tt_core::run::RunConfig::new("ABCDE", &seed, 0, Mode::Weekly).settle(tt_core::content::content());
+                let extinction = cfg.extinction;
+                let (game, _) = Game::start(cfg, &[(1, "P1".into(), Climber::new(Class::Dino))]).unwrap();
+                let r = restore(header(Mode::Weekly), Some(game.save().unwrap()), &Config::default()).unwrap();
+                assert_eq!((lock(&r.meta).info.extinction, r.period.as_deref()), (extinction, Some(seed.as_str())));
+                extinction
+            })
+            .collect();
+        assert!(extinctions.iter().any(|e| *e != extinctions[0]), "weeks differ, or this shows nothing");
+        // A lobby is about the week that has begun.
+        assert_eq!(restore(header(Mode::Weekly), None, &Config::default()).unwrap().period, Some(util::weekly_seed(util::unix_now())));
     }
 
     /// What a run unlocked is told in the lobby, and the next run in the same room goes by it.

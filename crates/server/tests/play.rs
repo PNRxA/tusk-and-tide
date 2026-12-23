@@ -1430,6 +1430,20 @@ async fn the_best_weekly_climb_counts() {
     b.lose().await;
     let (solo, party, mine) = b.week("").await;
     assert_eq!((solo.len(), party.len(), mine.unwrap().players.len()), (1, 1, 2));
+    // Who climbs both ways hears of both.
+    b.send(ClientMsg::LeaveRoom).await;
+    b.weekly(Class::Seal).await;
+    b.lose().await;
+    b.send(ClientMsg::GetWeekly { week: String::new() }).await;
+    let board = loop {
+        let Some(Ok(Message::Text(t))) = b.ws.next().await else { panic!("no board") };
+        let m: Value = serde_json::from_str(&t).unwrap();
+        if m["t"] == "weekly" {
+            break m;
+        }
+    };
+    let size = |k: &str| board[k]["players"].as_array().map(Vec::len);
+    assert_eq!((size("mine_solo"), size("mine_party")), (Some(1), Some(2)), "{board}");
     assert_eq!(b.board("").await, (vec![], vec![], None), "nothing to do with the day");
 
     for bad in ["../rooms/ABCDE", "2020-W01", "2026-12-31", "2999-W01"] {

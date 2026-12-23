@@ -72,6 +72,9 @@ impl Game {
     pub fn view(&self, id: PlayerId) -> Result<GameView, Fault> {
         fenced("view", || self.0.view(id))
     }
+    pub fn seed(&self) -> &str {
+        &self.0.config().seed
+    }
     pub fn is_over(&self) -> bool {
         fenced("is_over", || self.0.is_over()).unwrap_or(false)
     }
