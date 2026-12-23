@@ -23,17 +23,17 @@ def bayer(c):
 
 def figure(cid, *a, **k):
     from creatures import load
-    from creatures.base import big
+    from creatures.base import big, old
     load()
-    return big(cid, *a, **k)
+    return big(old(cid), *a, **k)
 
 
 def small(cid, anim="idle", i=0, right=None, scale=1.0, mood="", bare=False, extra=None):
     """A creature at its own size (or a little more), looking either way."""
     from creatures import load
-    from creatures.base import REG, Pose
+    from creatures.base import Pose, old, rec
     load()
-    r = REG[cid]
+    r = rec(old(cid))
     c = Canvas(int(r["w"] * scale), int(r["h"] * scale), flip=r["flip"] if right is None else right)
     p = Pose(anim, i)
     p.alt, p.mood, p.bare = r["alt"], mood, bare

@@ -5,11 +5,13 @@ ground at the bottom of the frame. Heroes register with flip=True, which mirrors
 but keeps the light top-left. p (Pose) drives animation parameters.
 """
 import math
+from functools import lru_cache
 
 from px import *  # noqa: F401,F403
 from px import KEYS, RID, Canvas, _hash, _sh
 
 REG = {}
+GROWN = {}           # the first, grown-up heroes, see grownups.py
 PAD, TOP = 58, 30    # generous working margins; frames() crops them away again
 
 
@@ -19,6 +21,7 @@ class Pose:
         self.alt = False                            # second outfit, for heroes
         self.mood = ""                              # pictures only: "soft" (tender eyes), "laugh"
         self.bare = False                           # pictures only: without hat, helm or armour
+        self.empty = False                          # pictures only: nothing in the hands (the gang)
         self.nod = 0.0                              # pictures only: degrees the head is bowed (Rexa)
         self.extra = None                           # pictures only: fn(canvas), drawn last in the figure's own coordinates
         k = i if anim == "idle" else 0
@@ -51,18 +54,27 @@ class Pose:
         return max(0.0, self.atk)
 
 
-def creature(cid, w, h, flip=False, cast=False, rim=None, lunge=6, lean=0.10, breathe=0.022, group="", fly=False, shade=5, alt=False):
+def creature(cid, w, h, flip=False, cast=False, rim=None, lunge=6, lean=0.10, breathe=0.022, group="", fly=False, shade=5, alt=False, reg=REG):
     def deco(fn):
-        REG[cid] = dict(fn=fn, w=w + PAD * 2, pad=PAD, h=h + TOP, top=TOP, flip=flip, cast=cast, rim=rim, lunge=lunge, lean=lean, breathe=breathe, group=group, fly=fly, shade=shade, alt=alt)
+        reg[cid] = dict(fn=fn, w=w + PAD * 2, pad=PAD, h=h + TOP, top=TOP, flip=flip, cast=cast, rim=rim, lunge=lunge, lean=lean, breathe=breathe, group=group, fly=fly, shade=shade, alt=alt)
         return fn
     return deco
+
+
+def old(cid):
+    """The id under which a picture finds the grown-up drawing of a hero; any other creature keeps its own."""
+    return "old:" + cid if cid in GROWN else cid
+
+
+def rec(cid):
+    return GROWN[cid[4:]] if cid.startswith("old:") else REG[cid]
 
 
 ANIMS = [("idle", 4, 6.25), ("attack", 3, 9), ("hurt", 1, 5), ("blink", 1, 8)]
 
 
 def render(cid, anim="idle", i=0):
-    r = REG[cid]
+    r = rec(cid)
     c = Canvas(r["w"], r["h"], flip=r["flip"])
     p = Pose(anim, i)
     p.alt = r["alt"]
@@ -125,7 +137,7 @@ class Big(Canvas):
 
 def big(cid, anim="idle", i=0, right=True, mood="", bare=False, alt=None, tweak=None):
     """A creature at twice its size for pictures. right: which way it looks. tweak(pose) may adjust the pose."""
-    r = REG[cid]
+    r = rec(cid)
     c = Big(r["w"] * 2, r["h"] * 2, flip=right)
     p = Pose(anim, i)
     p.alt, p.mood, p.bare = r["alt"], mood, bare
@@ -144,7 +156,7 @@ def big(cid, anim="idle", i=0, right=True, mood="", bare=False, alt=None, tweak=
 
 
 def anims_of(cid):
-    return ANIMS + ([("cast", 2, 6)] if REG[cid]["cast"] else [])
+    return ANIMS + ([("cast", 2, 6)] if rec(cid)["cast"] else [])
 
 
 def frames(cid):
@@ -163,6 +175,27 @@ def frames(cid):
     if clip:
         print("clipped:", cid)
     return x1 - x0, H - y0, box, {n: [c.image().crop((x0, y0, x1, H)) for c in v] for n, v in cs.items()}
+
+
+def strip(cid):
+    """The whole sheet, one animation per row, and what sprites.json says about it."""
+    w, h, box, fr = frames(cid)
+    fps = {n: f for n, _, f in anims_of(cid)}
+    im = Image.new("RGBA", (w * max(len(v) for v in fr.values()), h * len(fr)))
+    meta = {}
+    for r, (n, v) in enumerate(fr.items()):
+        meta[n] = {"row": r, "frames": len(v), "fps": fps[n]}
+        for k, f in enumerate(v):
+            im.paste(f, (k * w, r * h))
+    return im, {"w": w, "h": h, "box": box, "anims": meta}
+
+
+@lru_cache(None)
+def old_strip(cid):
+    """strip() of a grown-up hero for the pictures that paste sprites, or None for any other creature."""
+    from . import load
+    load()
+    return strip(old(cid)) if cid in GROWN else None
 
 
 # ---------------------------------------------------------------- anatomy helpers

@@ -440,10 +440,10 @@ def lantern(c, x, y, s=1, ramp="gold"):
 
 def heroes(c, places, y, d=0, ramp=None):
     from creatures import load
-    from creatures.base import REG, render
+    from creatures.base import old, render
     load()
     for cid, x, anim, i in places:
-        s = render(cid, anim, i)
+        s = render(old(cid), anim, i)
         c.blit(s, x - s.w // 2, y - s.h, d=d, ramp=ramp)
 
 

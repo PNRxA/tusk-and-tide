@@ -9,6 +9,7 @@ from scenes import Sc, BG, BAYER
 import motifs
 from motifs import cloud
 from content import load, ASSETS
+from creatures.base import old_strip
 
 W, H = 240, 135
 SPR = ASSETS / "sprites"
@@ -28,7 +29,7 @@ class Ev(Sc):
     def spr(s, name, x, y, flip=False, alt=None, shadow=True, frame=0, tint=None, anim="idle", k=1):
         """Stand a game sprite with its feet at (x, y)."""
         try:
-            j = json.load(open(SPR / "sprites.json"))[name]; im = Image.open(SPR / f"{name}.png").convert("RGBA"); row = j["anims"].get(anim, j["anims"]["idle"])["row"]
+            g = old_strip(name); j = g[1] if g else json.load(open(SPR / "sprites.json"))[name]; im = g[0] if g else Image.open(SPR / f"{name}.png").convert("RGBA"); row = j["anims"].get(anim, j["anims"]["idle"])["row"]
             im = im.crop((j["w"] * frame, j["h"] * row, j["w"] * (frame + 1), j["h"] * (row + 1)))
         except (KeyError, FileNotFoundError):
             print("  sprite missing:", name, file=sys.stderr); return alt(s, x, y) if alt else s

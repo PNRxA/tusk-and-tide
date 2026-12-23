@@ -20,20 +20,12 @@ OUT = os.path.normpath(os.path.join(HERE, "..", "..", "godot", "assets"))
 
 
 def one_sprite(cid):
-    from PIL import Image
     from creatures import load
-    from creatures.base import anims_of, frames
+    from creatures.base import strip
     load()
-    w, h, box, fr = frames(cid)
-    fps = {n: f for n, _, f in anims_of(cid)}
-    im = Image.new("RGBA", (w * max(len(v) for v in fr.values()), h * len(fr)))
-    meta = {}
-    for r, (n, v) in enumerate(fr.items()):
-        meta[n] = {"row": r, "frames": len(v), "fps": fps[n]}
-        for k, f in enumerate(v):
-            im.paste(f, (k * w, r * h))
+    im, meta = strip(cid)
     im.save(os.path.join(OUT, "sprites", cid + ".png"), optimize=True)
-    return cid, {"w": w, "h": h, "box": box, "anims": meta}
+    return cid, meta
 
 
 def sprites(pool):

@@ -8,6 +8,7 @@ from vec import Cv, tone, ramp, star_pts, smooth, sheet, RAMPS
 from scenes import backdrop
 import motifs
 from content import load, ASSETS
+from creatures.base import old_strip
 
 CLASS = dict(Dino="ember", Seal="blue", Hyrax="gold", Ptero="plum", Mammoth="teal", Neutral="steel", Status="ash", Curse="violet")
 GROUNDED = "stomp egg cracked_egg hatchling hyrax hyrax_group burrow rock iceberg lava ash bed meal mushroom wave spike sunbeam banner ice_shard whirlpool nest avalanche boot mammoth_foot mammoth_prints jumper jumpers drift overhang mountain pebble mammoth_sleep".split()
@@ -120,13 +121,11 @@ def art(d, idx=0, w=66, h=40):
 
 
 FACE = dict(dino=(38, 17), seal=(42, 27), hyrax=(26, 23), ptero=(46, 36), mammoth=(50, 36))  # middle of the face in the trimmed idle picture
-SPR = {}
 
 
 def bust(name, anim, flip, frame=None):
     """A hero at the size they have in fights, and where their face is."""
-    if not SPR: SPR.update(json.loads((ASSETS / "sprites/sprites.json").read_text()))
-    j = SPR[name]; a = j["anims"][anim]; f = frame if frame is not None else 1 if anim == "cast" else 0; im = Image.open(ASSETS / f"sprites/{name}.png").convert("RGBA").crop((j["w"] * f, j["h"] * a["row"], j["w"] * (f + 1), j["h"] * (a["row"] + 1))); b = j["anims"]["idle"]; i0 = Image.open(ASSETS / f"sprites/{name}.png").convert("RGBA").crop((0, j["h"] * b["row"], j["w"], j["h"] * (b["row"] + 1))).getbbox()
+    sheet, j = old_strip(name); a = j["anims"][anim]; f = frame if frame is not None else 1 if anim == "cast" else 0; im = sheet.crop((j["w"] * f, j["h"] * a["row"], j["w"] * (f + 1), j["h"] * (a["row"] + 1))); b = j["anims"]["idle"]; i0 = sheet.crop((0, j["h"] * b["row"], j["w"], j["h"] * (b["row"] + 1))).getbbox()
     fx, fy = i0[0] + FACE[name][0], i0[1] + FACE[name][1]; return (im.transpose(Image.FLIP_LEFT_RIGHT), j["w"] - 1 - fx, fy) if flip else (im, fx, fy)
 
 
