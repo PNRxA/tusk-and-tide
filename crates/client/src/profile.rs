@@ -579,7 +579,7 @@ impl Profile {
                 (t.telling, t.pages) = (telling, vec![]);
             }
             // Back at the first page: the chapter was left halfway, and is told again from the start.
-            if telling < CHAPTERS && t.pages.first().is_some() && t.pages.first() == pages.first() {
+            if telling < CHAPTERS && !t.pages.is_empty() && t.pages.first() == pages.first() {
                 t.pages.truncate(1);
             }
             for p in pages.iter().filter(|p| !p.is_empty()) {

@@ -18,7 +18,7 @@ Co-op deckbuilding roguelike for 1-4 players. Rust rules, server and Godot exten
 - `tools/art`, `tools/audio`: generators. Their output under `godot/assets` is committed.
 
 - `docs/EXPANSION.md`: history, the plan of the second content wave. `docs/DESIGN.md` is what holds now.
-- `docs/EXPANSION2.md`: contract of the third wave (modes, loadouts, stories, Hilda, the Hollow Star, duo cards, councils).
+- `docs/EXPANSION2.md`: history, the plan of the third content wave (modes, loadouts, stories, Hilda, the Hollow Star, duo cards, councils).
 
 ## Conventions
 - **Content is data.** A new card, relic, enemy or event is RON, not Rust. Extend the schema only for a new kind of effect.

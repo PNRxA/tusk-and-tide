@@ -1,5 +1,7 @@
 # Expansion 2: "Morning"
 
+*Built. This plan is history now; `DESIGN.md` is what holds.*
+
 Contract for replay modes, hero stories, a fifth hero, a second Act 4 and deeper co-op. Ids here are fixed: engine, content, art, audio and interface all key off them.
 `DESIGN.md` still rules wherever this is silent. Old saves and profiles must keep loading (`#[serde(default)]`, fixtures in `crates/core/tests/saves`). `PROTOCOL_VERSION` becomes 3.
 
