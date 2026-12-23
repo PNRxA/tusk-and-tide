@@ -14,6 +14,12 @@ const CARDS: &str = r#"[
   (id: "fester", name: "Fester", pool: Dino, kind: Attack, rarity: Common, cost: E(1), targeting: Enemy, effects: [Damage(amount: Add([N(8), StatusOf(Target, "venom")]))], upgrade: (cost: E(0)), art: (motif: "x")),
   (id: "soak", name: "Soak", pool: Dino, kind: Skill, rarity: Common, cost: E(1), targeting: Enemy, effects: [Block(amount: StatusOf(Target, "venom")), Apply(status: "venom", amount: N(2)), Block(amount: StatusOf(Target, "venom"))], upgrade: (cost: E(0)), art: (motif: "x")),
   (id: "acid", name: "Acid", pool: Dino, kind: Skill, rarity: Common, cost: E(1), targeting: Enemy, effects: [RawDamage(amount: N(9))], upgrade: (cost: E(0)), art: (motif: "x")),
+  (id: "swell", name: "Swell", pool: Dino, kind: Attack, rarity: Common, cost: E(1), targeting: Enemy,
+   effects: [Damage(amount: N(4)), Apply(status: "might", amount: N(2), to: AllAllies), Repeat(times: N(2), effects: [Damage(amount: N(4)), MultiplyStatus(status: "might", by: 2, to: Me)]), Remove(status: "might", to: Me), Damage(amount: N(4)), Block(amount: N(5))], upgrade: (cost: E(0)), art: (motif: "x")),
+  (id: "luck", name: "Luck", pool: Dino, kind: Attack, rarity: Common, cost: E(1), targeting: Enemy,
+   effects: [If(cond: Chance(0), then: [Apply(status: "might", amount: N(9), to: Me)]), Damage(amount: N(4))], upgrade: (cost: E(0)), art: (motif: "x")),
+  (id: "pay", name: "Pay", pool: Dino, kind: Attack, rarity: Common, cost: E(1), targeting: Enemy,
+   effects: [If(cond: StatusAtLeast(Me, "might", 3), then: [Apply(status: "might", amount: N(-3), to: Me), Damage(amount: N(9))], otherwise: [Damage(amount: N(1))]), Damage(amount: N(2))], upgrade: (cost: E(0)), art: (motif: "x")),
   (id: "told", name: "Told", pool: Dino, kind: Attack, rarity: Common, cost: E(1), targeting: Enemy, effects: [Damage(amount: N(6))], text: "Our own words.", upgrade: (cost: E(0)), art: (motif: "x")),
 ]"#;
 const STATUSES: &str = r#"[
@@ -131,6 +137,48 @@ fn what_depends_on_the_target() {
     assert_eq!((text.matches("(now [b]4[/b])").count(), text.matches("(now").count()), (1, 1), "{text}");
 }
 
+/// What a card surely gives its own side counts for what it does next, over an enemy and in the hand, and stays on paper until it is played.
+#[test]
+fn stronger_by_its_own_hand() {
+    let r = fight("swell", &[], &[]);
+    let was = serde_json::to_value(&r).unwrap();
+    let text = in_hand(&r).text;
+    assert!(text.starts_with("Deal [b]4[/b] damage. Everyone gains [b]2[/b] [kw=might]Might[/kw]. Twice: deal [up]6[/up] damage"), "{text}");
+    assert!(text.contains("Deal [b]4[/b] damage. Gain [b]5[/b]"), "{text}");
+    assert_eq!(serde_json::to_value(&r).unwrap(), was);
+    check("swell", &[], &[], None, &[hit(4, 4, 1), hit(6, 4, 1), hit(8, 4, 1), hit(4, 4, 1)]);
+    check("luck", &[], &[], None, &[hit(4, 4, 1)]);
+    // The other branch reads as things would stand there; what follows, as they will.
+    check("pay", &[("might", 4)], &[], None, &[hit(10, 9, 1), hit(3, 2, 1)]);
+    let text = in_hand(&fight("pay", &[("might", 4)], &[])).text;
+    assert_eq!(text, "Spend [b]3[/b] [kw=might]Might[/kw]: deal [up]10[/up] damage. Otherwise, deal [up]5[/up] damage. Deal [up]3[/up] damage.");
+}
+
+/// The real cards that do so: `id`, tide before, text in the hand and over somebody Exposed.
+#[test]
+fn the_tide_turns_before_the_hit() {
+    let show = |id: &str, tide: &str| {
+        let mut r = Run::new(RunConfig::new("T", "aim", 0, Mode::Standard));
+        r.add_player(1, "P", Class::Seal);
+        r.fight(content().encounters.values().find(|e| e.act == 1 && e.tier == Tier::Easy).map(|e| e.id.clone()));
+        for u in &mut combat(&mut r).units { u.statuses.clear(); }
+        if !tide.is_empty() { put(hero(&mut r), tide, 1); }
+        put(foe(&mut r, 0), "exposed", 1);
+        combat(&mut r).fighters[0].hand = vec![Card::new(9999, id, 0)];
+        (in_hand(&r).text, over(&mut r, 0).and_then(|a| a.text).unwrap_or_default())
+    };
+    for tide in ["", "low_tide", "high_tide"] {
+        let (hand, over) = show("flow", tide);
+        assert!(hand.ends_with("Deal [up]7[/up] damage.") && over.ends_with("Deal [up]10[/up] damage."), "{tide}: {hand} {over}");
+        let ebb = show("ebb", tide).0;
+        assert!(ebb.ends_with("and [up]6[/up] [kw=block]Block[/kw]."), "{tide}: {ebb}");
+    }
+    let (hand, over) = show("duo_dino_hyrax", "");
+    assert!(hand.ends_with("(now [b]14[/b]).") && over.ends_with("(now [up]21[/up])."), "{hand} {over}");
+    let (hand, over) = show("duo_dino_ptero", "");
+    assert!(hand.ends_with("(now [b]16[/b]).") && over.ends_with("(now [up]24[/up])."), "{hand} {over}");
+}
+
 #[test]
 fn only_in_hand_and_only_the_living() {
     let mut r = fight("bite", &[], &[("exposed", 1)]);
@@ -160,8 +208,6 @@ fn old_and_new_understand_each_other() {
 /// Every aimed card there is, held over an enemy with everything that changes what it takes, and then played.
 #[test]
 fn every_card_does_what_it_says() {
-    /// They first give their hero, or everybody, something that makes them stronger. (Flow: nothing new once it is High Tide.)
-    const LATER: [&str; 3] = ["flow", "duo_dino_hyrax", "duo_dino_ptero"];
     /// Hits knock pieces off these, so only the first one is sure.
     const CRACKS: [&str; 2] = ["amber_shell", "bone_plates"];
     let db = content();
@@ -205,9 +251,7 @@ fn every_card_does_what_it_says() {
                     seen += shown.len();
                     let sure = if CRACKS.contains(state) { 1.min(shown.len()) } else { shown.len() };
                     let right = shown.len() == real.len() && shown[..sure] == real[..sure];
-                    if LATER.contains(&card.id.as_str()) && !(busy && card.id == "flow") {
-                        if state.is_empty() { assert!(!right, "{} is no exception any more", card.id); }
-                    } else if !right { wrong.push(format!("{} +{up} {state} {busy}: {shown:?}, really {real:?}", card.id)); }
+                    if !right { wrong.push(format!("{} +{up} {state} {busy}: {shown:?}, really {real:?}", card.id)); }
                 }
             }
         }

@@ -20,6 +20,8 @@ struct Writer<'a> {
     counted: std::cell::Cell<&'static str>,
     /// Statuses the card has changed on its target so far: how many there will be is not known.
     touched: std::cell::RefCell<Vec<Id>>,
+    /// The fight as the card has left it so far, see `Look::foresee`.
+    ahead: std::cell::RefCell<Option<Combat>>,
 }
 
 /// One instruction, split so that neighbours can be merged: "Gain 2 Might" + "Gain 1 Hide".
@@ -114,6 +116,13 @@ impl Writer<'_> {
         }
     }
 
+    /// Ask the fight as the card has left it so far.
+    fn now<R>(&self, ask: impl FnOnce(&Live) -> R) -> Option<R> {
+        let ahead = self.ahead.borrow();
+        self.live.as_ref().map(|l| ask(&Live { look: l.look.at(&ahead), ctx: l.ctx.clone(), card: l.card }))
+    }
+    fn foresee(&self, e: &Effect) { if let Some(l) = &self.live { l.look.foresee(e, &l.ctx, &mut self.ahead.borrow_mut()); } }
+
     /// The enemy the card is held over, if this effect goes to it.
     fn over(&self, w: &Who) -> Option<UnitId> { self.live.as_ref().and_then(|l| l.ctx.target).filter(|_| *w == Who::Target) }
 
@@ -122,9 +131,8 @@ impl Writer<'_> {
     /// Damage to the enemy `at` also colours its total, by what it is without modifiers.
     fn amount_at(&self, a: &Amount, at: Option<UnitId>, real: &dyn Fn(&Live, i32) -> i32) -> (String, String) {
         let (n, terms) = self.linear(a);
-        let raw = |a: &Amount| self.live.as_ref().map(|l| l.look.amount(a, &l.ctx));
-        let now = |a: &Amount| self.live.as_ref().zip(raw(a)).map(|(l, n)| real(l, n));
-        if terms.is_empty() { return (num(n, now(a)), String::new()); }
+        let now = |a: &Amount| self.now(|l| { let n = l.look.amount(a, &l.ctx); (n, real(l, n)) });
+        if terms.is_empty() { return (num(n, now(a).map(|x| x.1)), String::new()); }
         let part = |c: i32, d: i32, s: &str| if d == 1 { (b(c), format!(" per {s}")) } else { (b(c), format!(" per {} {}", b(d), if s.contains('[') || s.contains("damage") { s.to_string() } else { plural(s) })) };
         let mut head = None;
         let mut tail = String::new();
@@ -136,7 +144,7 @@ impl Writer<'_> {
         // Totals that depend on the target or on earlier effects are not known yet. The target is, once the card is held over it.
         let target = |t: &str| t.contains("target") && (self.over(&Who::Target).is_none() || self.touched.borrow().iter().any(|s| t.contains(&self.status(s))));
         let known = !terms.iter().any(|t| target(&t.2) || t.2.contains("dealt") || t.2 == self.counted.get() || t.2 == "stack" || t.2 == "point");
-        if known && let Some(v) = now(a) { tail += &format!(" (now {})", if at.is_some() { num(raw(a).unwrap_or(v), Some(v)) } else { b(v) }); }
+        if known && let Some((raw, v)) = now(a) { tail += &format!(" (now {})", if at.is_some() { num(raw, Some(v)) } else { b(v) }); }
         (head.unwrap_or_else(|| b(0)), tail)
     }
     fn plain(&self, a: &Amount) -> (String, String) { self.amount(a, &|_, n| n) }
@@ -150,7 +158,7 @@ impl Writer<'_> {
             Amount::X => " [b]X[/b] times".into(),
             _ => {
                 let (n, t) = self.linear(a);
-                let now = self.live.as_ref().map_or(String::new(), |l| { let n = l.look.amount(a, &l.ctx); format!(" (now {} time{})", b(n), if n == 1 { "" } else { "s" }) });
+                let now = self.now(|l| l.look.amount(a, &l.ctx)).map_or(String::new(), |n| format!(" (now {} time{})", b(n), if n == 1 { "" } else { "s" }));
                 let per: Vec<String> = t.iter().map(|(c, _, s)| if *c == 1 { format!("per {s}") } else { format!("{} times per {s}", b(*c)) }).collect();
                 let per = per.join(" and ");
                 match n { 0 => format!(" {}{now}", per.replace("per ", "once per ")), 1 => format!(", and again {per}{now}"), n => format!(" {} times, and again {per}{now}", b(n)) }
@@ -237,7 +245,8 @@ impl Writer<'_> {
 
     fn effects(&self, v: &[Effect]) -> Vec<String> {
         let mut out: Vec<Clause> = vec![];
-        for e in v {
+        for (i, e) in v.iter().enumerate() {
+            if i > 0 { self.foresee(&v[i - 1]); }
             let c = self.effect(e);
             if let Some(last) = out.last_mut() && last.merge && c.merge && last.verb == c.verb && last.tail == c.tail && !last.object.contains(" and ") {
                 last.object = format!("{} and {}", last.object, c.object);
@@ -249,6 +258,15 @@ impl Writer<'_> {
     fn phrase(&self, v: &[Effect]) -> String {
         let v: Vec<String> = self.effects(v).iter().map(|s| lower(s)).collect();
         match v.split_last() { Some((l, rest)) if !rest.is_empty() => format!("{} and {l}", rest.join(", ")), Some((l, _)) => l.clone(), None => "nothing happens".into() }
+    }
+
+    /// The phrase for effects inside another one, once `paid` is done. What they leave behind is up to the outer one.
+    fn part(&self, paid: &[Effect], v: &[Effect]) -> String {
+        let before = self.ahead.borrow().clone();
+        for e in paid { self.foresee(e); }
+        let s = self.phrase(v);
+        self.ahead.replace(before);
+        s
     }
 
     fn effect(&self, e: &Effect) -> Clause {
@@ -399,7 +417,7 @@ impl Writer<'_> {
                     return self.effect(&Effect::Damage { amount: amount.clone(), times: times.clone(), to: to.clone() });
                 }
                 let n = match times { Amount::X => "[b]X[/b] times".into(), Amount::N(2) => "Twice".into(), _ => capital(self.times(times).trim_start_matches([',', ' '])) };
-                Clause::whole(format!("{n}: {}", self.phrase(effects)))
+                Clause::whole(format!("{n}: {}", self.part(&[], effects)))
             }
         }
     }
@@ -439,12 +457,12 @@ impl Writer<'_> {
         // Pay a cost.
         if let (Cond::StatusAtLeast(Who::Me, s, n), Some((Effect::Apply { status, amount: Amount::N(m), to: Who::Me }, rest))) = (cond, then.split_first())
             && s == status && *m == -n {
-            let other = if otherwise.is_empty() { String::new() } else { format!(". Otherwise, {}", self.phrase(otherwise)) };
-            return Clause::whole(format!("Spend {} {}: {}{other}", b(*n), self.status(s), self.phrase(rest)));
+            let other = if otherwise.is_empty() { String::new() } else { format!(". Otherwise, {}", self.part(&[], otherwise)) };
+            return Clause::whole(format!("Spend {} {}: {}{other}", b(*n), self.status(s), self.part(&then[..1], rest)));
         }
-        let mut s = match cond { Cond::Chance(p) => format!("{}% chance to {}", b(*p), self.phrase(then)), _ => format!("If {}, {}", self.cond(cond), self.phrase(then)) };
-        if then.is_empty() { return Clause::whole(format!("Unless {}, {}", self.cond(cond), self.phrase(otherwise))); }
-        if !otherwise.is_empty() { s += &format!(". Otherwise, {}", self.phrase(otherwise)); }
+        let mut s = match cond { Cond::Chance(p) => format!("{}% chance to {}", b(*p), self.part(&[], then)), _ => format!("If {}, {}", self.cond(cond), self.part(&[], then)) };
+        if then.is_empty() { return Clause::whole(format!("Unless {}, {}", self.cond(cond), self.part(&[], otherwise))); }
+        if !otherwise.is_empty() { s += &format!(". Otherwise, {}", self.part(&[], otherwise)); }
         Clause::whole(s)
     }
 
@@ -571,7 +589,7 @@ fn pile(p: Pile) -> &'static str { match p { Pile::Hand => "hand", Pile::Draw =>
 pub fn card_text(db: &'static Content, f: &Face, up: i32, live: Option<Live>) -> String {
     if let Some(t) = if up > 0 { f.def.text_upgraded.as_ref().or(f.def.text.as_ref()) } else { f.def.text.as_ref() } { return t.clone(); }
     let grow = live.as_ref().map_or(0, |l| l.ctx.grow);
-    let mut w = Writer { db, live, own: &f.def.id, targeting: f.targeting, bonus: f.bonus, hook: false, kind: f.def.kind, counted: std::cell::Cell::new("card"), touched: Default::default() };
+    let mut w = Writer { db, live, own: &f.def.id, targeting: f.targeting, bonus: f.bonus, hook: false, kind: f.def.kind, counted: std::cell::Cell::new("card"), touched: Default::default(), ahead: Default::default() };
     if let Some(l) = &mut w.live { l.ctx.bonus = 0; l.ctx.grow = grow; }
     let kw = |k: &Keyword| keyword(keyword_id(*k));
     let mut out: Vec<String> = f.keywords.iter().filter(|k| matches!(k, Keyword::Unplayable | Keyword::Innate)).map(kw).collect();
@@ -596,7 +614,7 @@ pub fn move_text(db: &'static Content, m: &Move, live: Option<(Look, &Unit, Unit
 
 fn enemy_effects(db: &'static Content, v: &[Effect], live: Option<(Look, &Unit, UnitId)>, out: &mut Vec<String>) {
     let ctx = live.map(|(_, u, _)| Ctx { me: u.id, kind: CtxKind::Move, stacks: 1, ..Ctx::default() });
-    let w = Writer { db, live: None, own: "", targeting: Targeting::None, bonus: 0, hook: true, kind: CardKind::Skill, counted: std::cell::Cell::new("card"), touched: Default::default() };
+    let w = Writer { db, live: None, own: "", targeting: Targeting::None, bonus: 0, hook: true, kind: CardKind::Skill, counted: std::cell::Cell::new("card"), touched: Default::default(), ahead: Default::default() };
     let value = |a: &Amount| match (&live, &ctx) { (Some((l, _, _)), Some(c)) => b(l.amount(a, c)), _ => { let (n, tail) = w.plain(a); format!("{n}{tail}") } };
     let whom = |t: &Who| match t {
         Who::Me => "itself", Who::Target | Who::AllFoes => "everyone", Who::RandomFoe => "a random player", Who::LowestHpFoe => "the weakest player", Who::HighestHpFoe => "the healthiest player",

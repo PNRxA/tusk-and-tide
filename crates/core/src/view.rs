@@ -69,7 +69,7 @@ impl Look<'_> {
 
     /// Is a card's bonus condition met (against anyone)?
     fn glows(self, c: &Cond, ctx: &Ctx) -> bool {
-        if mentions_luck(c) { return false; }
+        if c.unsure() { return false; }
         if self.cond(c, ctx, &mut |_| false) { return true; }
         self.c.foes().into_iter().any(|t| self.cond(c, &Ctx { target: Some(t), ..ctx.clone() }, &mut |_| false))
     }
@@ -127,8 +127,4 @@ impl Look<'_> {
             options: ask.options.iter().map(|c| ChoiceOption::Card { card: self.card_view(f, f.card(c.uid).unwrap_or(c)) }).collect(),
         })
     }
-}
-
-fn mentions_luck(c: &Cond) -> bool {
-    match c { Cond::Chance(_) | Cond::Killed => true, Cond::Not(c) => mentions_luck(c), Cond::All(v) | Cond::Any(v) => v.iter().any(mentions_luck), _ => false }
 }
