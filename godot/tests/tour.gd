@@ -508,6 +508,9 @@ func _measure(v: Dictionary) -> void:
 
 func _step() -> bool:
 	var v: Dictionary = Game.view
+	if opt.has("online") and Client.state() == "reconnecting":
+		await wait(0.5)	# how that ends is not for us to say
+		return false
 	if opt.has("perf"):
 		_measure(v)
 	var key := JSON.stringify([v.room.t, v.map.at, v.map.votes, v.me, v.room, v.players]).md5_text()
