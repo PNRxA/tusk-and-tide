@@ -114,7 +114,9 @@ wire! {
         /// Before the `Welcome` for a `Claim` that was accepted: the server knows the seat, too.
         SeatProof { proof: String },
         /// We have a seat in the party with this lasting name. Sent by games at home, which have another address every time.
-        Party { party: String },
+        /// `code`: the online code that leads here now, "" if there is none. Sent again when it changes. Only good for joining anew: a proof
+        /// is always about the code that was typed.
+        Party { party: String, #[serde(default, skip_serializing_if = "String::is_empty")] code: String },
         /// `here`: the room of the host, for guests who came to a friend's game with an online code. It need not be public. "" = none yet.
         Rooms { rooms: Vec<RoomInfo>, #[serde(default, skip_serializing_if = "Option::is_none")] here: Option<String> },
         /// Lobby state, sent on join and every change; `started` rooms get `Update`s instead.

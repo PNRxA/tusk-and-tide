@@ -292,7 +292,7 @@ impl Worker {
                                     }
                                     Event::Connected { player: *player, token: me.clone(), claimed, resumed: *resumed }
                                 }
-                                Some(ServerMsg::Party { party }) => {
+                                Some(ServerMsg::Party { party, .. }) => {
                                     if let Some(b) = &mut self.back {
                                         b.seats.add(party, &b.at, &me);
                                     }
