@@ -26,7 +26,7 @@ a mammoth climb a mountain that grows out of the sea, to have a word with the st
 | ![Four players against Grandfather Mud](docs/screenshots/boss-party.png) | ![Kite in the Saltmarsh](docs/screenshots/saltmarsh.png) |
 | ![The King of the Deep, in the Sunless Trench](docs/screenshots/king-of-the-deep.png) | ![The Skeleton Crew, in the Boneyard](docs/screenshots/boneyard.png) |
 | ![The Long Night](docs/screenshots/long-night.png) | ![The First Morning, in the Hollow Star](docs/screenshots/first-morning.png) |
-| ![An avalanche](docs/screenshots/avalanche.png) | ![A chapter of Hilda's story](docs/screenshots/story.png) |
+| ![An avalanche](docs/screenshots/avalanche.png) | ![A chapter of Rexa's story](docs/screenshots/story.png) |
 | ![A council](docs/screenshots/council.png) | ![Rules for a Custom climb](docs/screenshots/rules.png) |
 | ![The Last Dodo's shop](docs/screenshots/shop.png) | ![Choosing climbers](docs/screenshots/lobby.png) |
 
