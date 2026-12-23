@@ -5,7 +5,7 @@ a mammoth climb a mountain that grows out of the sea, to have a word with the st
 
 ![Title screen](docs/screenshots/title.png)
 
-- **Solo and co-op are the same game.** Friends join with a five-letter code at any moment, even in the middle of a fight. Leave, lose
+- **Solo and co-op are the same game.** Friends join with a code at any moment, even in the middle of a fight. Leave, lose
   the connection or restart the server: the seat and the run are still there. Everyone plays at the same time.
 - **Five climbers, three ways to set out with each.** Rexa bites and hatches eggs, Marlow turns the tides, Pip brings a thousand cousins,
   Kite, who is not technically a dinosaur, gains height and hoards other people's spoons, and Hilda knits, remembers, and starts avalanches.
@@ -59,8 +59,9 @@ If Godot has another name: `make run GODOT=/path/to/godot`. Solo play needs no s
 
 | | Host | Friends |
 |---|---|---|
+| **Anywhere** | Play Together, Host Game, **With a code**, and send the code to your friends | **Join with Code** |
 | **Same network** | Play Together, Host Game, **Same network**. Or open a running solo game from its menu | **Join a Game**: it is in the list of games nearby. If not, choose **Same network** and type the address and code from the host's screen |
-| **Online** | Everyone enters the same server under Settings. Then Host Game, **Online** | **Join a Game** with the code, Quick Play or Browse Rooms |
+| **On a game server** | Everyone enters the same server under Settings. Then Host Game, **Game server** | **Join a Game** with the code, Quick Play or Browse Rooms |
 
 If you leave or the game closes, the title screen offers to rejoin.
 
