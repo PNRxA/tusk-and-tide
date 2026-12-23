@@ -90,8 +90,8 @@ def _(c):
     q = random.Random(4)
     for i in range(13):  # the stones run off towards the light
         t = i / 12; x = 40 + 172 * t + 14 * math.sin(t * 3); y = 122 - 24 * t ** .8; w = 25 * (1 - .5 * t); c.p(c.B([(x - w, y), (x - w * .8, y - w * .34), (x + w * .5, y - w * .4), (x + w, y - w * .05), (x + w * .6, y + w * .3), (x - w * .7, y + w * .26)]), "stone", rr=4, light=.12)
-    c.spr("ptero", 204, 102, shadow=False); c.spr("seal", 152, 108, shadow=False); c.spr("dino", 98, 114, shadow=False); over_water(c, 103)
-    c.p(c.L([(31, 124), (31, 36)], 5, 4), "fur"); c.p(c.L([(31, 40), (52, 40)], 4), "fur"); c.p(c.L([(31, 54), (43, 41)], 2.6), "fur"); c.m("bell", 50, 56, .7, rot=14, shadow=False); [c.l([(a, b), (a + d, b + e)], 1.4, "ember5") for a, b, d, e in ((67, 48, 5, -3), (69, 57, 6, 0), (66, 66, 5, 3))]; c.spr("hyrax", 25, 126); c.l([(48, 71), (40, 92), (34, 100)], 1.2, "bone4"); over_water(c, 126)
+    c.who("ptero", 206, 104, shadow=False); c.who("seal", 152, 110, shadow=False); c.who("dino", 98, 116, shadow=False); over_water(c, 103)
+    c.p(c.L([(31, 124), (31, 36)], 5, 4), "fur"); c.p(c.L([(31, 40), (52, 40)], 4), "fur"); c.p(c.L([(31, 54), (43, 41)], 2.6), "fur"); c.m("bell", 50, 56, .7, rot=14, shadow=False); [c.l([(a, b), (a + d, b + e)], 1.4, "ember5") for a, b, d, e in ((67, 48, 5, -3), (69, 57, 6, 0), (66, 66, 5, 3))]; c.who("hyrax", 28, 129, empty=True, hand=(4, 38, 0)); c.l([(50, 71), (54, 88), (56, 104)], 1.2, "bone4"); over_water(c, 126)
 
 
 @ev("tide_school")
@@ -145,10 +145,11 @@ def _(c):
 @ev("long_rope_down")
 def _(c):
     c.grad([("a6sky", 3), ("a6sky", 2), ("a6sky", 1), ("a6near", 1), ("a6near", 0), ("a6near", 0)], 0, 1.01); c.light(128, 112, 42, ("ember", 2), 3, 46); c.light(128, 112, 20, ("ember", 4), 2, 60)
+    c.at(0, 8)
     for sx, X, d in ((1, 0, 18), (-1, W, -8)):  # chasm walls
         c.p(c.P([(X, 70), (X + sx * (84 + d), 72), (X + sx * (76 + d), 82), (X + sx * (80 + d), 92), (X + sx * (62 + d), 102), (X + sx * (66 + d), 116), (X + sx * (50 + d), 126), (X + sx * (54 + d), 142), (X, 142)]), "steel", rr=9, light=-.42, hi=3); c.f(c.P([(X, 68), (X + sx * (85 + d), 70), (X + sx * (82 + d), 75), (X, 75)]), "a6sand5")
-    c.l([(18, 58), (90, 56), (122, 62), (128, 68), (128, 104)], 1.6, "bone4"); [c.f(c.R(127, y, 129, y + 1), "fur2") for y in range(68, 102, 4)]
-    c.spr("hyrax", 36, 71); c.spr("dino", 82, 71); c.spr("seal", 206, 71, flip=True); c.m("lantern", 128, 114, .62, shadow=False); c.specks(20, (("a6glow", 3),), .1, .9); [c.f(c.E(x, y, 1.3, 1.6) | c.E(x + 6, y, 1.3, 1.6), "a6glow4") for x, y in ((98, 128), (152, 124), (138, 131))]
+    c.l([(12, 58), (56, 57), (108, 57), (122, 62), (128, 68), (128, 104)], 1.6, "bone4"); [c.f(c.R(127, y, 129, y + 1), "fur2") for y in range(68, 102, 4)]
+    c.at(0, 0); c.who("hyrax", 28, 80, empty=True, hand=(1, 49, 0)); c.who("dino", 80, 80, empty="hand", hand=(0, 50, 0)); c.who("seal", 208, 79, right=False); c.m("lantern", 128, 118, .62, shadow=False); c.specks(20, (("a6glow", 3),), .1, .9); [c.f(c.E(x, y, 1.3, 1.6) | c.E(x + 6, y, 1.3, 1.6), "a6glow4") for x, y in ((98, 128), (152, 124), (138, 131))]
 
 
 @ev("whale_fall")
@@ -171,7 +172,9 @@ def _(c):
     with c.sub(136, 58, 1.35, flip=True, rot=8): [c.p(c.L([(0, 0), (9, -13), t], 3.6, 2.6, 1.2), "bone") for t in ((34, -17), (24, -5), (14, 2))]  # that wing does not belong there
     big_skull(c, 60, 58, .82); c.m("tusk", 176, 48, .5, shadow=False)
     [c.p(c.L([(a, 124), (b, 38)], 3), "fur") for a, b in ((204, 186), (222, 200))]; [c.p(c.L([(204 - 18 * t, 124 - 86 * t), (222 - 22 * t, 124 - 86 * t)], 2.6), "fur", light=.1) for t in (.12, .28, .44, .6, .76, .92)]
-    c.spr("hyrax", 196, 72, flip=True, shadow=False); c.m("bone", 164, 50, .42, rot=60, shadow=False)
+    
+    def goggles(q): q.line([(13, 16), (24, 13), (44, 18)], "fur", 1, w=2, smooth=True); [(q.part(ell(x, y, a, a * .92), "gold", con=1.2), q.part(ell(x, y, a - 1.7, a - 1.8), "teal", flat=3, line=None, shadow=0), q.stamp(x - 2, y - 2, ["CC", "C"])) for x, y, a in ((14, 16, 4.4), (30, 14.5, 5.6))]
+    c.who("hyrax", 196, 72, right=False, shadow=False, recolour=(("fur", "stone"),), bare=True, empty="all", hand=(-2, 48, 0), extra=goggles); c.m("bone", 164, 50, .42, rot=60, shadow=False)
     c.m("scroll", 28, 116, .5); c.m("bone", 52, 124, .4, rot=40, shadow=False); c.m("skull", 134, 124, .34, shadow=False)
 
 
@@ -181,7 +184,7 @@ def _(c):
     c.ground(170, 124, 56); [c.p(c.L([(x, 124), (x, 54)], 3.6), "fur") for x in (124, 222)]
     for i in range(7): x = 114 + i * 17; m = c.P([(x + 4, 42), (x + 19, 42), (x + 17, 62), (x, 62)]) | c.E(x + 8.5, 62, 8.5, 5); c.p(m, "red" if i % 2 == 0 else "ivory", rr=3, light=.05)
     c.p(c.P([(100, 118), (220, 118), (232, 131), (86, 131)]), "red", rr=2, light=-.1); c.f(c.P([(104, 120), (216, 120), (225, 129), (94, 129)]), "gold3"); c.f(c.P([(110, 121.6), (210, 121.6), (217, 127.6), (102, 127.6)]), "red2"); [c.f(c.P([(x, 122), (x + 5, 124.6), (x, 127), (x - 5, 124.6)]), "gold4") for x in range(116, 210, 16)]
-    sled(c, 200, 118, .95, "blue"); c.spr("oviraptor_nomad", 146, 122); [c.m(n, x, 119, k, r=r, shadow=False) for n, x, k, r in (("potion", 114, .36, None), ("lantern", 176, .4, None), ("egg", 100, .34, None))]; c.spr("dino", 62, 130)
+    sled(c, 200, 118, .95, "blue"); c.spr("oviraptor_nomad", 146, 122); [c.m(n, x, 119, k, r=r, shadow=False) for n, x, k, r in (("potion", 114, .36, None), ("lantern", 176, .4, None), ("egg", 100, .34, None))]; c.who("dino", 60, 130)
 
 
 @ev("mothers_ribs")
@@ -199,7 +202,7 @@ def _(c):
     c.grad([("a7mid", 1), ("a7mid", 2), ("a7mid", 3), ("a7sand", 3), ("a7sand", 4)], 0, 1.01)
     for y, a, k in ((22, 10, "a7mid3"), (52, 12, "a7sand3"), (84, 9, "a7sand4")): c.put(np.abs(c.yy - y - a * np.sin(c.xx / 26. + y)) < 7 + 5 * np.sin(c.xx / 17. + y * 2), col(k), 120)
     c.f(c.B([(-20, 150), (0, 118), (80, 122), (170, 112), (260, 104), (260, 150)]), "a7sand2"); H4 = ((40, 128, "seal"), (92, 129, "hyrax"), (144, 124, "dino"), (202, 118, "ptero"))
-    for (x, y, n) in H4: c.spr(n, x, y, tint=(("a7sand", 3), .22))
+    for (x, y, n) in H4: c.who(n, x, y, tint=(("a7sand", 3), .22), empty=True, rot=-7, anim="blink" if n == "seal" else "idle", mood="soft" if n == "hyrax" else "")
     for (x0, y0), (x1, y1) in (((52, 108), (80, 110)), ((106, 108), (128, 104)), ((158, 102), (184, 92))): m = c.L([(x0, y0), ((x0 + x1) / 2, max(y0, y1) + 8), (x1, y1)], 4); c.o(m, "red0"); c.f(m, "red3"); c.l([(x0, y0 - 1), ((x0 + x1) / 2, max(y0, y1) + 7), (x1, y1 - 1)], 1, "red4")
     q = random.Random(8)
     for _ in range(70): y = q.uniform(0, H); x = q.uniform(-30, W); L = q.uniform(8, 38); c.l([(x, y), (x + L, y - L * .1)], q.choice((1, 1, 1.6)), q.choice(("a7sand5", "a7sand4", "a7mid3")), 190)
