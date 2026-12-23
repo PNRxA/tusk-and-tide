@@ -86,14 +86,22 @@ nothing else: no address, no room code. All of this returns at once; read the st
 **Is it there?** `TtClient.online_available()`; if false, `TtClient.online_problem()` is the sentence to show, "Online play is not set up
 in this build." for example. Everything else works without. The Lilypad server is the first of these that is not empty: the environment variable
 `LILYPAD_SERVER`, the player's own `TtProfile.setting("lilypad_server")`, the one built into the release. A
-setting `online_relay_only = true` hides the player's IP address from the others, for a slower connection.
+setting `online_relay_only = true` hides the player's IP address from the others, for a slower connection, whenever they host or join.
+
+**Relay only.** Guests connect to the host and never to each other. In an ordinary game host and guest tell each other their IP addresses; the game never
+shows them, but a changed copy could read them. A host with the setting `online_host_relay_only = true` (or the one above; `TtClient.host_relay_only()` is
+true with either) puts the game online so that nobody gets anybody's. The code then looks like `R-7K3M-QX9D`, and a game that joins with it uses the relay
+only, whatever its own settings. Show, copy and save such a code whole, and never take it apart: only `crates/client/src/invite.rs` knows what is in it.
+The letters behind the `R` are not those of Lilypad's own code, so without the `R` it leads nowhere (`online_no_such_code`). Version 1.3 and older cannot join such
+a game: `online_bad_code` when typed, `online_no_such_code` when pasted. The Lilypad server sees everybody's address, relay only or not. If the game is open to
+LAN as well (`set_lan(true)` before `host_online()`), players on that network still see each other's address there.
 
 **Hosting.** You are in a room of a local game, in the lobby or in the middle of a run, open to LAN or not:
 
 | | |
 |---|---|
 | `host_online() -> bool` | Put it online. False with an `error`: `not_local`, `no_room`, `online_not_set_up`, `online_bad_server`. Again after `"failed"` = try anew |
-| `online_host() -> Dictionary` | `{status, code, open, error, error_code, guests: [{id, player, route, ping}], max_guests}`, or `{}` when not hosting online |
+| `online_host() -> Dictionary` | `{status, code, open, error, error_code, guests: [{id, player, route, ping}], max_guests, relay_only}`, or `{}` when not hosting online |
 | `is_hosting_online()`, `stop_hosting_online()` | Stopping cuts the guests off; the game goes on. Closing the local game stops it, too |
 | `remove_online_guest(id, keep_out := false) -> bool` | Send a guest away, see below. False with `no_such_guest` |
 | `new_online_code() -> bool` | Another code; the present one lets nobody in from this moment. False with an `error`: `online_server_too_old` (a Lilypad server before 0.1.1), `online_code_permanent`. The code stays then |
@@ -128,7 +136,8 @@ old seat with it. While the game is closed nobody comes in, not even a friend wh
 | | |
 |---|---|
 | `join_online(code, class, name := "", give_up_seat := false) -> bool` | Straight into the host's room. Case, spaces and dashes in the code do not matter. False with an `error` when it was typed wrong (`online_bad_code`), or `online_not_set_up`; the present connection is kept then |
-| `online_join() -> Dictionary` | `{status, code, route, ping}`; status `"connecting"` (up to some 25 s) or `"connected"`. `{}` when not in a game joined with a code |
+| `TtClient.find_online_code(text) -> String` | The code out of whatever was pasted, in capitals; all of the text if there is none |
+| `online_join() -> Dictionary` | `{status, code, route, ping, relay_only}` (`relay_only`: the host wants the game so); status `"connecting"` (up to some 25 s) or `"connected"`. `{}` when not in a game joined with a code |
 | `disconnect_from_server()` | Cancel, or leave and keep the seat |
 | signal `online_rooms(rooms)` | The code belongs to a server without a host. Its public rooms: let the player pick one (`join_room`), type a room code, or `create_room` |
 

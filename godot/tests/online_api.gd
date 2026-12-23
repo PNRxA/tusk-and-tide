@@ -13,7 +13,7 @@ var moves := []
 var failed := false
 
 func _initialize() -> void:
-	create_timer(50.0).timeout.connect(func() -> void: _fail("timed out"))
+	create_timer(55.0).timeout.connect(func() -> void: _fail("timed out"))
 	host = TtClient.new()
 	guest = TtClient.new()
 	root.add_child(host)
@@ -47,6 +47,9 @@ func _run() -> void:
 		return _done()
 
 	_check(TtClient.online_available() and TtClient.online_problem() == "", "set up")
+	for s in ["online_relay_only", "online_host_relay_only"]:
+		TtProfile.set_setting(s, false)
+	_check(not TtClient.host_relay_only(), "nobody asked for the relay")
 	_check(host.host_online() and host.host_online() and host.is_hosting_online(), "hosting")
 	await _until(func() -> bool: return host.online_host().status == "online", "a code")
 	_check(_lilypad_runs() or OS.get_name() != "Linux", "now it does")
@@ -99,7 +102,7 @@ func _run() -> void:
 	await _until(func() -> bool: return not host.view().is_empty(), "a run")
 	_check(host.set_lan(false) and host.host_online(), "back to a code in the middle of it")
 	await _until(func() -> bool: return host.online_host().status == "online", "another code")
-	_check(host.online_host().code != code, "a new one")
+	_check(host.online_host().code != code and not host.online_host().relay_only, "a new one")
 	# The same run, the same friend, another code: a run needs no more than that to find the seat again.
 	var seat: int = 0
 	_check(guest.join_online(host.online_host().code, "Hyrax"), "the friend comes back into the run")
@@ -166,7 +169,36 @@ func _run() -> void:
 	_check(guest.join_online(code, "Seal"), "the old code")
 	await _until(func() -> bool: return ended.size() == 1, "an answer")
 	_check(ended[0][0] == "online_no_such_code", "lets nobody in: %s" % [ended])
+	await _relay_only()
 	_done()
+
+## The host wants nobody to see an address: the code tells the friend's game.
+func _relay_only() -> void:
+	ended.clear()
+	moves.clear()
+	_check(host.set_lan(false), "off the network")
+	await _until(func() -> bool: return host.is_online() and not host.view().is_empty(), "the run once more")
+	TtProfile.set_setting("online_host_relay_only", true)
+	_check(TtClient.host_relay_only() and host.host_online(), "relay only")
+	await _until(func() -> bool: return host.online_host().status == "online", "a marked code")
+	TtProfile.set_setting("online_host_relay_only", false)
+	var code: String = host.online_host().code
+	_check(code.length() == 11 and host.online_host().relay_only and TtClient.find_online_code("Join me: %s!" % code.to_lower()) == code, "all of it: " + code)
+	_check(guest.join_online(code.right(9), "Seal"), "half of it")
+	await _until(func() -> bool: return ended.size() == 1, "an answer")
+	_check(ended[0][0] == "online_no_such_code" and host.online_host().guests.is_empty(), "leads nowhere: %s" % [ended])
+	_check(guest.join_online(code.to_lower().replace("-", " "), "Seal"), "the whole code")
+	await _until(func() -> bool: return not guest.view().is_empty() and host.online_host().guests.size() == 1, "in the run")
+	await create_timer(1.0).timeout
+	var j := guest.online_join()
+	_check(j.relay_only and j.route == "relayed" and host.online_host().guests[0].route == "relayed" and j.code == code and guest.server_url() == "lilypad:" + code, "by the relay: %s" % j)
+	_check(host.new_online_code(), "another code")
+	await _until(func() -> bool: return moves.size() == 1 and host.online_host().code != "", "news of it")
+	_check(moves[0] == "lilypad:" + host.online_host().code and moves[0].length() == 19, "marked as well: %s" % [moves])
+	guest.disconnect_from_server()
+	_check(guest.connect_to(moves[0]), "back with it")
+	await _until(func() -> bool: return not guest.view().is_empty(), "the run")
+	_check(guest.online_join().relay_only and signed_in.back() == true, "the same way, to the old seat")
 
 ## Its threads have its name. Only Linux tells.
 func _lilypad_runs() -> bool:

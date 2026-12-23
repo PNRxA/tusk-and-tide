@@ -31,6 +31,7 @@ lilypad-server.workspace = true
 lilypad-server-old = { package = "lilypad-server", git = "https://github.com/PNRxA/lilypad", tag = "v0.1.0" }
 iroh-base = { version = "1", features = ["key"] }
 rand.workspace = true
+tracing = "0.1" # to see what iroh sends
 tokio = { version = "1", features = ["io-util"] }
 tempfile = "3"
 rcgen = "0.14"

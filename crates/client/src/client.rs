@@ -586,9 +586,12 @@ impl TtClient {
 fn online_server() -> String {
     profile::with(|p| p.settings.get("lilypad_server").and_then(Value::as_str).unwrap_or("").to_string())
 }
-/// Hide our address from the others, for a longer way.
+fn is_set(setting: &str) -> bool {
+    profile::with(|p| p.settings.get(setting).and_then(Value::as_bool).unwrap_or(false))
+}
+/// Hide our address from the others, for a longer way: always, also when we join.
 fn relay_only() -> bool {
-    profile::with(|p| p.settings.get("online_relay_only").and_then(Value::as_bool).unwrap_or(false))
+    is_set("online_relay_only")
 }
 
 const NOT_HOSTING: &str = "You are not playing online with a code.";
@@ -981,6 +984,17 @@ impl TtClient {
     fn online_problem() -> GString {
         online::check(&online_server()).map_or_else(|p| GString::from(p.text.as_str()), |_| GString::new())
     }
+    /// Will `host_online()` keep everybody's internet address from the others? If this player has chosen so for hosting
+    /// (`online_host_relay_only`) or for everything (`online_relay_only`).
+    #[func]
+    fn host_relay_only() -> bool {
+        relay_only() || is_set("online_host_relay_only")
+    }
+    /// The code out of whatever was pasted or typed: "Join me! 7k3m-qx9d" gives "7K3M-QX9D". All of the text if there is none.
+    #[func]
+    fn find_online_code(text: GString) -> GString {
+        GString::from(crate::invite::find(&text.to_string()).as_str())
+    }
     /// Let friends anywhere join this local game with a code. You have to be in a room of it, and that is where they come
     /// out. `online_host_changed` follows, with the code once there is one. Called again after "failed", it tries anew.
     #[func]
@@ -998,7 +1012,7 @@ impl TtClient {
         }
         self.hosted = None;
         let opened = match (self.online.lily(&online_server()), &self.embedded) {
-            (Ok(lily), Some(server)) => Hosted::open(server, lily, relay_only()).map_err(|e| Problem::from(lilypad::Error::Local(e.to_string()))),
+            (Ok(lily), Some(server)) => Hosted::open(server, lily, Self::host_relay_only()).map_err(|e| Problem::from(lilypad::Error::Local(e.to_string()))),
             (Err(p), _) => Err(p),
             (_, None) => return false,
         };
@@ -1067,7 +1081,7 @@ impl TtClient {
         }
         true
     }
-    /// `{status, code, open, error, error_code, guests: [{id, player, route, ping}], max_guests}`, or `{}` when not hosting online.
+    /// `{status, code, open, error, error_code, guests: [{id, player, route, ping}], max_guests, relay_only}`, or `{}` when not hosting online.
     /// Status: "starting", "online", "retrying" (the code stays good), "failed" (it has given up; the game goes on).
     /// Route: "direct" or "relayed"; ping in milliseconds.
     #[func]
@@ -1086,7 +1100,7 @@ impl TtClient {
         };
         self.join_code(&code.to_string(), player_name(&name), give_up_seat, Some(class))
     }
-    /// `{status, code, route, ping}` of the game joined with a code, else `{}`. Status: "connecting" or "connected".
+    /// `{status, code, route, ping, relay_only}` of the game joined with a code, else `{}`. Status: "connecting" or "connected".
     #[func]
     fn online_join(&self) -> VarDictionary {
         self.joined.as_ref().map(|j| dict(&j.info())).unwrap_or_default()

@@ -65,6 +65,8 @@ If Godot has another name: `make run GODOT=/path/to/godot`. Solo play needs no s
 
 If you leave or the game closes, the title screen offers to rejoin.
 
+Hosting with a code, **Relay only** keeps players from seeing each other's internet address. It is slower, and everybody needs a version after 1.3.
+
 ### Running a server
 
 ```sh

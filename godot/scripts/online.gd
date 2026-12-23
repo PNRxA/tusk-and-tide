@@ -44,9 +44,33 @@ static func guest() -> Dictionary:
 static func code() -> String:
 	return str(host().get("code", "")) if is_hosting() else str(guest().get("code", ""))
 
+const RELAY := "Players can't see each other's internet address. Everything goes by way of the online server, which is slower."
+
+## The game we are in was put online so that nobody sees anybody's address, by us or by the friend who hosts it.
+static func relay_only() -> bool:
+	return bool((host() if is_hosting() else guest()).get("relay_only", false))
+
+## Whether the next game we host will be so: our choice for hosting, or for everything.
+static func will_relay() -> bool:
+	return TtClient.host_relay_only()
+
+## The choice while hosting, the same everywhere. `keep_relay` remembers it. `said`: what it does stands beside it.
+static func relay_box(said := false) -> CheckBox:
+	var c := CheckBox.new()
+	c.text = "Relay only"
+	Ui.tip(c, func() -> Array: return [{"title": "", "text": "Always on, as chosen under Settings." if c.disabled and c.button_pressed else ("" if said else RELAY + " ") + "The online server still sees every address. Friends need this version of the game or a newer one."}])
+	return c
+
+static func keep_relay(on: bool) -> void:
+	if not relay_always():
+		TtProfile.set_setting("online_host_relay_only", on)
+
+static func relay_always() -> bool:
+	return bool(TtProfile.setting("online_relay_only", false))
+
 ## "direct, 23 ms".
 static func way(g: Dictionary) -> String:
-	return "%s, %d ms" % [g.route, g.ping] if str(g.get("route", "")) != "" else "..."
+	return "%s, %d ms" % ["relay only" if g.get("relay_only", false) else g.route, g.ping] if str(g.get("route", "")) != "" else "..."
 
 ## The game we are in goes by a code for friends and not by a room code: ours when online, or a friend's.
 static func by_code() -> bool:
@@ -64,7 +88,7 @@ static func host_button(text: String, width := 0, before := Callable()) -> Butto
 	return b
 
 static func way_help(g: Dictionary) -> String:
-	return "Relayed: by way of the online server. Slower, but it always works." if g.get("route") == "relayed" else "Direct: straight from one computer to the other."
+	return RELAY if g.get("relay_only", false) else "Relayed: by way of the online server. Slower, but it always works." if g.get("route") == "relayed" else "Direct: straight from one computer to the other."
 
 const WORDS := {"starting": "Going online...", "online": "Online", "retrying": "Trying again...", "failed": "Not online"}
 static func color(status: String) -> Color:
@@ -72,11 +96,7 @@ static func color(status: String) -> Color:
 
 ## The code out of whatever was pasted: "Join me! 7k3m-qx9d" is as good as the code alone.
 static func code_in(text: String) -> String:
-	for p in ["(?i)(?<![0-9a-z])([0-9a-z]{4}[-\\x{2010}-\\x{2015}_][0-9a-z]{4})(?![0-9a-z])", "(?i)(?<![0-9a-z])([0-9a-z]{4} ?[0-9a-z]{4})[^0-9a-z]*$"]:
-		var m := RegEx.create_from_string(p).search(text)
-		if m:
-			return m.get_string(1).to_upper()
-	return text.strip_edges().to_upper()
+	return TtClient.find_online_code(text)
 
 ## A button that puts `what()` on the clipboard and says so in its place.
 static func copy_button(what: Callable) -> Button:

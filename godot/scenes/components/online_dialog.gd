@@ -14,6 +14,7 @@ var _lan: Button
 var _stop: Button
 var _said: Label
 var _open: CheckBox
+var _relay: CheckBox
 var _status := ""
 var _key := ""
 var _age := 1.0
@@ -48,6 +49,9 @@ func _init() -> void:
 	_open.toggled.connect(func(on: bool) -> void: Client.set_online_open(on))
 	Ui.tip(_open, func() -> Array: return [{"title": "", "text": "While closed, the code lets nobody in, not even a friend who has just lost the connection."}])
 	line.add_child(_open)
+	_relay = Online.relay_box()
+	_relay.toggled.connect(_set_relay)
+	line.add_child(_relay)
 	body.add_child(line)
 	_why = _text(Pal.TEXT)
 	_said = _text(MenuKit.SOFT)
@@ -110,6 +114,10 @@ func _draw_all() -> void:
 	_stop.visible = _hosts() and _status != "failed"
 	_open.visible = _hosts() and _status in ["online", "retrying"]
 	_open.set_pressed_no_signal(h.get("open", true))
+	var relay := Online.relay_only() if Online.on_air() else Online.will_relay()
+	_relay.visible = _hosts()
+	_relay.set_pressed_no_signal(relay)
+	_relay.disabled = relay and Online.relay_always()
 	_said.text = _words(h)
 	_list.visible = _hosts()
 	var guests := Online.guests() if _hosts() else []
@@ -124,7 +132,7 @@ func _draw_all() -> void:
 
 func _words(h: Dictionary) -> String:
 	if not _hosts():
-		return "This code leads to your friend's game. Others can join with it, too."
+		return "This code leads to your friend's game. Others can join with it, too." + (" " + Online.RELAY if Online.relay_only() else "")
 	match _status:
 		"failed":
 			return "Your game goes on. Friends on this network still find it under Join a Game." if Client.is_lan() \
@@ -134,7 +142,8 @@ func _words(h: Dictionary) -> String:
 		"online" when not h.get("open", true):
 			return "Closed. Nobody can join now, not even a friend who has just lost the connection."
 		"online":
-			return "Friends choose Join with Code and type this. Nothing else is needed, now or halfway up." if PartyDialog.others().size() < 3 else "Your party is full. Seats of friends who are away stay theirs until you remove them."
+			return ("Friends type all of this under Join with Code, also the R. Nobody sees another's internet address." + (" On this network it can still be joined by address." if Client.is_lan() else "") if Online.relay_only() \
+				else "Friends choose Join with Code and type this. Nothing else is needed, now or halfway up.") if PartyDialog.others().size() < 3 else "Your party is full. Seats of friends who are away stay theirs until you remove them."
 	return ""
 
 func _process(delta: float) -> void:
@@ -160,6 +169,20 @@ func _end() -> void:
 		return
 	Client.stop_hosting_online()
 	close(null)
+
+## Whoever is here is connected the old way, so it takes a new start and a new code.
+func _set_relay(on: bool) -> void:
+	if not Online.on_air():
+		Online.keep_relay(on)
+		return
+	var n := Online.guests().size()
+	if n > 0 and not await Ui.confirm("Relay only?" if on else "No more relay only?", "%s cut off and can come back with a new code." % ("Your friend is" if n == 1 else "Your friends are"), "Change it", "Leave it"):
+		_draw_all()
+		return
+	Online.keep_relay(on)
+	if not Online.fake.has("host"):
+		Client.stop_hosting_online()
+	_start()
 
 func _to_lan() -> void:
 	Client.stop_hosting_online()

@@ -3,7 +3,8 @@
 //!
 //! Whoever joins is connected to a port on their own computer, but the server behind it is somebody else's. That address
 //! is different every time and means nothing to anybody: it must not be shown, saved or used as a name for the server.
-use lilypad::{Code, Error, HostId, HostOptions, HostStatus, Hosting, JoinOptions, JoinStatus, Joining, Lilypad, Peer, Route, ServerAddr};
+use crate::invite::Invite;
+use lilypad::{Error, HostId, HostOptions, HostStatus, Hosting, JoinOptions, JoinStatus, Joining, Lilypad, Peer, Route, ServerAddr};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -107,9 +108,11 @@ pub struct Hosted {
     hosting: Arc<Hosting>, // nobody else keeps it
     door: GuestDoor,
     room: String,
+    relay_only: bool,
 }
 
 impl Hosted {
+    /// `relay_only`: nobody gets to see anybody's internet address. The code tells the guests' games to do their part.
     pub fn open(server: &Embedded, lily: &Lilypad, relay_only: bool) -> io::Result<Hosted> {
         let peers = lily.peers();
         let who: Who = Arc::new(move |from| peers.get(from).map(|p| p.stand_in_ip()));
@@ -118,7 +121,7 @@ impl Hosted {
         let door = server.open_guests(who, Arc::new(move || Some(*host.get()?.upgrade()?.host_id()?.as_bytes())))?;
         let hosting = Arc::new(lily.host(door.addr(), HostOptions { max_guests: MAX_GUESTS, relay_only, ..Default::default() }));
         let _ = us.set(Arc::downgrade(&hosting));
-        Ok(Hosted { hosting, door, room: String::new() })
+        Ok(Hosted { hosting, door, room: String::new(), relay_only })
     }
     /// The room that friends are led to; "" while there is none.
     pub fn lead_to(&mut self, room: &str) {
@@ -160,7 +163,7 @@ impl Hosted {
         json!({ "id": p.id.to_string(), "player": player, "route": route(p.route), "ping": millis(p.ping) })
     }
 
-    /// `{status, code, open, error, error_code, guests: [{id, player, route, ping}], max_guests}`
+    /// `{status, code, open, error, error_code, guests: [{id, player, route, ping}], max_guests, relay_only}`
     pub fn info(&self) -> Value {
         let (status, problem) = match self.hosting.status() {
             HostStatus::Starting => ("starting", None),
@@ -169,11 +172,11 @@ impl Hosted {
             HostStatus::Failed(e) => ("failed", Some(Problem::from(e))),
         };
         // Of no use to anybody once hosting has failed.
-        let code = self.hosting.code().filter(|_| status != "failed").map_or(String::new(), |c| c.to_string());
+        let code = self.hosting.code().filter(|_| status != "failed").map_or(String::new(), |code| Invite { code, relay_only: self.relay_only }.to_string());
         let guests: Vec<Value> = self.hosting.peers().iter().map(|p| self.guest(p)).collect();
         self.door.known_as(&code);
         let (error_code, error) = problem.map_or(("", String::new()), |p| (p.code, p.text));
-        json!({ "status": status, "code": code, "open": self.hosting.is_open(), "error": error, "error_code": error_code, "guests": guests, "max_guests": MAX_PLAYERS - 1 })
+        json!({ "status": status, "code": code, "open": self.hosting.is_open(), "error": error, "error_code": error_code, "guests": guests, "max_guests": MAX_PLAYERS - 1, "relay_only": self.relay_only })
     }
 }
 
@@ -190,28 +193,26 @@ fn millis(d: Duration) -> u64 {
 /// A friend's game that we are in, or on our way to. Dropping it cuts the connection.
 pub struct Joined {
     /// The one that leads there now: as it was typed, or what the host has told us since.
-    code: Code,
+    code: Invite,
     joining: Joining,
 }
 
 impl Joined {
-    pub fn start(lily: &Lilypad, code: Code, relay_only: bool) -> Result<Joined, Problem> {
-        Ok(Joined { code, joining: lily.join(&code.to_string(), JoinOptions { relay_only })? })
+    /// `relay_only`: our own wish, whatever the code asks for.
+    pub fn start(lily: &Lilypad, code: Invite, relay_only: bool) -> Result<Joined, Problem> {
+        let relay_only = relay_only || code.relay_only;
+        Ok(Joined { code, joining: lily.join(&code.code.to_string(), JoinOptions { relay_only })? })
     }
     /// What `connect_to` takes to come back.
     pub fn name(&self) -> String {
         format!("{SCHEME}{}", self.code)
     }
     /// The host says that the game has this code now. True if that is news. Nothing hangs on whether it is true: the code is only for
-    /// joining anew, and whom that leads to shows then.
+    /// joining anew, and whom that leads to shows then. A game that was relay only stays so for us, or a host could undo it.
     pub fn moved(&mut self, code: &str) -> bool {
-        match parse_code(code) {
-            Ok(c) if c != self.code => {
-                self.code = c;
-                true
-            }
-            _ => false,
-        }
+        let Ok(c) = parse_code(code) else { return false };
+        let c = Invite { relay_only: c.relay_only || self.code.relay_only, ..c };
+        std::mem::replace(&mut self.code, c) != c
     }
     /// Where to connect to and who is there, once there is a way. The address is for the link and nobody else.
     pub fn way(&self) -> Option<(String, HostId)> {
@@ -225,14 +226,14 @@ impl Joined {
             _ => None,
         }
     }
-    /// `{status, code, route, ping}`
+    /// `{status, code, route, ping, relay_only}`. The last one is about the game, not about our own wish.
     pub fn info(&self) -> Value {
         let (status, r, ping) = match self.joining.status() {
             JoinStatus::Connecting => ("connecting", "", 0),
             JoinStatus::Connected { route: r, ping, .. } => ("connected", route(r), millis(ping)),
             JoinStatus::Ended(_) => ("ended", "", 0),
         };
-        json!({ "status": status, "code": self.code.to_string(), "route": r, "ping": ping })
+        json!({ "status": status, "code": self.code.to_string(), "route": r, "ping": ping, "relay_only": self.code.relay_only })
     }
 }
 
@@ -387,9 +388,9 @@ pub fn code_in(address: &str) -> Option<&str> {
     address.get(..SCHEME.len()).filter(|s| s.eq_ignore_ascii_case(SCHEME))?;
     Some(&address[SCHEME.len()..])
 }
-pub fn parse_code(typed: &str) -> Result<Code, Problem> {
+pub fn parse_code(typed: &str) -> Result<Invite, Problem> {
     let typed = typed.trim();
-    Ok(code_in(typed).unwrap_or(typed).parse::<Code>()?)
+    code_in(typed).unwrap_or(typed).parse()
 }
 
 #[cfg(test)]
@@ -468,6 +469,12 @@ mod tests {
         }
         /// With the token of the host, the game that is saved in `dir` goes on.
         fn at(pad: &Pad, dir: Arc<tempfile::TempDir>, token: Option<String>) -> Host {
+            Host::open(pad, dir, token, false)
+        }
+        fn relay_only(pad: &Pad) -> Host {
+            Host::open(pad, Arc::new(tempfile::tempdir().unwrap()), None, true)
+        }
+        fn open(pad: &Pad, dir: Arc<tempfile::TempDir>, token: Option<String>, relay_only: bool) -> Host {
             let server = Embedded::start("127.0.0.1:0".parse().unwrap(), dir.path()).unwrap();
             let link = Link::open(format!("ws://127.0.0.1:{}", server.port()), "Host".into(), token).unwrap();
             let (token, resumed) = connected(&link);
@@ -495,7 +502,7 @@ mod tests {
                 lobby(&link).code
             };
             let mut online = Online::default();
-            let mut hosted = Hosted::open(&server, online.at(pad.at.clone(), &PROTOCOL_VERSION.to_string()).unwrap(), false).unwrap();
+            let mut hosted = Hosted::open(&server, online.at(pad.at.clone(), &PROTOCOL_VERSION.to_string()).unwrap(), relay_only).unwrap();
             hosted.lead_to(&room);
             let code = until("the code", || (hosted.info()["status"] == "online").then(|| hosted.info()["code"].as_str().unwrap().to_string()));
             Host { link, server, hosted, _online: online, room, code, token, dir }
@@ -1288,6 +1295,126 @@ mod tests {
         let party: Vec<Joined> = (0..MAX_GUESTS).map(|_| pad.join(&mut online, &host.code)).collect();
         party.iter().for_each(|j| drop(way(j)));
         assert_eq!(end_of(&pad.join(&mut online, &host.code)).code, "online_host_full");
+    }
+
+    #[test]
+    fn a_relay_only_game_stays_so_for_its_guests() {
+        let pad = Pad::start();
+        let mut host = Host::relay_only(&pad);
+        assert!(host.code.starts_with("R-") && host.hosted.info()["relay_only"] == true);
+        let mut ana = Friend::new("Ana", Class::Seal);
+        ana.join(&pad, &host.code.to_lowercase().replace('-', " ")).unwrap();
+        ana.sit();
+        let id = ana.sitting().id;
+        let info = ana.sitting().way.info();
+        assert_eq!((&info["code"], &info["route"], &info["relay_only"]), (&json!(host.code), &json!("relayed"), &json!(true)));
+        // Another code has the mark, too, and so has the name to come back by.
+        host.another_code();
+        assert!(host.code.starts_with("R-"));
+        ana.hears_code(&host.code);
+        let name = ana.sitting().way.name();
+        assert_eq!(name, format!("lilypad:{}", host.code));
+        ana.join(&pad, &name).unwrap();
+        assert!(ana.sitting().resumed && ana.sitting().id == id && ana.sitting().way.info()["relay_only"] == true);
+        // A host that says otherwise gets nowhere.
+        let way = &mut ana.now.as_mut().unwrap().way;
+        let bare = Invite { relay_only: false, ..parse_code(&host.code).unwrap() };
+        assert!(!way.moved(&bare.to_string()) && way.name() == name);
+        assert!(way.moved("7K3M-QX9D") && way.name() == format!("lilypad:{}", Invite { relay_only: true, ..parse_code("7K3M-QX9D").unwrap() }));
+        // Without its mark the code leads to nobody.
+        let bare = host.code.trim_start_matches("R-");
+        assert_eq!(end_of(&pad.join(&mut Online::default(), bare)).code, "online_no_such_code");
+    }
+
+    /// Every frame with an internet address in it that this process sends to the other side of a game: iroh writes down what it sends.
+    struct Listener;
+    static SENT: Mutex<Vec<String>> = Mutex::new(vec![]);
+    impl tracing::Subscriber for Listener {
+        fn enabled(&self, m: &tracing::Metadata) -> bool {
+            m.is_event() && m.target().starts_with("noq_proto") && m.fields().field("frame").is_some()
+        }
+        fn new_span(&self, _: &tracing::span::Attributes) -> tracing::span::Id {
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record) {}
+        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+        fn enter(&self, _: &tracing::span::Id) {}
+        fn exit(&self, _: &tracing::span::Id) {}
+        fn event(&self, e: &tracing::Event) {
+            struct Frame;
+            impl tracing::field::Visit for Frame {
+                fn record_debug(&mut self, f: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+                    if f.name() == "frame" {
+                        lock(&SENT).push(format!("{value:?}"));
+                    }
+                }
+            }
+            e.record(&mut Frame);
+        }
+    }
+    /// What the friend tells of where they are, and the host, from joining until a while into the game. And the two routes.
+    fn addresses_sent(pad: &Pad, host: &Host, code: Invite) -> (Vec<String>, Vec<String>, [String; 2]) {
+        lock(&SENT).clear();
+        let mut online = Online::default();
+        let j = Joined::start(online.at(pad.at.clone(), &PROTOCOL_VERSION.to_string()).unwrap(), code, false).unwrap();
+        let link = Link::open(way(&j), "Ana".into(), None).unwrap();
+        connected(&link);
+        enter(&link);
+        // Long enough for either side to find out its own addresses and to try them.
+        for i in 0..5 {
+            std::thread::sleep(Duration::from_millis(1200));
+            link.send(ClientMsg::Chat { text: i.to_string() });
+        }
+        message(&host.link, |m| matches!(m, ServerMsg::Chat { text, .. } if text == "4").then_some(()));
+        let frames = lock(&SENT).clone();
+        assert!(frames.iter().any(|f| f.starts_with("STREAM")), "the game itself is heard: {frames:?}");
+        let of = |kind: &str| frames.iter().filter(|f| f.starts_with(kind)).cloned().collect::<Vec<_>>();
+        // The last one comes from the Lilypad server, and tells a game what its own address looks like from outside.
+        let (friends, hosts, seen) = (of("REACH_OUT"), of("ADD_IP"), of("OBSERVED_IP"));
+        if host.hosted.relay_only && code.relay_only {
+            assert!(seen.is_empty() && !frames.iter().any(|f| f.contains("ADDR") || f.contains("addr")), "{frames:?}");
+        }
+        let guests = host.hosted.info()["guests"].clone();
+        let routes = [&j.info()["route"], &guests.as_array().unwrap().last().unwrap()["route"]].map(|r| r.as_str().unwrap().to_string());
+        drop((link, j));
+        online.shut_down();
+        until("the friend to be gone", || host.hosted.info()["guests"].as_array().unwrap().is_empty().then_some(()));
+        (friends, hosts, routes)
+    }
+
+    /// The other tests send addresses all the time, so this one runs in a process of its own.
+    #[test]
+    fn nobodys_address_is_sent_in_a_relay_only_game() {
+        const ALONE: &str = "TT_TEST_ALONE";
+        if std::env::var_os(ALONE).is_none() {
+            let me = "online::tests::nobodys_address_is_sent_in_a_relay_only_game";
+            let out = std::process::Command::new(std::env::current_exe().unwrap()).args([me, "--exact", "--nocapture"]).env(ALONE, "1").output().unwrap();
+            let said = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success() && said.contains("1 passed"), "{said}");
+            return print!("{said}");
+        }
+        tracing::subscriber::set_global_default(Listener).unwrap();
+        let pad = Pad::start();
+        let host = Host::relay_only(&pad);
+        let code = parse_code(&host.code).unwrap();
+        assert!(code.relay_only);
+        let (friends, hosts, routes) = addresses_sent(&pad, &host, code);
+        println!("relay only: {friends:?} {hosts:?} {routes:?}");
+        assert_eq!((friends.len(), hosts.len()), (0, 0));
+        assert_eq!(routes, ["relayed", "relayed"]);
+
+        // Why the code has to say it: a friend whose game does not know tells the host, though the route is no other.
+        let (friends, hosts, routes) = addresses_sent(&pad, &host, Invite { relay_only: false, ..code });
+        println!("only the host: {friends:?} {hosts:?} {routes:?}");
+        assert!(!friends.is_empty() && hosts.is_empty());
+        assert_eq!(routes, ["relayed", "relayed"]);
+
+        // And as it is without all this.
+        let host = Host::start(&pad);
+        let (_, hosts, routes) = addresses_sent(&pad, &host, parse_code(&host.code).unwrap());
+        println!("neither: {hosts:?} {routes:?}");
+        assert!(!hosts.is_empty());
+        assert_eq!(routes, ["direct", "direct"]);
     }
 
     #[test]

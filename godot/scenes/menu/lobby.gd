@@ -608,7 +608,9 @@ func _climb_plate() -> Control:
 	var i := Ui.icon(Assets.tex("ui/%s.png" % m.icon))
 	i.size_flags_vertical = SIZE_SHRINK_CENTER
 	h.add_child(i)
-	h.add_child(Ui.label(m.name, "text", Pal.TEAL, 2))
+	# A code for relay only is longer, and everything about it stands beside it.
+	if not Online.relay_only():
+		h.add_child(Ui.label(m.name, "text", Pal.TEAL, 2))
 	Ui.tip(h, func() -> Array: return [{"title": m.name, "text": m.line}])
 	return h
 
@@ -757,6 +759,12 @@ func _online_plate() -> Control:
 	elif status != "online":
 		h.add_child(Ui.label(Online.WORDS[status], "text", Online.color(status), 2))
 	var code := Online.code()
+	# There is no room for both words; the code has its mark either way.
+	if status == "online" and not host.is_empty() and Online.relay_only():
+		var r := Ui.label("Relay only", "text", MenuKit.SOFT, 2)
+		r.mouse_filter = MOUSE_FILTER_STOP
+		Ui.tip(r, func() -> Array: return [{"title": "", "text": Online.RELAY}])
+		h.add_child(r)
 	if code != "":
 		h.add_child(_big(code, Pal.GOLD if status == "online" else Pal.DIM))
 		h.add_child(Online.copy_button(Online.code))

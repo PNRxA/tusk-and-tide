@@ -10,6 +10,8 @@ var _tabs: Array[Button] = []
 var _note: Label
 var _seed: LineEdit
 var _public: CheckBox
+var _relay: CheckBox
+var _relay_note: Label
 var _set: Button
 var _ok: Button
 var _climb := "Standard"
@@ -44,6 +46,12 @@ func _init() -> void:
 	_public = CheckBox.new()
 	_public.text = "Show in the public room list"
 	body.add_child(_public)
+	_relay = Online.relay_box(true)
+	_relay.button_pressed = Online.will_relay()
+	_relay.disabled = Online.relay_always()
+	body.add_child(_relay)
+	_relay_note = MenuKit.para(Online.RELAY, 288, "text", Pal.DIM)
+	body.add_child(_relay_note)
 	var s := MenuKit.hbox(6)
 	s.add_child(Ui.label("Seed"))
 	_seed = LineEdit.new()
@@ -90,6 +98,11 @@ func _pick(way: String) -> void:
 	_ok.disabled = nowhere
 	_public.disabled = way != "server" or nowhere
 	_public.modulate.a = 0.45 if _public.disabled else 1.0
+	# Only a code goes by way of a server that could stand in between.
+	_relay.visible = way == "code" and not nowhere
+	_relay_note.visible = _relay.visible
+	_public.visible = not _relay.visible
+	frame.reset_size()
 	_note.text = _missing(way) if nowhere else {
 		"code": "Runs on this computer. You get a code, and friends anywhere join with it, now or halfway up.",
 		"lan": "Runs on this computer. Everybody on this network finds the game under Join a Game, now or halfway up.",
@@ -102,4 +115,6 @@ func _missing(way: String) -> String:
 func _go() -> void:
 	if _way != "server" and not TtClient.local_save().is_empty() and not await Ui.confirm("Start over?", "Your saved solo run will be abandoned.", "Host", "Keep it"):
 		return
+	if _way == "code":
+		Online.keep_relay(_relay.button_pressed)
 	close({"mode": "host", "lan": _lan, "online": _way == "code", "climb": _climb, "seed": _seed.text.strip_edges() if _seed.editable else "", "public": _public.button_pressed and _way == "server"})

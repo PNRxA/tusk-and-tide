@@ -3,6 +3,7 @@ extends "res://tests/regress_modes.gd"
 ## `--like=online` runs only these. The real thing is tried with two or three tours, see docs/UI.md.
 
 const CODE := "7K3M-QX9D"
+const MARKED := "R-7K3M-QX9D"
 const OFF := "Online play is not set up in this build."
 ## Lilypad's own sentences, by the code they come with.
 const SENTENCES := {
@@ -81,7 +82,8 @@ func test_online_off() -> void:
 # ------------------------------------------------------------------ joining
 
 func test_online_typing() -> void:
-	for e in [["7k3m qx9d", "7K3M QX9D"], ["Come and join me: 7k3m-qx9d!", CODE], [" 7K3MQX9D\n", "7K3MQX9D"], ["my game is up, code 7K3M-QX9D", CODE], ["", ""]]:
+	for e in [["7k3m qx9d", "7K3M QX9D"], ["Come and join me: 7k3m-qx9d!", CODE], [" 7K3MQX9D\n", "7K3MQX9D"], ["my game is up, code 7K3M-QX9D", CODE], ["", ""],
+			["Come and join me: r-7k3m-qx9d!", MARKED], ["r7k3mqx9d", "R7K3MQX9D"], ["the code is R 7K3M-QX9D.", "R 7K3M-QX9D"]]:
 		check(Online.code_in(e[0]) == e[1], "%s is read as %s" % e + ", not " + Online.code_in(e[0]))
 	Online.fake = {"problem": ""}
 	await title()
@@ -442,14 +444,237 @@ func test_online_settings() -> void:
 	d._lily.text = " nonsense here:x "
 	d._lily.text_changed.emit(d._lily.text)
 	check(TtProfile.setting("lilypad_server", "") == "nonsense here:x" and d._lily_says.text == (TtClient.online_problem() if TtClient.online_problem() != "" else "Brings friends together who play with a code.") and (TtClient.online_problem() != "") == (OS.get_environment("LILYPAD_SERVER") == ""), "kept, and what is wrong with it: " + d._lily_says.text)
-	await press("Relay only")
+	await press("Always relay only")
 	check(TtProfile.setting("online_relay_only", false) == true, "relay only")
 	inside(d, "the settings")
 	await wait(0.1)
 	await shoot("online_settings")
-	await press("Relay only")
+	await press("Always relay only")
 	TtProfile.set_setting("lilypad_server", had)
 	await clean()
+	_done = true
+
+## Nobody sees anybody's address: chosen when hosting, remembered, and said wherever the code is.
+func test_online_relay() -> void:
+	TtProfile.set_setting("online_host_relay_only", false)
+	TtProfile.set_setting("online_relay_only", false)
+	Online.fake = {"problem": "", "host": hosting("online", 2, MARKED).merged({"relay_only": true})}
+	await title()
+	var h: HostDialog = Ui.open(HostDialog.new())
+	await wait(0.2)
+	check(h._relay.is_visible_in_tree() and not h._relay.button_pressed and not h._relay.disabled and Online.RELAY in labels(h), "offered, and off")
+	inside(h, "hosting with a code")
+	for way in ["Same network", "Game server"]:
+		await press(way)
+		check(not h._relay.is_visible_in_tree() and not Online.RELAY in labels(h) and h._public.is_visible_in_tree(), "not for: " + way)
+		inside(h, way)
+	await press("With a code")
+	await press("Relay only")
+	check(h._relay.button_pressed and h._relay.is_visible_in_tree(), "on")
+	await press("Same network")
+	await press("With a code")
+	check(h._relay.button_pressed, "and still on")
+	await press("Cancel")
+	check(not Online.will_relay(), "nothing is remembered when it was only looked at")
+	# By gamepad, and then for real.
+	h = Ui.open(HostDialog.new())
+	await wait(0.2)
+	await walk(h._relay, "the choice")
+	await pad(JOY_BUTTON_A)
+	check(h._relay.button_pressed, "chosen by gamepad")
+	h._go()
+	await wait(0.2)
+	if Ui.has_popup():
+		await press("Host")
+	await wait(0.2)
+	check(TtProfile.setting("online_host_relay_only", false) == true and Online.will_relay() and TtProfile.setting("online_relay_only", false) == false, "remembered for hosting only")
+	h = Ui.open(HostDialog.new())
+	await wait(0.2)
+	check(h._relay.button_pressed and not h._relay.disabled, "the next time it is on")
+	await press("Cancel")
+	# Under Settings, for everything.
+	TtProfile.set_setting("online_host_relay_only", false)
+	TtProfile.set_setting("online_relay_only", true)
+	h = Ui.open(HostDialog.new())
+	await wait(0.2)
+	check(h._relay.button_pressed and h._relay.disabled, "always on")
+	h._go()
+	await wait(0.2)
+	if Ui.has_popup():
+		await press("Host")
+	check(TtProfile.setting("online_host_relay_only", false) == false, "that is no choice for hosting")
+	TtProfile.set_setting("online_relay_only", false)
+	# The code, wherever it is shown.
+	var l: Dictionary = Shot.fixture("r_lobby").view.duplicate(true)
+	l.merge({"mode": "Custom", "modifiers": [TWISTS[0]], "endless": true, "score_pct": 110, "extinction": 0, "code": "FERNY"}, true)
+	Game._on_lobby(l)
+	var s := await to("lobby", {"mode": "host"})
+	check(MARKED in labels(s) and "Relay only" in labels(s._head), "in the lobby: " + labels(s._head))
+	inside(s, "the lobby")
+	await shoot("online_relay_lobby")
+	DisplayServer.clipboard_set("")
+	await press("Copy")
+	check(DisplayServer.clipboard_get() == MARKED, "all of it is copied: " + DisplayServer.clipboard_get())
+	await news(hosting("retrying", 2, MARKED, SENTENCES.online_unreachable).merged({"relay_only": true}))
+	inside(s, "the lobby, trying again")
+	await shoot("online_relay_retrying")
+	var seated := hosting("online", 1, MARKED).merged({"relay_only": true})
+	seated.guests[0].merge({"player": int(l.players[1].id), "route": "relayed"}, true)
+	await news(seated)
+	Game.lobby = l.merged({"players": l.players.slice(0, 2)}, true)
+	var d: OnlineDialog = Ui.open(OnlineDialog.new())
+	await wait(0.2)
+	check(d._relay.button_pressed and d._relay.is_visible_in_tree() and MARKED in labels(d) and "Nobody sees another's" in labels(d), "in its window: " + labels(d))
+	inside(d, "its window")
+	await shoot("online_relay_window")
+	await Shot.click(self, d._relay.get_global_rect().get_center())
+	await wait(0.2)
+	check(top() is ConfirmDialog and "cut off" in _all_text(top()), "asked first, as it cuts off the friends")
+	await press("Leave it")
+	check(d._relay.button_pressed and top() == d, "left as it was")
+	Ui.close_all()
+	# A guest.
+	Online.fake = {"problem": "", "join": {"status": "connected", "code": MARKED, "route": "relayed", "ping": 1234, "relay_only": true}}
+	s = await to("lobby", {"mode": "join"})
+	check(MARKED in labels(s) and "relay only, 1234 ms" in labels(s), "a guest knows: " + labels(s._head))
+	inside(s, "a guest's lobby")
+	await shoot("online_relay_guest")
+	var v := room(["Me", "Other", "Third", "Fourth"], {})
+	v.merge({"mode": "Custom", "loop": 2, "endless": true, "twists": TWISTS, "code": "FERNY"}, true)
+	await show(v)
+	var bar: TopBar = scene()._bar
+	check(bar._code.text == MARKED, "the code is at the top")
+	inside(bar, "the bar")
+	await shoot("online_relay_run")
+	await key(KEY_ESCAPE)
+	await wait(0.3)
+	check(MARKED in labels(top()) and "relay only" in labels(top()), "and in the menu: " + labels(top()))
+	inside(top(), "the menu")
+	# And coming back.
+	TtProfile.set_setting("seat", {"url": "lilypad:" + MARKED, "code": "FERNY", "class": "Dino", "act": 1, "floor": 5})
+	await clean()
+	check(Net.name_of(Net.seat()) == MARKED and _enabled(scene(), "Rejoin " + MARKED), "by the whole code")
+	inside(scene(), "the title")
+	await shoot("online_relay_title")
+	TtProfile.set_setting("seat", {})
+	await clean()
+	TtClient.forget_local_save()
+	_done = true
+
+## The same with a Lilypad server, both ways round.
+func test_online_relay_real() -> void:
+	if OS.get_environment("LILYPAD_SERVER") == "":
+		print("  no LILYPAD_SERVER, not tried")
+		_done = true
+		return
+	Online.fake = {}
+	TtClient.forget_local_save()
+	for k in ["online_host_relay_only", "online_relay_only"]:
+		TtProfile.set_setting(k, false)
+	TtProfile.set_setting("seat", {})
+	var friend := TtClient.new()
+	add_child(friend)
+	var heard := []
+	friend.disconnected.connect(func(c: String, _m: String) -> void: heard.append(c))
+	await title()
+	await press("Play Together")
+	await wait(0.4)
+	await press("Host Game")
+	await wait(0.4)
+	await shoot("relay_host_off")
+	await press("Relay only")
+	await wait(0.2)
+	await shoot("relay_host_on")
+	await press("Same network")
+	await wait(0.2)
+	await shoot("relay_host_network")
+	await press("With a code")
+	await press("Open the room")
+	await until(at("lobby"), "the lobby")
+	await until(func() -> bool: return Online.host().get("status") == "online", "a code")
+	var code := Online.code()
+	check(code.length() == 11 and code.begins_with("R-") and Online.relay_only() and not Client.is_lan() and Client.lan_info().is_empty(), "a marked code, and nothing on the network: " + code)
+	# Without the mark, as an older version pastes it.
+	friend.join_online(code.trim_prefix("R-"), "Seal", "Marlowe")
+	await until(func() -> bool: return not heard.is_empty(), "an answer")
+	check(heard == ["online_no_such_code"] and Online.host().guests.is_empty(), "leads nowhere: %s" % [heard])
+	friend.join_online(code.to_lower().replace("-", ""), "Seal", "Marlowe")
+	await until(func() -> bool: return Game.lobby.get("players", []).size() == 2 and Online.host().guests.size() == 1, "the friend")
+	await wait(1.5)
+	check(friend.online_join().relay_only and friend.online_join().route == "relayed" and Online.host().guests[0].route == "relayed", "by the relay: %s" % friend.online_join())
+	check(code in labels(scene()) and "Relay only" in labels(scene()._head), "in the lobby: " + labels(scene()._head))
+	await shoot("relay_lobby")
+	await press("Friends")
+	await wait(0.6)
+	await shoot("relay_friends")
+	# Changed on the way: a new start, and the friend needs the new code.
+	heard.clear()
+	await Shot.click(self, (top() as OnlineDialog)._relay.get_global_rect().get_center())
+	await wait(0.2)
+	await shoot("relay_change")
+	await press("Change it")
+	await until(func() -> bool: return Online.host().get("status") == "online" and Online.code() != code and heard.size() == 1, "another code")
+	check(Online.code().length() == 9 and not Online.relay_only() and not Online.will_relay() and heard == ["online_host_gone"], "an ordinary one: " + Online.code())
+	await wait(0.2)
+	check(not (top() as OnlineDialog)._relay.button_pressed and Online.code() in labels(top()), "on screen, too: " + labels(top()))
+	await press("Relay only")
+	await until(func() -> bool: return Online.host().get("status") == "online" and Online.relay_only(), "and back, without a question")
+	check(Online.code().begins_with("R-") and Online.will_relay(), "remembered")
+	await title()
+	TtClient.forget_local_save()
+	# The friend hosts, and the choice is the same for this copy of the game.
+	friend.start_local()
+	friend.create_room("Seal")
+	await until(func() -> bool: return friend.room_code() != "", "a friend's room")
+	friend.host_online()
+	await until(func() -> bool: return friend.online_host().get("status") == "online", "their code")
+	code = friend.online_host().code
+	Ui.open(CodeDialog.new())
+	await wait(0.2)
+	for ch in code.to_lower():
+		var k := InputEventKey.new()
+		k.unicode = ch.unicode_at(0)
+		k.pressed = true
+		Input.parse_input_event(k)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		check(Client.state() == "offline" and top()._state == "typing", "nothing happens before Join")
+	await wait(0.1)
+	check(top()._code.text == code, "typed: " + top()._code.text)
+	await shoot("relay_join")
+	await press("Join")
+	await until(at("lobby"), "their lobby")
+	await wait(1.0)
+	check(Online.relay_only() and Online.guest().route == "relayed" and code in labels(scene()) and Net.seat().get("url") == "lilypad:" + code, "in there: " + labels(scene()._head))
+	await shoot("relay_guest")
+	await title()
+	await wait(0.2)
+	await press("Rejoin " + code)
+	await until(at("lobby"), "the lobby again")
+	check(Online.relay_only() and Online.code() == code, "and back the same way")
+	friend.new_online_code()
+	await until(func() -> bool: return Net.code != code and Net.code != "", "news of another code")
+	check(Net.code.begins_with("R-") and str(Net.seat().url) == "lilypad:" + Net.code, "marked as well: " + Net.code)
+	await title()
+	TtProfile.set_setting("seat", {})
+	await done_hosting(friend)
+	# A climb on another day.
+	Client.play_solo("Dino", 0, "REGRESS")
+	await until(at("run"), "the run")
+	await wait(1.0)
+	await title()
+	Client.start_local()
+	await until(at("run"), "the saved run")
+	await wait(1.0)
+	await key(KEY_ESCAPE)
+	await press("Friends Online")
+	await until(func() -> bool: return Online.host().get("status") == "online", "a code in a run")
+	await wait(0.3)
+	check(Online.relay_only() and Online.code().begins_with("R-") and scene()._bar._code.text == Online.code(), "still relay only")
+	await shoot("relay_run")
+	TtProfile.set_setting("online_host_relay_only", false)
+	await clean()
+	TtClient.forget_local_save()
 	_done = true
 
 ## The real thing, if there is a Lilypad server to try it with (LILYPAD_SERVER). The friend is a second client in here.
@@ -476,7 +701,7 @@ func test_online_real() -> void:
 	await until(func() -> bool: return Online.host().get("status") == "online", "a code")
 	await wait(0.3)
 	var code := Online.code()
-	check(code.length() == 9 and code in labels(scene()) and not Client.room_code() in labels(scene()), "and only this code: " + labels(scene()._head))
+	check(code.length() == 11 and code in labels(scene()) and not Client.room_code() in labels(scene()), "and only this code: " + labels(scene()._head))
 	await shoot("online_real_alone")
 	friend.join_online(code, "Seal", "Marlowe")
 	await until(func() -> bool: return Game.lobby.get("players", []).size() == 2 and Online.host().guests.size() == 1, "the friend")
@@ -586,7 +811,7 @@ func test_online_real() -> void:
 	friend.set_online_open(false)
 	await wait(0.5)
 	Ui.open(CodeDialog.new().with(friend.online_host().code, true))
-	await until(func() -> bool: return top()._state == "typing", "an answer")
+	await until(func() -> bool: return top()._state == "typing" and top()._note.text != CodeDialog.HELP, "an answer")
 	await wait(0.1)
 	print("  closed: ", top()._note.text)
 	check(top()._note.text == SENTENCES.online_not_open, "closed: " + top()._note.text)

@@ -85,6 +85,9 @@ Friends anywhere join with one code (Lilypad; the calls are in `docs/CLIENT_API.
 - `CodeDialog` (title: Join with Code) takes the code and a climber, connects, and shows whatever goes wrong as the sentence that came with it.
   A code that belongs to a server lists its rooms. While it is at work `Net.joining` keeps everybody else quiet.
 - `OnlineDialog` is the host's side, from the lobby and from the menu of a run: code, state, who is here and how. `HostDialog` offers "With a code" first.
+- "Relay only" is a choice in `HostDialog` (only with a code) and in `OnlineDialog`, off at first and remembered (`Online.relay_box()`, `keep_relay()`). Changing it
+  while online starts anew with another code, and asks first if somebody is here. "Always relay only" under Settings counts for joining, too, and holds the box on.
+  `Online.relay_only()` says how the present game is. Such a code starts with `R-`: treat it as one word.
 - `PartyDialog` has one line for everybody else in the party, in the `OnlineDialog` too; `RemoveDialog` asks how to send somebody away: "Remove" (they
   can come back with the code) or "Keep out" (a new code; `Net` offers to close the game if the server cannot give one). Friends on the same network only have the first.
 - A guest's code can change while they play: `server_url_changed`, which `Net` also writes to the kept seat.
@@ -93,7 +96,7 @@ Friends anywhere join with one code (Lilypad; the calls are in `docs/CLIENT_API.
 - `Net.rejoin()` puts a `WaitDialog` in front of everything. The last screen of a run stays when the connection ends (`Game.at_results()`).
 - Who plays by code sees only that code; the room code is for the same network and for servers (`Net.dedicated`).
 - `disconnected("online_...", sentence)` ends at the title with that sentence and "Try again". Never show an address there.
-- Tests make up every state with `Online.fake`. `LILYPAD_SERVER=... regress.tscn -- --only=online_real` tries the real thing (`cargo run -p tt-server
+- Tests make up every state with `Online.fake`. `LILYPAD_SERVER=... regress.tscn -- --only=online_real,online_relay_real` tries the real thing (`cargo run -p tt-server
   --example lilypad` prints an address), and tours play it: `--host --online --codefile=F` and `--join=@ --online --codefile=F`, also halfway up.
   `--only=online_down --down` wants an address where nobody answers, `--only=online_old_server --old` a Lilypad server 0.1.0. `--only=online_server --server-code=CODE
   --server=ws://...` looks at the rooms of a running `tt-server` that has a code. In tours `--remove=NAME:5` sends a guest away and `--back` comes back after
