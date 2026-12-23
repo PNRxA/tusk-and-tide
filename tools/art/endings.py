@@ -23,20 +23,20 @@ def bayer(c):
 
 def figure(cid, *a, **k):
     from creatures import load
-    from creatures.base import big, old
+    from creatures.base import big
     load()
-    return big(old(cid), *a, **k)
+    return big(cid, *a, **k)
 
 
-def small(cid, anim="idle", i=0, right=None, scale=1.0, mood="", bare=False, extra=None):
+def small(cid, anim="idle", i=0, right=None, scale=1.0, mood="", bare=False, extra=None, empty=False, nod=0.0):
     """A creature at its own size (or a little more), looking either way."""
     from creatures import load
-    from creatures.base import Pose, old, rec
+    from creatures.base import Pose, rec
     load()
-    r = rec(old(cid))
+    r = rec(cid)
     c = Canvas(int(r["w"] * scale), int(r["h"] * scale), flip=r["flip"] if right is None else right)
     p = Pose(anim, i)
-    p.alt, p.mood, p.bare = r["alt"], mood, bare
+    p.alt, p.mood, p.bare, p.empty, p.nod = r["alt"], mood, bare, empty, nod
     with c.at(sx=scale):
         with c.at(dx=r["pad"], dy=r["top"]):
             r["fn"](c, p)
@@ -113,7 +113,8 @@ def ending_dino():
     # the nest
     nx, ny = 262, 306
     shadow(c, nx, ny + 14, 86, 13)
-    q = P(200, 110)
+    q = P(200, 140)
+    q.M = np.array([[1, 0, 0], [0, 1, 30], [0, 0, 1.0]])
     for k in range(120):
         a = r.uniform(math.pi, 2 * math.pi) if k < 46 else r.uniform(0, math.pi)
         x, y = 100 + math.cos(a) * r.uniform(54, 66), 62 + math.sin(a) * r.uniform(13, 21)
@@ -121,40 +122,47 @@ def ending_dino():
         rp = r.choice(("fur", "fur", "gold", "moss", "fern", "clay"))
         q.part(limb([(x - math.cos(t) * L / 2, y - math.sin(t) * L * .22, 1.6), (x, y + 2, 2.2), (x + math.cos(t) * L / 2, y + math.sin(t) * L * .22, 1)]), rp, amb=-.12 if k < 46 else .04)
     q.part(ell(100, 60, 52, 13), "fur", lo=0, hi=1)
-    # the egg: lower half in the nest, zigzag rim, small hands on it
-    ex, ey = 100, 40
-    q.part(ell(ex, ey + 8, 33, 13), "stone", lo=0, hi=0, line=None)
-    q.part(blob([(ex - 21, ey + 14), (ex - 24, ey - 6), (ex - 18, ey - 24), (ex, ey - 32), (ex + 18, ey - 24), (ex + 24, ey - 6), (ex + 20, ey + 14)]), "clay", tex=scales(.08), con=1.05, amb=.05)
-    q.mark(blob([(ex - 14, ey + 14), (ex - 14, ey - 2), (ex + 2, ey - 4), (ex + 12, ey + 2), (ex + 10, ey + 16)]), "bone")
-    q.part(blob([(ex + 6, ey - 21), (ex + 18, ey - 24), (ex + 29, ey - 21), (ex + 33, ey - 13), (ex + 29, ey - 6), (ex + 18, ey - 3), (ex + 6, ey - 5)]), "clay", con=1.1, amb=.1)       # snout, up at her
-    q.line([(ex + 9, ey - 11), (ex + 14, ey - 8), (ex + 24, ey - 8), (ex + 31, ey - 11)], "clay", 0); q.stamp(ex + 28, ey - 18, ["DD", ".D"])
-    q.stamp(ex + 5, ey - 28, ["..kkkkk..", ".kkkkkkk.", "kkkkkkwwk", "kFFkkkwwk", "kfFkkkkkk", "kffFFkkkk", ".kfffFFk.", "..kkkkk.."])
-    q.stamp(ex + 2, ey - 14, ["PPPP", ".PP."]); q.stamp(ex - 8, ey - 26, ["kkk", "kkk", "kFk", ".k."])
-    s_ = q.part(blob([(ex - 34, ey + 4, 1), (ex - 27, ey - 3, 1), (ex - 20, ey + 7, 1), (ex - 11, ey - 1, 1), (ex - 3, ey + 9, 1), (ex + 7, ey, 1), (ex + 15, ey + 8, 1), (ex + 25, ey - 4, 1), (ex + 34, ey + 4, 1), (ex + 33, ey + 22), (ex + 20, ey + 36), (ex - 20, ey + 36), (ex - 33, ey + 22)]), "bone", con=1.1, amb=.05)
-    for x, y, a, b in ((-20, 18, 4, 3), (-6, 24, 3, 3), (10, 18, 5, 4), (22, 14, 3, 3), (-28, 10, 2, 2), (0, 14, 2, 2), (18, 27, 4, 2)):
+    # what was in the egg: the same head, the same eyes, the size of a boot. She has kept the lid on.
+    ex, ey = 100, 34
+
+    def cap(k):
+        k.ramp[k.ramp == RID["teal"]] = RID["clay"]       # no scarf yet
+        with k.at(dx=5, dy=-5, rot=9, cx=31, cy=16):
+            k.part(blob([(12, 21, 1), (13, 10), (22, 1), (33, -2), (44, 3), (51, 13), (51, 20, 1), (45, 14, 1), (39, 21, 1), (32, 14, 1), (25, 21, 1), (18, 15, 1)]), "bone", con=1.15, amb=.08)
+            for x, y, a_ in ((24, 8, 3.2), (37, 5, 3.8), (45, 13, 2.2), (17, 14, 2)):
+                k.mark(ell(x, y, a_, a_ * .8), "teal")
+    f = small("dino", right=True, bare=True, empty=True, nod=-13, extra=cap)
+    q.blit(f, ex - f.w // 2 + 1, ey + 60 - f.h)
+    s_ = q.part(blob([(ex - 34, ey + 8, 1), (ex - 28, ey + 14, 1), (ex - 20, ey + 9, 1), (ex - 12, ey + 18, 1), (ex - 3, ey + 13, 1), (ex + 6, ey + 20, 1), (ex + 14, ey + 13, 1), (ex + 24, ey + 17, 1), (ex + 34, ey + 8, 1), (ex + 33, ey + 26), (ex + 20, ey + 40), (ex - 20, ey + 40), (ex - 33, ey + 26)]), "bone", con=1.1, amb=.05)
+    for x, y, a, b in ((-22, 20, 4, 3), (-6, 26, 3, 3), (12, 24, 5, 4), (24, 20, 3, 3), (-29, 14, 2, 2), (0, 19, 2, 2), (18, 32, 4, 2)):
         q.mark(ell(ex + x, ey + y, a, b), "teal", within=s_)
-    for x in (-17, 12):       # hands
-        q.part(ell(ex + x, ey + 5, 5, 4), "clay", amb=.12); q.stamp(ex + x - 3, ey + 7, ["w.w.w"])
-    # the lid, worn as a hat
-    q.part(blob([(ex - 22, ey - 22, 1), (ex - 20, ey - 36), (ex - 8, ey - 45), (ex + 8, ey - 44), (ex + 17, ey - 34), (ex + 17, ey - 24, 1), (ex + 10, ey - 30, 1), (ex + 3, ey - 24, 1), (ex - 5, ey - 31, 1), (ex - 13, ey - 23, 1)]), "bone", con=1.15, amb=.08)
-    for x, y, a in ((-10, -36, 3), (3, -39, 3.4), (11, -32, 2)):
-        q.mark(ell(ex + x, ey + y, a, a * .8), "teal")
+    for x in (4, 18):       # hands on the edge
+        q.part(ell(ex + x, ey + 16, 4, 3.4), "clay", amb=.12); q.stamp(ex + x - 2, ey + 17, ["w.w"])
     for k in range(90):       # the near rim of the nest
         a = r.uniform(.12, math.pi - .12)
         x, y = 100 + math.cos(a) * r.uniform(52, 68), 64 + math.sin(a) * r.uniform(12, 22)
         L, t = r.uniform(14, 28), a + math.pi / 2 + r.uniform(-.4, .4)
         q.part(limb([(x - math.cos(t) * L / 2, y - math.sin(t) * L * .2, 1.4), (x, y + 2, 2.1), (x + math.cos(t) * L / 2, y + math.sin(t) * L * .2, .8)]), r.choice(("fur", "fur", "gold", "moss", "clay", "gold")), amb=.06)
-    q.finish(); c.blit(q, nx - 100, ny - 66)
+    q.finish(); c.blit(q, nx - 100, ny - 96)
     for x, y in ((186, 330), (344, 326), (356, 332), (300, 340)):       # bits of shell
         c.stamp(x, y, [".ww.", "wWWb", ".bb."])
     # Rexa, who has faced everything on the mountain, being brave about this
     shadow(c, 436, 312, 74, 11)
 
+    def bird(q):        # a tear, and somebody who sleeps through all of it
+        q.stamp(28, 34, [".U", "Uw", "UU"])
+        with q.at(dx=24, dy=-6, rot=-8):
+            q.part(blob([(10, 0), (17, -2, 1), (16, 3), (9, 6)]), "fur", amb=-.05)
+            q.part(blob([(-8, 6), (-10, -1), (-5, -8), (4, -7), (11, 0), (9, 7), (0, 9)]), "fur", con=1.15, amb=.1)
+            q.part(blob([(-9, 6), (-10, 1), (-4, 1), (1, 8), (-3, 9)]), "bone", line=None, shadow=0, amb=-.05)
+            q.part(poly([(-9, -2), (-14, 1), (-9, 2)]), "gold", con=1.1)
+            q.part(blob([(0, 0), (7, -1), (12, 4), (4, 6)]), "fur", amb=-.12)
+            q.line([(-7, -2), (-5, -1), (-3, -2)], "stone", 0)
+
     def tw(p):
-        p.nod = 15
-        p.mouth = .12
-        p.extra = lambda q: (q.stamp(20, 22, ["U", "w"]), q.stamp(19, 25, ["w"]))
-    put(c, figure("dino", right=False, mood="soft", tweak=tw), 420, 312)
+        p.nod, p.empty = 9, True
+        p.extra = bird
+    put(c, figure("dino", right=False, mood="soft", tweak=tw), 424, 314)
     # light: shafts onto the nest, motes in them
     keep = c.fix.copy()
     for x0, ww in ((120, 34), (176, 60), (258, 26)):
@@ -176,7 +184,7 @@ def ending_dino():
 # ------------------------------------------------------------------ MARLOW: somebody's grandson
 @bg
 def ending_seal():
-    """The kitchen at home. The helmet has geraniums in it."""
+    """The kitchen at home. The saucepan has geraniums in it, which is a step up."""
     c = new()
     r = random.Random(3)
     # plank walls: painted boards below a rail, limewash above
@@ -219,7 +227,7 @@ def ending_seal():
         c.part(blob([(X(-2), wy - 10, 1), (X(56), wy - 10, 1), (X(46), wy + 24), (X(20), wy + 52), (X(16), wy + 72), (X(22), wy + 104, 1), (X(-2), wy + 104, 1)]), "red", con=1.15, tex=bark(.16, 5), amb=-.05)
         c.part(limb([(X(-2), wy + 52, 3), (X(24), wy + 56, 3)], smooth=False), "gold")
     c.part(limb([(wx - 22, wy - 11, 2.4), (wx + ww + 22, wy - 11, 2.4)], smooth=False), "gold")
-    # his helmet, upside down on the sill, doing well
+    # his saucepan, the right way up at last, on the sill, doing well
     q = P(90, 90)
     for x, y, l in ((30, 38, -1), (45, 30, 0), (58, 38, 1), (38, 26, -1), (52, 22, 1)):
         q.line([(44, 56), (x, y)], "fern", 2); q.part(ell(x + l * 7, y + 8, 6, 4, l * 20), "fern", con=1.1)
@@ -227,22 +235,23 @@ def ending_seal():
         for a in range(5):
             t = a * 1.2566; q.part(ell(x + math.cos(t) * 3.4, y + math.sin(t) * 3.2, 2.9, 2.7), "pink" if (x % 2) else "red", con=1.1, line=None)
         q.px(x, y, "gold", 5)
-    q.part(blob([(20, 50, 1), (70, 50, 1), (68, 66), (56, 80), (34, 80), (22, 66)]), "gold", con=1.2); q.part(limb([(18, 51, 3.6), (72, 51, 3.6)], smooth=False), "gold", amb=.15, con=1.1)
-    q.part(blob([(58, 54, 1), (78, 56), (82, 68, 1), (62, 72)]), "steel", con=1.2); q.line([(28, 56), (31, 68), (38, 77)], "gold", 5, smooth=True)
+    q.part(limb([(66, 58, 2.4), (78, 54, 2), (88, 51, 2.2)], smooth=False), "stone", con=1.2, amb=.1)
+    q.part(blob([(19, 51, 1), (69, 51, 1), (68, 72), (62, 80), (26, 80), (20, 72)]), "clay", con=1.25); q.part(limb([(18, 51, 3), (70, 51, 3)], smooth=False), "clay", amb=.18, con=1.2)
+    q.line([(26, 57), (26, 70)], "clay", 5); q.line([(29, 57), (29, 62)], "clay", 5); q.part(blob([(60, 55, 1), (70, 55), (70, 64), (60, 65, 1)]), "stone", amb=.1)
     q.finish(); c.blit(q, 74, wy + wh + 7 - 80)
-    # coat pegs by the door: the cape, and the trident holding up the socks
+    # coat pegs by the door: a lifebuoy, off duty, with a letter in it
     c.part(rect(228, 46, 60, 7), "fur", line="full", amb=.1)
-    for x in (240, 270):
+    for x in (243, 270):
         c.part(limb([(x, 50, 1.8), (x, 57, 2.4)], smooth=False), "gold")
-    c.part(blob([(234, 58, 1), (241, 54), (250, 58), (258, 96), (262, 130, 1), (250, 126), (240, 131, 1), (228, 126, 1), (229, 90)]), "red", con=1.15, tex=bark(.16, 5), amb=-.04); c.part(ell(241, 58, 3), "gold")
-    # the trident has gone into laundry
+    c.part(rect(231, 74, 25, 17), "bone", con=.7, amb=.12, line="full"); c.line([(232, 75), (243, 83), (254, 75)], "bone", 2); c.part(ell(243, 84, 2.6), "red", line=None, con=1.2)
+    b_ = c.part(ell(243, 78, 21, 21) - ell(243, 78, 9.5), "red", con=1.15, line="full")
+    for a in (45, 135, 225, 315):
+        t = math.radians(a); c.mark(limb([(243, 78, 2), (243 + 26 * math.cos(t), 78 + 26 * math.sin(t), 6.4)], smooth=False), "bone", within=b_, d=1)
+    # the washing hangs on an oar
     for x in (262, 392):
         c.part(limb([(x, 146, 2), (x, 152, 2.6)], smooth=False), "fur")
-    c.part(limb([(240, 146, 1.7), (408, 146, 1.7)], smooth=False), "gold", con=1.2, line="full")
-    c.part(rect(406, 138, 3, 17), "gold", line="full")
-    for y, l in ((138, 13), (146, 17), (154, 13)):
-        c.part(poly([(408, y - 1.5), (408 + l, y), (408, y + 1.8)]), "gold", flat=4, line="full", shadow=0)
-    c.part(ell(400, 146, 2.6), "red", con=1.2)
+    c.part(limb([(236, 146, 1.7), (408, 146, 1.7)], smooth=False), "gold", con=1.2, line="full")
+    c.part(blob([(400, 144), (408, 140), (424, 139), (427, 146), (424, 153), (408, 152), (400, 148)]), "gold", con=1.2, line="full")
     for x, rp, rq in ((282, "red", "bone"), (302, "red", "bone"), (352, "blue", "bone"), (372, "blue", "bone")):
         k_ = c.part(blob([(x - 5, 144, 1), (x + 5, 144, 1), (x + 5, 160), (x + 13, 163), (x + 13, 169), (x + 2, 170), (x - 5, 164)]), rp, con=1.1, tex=bark(.08, 4))
         for y in (149, 155, 161):
@@ -253,8 +262,18 @@ def ending_seal():
     c.part(blob([(263, 60), (270, 54), (280, 60), (281, 74), (262, 74)]), "teal", con=1.1); c.part(limb([(261, 75, 2.4), (282, 75, 2.4)], smooth=False), "bone")
     # portrait of a grandfather, in an oval frame, with a chestful of medals
     c.part(ell(372, 82, 27, 33), "gold", con=1.2, line="full"); c.part(ell(372, 82, 21, 27), "a5near", flat=2, line="full")
-    g = P(60, 70); g.part(blob([(10, 66), (14, 48), (30, 42), (46, 48), (50, 66)]), "blue", amb=-.1); g.part(blob([(16, 28), (22, 16), (36, 15), (45, 25), (43, 40), (30, 46), (18, 42)]), "ash", amb=.2); g.part(ell(22, 38, 7, 5), "bone"); g.part(limb([(14, 40, 1.2), (22, 38, 2), (32, 42, 1)]), "bone", amb=.2); g.stamp(26, 28, ["kk", "kw"]); g.stamp(14, 32, ["kkk"])
-    g.part(blob([(14, 22), (24, 10), (40, 11), (48, 22), (30, 20)]), "steel"); g.stamp(26, 55, ["y.r.y", "Y.R.Y"])
+    def medals(k):
+        k.ramp[k.ramp == RID["steel"]] = RID["ash"]; m_ = k.ramp == RID["ash"]; k.lev[m_] = np.minimum(k.lev[m_] + 1, 5)
+        k.part(blob([(14, 50), (24, 46), (42, 46), (56, 54), (58, 66), (12, 66)]), "blue", amb=-.05)
+        for x, rp in ((22, "gold"), (28, "red"), (34, "gold")):
+            k.stamp(x, 53, ["aa", "aa", "bb", "bb"], keys={"a": (rp, 3), "b": ("gold", 5)})
+        for x, d_ in ((24, 1), (11, -1)):       # a moustache like a pair of oars
+            k.part(limb([(x, 41, 1.6), (x + d_ * 5, 44, 2.2), (x + d_ * 11, 41, 1)]), "bone", amb=.2)
+        k.line([(26, 22), (31, 20), (36, 23)], "bone", 5, w=2); k.line([(8, 22), (12, 21)], "bone", 5, w=2)
+        with k.at(dy=1, rot=10, cx=32, cy=14):
+            k.part(blob([(12, 16), (14, 6), (28, 0), (42, 2), (52, 14), (32, 18)]), "night", con=1.1, amb=.2); k.part(limb([(10, 16, 2), (32, 19, 2.4), (54, 14, 2)]), "gold", con=1.1)
+    f = small("seal", right=False, bare=True, empty=True, extra=medals)
+    g = P(60, 70); g.blit(f, 32 - f.w // 2, 69 - f.h)
     M = c.ras(ell(372, 82, 21, 27))[0]; t = Canvas(W, H); t.blit(g, 342, 46); k_ = M & (t.ramp >= 0); c.ramp[k_] = t.ramp[k_]; c.lev[k_] = t.lev[k_]; c.fix[k_] = t.fix[k_]
     # stove, right
     c.part(rect(566, -4, 26, 150), "stone", lo=0, amb=-.1, line="full"); c.fill((c.X >= 566) & (c.X < 592) & (np.isin(c.Y, (40, 41, 96, 97))), "stone", 0)
@@ -294,33 +313,36 @@ def ending_seal():
             c.part(rect(x - 38, y, 76, 7), "fur", line="full", amb=-.1)
         for s_ in (-40, 34):
             c.part(rect(x + s_, 178, 7, 90), "fur", line="full", amb=-.05)
-    nap = lambda q: (q.part(blob([(13, 35), (22, 38), (33, 37), (40, 32), (41, 36), (32, 44), (26, 56, 1), (18, 46)]), "bone", con=1.15, amb=.05),
-                     q.line([(19, 44), (30, 45)], "red", 3), q.line([(22, 49), (28, 50)], "red", 3), q.line([(17, 31), (22, 32), (26, 29)], "steel", 0, smooth=True))
+    from creatures.heroes_small import fork
+
+    def nap(q):         # in his vest, with a napkin tied round where the oath usually goes
+        q.part(blob([(12, 46), (24, 50), (38, 48), (45, 43), (46, 47), (37, 54), (30, 64, 1), (17, 58)]), "bone", con=1.15, amb=.05)
+        q.line([(19, 54), (34, 53)], "red", 3); q.line([(21, 58), (31, 58)], "red", 3)
+        q.part(blob([(44, 45), (51, 39, 1), (54, 46), (52, 52, 1)]), "bone", con=1.1)
 
     def tw(p):
-        p.extra = nap
-        p.cast = .5
+        p.extra, p.empty, p.nod = nap, True, -2
 
     def gran(q):
-        # shawl, headscarf, spectacles
-        q.part(blob([(16, 40), (24, 34), (40, 31), (50, 44), (54, 58), (44, 54), (34, 58), (24, 52), (14, 54)]), "violet", con=1.15, tex=bark(.12, 4))
-        for y in (42, 48):
-            q.line([(17, y + 4), (28, y + 6), (40, y + 3), (50, y + 4)], "violet", 4, smooth=True, over=True)
-        q.part(ell(26, 41, 2.6, 2.6), "gold", con=1.3)
-        q.part(limb([(36, 46, 4.6), (26, 50, 4.2), (14, 47, 3)]), "steel", amb=.05)
-        q.part(blob([(24, 12), (31, 7), (41, 13), (46, 24), (43, 34), (37, 38, 1), (35, 28), (31, 18)]), "red", con=1.2)
-        for x, y in ((33, 12), (39, 18), (41, 26), (38, 31)):
-            q.px(x, y, "bone", 5)
-        q.part(blob([(34, 34), (44, 36), (48, 43, 1), (40, 42), (36, 45, 1)]), "red", con=1.1)
-        for x, y, a in ((23, 22, 5.4),):
-            q.part(ell(x, y, a, a) - ell(x, y, a - 1.2, a - 1.2), "gold", flat=4, line=None, shadow=0)
-        q.line([(28, 21), (36, 20)], "gold", 3)
-        q.line([(13, 24), (18, 22)], "gold", 3)
+        # shawl, headscarf, spectacles, fork
+        q.part(blob([(14, 53), (24, 49), (42, 47), (54, 52), (60, 65), (10, 65)]), "violet", con=1.15, tex=bark(.12, 4))
+        for y in (54, 59):
+            q.line([(16, y + 1), (30, y + 2), (46, y - 1), (58, y + 3)], "violet", 4, smooth=True, over=True)
+        k = q.part(blob([(9, 25), (12, 15), (23, 8), (38, 8), (50, 17), (55, 32), (51, 44), (42, 51, 1), (43, 40), (44, 31), (40, 22), (30, 17), (18, 18)]), "red", con=1.2)
+        for x, y in ((20, 13), (30, 11), (40, 14), (47, 22), (50, 32), (48, 42), (35, 15)):
+            q.stamp(x, y, ["w"])
+        q.part(blob([(42, 47), (50, 47), (56, 55, 1), (47, 53), (43, 60, 1)]), "red", con=1.1); q.part(ell(43, 48.6, 2.6), "red", con=1.2, amb=.1)
+        for x, y, a in ((31, 30.5, 7.6), (11, 30.5, 5.4)):
+            q.part(ell(x, y, a, 7) - ell(x, y, a - 1.1, 5.9), "gold", flat=4, line=None, shadow=0)
+        q.line([(16, 29), (20, 28), (23, 29)], "gold", 3); q.line([(39, 29), (43, 28)], "gold", 3)
+        with q.at(dx=-6, dy=33, rot=-10, sx=.8):
+            fork(q)
+        q.part(limb([(14, 54, 4.4), (3, 46, 4), (-5, 35, 3.4)]), "steel", lo=2, amb=.08)
 
     def tg(p):
-        p.extra = gran
-    put(c, figure("seal", bare=True, mood="soft", tweak=tw), 176, 292)
-    put(c, figure("seal", bare=True, mood="laugh", right=False, tweak=tg), 466, 292)
+        p.extra, p.empty, p.nod = gran, True, -2
+    put(c, figure("seal", bare=True, mood="soft", tweak=tw), 172, 275)
+    put(c, figure("seal", bare=True, mood="laugh", right=False, tweak=tg), 470, 283)
     # table: a gingham cloth in the lamplight
     top = c.ras(blob([(196, 240), (320, 232), (446, 240), (470, 256), (440, 274), (320, 282), (200, 274), (170, 256)]))[0]
     side = c.ras(blob([(170, 256, 1), (200, 274), (320, 282), (440, 274), (470, 256, 1), (466, 300, 1), (440, 312), (320, 322), (200, 312), (174, 300, 1)]))[0]
@@ -351,6 +373,17 @@ def ending_seal():
     c.line([(292, 252), (322, 258), (352, 252)], "gold", 2, smooth=True)
     for x, y in ((276, 244), (372, 246)):
         c.part(rect(x - 2, y - 9, 5, 10), "bone", con=1.0, amb=.1); c.part(blob([(x - 2, y - 11), (x, y - 19, 1), (x + 3, y - 11), (x, y - 9)]), "ember", flat=5, line=None, shadow=0)
+    # three cups. There were always three; the one in the middle has a chip, on the side where you would hold it
+    for x, y, rp in ((272, 268, "teal"), (372, 268, "red"), (322, 279, "blue")):
+        shadow(c, x + 2, y + 6, 12, 3)
+        c.part(ell(x + 9, y, 5, 4.6) - ell(x + 9, y, 2.4, 2.2), rp, con=1.1, line="full"); c.part(blob([(x - 8, y - 7, 1), (x + 8, y - 7, 1), (x + 7, y + 4), (x, y + 7), (x - 7, y + 4)]), rp, con=1.1, line="full")
+        c.part(ell(x, y - 7, 8, 2.6), "bone", flat=5, line="full"); c.part(ell(x, y - 7, 6, 1.6), "fur", flat=2, line=None, shadow=0)
+        c.line([(x - 7, y), (x + 6, y)], "bone", 5)
+        if rp == "blue":
+            c.stamp(x - 7, y - 7, ["kk", ".k"]); c.stamp(x - 6, y - 6, ["w"])
+        for j in range(12):
+            if j % 4 < 3:
+                c.px(x + math.sin(j * .6) * 3, y - 13 - j * 2, "bone", 5)
     # lamp
     c.line([(320, 20), (320, 60)], "stone", 0, w=1); c.part(blob([(292, 92, 1), (302, 74), (314, 64), (326, 64), (338, 74), (348, 92, 1)]), "teal", con=1.2, amb=-.05, line="full"); c.part(ell(320, 93, 28, 4.5), "ember", flat=5, line="full", fixed=True); c.part(ell(320, 95, 9, 5), "bone", flat=5, line=None, shadow=0, fixed=True)
     m = (np.abs(c.X - 320) < 30 + (c.Y - 96) * .95) & (c.Y > 98) & (c.Y < 232) & ~c.fix & (bayer(c) < .34) & (_hash(c.X // 2, c.Y // 2, 3) > .2); c.lev[m] = np.minimum(c.lev[m] + 1, 5)
@@ -411,16 +444,17 @@ def ending_hyrax():
     # the count: rows from the ridge to our feet, with a clearing in the middle for the two who matter
     rows, spots, y, s = [], [], 154.0, 7.0
     while y < 372:
-        rows.append((y, s)); y += s * .49 + 1.25; s *= 1.1
+        rows.append((y, s)); y += s * .48 + 1.2; s *= 1.1
     for j, (y, s) in enumerate(rows):
-        st = max(5.0, s * .8)
+        st = max(4.8, s * .78)
         x = -st * (.5 if j % 2 else 0)
         while x < W + st:
             xx, yy = x + r.uniform(-.16, .16) * st, y + r.uniform(-.2, .2) * s * .4 + 5 * math.sin(x / 70.0 + j) * (1 - j / len(rows))
-            if not (math.hypot((xx - 320) / 138.0, (yy - 268) / 58.0) < 1 or (abs(xx - 320) < 128 and 268 < yy < 330)):
+            if not (math.hypot((xx - 320) / 150.0, (yy - 268) / 60.0) < 1 or (abs(xx - 320) < 140 and 268 < yy < 330)):
                 spots.append((yy, xx, s))
             x += st
     spots.sort()
+    assert len(spots) >= 999
     while len(spots) > 999:         # nine hundred and ninety-nine cousins, and Pip, and one more
         spots.pop(r.randrange(len(spots) // 2))
     lamps = [(40, 196), (126, 184), (222, 178), (418, 178), (514, 184), (604, 196)]
@@ -452,25 +486,43 @@ def _pair(c):
     """Pip, and the one nobody used to mention."""
     m = (np.hypot((c.X - 320) / 150.0, (c.Y - 292) / 34.0) < 1)
     c.bands(np.clip(4.4 - np.hypot((c.X - 320) / 150.0, (c.Y - 292) / 34.0) * 2.4 + (fbm(c.X, c.Y * 2, 14, 3) - .5) * 1.6, 0, 5), "moss", m, .4)
-    shadow(c, 262, 304, 52, 7); shadow(c, 388, 304, 62, 8)
+    shadow(c, 256, 300, 60, 7); shadow(c, 382, 300, 60, 7)
 
-    def scarf(q):
-        q.part(blob([(58, 56), (66, 55), (72, 72), (71, 84, 1), (65, 80), (60, 85, 1), (59, 70)]), "red", con=1.1)
-        q.line([(60, 77), (71, 76)], "bone", 5); q.line([(60, 73), (70, 72)], "bone", 5)
-        q.part(limb([(14, 55, 3.4), (28, 60, 4.4), (46, 61, 4.4), (62, 55, 3.6)]), "red", con=1.15)
-        for x in (20, 30, 40, 50, 59):
-            q.line([(x, 56), (x - 1, 64)], "bone", 5, over=True)
+    def nought(q):
+        """The same family, in the colour of the gap between two stars, inside a scarf that goes round forty-one times."""
+        for a, b in (("fur", "night"), ("bone", "steel"), ("red", "night"), ("gold", "night"), ("pink", "violet")):
+            q.ramp[q.ramp == RID[a]] = RID[b]
+        for x, y, a, h, w_ in ((41, 15, 52, 14, 9), (36, 13, 32, 17, 9), (28, 11, 10, 18, 9), (19, 13, -14, 13, 8)):      # crest
+            with q.at(dx=x, dy=y, rot=a):
+                q.part(blob([(-w_ / 2, 3), (-w_ * .45, -h * .4), (1, -h, 1), (w_ * .5, -h * .35), (w_ / 2, 3)]), "violet", con=1.15, amb=.06)
+        k = (q.ramp >= 0) & q.ras(rect(42.5, 31, 30, 40))[0]        # nobody lives in this one's satchel
+        q.ramp[k & q.ras(rect(52.5, 31, 30, 40) | rect(42.5, 50, 30, 20))[0]] = -1; q.fix[k] = False
+        q.part(blob([(40, 32), (50, 30, 1), (51, 34), (56, 38, 1), (51, 41), (54, 47, 1), (47, 50), (40, 48)]), "night", lo=1, hi=3, amb=-.12, tex=fur(.25, 1, 2), line=None)
+        q.part(ell(41, 36.5, 3, 1.8), "violet", flat=4, line=None, shadow=0)
+        q.part(ell(33, 29.5, 5.6, 5.6), "stone", flat=0, line=None, shadow=0); q.part(ell(9, 29, 3.4, 5), "stone", flat=0, line=None, shadow=0)
+        q.stamp(30, 26, ["...w...", "...w...", "..www..", "wwwwwww", "..www..", "...w...", "...w..."]); q.stamp(7, 27, ["..w..", ".www.", "wwwww", ".www.", "..w.."])
+        q.part(blob([(38, 46), (48, 43), (57, 50), (60, 63, 1), (54, 60), (49, 64, 1), (41, 60)]), "red", con=1.1)       # the end of it, over the shoulder
+        for y in (48, 53, 58):
+            q.line([(42, y + 1), (50, y - 1), (58, y)], "bone", 5, over=True, w=1)
+        for y, a, b, w_ in ((60, 13, 43, 3), (55.5, 11, 44, 3.6), (50.5, 12, 46, 3.8)):       # and round, and round
+            q.part(limb([(a, y - 2, w_ * .8), ((a + b) / 2, y + 1.5, w_), (b, y - 3, w_ * .9)]), "red", con=1.15)
+            for x in range(int(a) + 3, int(b), 8):
+                q.line([(x, y - 2.4), (x - 1, y + 3.4)], "bone", 5, over=True)
 
     def tw(p):
-        p.cast = .55
-    put(c, small("void_hyrax", right=False, scale=1.32, extra=scarf), 388, 304)
-    put(c, figure("hyrax", mood="laugh", tweak=tw), 262, 304)
+        p.empty = True
+
+    def tn(p):
+        p.empty, p.extra = True, nought
+    for x, f in ((384, figure("hyrax", right=False, bare=True, tweak=tn)), (254, figure("hyrax", mood="laugh", tweak=tw))):
+        f.fix |= f.ramp >= 0        # lit as they are
+        put(c, f, x, 300)
 
 
 # ------------------------------------------------------------------ KITE: the chart, redrawn
-def _ink(cid, anim="idle", i=0, right=None, scale=1.0, ink="fur"):
+def _ink(cid, anim="idle", i=0, right=None, scale=1.0, ink="fur", **k):
     """A pen-and-wash portrait: the sprite's own light, in three weights of brown ink on paper."""
-    f = small(cid, anim, i, right, scale)
+    f = small(cid, anim, i, right, scale, **k)
     m = f.ramp >= 0
     L = f.lev.copy()
     nb = _sh(f.ramp, 1, 0, -1) != f.ramp
@@ -544,16 +596,37 @@ def ending_ptero():
         c.fill(ring, "fur", 2); c.fill(c.ras(ell(x, y, R + 2, R + 2))[0], rp, 4); c.fill(inn, "fur", 2); c.fill(c.ras(ell(x, y, R - 1, R - 1))[0], "bone", 5)
         wash = c.ras(ell(x, y, R - 1, R - 1))[0]
         c.fill(wash & (fbm(c.X, c.Y, 12, int(x)) + (c.Y - y) / R * .25 > .52), rp, 5); c.fill(wash & (fbm(c.X, c.Y, 12, int(x)) + (c.Y - y) / R * .25 > .7) & (bayer(c) > .5), rp, 4)
-        f = _ink(cid, right=cid not in ("ptero", "mammoth", "void_hyrax"), scale=.74 if cid == "void_hyrax" else 1.0, ink="plum" if cid == "ptero" else "fur")
+        five = cid in ("dino", "hyrax", "mammoth", "ptero")
+        right = cid not in ("ptero", "mammoth", "void_hyrax")
+        f = _ink(cid, right=right, scale=.74 if cid == "void_hyrax" else 1.0, ink="plum" if cid == "ptero" else "fur", empty=cid not in ("ptero", "hyrax"), mood="laugh" if cid == "mammoth" else "")
         ys, xs = np.where(f.ramp >= 0); cx, y1 = (xs.min() + xs.max()) // 2, ys.max()
-        t = Canvas(W, H); t.blit(f, x - cx, y + int(R * .8) - y1)
-        k_ = wash & (t.ramp >= 0) if cid != "ptero" else (t.ramp >= 0) & (wash | (c.Y < y))
+        t = Canvas(W, H)
+        if five:        # a face in the ring, and the hat well out of it
+            t.blit(f, x - f.w // 2 + (-3 if right else 3), y + R + 5 - f.h)
+        else:
+            t.blit(f, x - cx, y + int(R * .8) - y1)
+        k_ = (t.ramp >= 0) & (wash | (five & (c.Y < y)))
         c.ramp[k_] = t.ramp[k_]; c.lev[k_] = t.lev[k_]
     # the rest of the family, small, in the margins and between the branches
-    for cid, x, y, right in (("seal", 176, 336, True), ("mossback", 96, 336, True), ("marsh_heron", 472, 146, False), ("lava_slimelet", 318, 322, False)):
+    for cid, x, y, right in (("seal", 150, 336, True), ("mossback", 566, 200, False), ("marsh_heron", 472, 146, False), ("lava_slimelet", 318, 322, False)):
         f = _ink(cid, right=right)
         ys, xs = np.where(f.ramp >= 0)
         c.blit(f, x - (xs.min() + xs.max()) // 2, y - ys.max())
+    # Kite, ten times over, by ten different hands: everybody has put them next to themselves
+    def doodle(x, y, rp, m=1, crest=1.0, wings=1, spoon=False):
+        L = lambda q, l=3: c.line([(x + m * a, y + b) for a, b in q], rp, l)
+        L([(-3, -3), (-13 * crest, -10 * crest), (-4, 2)]) if crest else None
+        L([(-2, -4), (2, -4), (4, -2), (4, 2), (2, 4), (-2, 4), (-4, 2), (-4, -2), (-2, -4)])
+        L([(4, -1), (13, 2), (4, 3)]); c.px(x + m, y - 1, rp, 1); c.px(x + m, y, rp, 1)
+        L([(0, 5), (0, 13)]); L([(-3, 17), (0, 13), (3, 17)])
+        for k in range(wings):
+            for a in (-1, 1):
+                L([(0, 7 + k * 3), (a * 8, 4 + k * 4), (a * 12, 11 + k * 4), (a * 7, 9 + k * 3), (a * 4, 12 + k * 2), (0, 10 + k * 2)])
+        if spoon:
+            L([(12, 11), (12, 2)]); c.part(ell(x + m * 12, y - 2, 2.4, 3.2), rp, flat=3, line=None, shadow=0)
+    for a in ((130, 216, "red"), (134, 128, "gold", 1, 1.3), (286, 112, "russet"), (122, 32, "fern", 1, .8, 2), (294, 44, "violet", -1), (208, 298, "blue", 1, 1, 1, True),
+              (76, 312, "moss", 1, .7), (478, 206, "teal", -1, 1.3), (514, 136, "clay", -1), (354, 300, "ember", -1, 0)):
+        doodle(*a)
     # captions nobody can read but Kite
     for x, y, w_ in ((52, 280, 44), (54, 184, 38), (66, 108, 36), (138, 96, 36), (392, 254, 48), (214, 104, 42), (150, 344, 50), (300, 338, 56)):
         xx = x
@@ -576,23 +649,22 @@ def ending_ptero():
     def spoon(q):
         q.part(limb([(10, 60, 2), (30, 30, 1.8), (40, 18, 2)]), "steel", con=1.2); q.part(ell(46, 10, 7, 10, 34), "steel", con=1.2, amb=.1); q.part(ell(46, 10, 4.6, 7.4, 34), "steel", lo=2, hi=4, amb=-.1, line=None, shadow=0); q.line([(43, 6), (47, 3)], "steel", 5)
     q = P(64, 70); spoon(q); q.finish(); shadow(c, 40, 36, 26, 24); c.blit(q, 4, -4)
-    shadow(c, 496, 338, 30, 9); q = P(64, 60)
-    q.part(blob([(14, 56), (10, 40), (18, 28), (44, 28), (52, 40), (48, 56)]), "blue", con=1.2, amb=-.1); q.part(rect(22, 18, 18, 12), "blue", con=1.2); q.part(ell(31, 18, 11, 3.4), "blue", amb=.15); q.part(ell(31, 18, 7, 2), "plum", flat=1, line=None); q.line([(17, 38), (17, 48)], "blue", 5); q.finish(); c.blit(q, 462, 286)
+    shadow(c, 616, 338, 26, 9); q = P(64, 60)
+    q.part(blob([(14, 56), (10, 40), (18, 28), (44, 28), (52, 40), (48, 56)]), "blue", con=1.2, amb=-.1); q.part(rect(22, 18, 18, 12), "blue", con=1.2); q.part(ell(31, 18, 11, 3.4), "blue", amb=.15); q.part(ell(31, 18, 7, 2), "plum", flat=1, line=None); q.line([(17, 38), (17, 48)], "blue", 5); q.finish(); c.blit(q, 586, 284)
     for x, y, rp in ((440, 336, "red"), (424, 322, "teal")):
         shadow(c, x + 1, y + 3, 9, 4); c.part(ell(x, y, 6, 5), rp, con=1.1, line="full"); c.px(x - 2, y, rp, 0); c.px(x + 1, y, rp, 0)
-    # Kite, brush in beak, insufferably careful
-    def brush(q):
-        with q.at(dx=-1, dy=-5, cx=31, cy=26):
-            q.part(limb([(6, 22, 1.5), (-12, 33, 1.3)], smooth=False), "gold", con=1.2)
-            q.part(limb([(-11, 32.5, 1.7), (-14, 34, 1.7)], smooth=False), "steel", con=1.2)
-            q.part(blob([(-13, 32), (-18, 33.6), (-23, 38, 1), (-16, 37), (-12, 35.4)]), "plum", con=1.1)
+    # Kite, with the pen that was given to them, finding out where they are
+    from creatures.heroes_small import pen
+
+    def quill(q):
+        with q.at(rot=-66):
+            pen(q)
 
     def tw(p):
-        p.wind_ = 0
-        p.extra = brush
-    f = figure("ptero", right=False, tweak=tw)
-    shadow(c, 556, 350, 60, 10)
-    put(c, f, 530, 352)
+        p.hold, p.nod = quill, -3
+    f = figure("ptero", right=False, mood="soft", tweak=tw)
+    shadow(c, 534, 350, 62, 9)
+    put(c, f, 534, 352)
     vignette(c, .8)
     return c
 
@@ -646,18 +718,33 @@ def ending_mammoth():
     q.part(limb([(18, 36, 4), (10, 28, 4), (6, 24, 4.4)]), "moss", amb=.05); q.part(blob([(14, 42), (20, 24), (38, 14), (56, 22), (64, 40), (40, 45)]), "a7near", tex=rock(9, .3, .2, 3), con=1.05); q.part(limb([(24, 42, 3.6), (23, 47, 3)], smooth=False), "moss"); q.part(limb([(54, 42, 3.6), (55, 47, 3)], smooth=False), "moss"); q.stamp(4, 23, ["k.k", ".k."]); q.part(blob([(30, 18), (36, 8, 1), (44, 12), (46, 18)]), "fern", con=1.1)
     q.finish(); shadow(c, 158, 282, 34, 5); c.blit(q, 120, 236)
     # Hilda
-    shadow(c, 352, 268, 92, 10)
-    f = figure("mammoth", "cast", 1, mood="laugh", bare=True)
-    put(c, f, 352, 270)
+    shadow(c, 340, 266, 72, 9)
+
+    def tw(p):
+        p.empty, p.nod, p.mouth, p.extra = True, 9, 1.0, roar
+
+    def roar(q):        # it begins somewhere down by the feet
+        q.part(blob([(23, 40), (32, 38.5), (37, 37, 1), (35, 45), (28, 49), (22, 47)]), "pink", hi=2, lo=1, amb=-.1)
+        q.part(ell(28.5, 46, 4.6, 2.2, -14), "pink", flat=3, line=None, shadow=0)
+        q.part(limb([(23, 39, 2.6), (22, 44.5, 2.5), (19, 47.5, 2), (15, 48, 1)]), "bone", con=1.15, amb=.1)
+        q.part(ell(39.5, 35.5, 3, 1.8), "pink", flat=4, line=None, shadow=0)
+        q.stamp(38, 27, [".U", "Uw", "UU"])
+    put(c, figure("mammoth", "cast", 1, mood="laugh", bare=True, tweak=tw), 336, 268)
+    # nine hundred geese put up their heads; some of them are here
+    for k in range(46):
+        x0 = r.randint(6, W - 14); y0 = int(hy[x0]) + 12 + int(r.random() ** .8 * 74)
+        if abs(x0 - 336) < 84 and y0 < 286 or abs(x0 - 158) < 44 and y0 < 296:
+            continue
+        g = ["..oww...", "...ww...", "...ww...", "...wwww.", "...wwwwW", "...bWWb.", "....o.o."] if y0 > 304 else [".ow..", "..w..", "..www", "..bW."]
+        c.stamp(x0, y0 - len(g), g if x0 > 336 else [q[::-1] for q in g])
     # the hat, getting away
-    q = Canvas(110, 90)
-    with q.at(sx=1.9, rot=28, cx=30, cy=14, dx=26, dy=30):
-        q.part(blob([(16, 14), (18, 5), (27, 0), (36, 3), (42, 14), (30, 12)]), "teal", tex=bark(.12, 3), con=1.1, amb=.04)
-        q.part(limb([(14, 16.5, 2.9), (22, 12.6, 3.2), (32, 11.8, 3.2), (43, 17, 2.9)]), "teal", amb=.16, con=1.1)
-        for X, Y in ((16, 14), (20, 11), (24, 10), (28, 9), (32, 9), (36, 10), (40, 13)):
-            q.line([(X, Y + 1), (X, Y + 4)], "teal", 2, over=True)
-        q.part(ell(26, -3, 5, 4.6), "bone", tex=fur(.24, 1, 1, 3, 3), con=1.05, tuft=2)
-    q.finish(); c.blit(q, 520, 60)
+    from creatures.base import Big, Pose
+    from creatures.heroes import bobble
+    q = Big(170, 130)
+    with q.at(sx=2):
+        with q.at(dx=10, dy=22, rot=27, cx=32, cy=8):
+            bobble(q, Pose(), "teal", "bone")
+    q.finish(); c.blit(q, 484, 40)
     for pts in ([(436, 150), (470, 128), (498, 128), (512, 142), (500, 152), (490, 142), (504, 118), (536, 104)], [(404, 108), (450, 88), (500, 92), (534, 84)], [(560, 170), (596, 158), (628, 164), (650, 156)], [(60, 108), (110, 96), (150, 104), (176, 98), (178, 88), (168, 88)], [(170, 214), (214, 200), (240, 206)]):
         c.line(pts, "a2snow", 5, smooth=True)
     for k in range(64):       # petals and seeds on the wind
