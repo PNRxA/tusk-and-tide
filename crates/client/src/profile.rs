@@ -578,6 +578,10 @@ impl Profile {
             if t.telling != telling {
                 (t.telling, t.pages) = (telling, vec![]);
             }
+            // Back at the first page: the chapter was left halfway, and is told again from the start.
+            if telling < CHAPTERS && t.pages.first().is_some() && t.pages.first() == pages.first() {
+                t.pages.truncate(1);
+            }
             for p in pages.iter().filter(|p| !p.is_empty()) {
                 if !t.pages.contains(p) {
                     t.pages.push(p.clone());
@@ -1627,6 +1631,12 @@ mod tests {
         assert_eq!((s.chapter, s.flags, s.told[&1].pages.clone()), (1, vec!["kind".to_string()], vec!["One.".to_string(), "Two.".to_string()]));
         assert_eq!(p.news.chapters.len(), 1);
         assert!(p.achievements.contains_key("story_1"));
+        // Left halfway, then told from the start with another choice.
+        let mut again = Profile::default();
+        for (text, done) in [("One.", 0), ("Roar.", 0), ("One.", 0), ("Hello.", 0), ("Bye.", 1)] {
+            again.observe(&[], &at(1, text, done, &[]));
+        }
+        assert_eq!(again.story(Class::Hyrax).told[&1].pages, ["One.", "Hello.", "Bye."]);
         // Somebody else's progress, or an older save of mine, takes nothing away.
         p.observe(&[], &at(1, "One.", 0, &[]));
         assert_eq!((p.story(Class::Hyrax).chapter, p.climber(Class::Hyrax).story.flags), (1, vec!["kind".to_string()]));
