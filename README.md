@@ -122,7 +122,8 @@ files are the originals; see [tools/audio](tools/audio/README.md).
 
 - **Code, writing and art:** no licence has been chosen yet, so for now all rights are reserved.
 - **Music and sound effects:** made with [ElevenLabs](https://elevenlabs.io), under its terms. They may be used in this game but not passed on as a
-  sound library. Details are in [tools/audio](tools/audio/README.md#licence).
+  sound library. Details are in [tools/audio](tools/audio/README.md#licence). Marlow's call is real sea lions,
+  [recorded by Felix Blume](https://freesound.org/s/146075) and given to the public domain (CC0).
 - **Fonts:** Tiny5, Jersey 10 and Pixelify Sans, under the SIL Open Font License 1.1; the texts are next to the files in
   `godot/assets/fonts`. The latter two are modified and renamed.
 - Made with [Godot](https://godotengine.org) (MIT) and [godot-rust](https://github.com/godot-rust/gdext) (MPL 2.0).

@@ -146,7 +146,7 @@ Added to every effect prompt: “close, dry, retro fantasy video game sound effe
 | `emote` |  | Synthesised in `generate.py`, no API |
 | `ping` |  | Synthesised in `generate.py`, no API |
 | `roar_dino` | 1.5 | Small tyrannosaur roar, throaty and proud, slightly comic |
-| `bark_seal` | 1 | Single sea seal bark, noble and slightly comic, honking |
+| `bark_seal` |  | Real sea lions, cut from [a recording by Felix Blume](https://freesound.org/s/146075) (CC0), see `recordings/` |
 | `bark_hyrax` | 1 | Rock hyrax sharp squeaky warning bark, small furry animal |
 | `egg_crack` | 0.7 | Large egg cracking open, shell splitting |
 | `splash` | 0.9 | Water splash, wave slap |

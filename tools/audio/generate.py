@@ -5,6 +5,7 @@ Sources, per manifest entry ("source"):
   music   ElevenLabs POST /v1/music
   sfx     ElevenLabs POST /v1/sound-generation
   synth   made here with numpy, free (see SYNTHS)
+  recorded  a real recording kept in tools/audio/recordings, free ("credit" says whose)
 
 Raw API downloads are cached in tools/audio/raw (git-ignored), so changing only the
 post-processing costs nothing. Existing outputs are skipped.
@@ -34,6 +35,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 RAW = HERE / "raw"
+RECORDINGS = HERE / "recordings"
 OUT = HERE.parent.parent / "godot" / "assets" / "audio"
 API = "https://api.elevenlabs.io/v1"
 SR = 44100
@@ -123,6 +125,15 @@ def download(e, style, floor):
                 sys.exit("STOP: credit floor reached while retrying")
     RAW.mkdir(exist_ok=True)
     (RAW / f"{e['id']}.mp3").write_bytes(audio)
+
+
+def free(e):
+    return e["source"] in ("synth", "recorded")
+
+
+def take(e):
+    """The file a sound is made from."""
+    return (RECORDINGS if e["source"] == "recorded" else RAW) / f"{e['id']}.mp3"
 
 
 # ---------------------------------------------------------------- audio helpers
@@ -355,7 +366,7 @@ SYNTHS = {
 
 def build(e):
     if e["kind"] == "music":
-        x = decode(RAW / f"{e['id']}.mp3", 2)
+        x = decode(take(e), 2)
         if e.get("loop"):
             x = make_loop(x, at=e["loop"] if isinstance(e["loop"], list) else None)
             if e.get("seam_lift"):
@@ -363,7 +374,7 @@ def build(e):
         else:
             x = fade(trim(x, -48), 0.003, e.get("fade", 1.0))
         return to_loudness(x, -18)
-    x = SYNTHS[e["id"]]()[:, None] if e["source"] == "synth" else decode(RAW / f"{e['id']}.mp3", 1)
+    x = SYNTHS[e["id"]]()[:, None] if e["source"] == "synth" else decode(take(e), 1)
     x -= x.mean(axis=0)
     if e.get("highpass"):
         x = highpass(x, e["highpass"])
@@ -444,7 +455,7 @@ def main():
         for e in entries:
             if out_path(e).exists() and not (a.force or a.reroll):
                 continue
-            paid = e["source"] != "synth" and (a.reroll or not (RAW / f"{e['id']}.mp3").exists())
+            paid = not free(e) and (a.reroll or not take(e).exists())
             total += estimate(e) if paid else 0
             print(f"{e['kind']}/{e['id']}: {e['source']}" + (f", ~{estimate(e)} credits" if paid else ", no credits"))
             if a.dry_run:

@@ -304,9 +304,8 @@
       "prompt": "Small tyrannosaur roar, throaty and proud, slightly comic"
     },
     "bark_seal": {
-      "source": "sfx",
-      "seconds": 1,
-      "prompt": "Single sea seal bark, noble and slightly comic, honking"
+      "source": "recorded",
+      "credit": "Cut from \"Sea lions screaming in the port of Iquique (Chile)\" by felix.blume, https://freesound.org/s/146075, CC0"
     },
     "bark_hyrax": {
       "source": "sfx",

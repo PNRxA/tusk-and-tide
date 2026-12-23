@@ -7,6 +7,7 @@ const LINES := [
 	["", ""],
 	["title", "Sound"],
 	["text", "Music and sound effects made with ElevenLabs."],
+	["text", "Marlow's voice: sea lions in the port of Iquique, Chile, recorded by Felix Blume."],
 	["", ""],
 	["title", "Built with"],
 	["text", "Godot Engine. Copyright 2014-present Godot Engine contributors. MIT licence."],
