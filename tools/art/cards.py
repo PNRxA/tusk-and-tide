@@ -8,7 +8,7 @@ from vec import Cv, tone, ramp, star_pts, smooth, sheet, RAMPS
 from scenes import backdrop
 import motifs
 from content import load, ASSETS
-from creatures.base import old_strip
+from cards_gang import SCENE, duo, shadowed
 
 CLASS = dict(Dino="ember", Seal="blue", Hyrax="gold", Ptero="plum", Mammoth="teal", Neutral="steel", Status="ash", Curse="violet")
 GROUNDED = "stomp egg cracked_egg hatchling hyrax hyrax_group burrow rock iceberg lava ash bed meal mushroom wave spike sunbeam banner ice_shard whirlpool nest avalanche boot mammoth_foot mammoth_prints jumper jumpers drift overhang mountain pebble mammoth_sleep".split()
@@ -16,7 +16,7 @@ SOLO = GROUNDED + "scale shield helmet eye sun moon crown roar hands net bite he
 # recolours that still read as the same thing
 ALT = dict(eye=dict(Seal=["blue"], Hyrax=["gold"], Curse=["violet"], Neutral=["ember", "red"], Status=["red"], Ptero=["teal"]), bite=dict(Seal=["steel"], Hyrax=["clay"], Neutral=["stone"]), wave=["teal", "blue"],
            claw=dict(Dino=["clay", "ember"], Seal=["steel"], Hyrax=["fur"], Neutral=["stone", "green"], Curse=["violet"], Ptero=["plum"]), tail=dict(Dino=["clay"], Hyrax=["fur"], Ptero=["plum"]), stomp=dict(Dino=["clay", "ember"], Hyrax=["fur"]), roar=dict(Dino=["clay"], Hyrax=["fur"]),
-           helmet=["gold"], scale=dict(Dino=["clay", "ember"], Seal=["blue", "teal"]), hatchling=dict(Dino=["green", "teal", "violet"]), feather=["red", "blue", "teal", "violet"], heart=["red", "pink"], fish=["ember", "teal", "violet", "pink"], shield=["steel", "red", "teal", "green"],
+           helmet=["clay"], scale=dict(Dino=["clay", "ember"], Seal=["blue", "teal"]), hatchling=dict(Dino=["green", "teal", "violet"]), feather=["red", "blue", "teal", "violet"], heart=["red", "pink"], fish=["ember", "teal", "violet", "pink"], shield=["steel", "red", "teal", "green"],
            potion=["pink", "teal", "green", "violet"], mushroom=["red", "violet", "teal"], berry=["violet", "red", "blue"], shell=["pink", "clay", "teal"], banner=["red", "blue", "green"], bubble=["teal", "blue"], spiral=["violet", "teal", "ember"], leaf=["green", "moss", "ember"], bolt=["gold", "blue"], drum=["red", "teal"], whistle=["ember", "teal"], egg=["bone"], wing=dict(Ptero=["plum"]), arrow_up=dict(Ptero=["plum"]), arrow_down=dict(Ptero=["plum"]), hands=dict(Ptero=["plum"]), kite=["red", "teal", "violet"], button=["gold", "red", "teal"], knitting=["teal", "red", "gold"], wool=["teal", "red", "gold"], scarf=["teal", "red"], teapot=["teal", "clay"], songbook=["red", "blue"])
 
 
@@ -69,40 +69,19 @@ def fx_front(c, fx, rng, pool):
         for _ in range(24): x, y = rng.uniform(0, W), rng.uniform(0, H); c.flat(c.E(x, y, rng.choice((.6, .6, 1.2)) * k ** .6), tone("bone", 5))
 
 
-def shadowed(dst, layer, k=1):
-    n = layer.a[..., 3] > 0; sh = np.roll(np.roll(n, int(2 * k), 0), int(1 * k), 1); sh[:int(2 * k)] = 0; dst.put(sh & ~n, tone("night", 0), 105); dst.over(layer)
-
-
 MINE = dict(stomp="mammoth_foot", footprints="mammoth_prints", eye="mammoth_eye")  # Hilda is not a reptile
-BY_ID = dict(big_jumper="jumper", matching_jumpers="jumpers", static_wool="wool_spark", winter_sleep="mammoth_sleep", pebble_from_home="pebble", deep_snow="drift", on_the_edge="overhang", whole_mountain="mountain")
-
-
-def put(s, name, anim, x, y, flip=False, frame=None, out=True):
-    """A hero in fight size with their face at x, y."""
-    im, fx_, fy = bust(name, anim, flip, frame); L = Cv(s.w, s.h, 0, 0, 1); q = Image.new("RGBA", (s.w, s.h)); q.paste(im, (round(x - fx_), round(y - fy))); L.a[:] = np.array(q); shadowed(s, L, 1)
-
-
-def herd_(s, col, *spec):  # a family, far off
-    for x, y, k in spec:
-        with s.sub(x, y, k): s.flat(s.B([(-14, -4), (-14, -11), (-6, -16), (3, -14), (5, -4)]) | s.E(6, -15, 6, 6.6) | s.L([(10, -13), (13, -6), (12, 0)], 3.6, 2) | s.R(-14, -6, -9, 0) | s.R(-1, -6, 4, 0), col); s.flat(s.L([(8, -10), (14, -7), (18, -11)], 1.6 / max(k, .5)), tone("bone", 5))
-
-
-SCENE = dict(  # cards that are about her rather than about a thing
-    trunk_swat=lambda s: put(s, "mammoth", "attack", 20, 22, frame=1), pardon_me=lambda s: put(s, "mammoth", "attack", 38, 22, True, 1), stand_very_still=lambda s: (put(s, "mammoth", "idle", 34, 22), [s.flat(s.E(x, y, 1.6), tone("bone", 5)) for x, y in ((27, 2), (33, 1), (39, 3))]),
-    after_you=lambda s: (put(s, "hyrax", "idle", 58, 25), put(s, "mammoth", "blink", 26, 22)), group_hug=lambda s: (put(s, "seal", "blink", 8, 24), put(s, "hyrax", "blink", 60, 26, True), put(s, "mammoth", "blink", 34, 21)),
-    long_run_up=lambda s: put(s, "mammoth", "attack", 38, 21, frame=0), up_you_get=lambda s: (put(s, "dino", "hurt", 55, 30, True), put(s, "mammoth", "cast", 20, 24, frame=0)),
-    all_of_their_names=lambda s: (herd_(s, tone("violet", 2), (57, 14, .45), (42, 13, .36)), herd_(s, tone("violet", 4), (58, 33, .72), (38, 34, .5)), put(s, "mammoth", "blink", 15, 23)), hard_to_stop=lambda s: put(s, "mammoth", "attack", 40, 20, frame=2))
+BY_ID = dict(big_jumper="jumper", matching_jumpers="jumpers", static_wool="wool_spark", pebble_from_home="pebble", deep_snow="drift", on_the_edge="overhang", whole_mountain="mountain")
 
 
 def art(d, idx=0, w=66, h=40):
     if d["pool"] == "Mammoth" and d.get("file") == "mammoth": d = {**d, "motif": BY_ID.get(d["id"], MINE.get(d["motif"], d["motif"]))}
     m, bg, fx, pool = d["motif"], d.get("bg") or "plain", d.get("fx") or "none", d["pool"]
     if m not in motifs.M: print("  unknown motif", m, "in", d["id"], file=sys.stderr); m = "star"
-    if d.get("file") == "duo": return duo(d, w, h)
+    if d.get("file") == "duo": return duo(d, CLASS[d["pool"]], fx_back, ramp_for, w, h)
     seed = zlib.crc32(d["id"].encode()); rng = random.Random(seed); s = backdrop(bg, seed, w, h); k = h / 40
     s.vignette(70, (CLASS[pool], 1)); fx_back(s, fx, rng, pool)
     r = ramp_for(m, pool, idx); v = idx % 5; flip = rng.random() < .5 if m not in ("scroll", "whistle") else False; tilt = 0 if m in GROUNDED else rng.uniform(-9, 9)
-    if d["id"] in SCENE and (w, h) == (66, 40): SCENE[d["id"]](s); fx_front(s, "none" if fx == "slash" else fx, rng, pool); s.a[..., 3] = 255; return s.img()
+    if d["id"] in SCENE and (w, h) == (66, 40): fx_front(s, "none" if "slash" in fx else fx, rng, pool); s.at(0, 0); SCENE[d["id"]](s); s.a[..., 3] = 255; return s.img()
     if fx in ("slash", "triple_slash") and m in ("claw", "bite", "sword"): fx_f = fx
     y = h / 2 + (0 if m not in GROUNDED else .5); spots = [(w / 2 + rng.uniform(-3, 3), y, .92 + rng.uniform(-.04, .05), tilt, flip)]
     if m not in SOLO:
@@ -118,25 +97,6 @@ def art(d, idx=0, w=66, h=40):
         L = Cv(w, h, x, yy, sc * k, t, f); motifs.draw(L, m, r); shadowed(s, L, k)
     fx_front(s, fx, rng, pool); s.a[..., 3] = 255
     return s.img()
-
-
-FACE = dict(dino=(38, 17), seal=(42, 27), hyrax=(26, 23), ptero=(46, 36), mammoth=(50, 36))  # middle of the face in the trimmed idle picture
-
-
-def bust(name, anim, flip, frame=None):
-    """A hero at the size they have in fights, and where their face is."""
-    sheet, j = old_strip(name); a = j["anims"][anim]; f = frame if frame is not None else 1 if anim == "cast" else 0; im = sheet.crop((j["w"] * f, j["h"] * a["row"], j["w"] * (f + 1), j["h"] * (a["row"] + 1))); b = j["anims"]["idle"]; i0 = sheet.crop((0, j["h"] * b["row"], j["w"], j["h"] * (b["row"] + 1))).getbbox()
-    fx, fy = i0[0] + FACE[name][0], i0[1] + FACE[name][1]; return (im.transpose(Image.FLIP_LEFT_RIGHT), j["w"] - 1 - fx, fy) if flip else (im, fx, fy)
-
-
-def duo(d, w=66, h=40):
-    """Two heroes and the thing between them. Whoever owns the card stands on the left; the upper right stays calm for the duo mark."""
-    seed = zlib.crc32(d["id"].encode()); rng = random.Random(seed); s = backdrop(d.get("bg") or "plain", seed, w, h); fx = d.get("fx") or "none"; _, me, you = d["id"].split("_")
-    s.vignette(70, (CLASS[d["pool"]], 1)); fx_back(s, fx if fx in ("glow", "sparkle", "rays") else "none", rng, d["pool"])
-    for name, x, y, flip in ((you, 52, 22, True), (me, 14, 19, False)):
-        put(s, name, "blink" if d["kind"] == "Skill" and rng.random() < .4 else "attack" if d["kind"] == "Attack" else "idle", x, y, flip)
-    m = "paw" if d["motif"] == "duo_paws" else d["motif"]; L = Cv(w, h, 33, 30, .44, rng.uniform(-8, 8)); motifs.draw(L, m if m in motifs.M else "star", ramp_for(m, d["pool"], 0)); shadowed(s, L, 1)
-    s.a[..., 3] = 255; return s.img()
 
 
 # ------------------------------------------------------------------ frames
@@ -293,7 +253,7 @@ def compose(d, artim, title=None, text=(), cost=None):
     return im
 
 
-def age(d): return (d["pool"] == "Ptero") + 2 * (d["file"] == "mammoth") + 4 * (d["file"] == "duo") + 8 * (d["file"] == "hollow_star")  # each wave after the last
+def age(d): return 16 * (d["id"] == "set_them_up") + (d["pool"] == "Ptero") + 2 * (d["file"] == "mammoth") + 4 * (d["file"] == "duo") + 8 * (d["file"] == "hollow_star")  # each wave after the last; Set Them Up got its herring late
 
 
 def main():

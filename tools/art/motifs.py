@@ -642,14 +642,17 @@ def _(c, r):
     c.paint(c.P(smooth([(-17, 13), (-11, 5), (-10, -6), (-6, -13), (0, -15), (6, -13), (10, -6), (11, 5), (17, 13)])), r); c.paint(c.L([(-16, 13), (16, 13)], 4), r, light=.1); c.flat(c.L([(-10, 3), (10, 3)], 1.4), tone(r, 1))
 
 
-@motif("helmet", "steel")
+@motif("helmet", "clay")
 def _(c, r):
-    c.paint(c.P(smooth([(-2, -14), (-6, -22), (8, -24), (20, -16), (23, 0), (17, 8)]) + smooth([(17, 8), (15, -6), (6, -13), (-2, -14)])), "red")
-    c.paint(c.P(smooth([(-14, 14), (-16, -2), (-10, -13), (1, -16), (12, -11), (15, 2), (13, 17)])), r)
-    c.paint(c.P(smooth([(-19, 1), (-10, -5), (4, -6), (9, 0)]) + [(6, 14), (-4, 18), (-13, 14)]), r, light=.12, rr=6)
-    c.flat(c.P([(-17, 1), (4, -2), (4, 1), (-16, 4)]), tone(r, 0))
-    for i in range(3): c.flat(c.L([(-9 + i * 4, 8), (-8.5 + i * 4, 12)], 1.3), tone(r, 0))
-    c.flat(c.E(8, 1, 1.8), tone("gold", 4))
+    # a copper saucepan, upside down, dented and polished: the finest helm in the kitchen
+    with c.sub(-2, 1, 1.04, rot=9):
+        c.paint(c.L([(-14, 6), (-22, 2), (-29, -2)], 6, 4.4, 4.4), "stone", light=.12); c.paint(c.ring(-32, -3.4, 4.6, 4, 2.4), "stone", light=.12)
+        m = c.P([(-17, 11), (-16, -9)] + smooth([(-16, -9), (-13, -13.4), (0, -15), (13, -13.4), (16, -9)]) + [(17, 11), (0, 14)]); c.paint(m, r, rr=9, light=.04)
+        c.flat(c.B([(-14, -11), (0, -15), (14, -11), (0, -8.4)]) & m, tone("clay", 4)); c.flat(c.B([(-9, -11.6), (0, -13.4), (9, -11.6), (0, -10.2)]) & m, tone("clay", 5))
+        c.paint(c.L([(-19, 11), (0, 15), (19, 11)], 5.4), r, rr=2.4, light=.16); c.paint(c.B([(-18, 1), (-9, 2), (-9, 10), (-18, 9)]), "stone", rr=2, light=.06)
+        if not c.small:
+            for x, y in ((-15, 4), (-11.6, 7)): c.dot(x, y, tone("stone", 5))
+            c.flat(c.L([(-5, -5), (-5, 7)], 2.2, curve=False) & m, tone("clay", 5)); c.flat(c.L([(-1.4, -5), (-1.4, 0)], 1.4, curve=False) & m, tone("clay", 5)); c.flat(c.arc(9, 1, 3, 20, 170, 1.4) & m, tone(r, 1)); c.flat(c.arc(9, 0, 3, 200, 340, 1) & m, tone(r, 5))
 
 
 @motif("cards", "red")

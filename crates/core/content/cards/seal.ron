@@ -29,7 +29,7 @@
         effects: [Block(amount: N(8)), Apply(status: "high_tide", amount: N(1), to: Me)],
         upgrade: (effects: [Block(amount: N(11)), Apply(status: "high_tide", amount: N(1), to: Me)]),
         art: (motif: "wave", bg: "sunset", fx: "speed"),
-        flavor: "Visor down. Belly down. Onward."),
+        flavor: "Saucepan down. Belly down. Onward."),
     (id: "slack_water", name: "Slack Water", pool: Seal, kind: Skill, rarity: Common, cost: E(0),
         effects: [If(cond: Has(Me, "high_tide"), then: [Apply(status: "low_tide", amount: N(1), to: Me)], otherwise: [Apply(status: "high_tide", amount: N(1), to: Me)]), Block(amount: N(2))],
         upgrade: (effects: [If(cond: Has(Me, "high_tide"), then: [Apply(status: "low_tide", amount: N(1), to: Me)], otherwise: [Apply(status: "high_tide", amount: N(1), to: Me)]), Block(amount: N(5))]),
@@ -242,7 +242,7 @@
     (id: "set_them_up", name: "Set Them Up", pool: Seal, kind: Attack, rarity: Uncommon, cost: E(1), targeting: Enemy, coop_only: true,
         effects: [Damage(amount: N(6)), Apply(status: "exposed", amount: N(1)), Block(amount: N(3), to: OtherAllies)],
         upgrade: (effects: [Damage(amount: N(8)), Apply(status: "exposed", amount: N(2)), Block(amount: N(4), to: OtherAllies)]),
-        art: (motif: "trident", bg: "sea", fx: "slash")),
+        art: (motif: "herring", bg: "sea", fx: "slash")),
 
     // ---- Rare
     (id: "pull_of_the_moon", name: "Pull of the Moon", pool: Seal, kind: Power, rarity: Rare, unlock: 5, cost: E(2),
