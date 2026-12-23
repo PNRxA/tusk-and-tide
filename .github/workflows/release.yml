@@ -55,8 +55,6 @@ jobs:
   build:
     needs: version
     uses: ./.github/workflows/ci.yml
-    secrets:
-      LILYPAD_SERVER: ${{ secrets.LILYPAD_SERVER }}
 
   publish:
     name: Publish

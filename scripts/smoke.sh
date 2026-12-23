@@ -11,6 +11,8 @@ play() { # script, profile, last words
   timeout 60 "$godot" --headless --path godot -s "tests/$1" -- "--profile=$2" 2>&1 | tee "$log"
   grep -q "$3" "$log" && ! grep -q "SCRIPT ERROR\|panicked\|Failed loading resource" "$log"
 }
+# Never the server that may be built into the extension: this comes before it, and nobody listens there.
+export LILYPAD_SERVER=127.0.0.1:1
 play smoke.gd SMOKE "SMOKE OK"
 play net_api.gd NETAPI "NET API OK"
 

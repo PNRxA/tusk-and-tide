@@ -31,6 +31,7 @@ func _run() -> void:
 	host.start_local()
 	host.create_room("Dino")
 	await _until(func() -> bool: return host.room_code() != "", "a room")
+	_check(not _lilypad_runs(), "nothing goes online by itself, whatever server is built in")
 	if OS.get_environment("LILYPAD_SERVER") == "":
 		if not TtClient.online_available():
 			_check(TtClient.online_problem() == "Online play is not set up in this build.", "a sentence")
@@ -44,6 +45,7 @@ func _run() -> void:
 	_check(TtClient.online_available() and TtClient.online_problem() == "", "set up")
 	_check(host.host_online() and host.host_online() and host.is_hosting_online(), "hosting")
 	await _until(func() -> bool: return host.online_host().status == "online", "a code")
+	_check(_lilypad_runs() or OS.get_name() != "Linux", "now it does")
 	var code: String = host.online_host().code
 	_check(code.length() == 9 and host.online_host().max_guests == 3 and not host.is_lan(), "what to show: %s" % host.online_host())
 	await _until(func() -> bool: return news.size() > 0 and news.back().get("code", "") == code, "news of the code")
@@ -98,6 +100,14 @@ func _run() -> void:
 	await _until(func() -> bool: return ended.size() == 2, "an answer")
 	_check(ended[1][0] == "online_no_such_code", "lets nobody in: %s" % [ended])
 	_done()
+
+## Its threads have its name. Only Linux tells.
+func _lilypad_runs() -> bool:
+	for t in DirAccess.get_directories_at("/proc/self/task"):
+		var f := FileAccess.open("/proc/self/task/%s/comm" % t, FileAccess.READ)
+		if f and "lilypad" in f.get_line():
+			return true
+	return false
 
 func _error(code: String) -> void:
 	await _until(func() -> bool: return not errors.is_empty(), "error " + code)

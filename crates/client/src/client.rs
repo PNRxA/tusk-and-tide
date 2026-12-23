@@ -302,11 +302,9 @@ impl TtClient {
                     return;
                 }
                 let enter = self.enter.take();
-                if !resumed || giving_up {
-                    if let Some(class) = enter {
-                        (self.enter, self.looking) = (Some(class), true);
-                        self.send(ClientMsg::ListRooms);
-                    }
+                if let Some(class) = enter.filter(|_| !resumed || giving_up) {
+                    (self.enter, self.looking) = (Some(class), true);
+                    self.send(ClientMsg::ListRooms);
                 }
                 for m in queued {
                     self.send(m);

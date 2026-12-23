@@ -5,9 +5,6 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call: # release.yml
-    secrets:
-      LILYPAD_SERVER:
-        required: false
 
 concurrency:
   # Called by release.yml, github.workflow is "Release": such a build is never cancelled by another.
@@ -20,6 +17,9 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   GODOT_VERSION: 4.6.2-stable
+  # The Lilypad server that is built into the downloads, for playing online with a code. Not a secret: it ends in the server's public
+  # key. A variable LILYPAD_SERVER of the repository replaces it. Under another name here, so that tests do not go there.
+  ONLINE_SERVER: ${{ vars.LILYPAD_SERVER || 'lilypad.mutablegames.com:5459/jg42sclivfgl5kh2spnekuntmyk4nuqwhruy72ift5ld3fvzrmzq' }}
 
 jobs:
   check:
@@ -86,8 +86,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: scripts/build-extension.sh release
         env:
-          # A secret or a variable of the repository; empty = no online play in this build. Only a secret is kept out of the log.
-          LILYPAD_SERVER: ${{ secrets.LILYPAD_SERVER || vars.LILYPAD_SERVER }}
+          LILYPAD_SERVER: ${{ env.ONLINE_SERVER }}
       - uses: actions/upload-artifact@v7
         with:
           name: extension-${{ matrix.name }}
@@ -152,8 +151,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build a universal library
         env:
-          # A secret or a variable of the repository; empty = no online play in this build. Only a secret is kept out of the log.
-          LILYPAD_SERVER: ${{ secrets.LILYPAD_SERVER || vars.LILYPAD_SERVER }}
+          LILYPAD_SERVER: ${{ env.ONLINE_SERVER }}
         run: |
           for t in x86_64-apple-darwin aarch64-apple-darwin; do cargo build --release --locked -p tt-client --target $t; done
           mkdir -p godot/bin/macos
