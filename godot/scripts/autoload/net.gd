@@ -301,6 +301,9 @@ func _on_disconnected(why: String, reason: String) -> void:
 	if why in ["online_no_such_code", "online_kicked"]:
 		_forget_code()
 	var f: Array = FRIENDLY.get(why, ["Disconnected", TtClient.escape_bbcode(reason)])
+	if why == "online_wrong_party":
+		# The seat we hold is with the real one, and was not touched.
+		f = ["Somebody else's game", f[1] + ("" if seat().is_empty() else " Your seat with them is safe.")]
 	# Also through a change that waits for this one, which would sweep the words away.
 	while Router.busy:
 		await get_tree().process_frame

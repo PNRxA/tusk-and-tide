@@ -356,6 +356,15 @@ func test_online_run() -> void:
 	check(SENTENCES.online_kicked in _all_text(top()) and not "Try again" in labels(top()) and Net.seat().is_empty(), "no way back offered")
 	await shoot("online_kicked")
 	await clean()
+	Net.code = CODE
+	TtProfile.set_setting("seat", {"url": "lilypad:" + CODE, "code": "FERNY", "class": "Dino", "act": 1, "floor": 5})
+	Client.disconnected.emit("online_wrong_party", SENTENCES.online_wrong_party)
+	await until(func() -> bool: return top() is ConfirmDialog, "the end")
+	await wait(0.3)
+	check(SENTENCES.online_wrong_party in _all_text(top()) and "is safe" in _all_text(top()) and not "Try again" in labels(top()) and not Net.seat().is_empty(), "a stranger's code: " + _all_text(top()))
+	await shoot("online_wrong_party")
+	TtProfile.set_setting("seat", {})
+	await clean()
 	# Pointless with another version.
 	Net.code = CODE
 	Client.disconnected.emit("online_version", SENTENCES.online_version)
