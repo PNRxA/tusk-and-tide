@@ -6,7 +6,7 @@
         name: "Three Toes and a Notch",
         acts: [1],
         story: (Dino, 1),
-        art: "beach clear shallow stream over grey rock with a big three-toed footprint under the water and a green rex foot beside it",
+        art: "beach clear shallow stream over grey rock with a big three-toed footprint under the water and a orange rex foot beside it",
         pages: [
             (id: "start", text: "You are washing your face in a stream when you notice the foot. It is on the bottom, under a hand of clear water: three toes, a heel, and a notch in the left toe, where a claw once grew back crooked. You know every large animal on this side of the mountain, most of them by taste. None of them stands like that. You do. You look up the bank. You look down the bank. Then you put your own foot in the water, beside it.", options: [
                 (label: "Put it in the footprint", hint: "See whether it fits.", effects: [Page("fits")], result: "There is nobody about. You check that twice."),
@@ -68,7 +68,7 @@
         name: "Two Rules",
         acts: [2, 3],
         story: (Dino, 4),
-        art: "night small campfire with a green rex lying down and a tiny brown bird sitting on a grey egg wrapped in fern",
+        art: "night small campfire with a orange rex lying down and a tiny brown bird sitting on a grey egg wrapped in fern",
         pages: [
             (id: "start", text: "It is too cold to sleep, and you have made your fire small, so that nobody will come and be kind to you. Something lands on your nose.\n\n\"There you are,\" says a small brown bird. \"I have walked most of that. A badger is doing my nights.\" It has brought you a fern, all this way, and it has carried it by the right end. It settles down between your eyes and looks you over. \"Is there something the matter with your arms?\" it says.", if_flag: [("dino_tidied", "\"I do them all like that now,\" it adds, about the fern. \"I am teaching the badger.\""), ("dino_lined", "\"It is ever so soft now, by the way,\" it adds. \"I have told nobody. I have told the badger.\"")], options: [
                 (label: "\"They are just small.\"", hint: "It is what you always say.", effects: [Page("arms")], result: "\"They are not *that* small,\" says the bird."),
