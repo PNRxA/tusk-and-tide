@@ -642,11 +642,11 @@ func _ending(d: EndingScreen) -> void:
 	for i in 40:
 		if not is_instance_valid(d) or not Ui.modals.has(d):
 			break
-		if d._at >= 0 and not d._text.writing and not d._done:
+		if d._at >= 0 and not d._text.writing and not d._naming:
 			await shoot("ending_%s_%d" % [d._after.id, d._at], 1)
-		if d._at >= 0 and not d._done:
+		if d._at >= 0 and not d._naming:
 			await Shot.click(self, Vector2(320, 300))
-		elif d._done:
+		elif d._naming:
 			await shoot("ending_title", 1)
 		await wait(0.5)
 

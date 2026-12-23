@@ -20,7 +20,7 @@ nobody answers sets `Net.quiet` meanwhile; otherwise a lost connection ends at t
 
 Components (`scenes/components`, made in code): `CardView.make(card, scale, compact)`, `RelicIcon.make(relic)`, `PotionIcon.make(potion_or_null)`,
 `StatusIcon.make(status)`, `UnitSprite.make(id)` (origin at the feet), `Modal`, `CardGrid`, `ConfirmDialog`, `Glint.over(control, rect)`,
-`BondBar.make(class, width)`, `Teller.make(width)` (text that writes itself), `StoryBook.make(at)`, `RuleStrip.make(twists)`. Tooltips stay on the screen; one that is taller than the screen goes on in a second column.
+`BondBar.make(class, width)`, `Teller.make(width)` (text that writes itself), `StoryBook.make(at)`, `RuleStrip.make(twists)`, `RelicList`. Tooltips stay on the screen; one that is taller than the screen goes on in a second column.
 
 ## Rooms
 

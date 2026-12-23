@@ -147,7 +147,7 @@ func _name_it(title: String) -> void:
 		c.hide()
 	_naming = true
 	var shade := ColorRect.new()
-	shade.color = Color(Pal.NIGHT, 0.6)
+	shade.color = Color(Pal.NIGHT, 0.8)
 	shade.position = Vector2(0, 244)
 	shade.size = Vector2(640, 104)
 	add_child(shade)
@@ -155,6 +155,6 @@ func _name_it(title: String) -> void:
 	Audio.sfx("chapter_done")
 	MenuKit.centered(self, "From now on they say", Vector2(320, 252), "text", Pal.TEXT, 2)
 	MenuKit.centered(self, "%s, %s" % [MenuKit.hero(class_).name, title], Vector2(320, 270), "huge", Pal.GOLD, 6, 640)
-	MenuKit.centered(self, "A new look is waiting where you choose your climber.", Vector2(320, 318), "text", MenuKit.SOFT, 2, 600)
+	MenuKit.centered(self, "A new look is waiting where you choose your climber.", Vector2(320, 318), "text", Pal.TEXT, 2, 600)
 	Fx.burst(self, Vector2(320, 286), [Pal.GOLD, Pal.WHITE, Pal.TEAL], {"count": 40, "speed": 120.0})
 	await get_tree().create_timer(1.0 if Fx.reduced else 3.4).timeout
