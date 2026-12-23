@@ -438,13 +438,31 @@ def lantern(c, x, y, s=1, ramp="gold"):
     c.part(poly([(x - 4 * s, y - 1), (x + 5 * s, y - 1), (x + 1, y - 6 * s)]), ramp, line=None)
 
 
-def heroes(c, places, y, d=0, ramp=None):
+def rimlight(f, ramp, lev=5, dx=1, dy=-1, w=2, d=0):
+    """Light from beyond on a finished figure: the edge that looks towards (dx, dy), inside the outline. d shifts all the rest."""
+    m = f.ramp >= 0
+    if d:
+        q = m & ~f.fix
+        f.lev[q] = np.clip(f.lev[q] + d, 0, 5)
+    e = m & _sh(m, 1, 0) & _sh(m, -1, 0) & _sh(m, 0, 1) & _sh(m, 0, -1)
+    k = e.copy()
+    for _ in range(w):
+        k &= (_sh(k, -dx, 0) if dx else True) & (_sh(k, 0, -dy) if dy else True)
+    q = e & ~k & ~(f.fix & (f.ramp == RID["stone"])) & (f.Y < f.h - 16)
+    f.ramp[q], f.lev[q] = RID[ramp], lev
+    return f
+
+
+def gang(c, places, light=None):
+    """The five at twice their size. places: (id, x, y of the feet, anim, frame, more for creatures.base.big); drawn in order."""
     from creatures import load
-    from creatures.base import old, render
+    from creatures.base import big
     load()
-    for cid, x, anim, i in places:
-        s = render(old(cid), anim, i)
-        c.blit(s, x - s.w // 2, y - s.h, d=d, ramp=ramp)
+    for cid, x, y, anim, i, more in places:
+        f = big(cid, anim, i, **more)
+        if light:
+            light(f, x)
+        c.blit(f, x - f.w // 2, y - f.h)
 
 
 # ------------------------------------------------------------------ ACT 1 BOSS: the drowned grove
@@ -817,21 +835,30 @@ def title():
     gl = (c.Y >= 233) & (np.abs(c.X - 404) < 34 + (c.Y - 232) * .55) & (noise(c.X * .4, c.Y * 3, 5, 9) > .6 + (np.abs(c.X - 404) / (34 + (c.Y - 232) * .55)) * .22)
     c.fill(gl, "a4glow", np.clip(4 - (np.abs(c.X - 404) / 28).astype(int), 2, 5))
     c.fill((c.Y == 232), "a4glow", 3)
-    for x, y, w_, sd in ((560, 246, 70, 1), (622, 262, 96, 4), (250, 242, 40, 3)):
+    for x, y, w_, sd in ((560, 246, 70, 1), (622, 262, 96, 4)):
         q = rockpile(w_, w_ // 2, "a4near", sd, .1, 3); c.blit(q, x - w_ / 2, y - q.h + 2)
-    # the cliff the heroes stand on
-    cliff(c, [(-4, 262), (60, 258), (170, 262), (240, 270), (258, 280), (246, 296), (252, 316), (226, 334), (230, 364), (-4, 364)], "a4near", 7, .08, "moss")
-    c.lev[(c.ramp == RID["moss"])] -= 1
+    # the headland: two of them on the rise at the back, three in front, all looking the same way
+    cliff(c, [(-4, 236), (70, 240), (190, 246), (270, 262), (300, 296), (306, 336), (306, 364), (-4, 364)], "a4near", 7, .08, "moss")
+    lit = lambda f, x: rimlight(f, "a4glow", 5 if x > 200 else 4, w=2 if x > 200 else 1)
+    with_bell = lambda p: setattr(p, "nod", 7)
+    gang(c, (("mammoth", 216, 265, "cast", 1, dict(tweak=with_bell)), ("ptero", 98, 258, "idle", 0, {}),
+             ("dino", 166, 356, "idle", 0, {}), ("hyrax", 52, 352, "idle", 0, {}), ("seal", 286, 352, "cast", 1, {})), lit)
+    # the crest of the rock in front of their feet; two buttons lie on it
+    m = c.Y > H
+    x = np.arange(W)
+    top = 334 + (noise(x, 0 * x, 24, 3) - .5) * 5 + np.clip((x - 230) / 14.0, 0, 9) ** 1.15
+    m = (c.Y >= top[None, :]) & (c.X < 352 + (c.Y - 330) * .3 + 5 * noise(c.Y, 0 * c.Y, 7, 3))
+    c.part(mask(m), "a4near", lo=0, hi=3, tex=rock(20, .4, .2, 11), line=None, amb=-.08)
+    c.fill(m & (c.Y < top[None, :] + 4) & (noise(c.X, c.Y, 4, 7) > .2), "moss", 2); c.fill(m & (c.Y < top[None, :] + 1.5), "moss", 3)
     r = random.Random(4)
-    for x in range(2, 250, 3):
-        yy = np.argmax(c.ramp[240:, x] == RID["moss"]) + 240
-        if r.random() < .6 and yy > 240:
-            for k in range(r.randint(2, 6)):
-                c.px(x + (k // 3) * r.choice((-1, 1)), yy - k, "moss", 2 + (k > 2))
-    heroes(c, (("ptero", 40, "idle", 0), ("mammoth", 98, "idle", 0), ("hyrax", 146, "idle", 0), ("dino", 185, "idle", 2), ("seal", 230, "idle", 1)), 264)
-    fade = (c.X < 258) & (c.Y > 280) & ((c.Y - 280) / 60.0 > _hash(c.X, c.Y, 5)) & ~c.fix
+    for x_ in range(0, 350, 3):
+        yy = int(top[x_])
+        if r.random() < .6:
+            for k in range(r.randint(2, 7)):
+                c.px(x_ + (k // 3) * r.choice((-1, 1)), yy - k, "moss", 2 + (k > 2))
+    fade = m & (c.Y > 338) & ((c.Y - 338) / 24.0 > _hash(c.X, c.Y, 5)) & ~c.fix
     c.lev[fade] = np.maximum(c.lev[fade] - 1, 0)
-    for x, y in ((300, 128), (318, 120), (286, 118), (560, 120), (574, 128)):     # distant pterosaurs
+    for x, y in ((330, 92), (346, 84), (318, 82), (560, 120), (574, 128)):     # distant pterosaurs
         c.stamp(x, y, ["k.....k", ".kk.kk.", "...k..."])
     return c
 
@@ -848,15 +875,16 @@ def victory():
     c.bands(np.clip(6.0 - top, 1, 4), "violet", top > 3.0, .5)
     for k in range(14):       # rays
         a = math.radians(-170 + k * 12.3)
-        t = np.abs(np.arctan2(c.Y - 210, c.X - 320) - a)
-        m = (t < .035) & (c.Y < 214) & ((c.X + c.Y) % 2 == 0); c.lev[m] = np.minimum(c.lev[m] + 1, 5)
-    c.part(ell(320, 208, 40, 40), "gold", flat=5, line=None, shadow=0, fixed=True); c.part(ell(320, 208, 34, 34), "bone", flat=5, line=None, shadow=0, fixed=True)
+        t = np.abs(np.arctan2(c.Y - 178, c.X - 320) - a)
+        m = (t < .035) & (c.Y < 214) & ((c.X + c.Y) % 2 == 0) & ~c.fix; c.lev[m] = np.minimum(c.lev[m] + 1, 5)
+    for R, rp, l in ((92, "gold", 4), (84, "gold", 5), (74, "bone", 5)):        # large enough to stand in front of
+        c.part(ell(320, 176, R, R), rp, flat=l, line=None, shadow=0, fixed=True)
     n = fbm(c.X * .25, c.Y * 1.8, 34, 14)
     for t, l in ((.58, 4), (.64, 5)):
-        m = (n > t) & (c.Y > 60) & (c.Y < 190) & (np.hypot(c.X - 320, c.Y - 208) > 44); c.fill(m, "pink", l)
+        m = (n > t) & (c.Y > 60) & (c.Y < 190) & (np.hypot(c.X - 320, c.Y - 176) > 98); c.fill(m, "pink", l)
     ridge(c, "a1far", 218, 9, 70, 5, 4); ridge(c, "a1far", 228, 10, 44, 8, 3)
     sea(c, "blue", 230, 300, 5, 3, light=320, lw=46)
-    m = (c.Y >= 230) & (c.Y < 300) & (np.abs(c.X - 320) < 60) & (noise(c.X * .4, c.Y * 3, 5, 9) > .5); c.fill(m, "gold", 5)
+    m = (c.Y >= 230) & (c.Y < 300) & (np.abs(c.X - 320) < 110) & (noise(c.X * .4, c.Y * 3, 5, 9) > .5); c.fill(m, "gold", 5)
     h = ground(c, "fern", 268, 15, 2.6, wav=6)
     tufts(c, h, "fern", 3, 3, .5, (3, 9))
     r = random.Random(5)
@@ -865,8 +893,12 @@ def victory():
         rp = r.choice(("pink", "gold", "violet", "bone")); c.stamp(x, y, [".a.", "aba", ".a.", ".g."], keys={"a": (rp, 4), "b": ("ember", 5)})
     for x, s_, sd in ((-6, 66, 3), (644, 70, 4), (70, 40, 5), (574, 42, 6)):
         f = fern("fern", s_, 2, sd); c.blit(f, x - f.w / 2, 300 - f.h + (s_ > 60) * 20)
-    c.part(ell(320, 296, 186, 9), "fern", flat=1, line=None, shadow=0)
-    heroes(c, (("ptero", 166, "cast", 1), ("mammoth", 248, "cast", 1), ("hyrax", 324, "cast", 1), ("dino", 394, "cast", 1), ("seal", 466, "cast", 1)), 296)
+    for x, y, rx in ((112, 318, 46), (214, 322, 62), (314, 338, 62), (440, 324, 52), (562, 322, 66)):
+        k = 1.2 - np.hypot((c.X - x) / rx, (c.Y - y) / 9.0) > _hash(c.X, c.Y, 5) * .3; c.fill(k & (c.Y > 262), "fern", 1)
+    joy = dict(mood="laugh")
+    gang(c, (("ptero", 104, 286, "cast", 1, joy), ("mammoth", 212, 322, "cast", 1, joy), ("dino", 442, 306, "cast", 1, dict(mood="laugh", right=False)),
+             ("seal", 562, 322, "cast", 1, dict(mood="laugh", right=False)), ("hyrax", 314, 338, "cast", 0, joy)),
+         lambda f, x: rimlight(f, "gold", 5, 0 if x == 314 else 1 if x < 320 else -1, -1))
     for k in range(70):
         x, y = r.randint(0, W), r.randint(0, 250); c.px(x, y, r.choice(("gold", "pink", "bone")), 5); c.px(x + 1, y, "gold", 4)
     return c
@@ -883,32 +915,69 @@ def defeat():
     haze(c, "a4far", 190, 252, 2, .5, 2)
     h = ground(c, "a4near", 246, 27, 2.6, wav=5)
     tufts(c, h, "a4near", 3, 3, .3, (3, 9))
-    glow(c, 320, 292, 150, 26)
+    glow(c, 320, 304, 230, 30)
     for x, s_, sd in ((30, 60, 3), (612, 66, 4)):
         f = fern("a4near", s_, 2, sd); c.blit(f, x - f.w / 2, 270 - f.h)
-    q = P(200, 90)
-    # cairn with Rexa's scarf, Marlow's helmet + trident, Pip's satchel, Kite's goggles
-    for x, y, a, b, sd in ((100, 78, 34, 13, 1), (94, 60, 27, 11, 2), (104, 45, 20, 9, 3), (99, 32, 13, 7, 4)):
-        q.part(blob([(x - a, y), (x - a * .7, y - b), (x + a * .5, y - b * 1.1), (x + a, y - b * .1), (x + a * .7, y + b * .7), (x - a * .7, y + b * .7)]), "stone", tex=rock(9, .4, .2, sd))
-    q.part(limb([(48, 88, 1.4), (66, 6, 1.4)], smooth=False), "gold")
-    for dx in (-5, 0, 5):
-        q.line([(65 + dx, 10), (67 + dx, -1)], "gold", 4)
-    q.line([(60, 10), (71, 12)], "gold", 3, w=2)
-    q.part(blob([(80, 46), (90, 42), (112, 46), (128, 40), (130, 47), (112, 54), (88, 51)]), "teal", con=1.1); q.part(blob([(120, 44), (140, 48), (154, 40, 1), (150, 50), (157, 56, 1), (136, 56), (122, 52)]), "teal", con=1.1)
-    q.part(blob([(86, 28, 1), (88, 14), (100, 8), (114, 14), (118, 30, 1), (108, 24), (96, 25)]), "gold", con=1.2); q.part(blob([(100, 9), (110, 0), (124, 4), (120, 12), (108, 12)]), "red", con=1.2)
-    q.part(blob([(138, 68, 1), (160, 66, 1), (162, 84), (140, 86)]), "red"); q.part(blob([(137, 67, 1), (161, 65, 1), (160, 75), (148, 78), (138, 75)]), "red", amb=.1); q.part(rect(148, 74, 4, 5), "gold", flat=4)
-    q.line([(70, 60), (78, 63), (104, 63), (124, 58)], "fur", 2, w=2)      # Kite's goggles, hung where they catch the light
-    for x in (83, 97):
-        q.part(ell(x, 67, 6, 5.6), "gold", con=1.3, amb=.05); q.part(ell(x, 67, 3.9, 3.6), "teal", flat=3, line=None, shadow=0); q.stamp(x - 2, 65, ["CC", "C."])
-    # Hilda's hat, set down where it will not get wet, and her bell
-    with q.at(dx=8, dy=66, rot=-14, cx=30, cy=14):
-        q.part(blob([(16, 14), (18, 5), (27, 0), (36, 3), (42, 14), (30, 12)]), "teal", con=1.1, amb=.04)
-        q.part(limb([(14, 16.5, 2.9), (22, 13, 3.2), (32, 12.4, 3.2), (43, 17, 2.9)]), "teal", amb=.16, con=1.1)
-        for x in (17, 21, 25, 29, 33, 37, 41):
-            q.line([(x, 12), (x, 16)], "teal", 2, over=True)
-        q.part(ell(26, -2, 4.6, 4.2), "bone", con=1.05)
-    q.part(blob([(170, 74), (174, 74), (177, 81), (180, 87, 1), (164, 87, 1), (167, 81)]), "gold", con=1.3, amb=.05); q.part(blob([(172, 74), (166, 69, 1), (163, 74, 1), (172, 75), (181, 73, 1), (178, 68, 1)]), "red", con=1.2); q.line([(166, 85), (178, 85)], "gold", 2)
-    q.finish(); c.blit(q, 220, 212)
+    from creatures.base import Big
+    from creatures.heroes import bobble, buoy, colander, herring, lid, needle, pin, saucepan, wool
+    from creatures.heroes_small import cousin, fork, paper_hat, spoon, tin
+    from creatures.base import Pose
+    p = Pose()
+    q = Big(540, 250)
+    put_ = lambda x, y, rot=0., cx=0., cy=0.: q.at(dx=x - cx, dy=y - cy, rot=rot, cx=cx, cy=cy)
+    with q.at(sx=2):
+        G = 112         # the ground; everything below is in the figures' own measure
+        # planted at the back: a herring for a sword, a needle, a fork with a wet paper hat on it, a spoon
+        with put_(72, 83, 187):
+            herring(q)
+        with put_(226, 98, 9):
+            needle(q)
+        with put_(179, 97, 5):
+            fork(q)
+        with put_(181, 61, 17):
+            paper_hat(q)
+        # the cairn
+        for x, y, a, b, sd in ((112, 103, 38, 13, 1), (107, 84, 30, 11, 2), (115, 68, 22, 9, 3), (110, 54, 16, 7, 4)):
+            q.part(blob([(x - a, y), (x - a * .7, y - b), (x + a * .5, y - b * 1.1), (x + a, y - b * .1), (x + a * .7, y + b * .7), (x - a * .7, y + b * .7)]), "stone", tex=rock(15, .4, .2, sd))
+        # Rexa's scarf round it, and her colander on top
+        q.part(blob([(130, 60), (143, 63), (153, 56), (166, 58, 1), (158, 64), (164, 71, 1), (146, 72), (131, 68)]), "teal", con=1.1)
+        q.part(limb([(93, 66, 1.4), (102, 69, 3.4), (118, 69.5, 3.6), (133, 63, 3)]), "teal", con=1.15)
+        q.line([(97, 66), (110, 70), (126, 67)], "teal", 1, smooth=True, over=True)
+        with put_(109, 47, 7, 32, 14):
+            colander(q, p)
+        # Kite's goggles, hung where they catch the light
+        q.line([(80, 80), (92, 85), (120, 85), (135, 80)], "fur", 1, w=2, smooth=True)
+        for x, y, r_ in ((97, 86, 6), (112, 86, 6)):
+            q.part(ell(x, y, r_, r_ * .95), "gold", con=1.3, amb=.05); q.part(ell(x, y, r_ * .62, r_ * .6), "teal", flat=3, line=None, shadow=0)
+            q.stamp(x - 2, y - 3, ["CCc", "Cc."])
+        # Marlow's saucepan and lifebuoy
+        with put_(34, G - 5, -3, 32, 14):
+            saucepan(q, p)
+        buoy(q, 84, G - 11)
+        # the rolling pin and the lid of a pan
+        with put_(121, G - 3, 84):
+            pin(q)
+        lid(q, 138, G - 10)
+        # Hilda's hat, set down where she can find it, and the wool
+        with put_(220, G - 7, 4, 32, 14):
+            bobble(q, p, "teal", "bone")
+        wool(q, 252, G - 8)
+        q.line([(244, G - 1), (234, G + 5), (208, G + 2), (194, G + 5)], "pink", 4, smooth=True)
+        # Pip's tin; somebody has stayed with it
+        with put_(178, G - 5, -7):
+            tin(q, 6)
+        cousin(q, 161, G - 5, 0)
+    q.finish()
+    rimlight(q, "a4glow", 4, w=1, d=-1)
+    ox, oy = 62, 78
+    for x, rx in ((34, 26), (72, 10), (110, 46), (160, 12), (178, 14), (222, 27), (252, 13)):
+        k = 1.15 - np.hypot((c.X - ox - x * 2 + 3) / (rx * 2.3), (c.Y - oy - 224) / 7.0) > _hash(c.X, c.Y, 5) * .35; c.fill(k, "a4near", 0)
+    c.blit(q, ox, oy)
+    r = random.Random(12)
+    for k in range(150):       # grass at the foot of it all
+        x, y = ox + r.randint(10, 530), oy + 224 + r.randint(-1, 6)
+        for j in range(r.randint(3, 8)):
+            c.px(x + (j // 3) * (1 if k % 2 else -1), y - j, "a4far", 1 + (j > 2) + (k % 5 == 0))
     r = random.Random(9)
     for k in range(240):       # rain
         x, y = r.randint(0, W), r.randint(-10, 330)
