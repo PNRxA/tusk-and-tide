@@ -29,6 +29,7 @@ var _hud: Control
 var _flights: Control
 var _hand: Hand
 var _arrow: AimArrow
+var _mark: HitMark
 var _orb: TextureRect
 var _energy: Label
 var _piles := {}
@@ -129,6 +130,10 @@ func _ready() -> void:
 	_arrow.z_index = 30
 	_arrow.visible = false
 	_hud.add_child(_arrow)
+	_mark = HitMark.new()
+	_mark.fight = self
+	_mark.z_index = 31
+	_hud.add_child(_mark)
 	Game.client.error.connect(_on_error)
 
 func _exit_tree() -> void:
@@ -486,8 +491,16 @@ func mark_targets(kind: String, picked: int) -> void:
 func show_aim(from: Vector2, to: Vector2, target: int) -> void:
 	_arrow.aim(from, to, target >= 0)
 
+## What the card in hand would do to this enemy; no `hits` for none.
+func show_hits(target: int, hits: Array) -> void:
+	_mark.put(target, hits)
+
+func held_rect() -> Rect2:
+	return Rect2(_hand.held.position, Hand.CARD) if _hand.held else Rect2()
+
 func end_aim() -> void:
 	_arrow.visible = false
+	_mark.put(-1, [])
 	for u: UnitNode in units.values():
 		u.set_target(false)
 

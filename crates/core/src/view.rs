@@ -13,13 +13,13 @@ pub fn plain_card(db: &'static Content, card: &Card) -> CardView {
     CardView {
         uid: card.uid, id: card.id.clone(), name: card_name(f.def, card.up), pool: f.def.pool, kind: f.def.kind, rarity: f.def.rarity, upgrades: card.up,
         cost: cost_number(f.cost), base_cost: cost_number(f.cost), text: card_text(db, &f, card.up, None), keywords: f.keywords.to_vec(), targeting: f.targeting,
-        playable: false, why: None, flavor: f.def.flavor.clone(), glow: false, tags: f.def.tags.clone(), duo: f.def.duo,
+        playable: false, why: None, flavor: f.def.flavor.clone(), glow: false, tags: f.def.tags.clone(), duo: f.def.duo, aimed: vec![],
     }
 }
 fn missing(card: &Card) -> CardView {
     CardView {
         uid: card.uid, id: card.id.clone(), name: card.id.clone(), pool: Pool::Neutral, kind: CardKind::Skill, rarity: Rarity::Special, upgrades: 0, cost: -2, base_cost: -2,
-        text: String::new(), keywords: vec![], targeting: Targeting::None, playable: false, why: Some("Unknown card".into()), flavor: None, glow: false, tags: vec![], duo: None,
+        text: String::new(), keywords: vec![], targeting: Targeting::None, playable: false, why: Some("Unknown card".into()), flavor: None, glow: false, tags: vec![], duo: None, aimed: vec![],
     }
 }
 
@@ -50,8 +50,21 @@ impl Look<'_> {
             uid: card.uid, id: card.id.clone(), name: card_name(face.def, card.up), pool: face.def.pool, kind: face.def.kind, rarity: face.def.rarity, upgrades: card.up,
             cost: match face.cost { Cost::X if card.free => 0, Cost::E(_) => self.cost(f, card).unwrap_or(0), c => cost_number(c) }, base_cost: cost_number(face.cost),
             text: card_text(self.db, &face, card.up, Some(Live { look: self, ctx, card })), keywords: face.keywords.to_vec(), targeting: face.targeting,
-            playable: why.is_none(), why: why.map(Into::into), flavor: face.def.flavor.clone(), glow, tags: face.def.tags.clone(), duo: face.def.duo,
+            playable: why.is_none(), why: why.map(Into::into), flavor: face.def.flavor.clone(), glow, tags: face.def.tags.clone(), duo: face.def.duo, aimed: vec![],
         }
+    }
+
+    /// `card_view` plus what the card would do to each enemy it can be aimed at.
+    fn hand_view(self, f: &Fighter, card: &Card) -> CardView {
+        let mut v = self.card_view(f, card);
+        let Some(face) = card.face(self.db).filter(|x| x.targeting == Targeting::Enemy) else { return v };
+        v.aimed = self.targets(face.targeting, f.unit).into_iter().filter_map(|unit| {
+            let ctx = Ctx { target: Some(unit), ..self.card_ctx(f, card) };
+            let hits = self.aimed_hits(face.effects, card, &ctx);
+            let text = Some(card_text(self.db, &face, card.up, Some(Live { look: self, ctx, card }))).filter(|t| *t != v.text);
+            (text.is_some() || !hits.is_empty()).then_some(AimedView { unit, text, hits })
+        }).collect();
+        v
     }
 
     /// Is a card's bonus condition met (against anyone)?
@@ -87,6 +100,7 @@ impl Look<'_> {
         let unit = f.map(|f| f.unit);
         // Someone about to join still sees the fight, with intents aimed at the first hero.
         let viewer = unit.or(self.c.fighters.first().map(|f| f.unit));
+        let hand = f.map(|f| f.hand.iter().map(|c| self.hand_view(f, c)).collect()).unwrap_or_default();
         let cards = |v: &[Card], sorted: bool| f.map(|f| {
             let mut v: Vec<&Card> = v.iter().collect();
             if sorted { v.sort_by(|a, b| (&a.id, a.up, a.uid).cmp(&(&b.id, b.up, b.uid))); }
@@ -97,7 +111,7 @@ impl Look<'_> {
             turn: self.c.turn, side: if self.c.side == Side::Players { "players" } else { "enemies" }.into(), tier: self.c.tier,
             encounter: self.db.encounters.get(&self.c.encounter).map_or(self.c.encounter.clone(), |e| e.name.clone()), me: unit.unwrap_or(0),
             energy: f.map_or(0, |f| f.energy), max_energy: unit.map_or(3, |u| self.max_energy(u)),
-            hand: cards(pile(Pile::Hand), false), draw: cards(pile(Pile::Draw), true), discard: cards(pile(Pile::Discard), false), exhaust: cards(pile(Pile::Exhaust), false),
+            hand, draw: cards(pile(Pile::Draw), true), discard: cards(pile(Pile::Discard), false), exhaust: cards(pile(Pile::Exhaust), false),
             allies: self.c.units.iter().filter(|u| u.player.is_some()).map(|u| self.unit_view(u, viewer)).collect(),
             enemies: self.c.units.iter().filter(|u| u.player.is_none() && u.alive).map(|u| self.unit_view(u, viewer)).collect(),
         }

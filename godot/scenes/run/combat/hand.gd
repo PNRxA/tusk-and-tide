@@ -30,6 +30,8 @@ var _dragging := false
 var _looked_at := Vector2.INF
 var _keyboard := false
 var _key_target := -1
+## Whom the held card is over, as far as the screen shows it.
+var _over := -1
 ## Cards are being picked with the arrows or a gamepad: which one, else -1.
 var _pick := -1
 
@@ -75,6 +77,8 @@ func sync(hand: Array, exhausted := {}) -> void:
 			v.set_card(c)
 			if _hover == v:
 				_make_zoom()
+			if held == v:
+				_look(_target_now())
 		order.append(v)
 	for u: int in _pending.keys():
 		if not hand.any(func(c: Dictionary) -> bool: return c.uid == u):
@@ -173,14 +177,28 @@ func _process(delta: float) -> void:
 				v.position = to
 		v.scale = v.scale.lerp(Vector2.ONE, k) if v.scale.x < 0.98 else Vector2.ONE
 	if held and _needs_target(held):
-		fight.show_aim(held.position + Vector2(39, 10), pointer, _target_now())
+		var t := _target_now()
+		if t != _over:
+			fight.mark_targets(held.card.targeting, t)
+			_look(t)
+		fight.show_aim(held.position + Vector2(39, 10), pointer, t)
+
+## The held card reads as it would hit `target`, whose damage is shown there, too. -1 for nobody.
+func _look(target: int) -> void:
+	_over = target
+	var at := {}
+	for a: Dictionary in held.card.get("aimed", []):
+		if a.unit == target:
+			at = a
+	held.show_text(at.get("text", held.card.text))
+	fight.show_hits(target, at.get("hits", []))
 
 func _needs_target(v: CardView) -> bool:
 	return v.card.targeting != "None"
 
 func _target_now() -> int:
 	if _keyboard:
-		return _key_target
+		return _key_target if fight.targets(held.card.targeting).has(_key_target) else -1
 	var t := fight.unit_at(pointer, held.card.targeting)
 	return t if t >= 0 or pointer.y > PLAY_LINE else fight.unit_near(pointer, held.card.targeting)
 
@@ -295,6 +313,7 @@ func _hold(v: CardView) -> bool:
 		return false
 	_set_hover(null)
 	held = v
+	_over = -1
 	_held_at = Time.get_ticks_msec()
 	v.set_meta("wait", 0.0)
 	v.z_index = 25
@@ -341,6 +360,7 @@ func _go(target: int) -> void:
 func cancel() -> void:
 	if held:
 		held.z_index = 0
+		held.show_text(held.card.text)
 		held = null
 		fight.end_aim()
 	_dragging = false

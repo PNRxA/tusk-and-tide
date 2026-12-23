@@ -20,6 +20,8 @@ var glow := Color.TRANSPARENT: set = set_glow
 var overflow := false
 var _glow: NinePatchRect
 var _root: Control
+var _body: RichTextLabel
+var _words := ""
 
 static func make(c: Dictionary, scale_ := 1, compact_ := false) -> CardView:
 	var v := CardView.new()
@@ -197,7 +199,20 @@ func _build() -> void:
 	plate.mouse_filter = MOUSE_FILTER_IGNORE
 	_root.add_child(plate)
 	_text(line, st, Pal.WHITE, Rect2(plate.position.x, 53 * k, w, 10 * k))
-	var r := Ui.rich("[center]%s[/center]" % card.get("text", ""), st, Pal.TEXT)
+	_write(card.get("text", ""))
+
+## Other words on the same card, until the next `set_card`: what it would do to the enemy it is held over.
+func show_text(text: String) -> void:
+	if text != _words and not compact:
+		_body.queue_free()
+		_write(text)
+
+func _write(text: String) -> void:
+	_words = text
+	overflow = false
+	var st := "small" if k == 1 else "text"
+	var r := Ui.rich("[center]%s[/center]" % text, st, Pal.TEXT)
+	_body = r
 	r.position = Vector2(5, 64) * k
 	r.size = Vector2(68, 39) * k
 	r.custom_minimum_size = r.size

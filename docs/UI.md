@@ -114,6 +114,11 @@ A press takes the card on top under the pointer: the lifted one where it is draw
 large one keeps a resting pointer, whatever slides under it (a team-mate's gifts push the hand aside), and a quick second click belongs to the
 card the first one lifted. Buttons win over cards.
 
+Held over an enemy, a card reads as it would hit that one (`CardView.show_text`), and `HitMark` shows the damage beside it: "9", "4x3", "15+6".
+Both come ready from `card.aimed`. `Hand._look` sets them when the target or the state changes and at no other time. `HitMark` stands over the
+intent, or in a corner of the target marks where there is no room, and covers no name, bar, status or intent; it is green or orange like the text.
+Potions have fixed texts and show neither.
+
 Long names take two lines on a small card (`CardView._two_lines`); only a line that is still too long ends in dots.
 
 ## Looking at screens
