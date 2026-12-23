@@ -1,7 +1,7 @@
 # Tusk & Tide: design bible
 
 A pixel-art, turn-based deckbuilding roguelike for 1-4 players in seamless drop-in/drop-out co-op.
-A dinosaur, a seal, a hyrax and a pterosaur (who is not a dinosaur, there is a chart) climb **the Spine**, a mountain that grows out of the sea, to stop
+A dinosaur, a seal, a hyrax, a mammoth and a pterosaur (who is not a dinosaur, there is a chart) climb **the Spine**, a mountain that grows out of the sea, to stop
 **the Long Night**: a falling star that has been hanging, half-fallen, over the summit for 66 million years.
 Tone: warm, wry, a bit mythic. Hyraxes really are the elephant's small cousins and are insufferable about it.
 Humour comes from character, never memes. Everything is original: no names, text or art from other games.
@@ -10,8 +10,8 @@ Humour comes from character, never memes. Everything is original: no names, text
 1. **Seamless multiplayer.** Solo and co-op are the same mode. A solo run is a room with one player. Friends join by
    code at any moment, mid-run or mid-combat. Disconnects never lose a seat. Nobody waits long for anybody.
 2. **Readable depth.** Every number on screen is the real number. Card text is generated from the data that runs.
-3. **Four animals, twelve archetypes**, plus cards that care about team-mates.
-4. **Lots of stuff**: 330+ cards, 120+ relics, 38 potions, 110+ enemies, 57 events, two regions for each of acts 1-3, 15 Extinction levels, Bond unlocks, daily runs with a leaderboard, compendium.
+3. **Five animals, fifteen archetypes**, plus cards that care about team-mates.
+4. **Lots of stuff**: 410+ cards, 148 relics, 42 potions, 118 enemies, 87 events (hero stories and councils among them), two regions for every act, 15 Extinction levels, 3 starts per hero, Bond unlocks, daily and weekly climbs with leaderboards, Custom and Endless, compendium.
 
 ## Monorepo
 | Path | What |
@@ -28,7 +28,7 @@ Humour comes from character, never memes. Everything is original: no names, text
   player is ready, players' TurnEnd hooks run, then enemies act in order. Un-readying is allowed until then.
 - Enemy attacks hit **every living player**; `Who::RandomFoe` etc. for single-target ones. Intent damage is shown per viewer.
 - Enemy HP and attack damage grow with the party, fixed when combat starts: for 2 / 3 / 4 players about x2.2 / x3.4 / x4.6 HP and +23% / +46% / +64% damage in act 1,
-  x2.3 / x3.9 / x5.6 HP and +23% / +51% / +78% damage after it (big parties start slowly and snowball). Exact numbers in `crates/core/src/tune.rs`. Enemy block-gains scale x(1+0.5 per extra).
+  x2.3 / x3.9 / x5.6 HP and +23% / +51% / +78% damage after it (big parties start slowly and snowball). In act 4 the last boss has more: about x2.5 / x4.4 / x7.4 HP, and four players meet +100% damage. Exact numbers in `crates/core/src/tune.rs`. Enemy block-gains scale x(1+0.5 per extra).
   Hooks of enemies that count what heroes do (`every: n` on being hit or losing HP) count to n per player; their text writes the number as `{every:n}`.
 - A player at 0 HP is **downed** (out of the fight, hand discarded). If the fight is won they return with 1 HP + 15% max HP.
   If all are downed the run ends. Disconnected players: hidden ready=true, take damage as usual but only half.
@@ -62,7 +62,7 @@ Starter: 5 Bite (`bite`, 6 dmg), 4 Tuck (`tuck`, 5 block), 1 Roar (`roar`). Reli
 Archetypes: **Tides** (exclusive group `tide`: `high_tide` / `low_tide`; shifting between them is rewarded), **Frost** (`chill` -> stun, shatter),
 **Shoal** (cards tagged `fish`, 0-cost `herring` tokens; retain, block and balance).
 Starter: 4 Flipper Slap (`flipper_slap`), 4 Blubber (`blubber`), 1 Ebb (`ebb`), 1 Flow (`flow`). Relic `old_buoy`.
-### Hyrax: Pip, of the Thousand Cousins (75 HP). "Technically, an elephant."
+### Hyrax: Pip, of the Thousand Cousins (80 HP). "Technically, an elephant."
 Archetypes: **Colony** (`colony`: cousins that nip a random enemy each turn end; can be sacrificed or huddled for block), **Bask** (`bask`: sun stored turn to turn; 5+ scorches a foe each turn end; spent for burst/energy),
 **Venom/Tusk** (many cheap hits, `venom`, discard/draw cycling).
 Starter: 4 Nip (`nip`), 4 Scurry (`scurry`), 1 Sentinel Call (`sentinel_call`), 1 Sunpatch (`sunpatch`). Relic `warm_stone`.
@@ -73,6 +73,13 @@ Archetypes: **Altitude** (`altitude`, at most 10: +1 Block from cards per stack,
 `fair_wind`: Gust next turn), **Magpie** (cards tagged `shiny`: 0-cost Exhaust trinkets `shiny_button`, `shiny_spoon`, `shiny_tooth`, `shiny_compass`, and payoffs for them).
 Starter: 4 Peck (`peck`), 4 Tuck Wings (`tuck_wings`), 1 Updraft (`updraft`), 1 Swoop (`swoop`). Relic `brass_goggles`.
 **Loop rule** (the validator enforces it): a card without Exhaust never both draws and gives Gust, and Kite's own 0-cost cards never draw without Exhaust. `examples/loops.rs` hunts for endless combos.
+
+### Mammoth: Hilda, the Little Cousin (92 HP). "She was the small one, in her family."
+A woolly mammoth, enormous and shy, with a knitted hat, a brass bell on a ribbon and beautiful manners. Colours: russet wool, cream tusks, teal knitwear; card frames walnut + teal. High HP, slow, heavy cards.
+Archetypes: **Avalanche** (`rumble`, at most 12: heavy cards tagged `stomp` build it; at 12 it breaks for 26 damage to all enemies), **Wool** (`wool` n: up to n of your Block stays at the start of your turn),
+**Memory** (tag `memory`: brings cards back from the discard or Exhaust pile, repeats last turn; Keepsakes grow each time they return).
+Starter: 4 Trunk Swat (`trunk_swat`), 4 Woolly Hug (`woolly_hug`), 1 Heavy Step (`heavy_step`), 1 Recollect (`recollect`). Relic `grandmothers_bell`.
+Loop rule: nothing that returns cards costs 0 without Exhaust.
 
 ## Bond (unlocks)
 Each class has a Bond level 0-5 from its total run score, at 150 / 400 / 800 / 1400 / 2200 (`tune::BOND`, helpers in `tt_core::bond`). `unlock: n` on a card, relic or potion asks for that Bond with the picker's class;
@@ -105,7 +112,7 @@ one entry per identity per day, only the first finished attempt counts. The embe
 
 ## Run structure
 Blessing (event act 0, "The Tortoise Who Remembers") -> Act 1 **Fernwild** -> Act 2 **Frostbite Shelf** -> Act 3 **Emberpeak** -> Act 4 **The Long Night** (short: rest, shop, elite, final boss).
-On entering acts 1-3 the seed picks one of two **regions** (map RNG): home, or its sibling **Saltmarsh** (`saltmarsh`, act 1), **Sunless Trench** (`trench`, act 2), **Boneyard** (`boneyard`, act 3). Regions of an act are equally deadly.
+On entering an act the seed picks one of two **regions** (map RNG): home, or its sibling **Saltmarsh** (`saltmarsh`, act 1), **Sunless Trench** (`trench`, act 2), **Boneyard** (`boneyard`, act 3), **The Hollow Star** (`hollow_star`, act 4, home is `long_night`). Regions of an act are equally deadly.
 `region` on an encounter: None = the act's home region; on an event: None = both. Each region has >=5 Easy, >=10 Normal, >=3 Elite, >=2 Boss encounters and >=5 events of its own (validated). `GameView.region` tells the client. Saves without a region are at home.
 Acts 1-3: 15 rows x 7 columns, 6 paths, row 0 combats, row 8 treasure, row 14 rest, then the boss. No elites/rests before row 5; no consecutive elite/rest/shop.
 75% of missing HP is healed between acts (60% from Extinction 5). After a boss: boss relic choice of 3 + rare card reward. Floors: combat gold 10-20, elite 25-35, boss 95-105.
@@ -135,6 +142,8 @@ bosses: `king_of_the_deep` (the drowned seal king, Marlow's grandfather), `the_p
 elites: `fossil_triceratops`, `the_paleontologist` (a sandstorm-robed hyrax who digs up things and fights with them), `amber_scarab`.
 bosses: `the_skeleton_crew_a` + `the_skeleton_crew_b` (two fossils that share bones), `sandstone_titan` (sauropod mountain that wakes).
 **Act 4.** elite: `void_hyrax` (Cousin Zero), `star_spawn`; boss: `long_night` (The Long Night, three phases: meteor egg -> cosmic beast -> dying star), adds `star_shard`.
+**The Hollow Star** (act 4). elites: `wish_eater` (a moth made of other people's wishes), `the_understudy` (wears the party's shapes, badly; a move for each hero present), `star_shepherd` with its `star_lamb`s;
+boss: `the_first_morning` (The First Morning, three phases: closed golden eye -> enormous bird of dawn -> light itself), adds `unspent_wish`. The last boss is always the region's own, also with Mixed Company, so the ending is about it.
 
 ## Art direction
 True low-res pixel art, **viewport 640x360** integer-scaled (Godot stretch mode `viewport`, aspect `keep`, scale mode integer when possible), nearest filter, no rotated/scaled pixels at odd ratios.

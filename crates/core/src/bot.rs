@@ -277,13 +277,14 @@ fn score(run: &Run, id: PlayerId) -> f64 {
 
 /// How many cards one player gets to play in a turn with this deck against a foe that never dies,
 /// up to `cap`: the cards of its longest turn. Tries a few times, always playing the cheapest card it can. Finds endless combos.
-pub fn longest_turn(class: Class, deck: &[Id], relics: &[Id], cap: usize, tries: u64) -> Vec<Id> {
+pub fn longest_turn(class: Class, partner: Option<Class>, deck: &[Id], relics: &[Id], cap: usize, tries: u64) -> Vec<Id> {
     let mut best = vec![];
     for t in 0..tries {
         let seed = format!("loop{t}");
         let mut rng = stream(&seed, "bot");
         let mut run = Run::new(RunConfig::new("", &seed, 0, Mode::Standard));
         run.add_player(1, "Bot", class);
+        if let Some(c) = partner { run.add_player(2, "Partner", c); }
         let cards: Vec<Card> = deck.iter().map(|id| run.new_card(id, 1)).collect();
         let p = &mut run.players[0];
         (p.deck, p.hp) = (cards, p.max_hp);
@@ -307,6 +308,8 @@ pub fn longest_turn(class: Class, deck: &[Id], relics: &[Id], cap: usize, tries:
                 })
             };
             let card = match &cmd { Command::PlayCard { card, .. } => f.card(*card).map(|x| x.id.clone()), _ => None };
+            // The partner only looks on.
+            if partner.is_some() && matches!(cmd, Command::EndTurn { .. }) { let _ = run.apply(2, Command::EndTurn { ready: true }); }
             if run.apply(1, cmd).is_ok() && let Some(card) = card { plays.push(card); if plays.len() > best.len() { best.clone_from(&plays); } }
             if plays.len() >= cap { return plays; }
         }

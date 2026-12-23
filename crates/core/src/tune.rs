@@ -10,6 +10,10 @@ pub fn coop_hp_pct(act: i32, tier: Tier, n: i32) -> i32 {
         (..=1, _) => 0,
         (2, ..=1) if tier == Tier::Boss => 116,
         (2, ..=1) => if big { 125 } else { 114 },
+        // A party arrives at the last boss better off than anyone alone.
+        (2, 4..) if tier == Tier::Boss => 148,
+        (3, 4..) if tier == Tier::Boss => 342,
+        (4.., 4..) if tier == Tier::Boss => 640,
         (2, _) => if big { 137 } else { 126 },
         (3, ..=1) => match tier { Tier::Boss => 225, Tier::Elite => 257, _ => 239 },
         (3, _) => if big { 302 } else { 274 },
@@ -20,7 +24,7 @@ pub fn coop_hp_pct(act: i32, tier: Tier, n: i32) -> i32 {
 }
 /// Extra enemy attack damage in percent, for a party of `n`.
 pub fn coop_damage_pct(act: i32, n: i32) -> i32 {
-    match (n, act) { (..=1, _) => 0, (2, _) => 23, (3, ..=1) => 46, (3, _) => 51, (_, ..=1) => 64, _ => 78 }
+    match (n, act) { (..=1, _) => 0, (2, _) => 23, (3, ..=1) => 46, (3, _) => 51, (_, ..=1) => 64, (_, 4..) => 100, _ => 78 }
 }
 /// Extra enemy Block per player after the first, in percent.
 pub const COOP_BLOCK_PCT: i32 = 50;

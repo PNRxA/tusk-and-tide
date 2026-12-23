@@ -114,8 +114,10 @@
         name: "Knot in the Ribbon",
         pool: Mammoth,
         rarity: Starter,
-        modifiers: [OpeningDraw(1)],
-        text: "Draw 1 more card on the first turn of each combat.",
+        hooks: [
+            (on: CombatStart, effects: [Apply(status: "wool", amount: N(3), to: Me)]),
+        ],
+        text: "At the start of each combat, gain 3 Wool.",
         flavor: "It is to remind you of something. Do not try to think what.",
         icon: "teal ribbon tied in one careful knot",
     ),

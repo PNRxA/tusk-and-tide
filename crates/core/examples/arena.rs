@@ -2,6 +2,7 @@
 //! then the same parties meet each region or each boss, so only the content differs.
 //! `arena collect DIR PLAYERS RUNS [FIRST_SEED] [EXTINCTION]`, then
 //! `arena bosses DIR PLAYERS ACT [REPEATS]` or `arena regions DIR PLAYERS ACT [REPEATS]`.
+//! `TT_STORY=5` collects heroes whose story is told.
 use std::{collections::BTreeMap, fs, path::Path, sync::atomic::{AtomicUsize, Ordering}};
 use tt_core::{bot, content::content, model::{CLASSES, REGIONS, stream}, protocol::*, run::*, schema::*};
 
@@ -104,7 +105,8 @@ fn collect(dir: &str, party: usize, runs: usize, first: usize, ext: i32) {
     let ends = spread(&seeds, |i| {
         let seed = format!("arena{i}");
         let mut r = Run::new(RunConfig::new("SIM", &seed, ext, Mode::Standard));
-        for n in 0..party { r.add_player(n as u32 + 1, "Bot", CLASSES[(i + n) % CLASSES.len()]); }
+        let chapter = std::env::var("TT_STORY").ok().and_then(|x| x.parse().ok()).unwrap_or(0);
+        for n in 0..party { r.add_climber(n as u32 + 1, "Bot", &Climber { story: StoryProgress { chapter, ..StoryProgress::default() }, ..Climber::new(CLASSES[(i + n) % CLASSES.len()]) }); }
         let mut saved = vec![];
         play(&mut r, &seed, |r| {
             if let Some((start, boss)) = on_map(r) {
