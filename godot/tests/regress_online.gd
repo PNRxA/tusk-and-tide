@@ -16,6 +16,7 @@ const SENTENCES := {
 	"online_not_trusted": "The online server is not the one this game expects. Update the game or check the server address.",
 	"online_server_full": "The online server is full right now. Try again later.",
 	"online_too_many": "Too many attempts. Wait a minute and try again.",
+	"online_wrong_party": "That game is not the one it says it is. Ask your friend for the code again.",
 	"online_failed": "Something went wrong on this computer: address already in use (os error 98)"}
 
 func hosting(status: String, guests := 0, code := CODE, error := "") -> Dictionary:
@@ -207,15 +208,30 @@ func test_online_hosting() -> void:
 	check(DisplayServer.clipboard_get() == CODE and d._copy.text == "Copied", "copied, and says so")
 	await wait(1.9)
 	check(d._copy.text == "Copy", "for a moment")
-	await news(hosting("online", 3))
-	check(d._list.get_child_count() == 3 and "relayed, 123 ms" in labels(d) and "Friend 3" in labels(d), "the friends")
+	# Two came by code, one is away, and somebody is just coming in.
+	Game.lobby = {"players": [["Marla", "Seal", true], ["Sixteen Letters.", "Hyrax", true], ["Wwwwwwwwwwwwwwww", "Mammoth", false]].map(func(p: Array) -> Dictionary: return {"id": 105 if p[1] == "Seal" else 116 if p[1] == "Hyrax" else 120, "name": p[0], "class": p[1], "connected": p[2]})}
+	var full := hosting("online", 2)
+	full.guests[0].player = 105
+	full.guests[1].player = 116
+	await news(full)
+	check(d._list.get_child_count() == 3 and "Marla" in labels(d) and "relayed, 123 ms" in labels(d), "the friends: " + labels(d))
+	Game.lobby.players[1].id = 117
+	await wait(0.7)
+	check(d._list.get_child_count() == 4 and "Somebody at the door" in labels(d) and "Away" in labels(d) and "is full" in labels(d), "news of a seat: " + labels(d))
+	Game.lobby.players[1].id = 116
+	await wait(0.7)
 	inside(d, "a full house")
 	await shoot("online_guests")
-	var h := hosting("online", 3)
+	var h := full.duplicate(true)
 	h.guests[1].merge({"route": "direct", "ping": 7}, true)
 	Online.fake.host = h
 	await wait(0.8)
 	check("direct, 7 ms" in labels(d), "a better way is seen without news")
+	await press("Remove")
+	await wait(0.2)
+	check(top() is ConfirmDialog and "Remove Marla?" in labels(top()), "asked first")
+	await press("Keep")
+	Game.lobby = {}
 	await news(hosting("retrying", 1, CODE, SENTENCES.online_unreachable))
 	check(SENTENCES.online_unreachable in labels(d) and "Trying again..." in labels(d) and "stays good" in labels(d), "trying again")
 	inside(d, "retrying")
@@ -269,6 +285,13 @@ func test_online_run() -> void:
 	check(DisplayServer.clipboard_get() == CODE, "to copy")
 	await news(hosting("retrying", 1, CODE, SENTENCES.online_unreachable))
 	check(SENTENCES.online_unreachable in toasts(), "trouble is told: " + toasts())
+	Online.fake.host = {}
+	var party: PartyDialog = Ui.open(PartyDialog.new())
+	await wait(0.3)
+	check(party._list.get_child_count() == 3 and "Fourth" in labels(party) and "Same network" in labels(party) and not "Me" in labels(party._list).split(" "), "the others: " + labels(party._list))
+	inside(party, "the party")
+	await shoot("online_party")
+	Ui.close_all()
 	# As a guest.
 	Online.fake = {"problem": "", "join": {"status": "connected", "code": CODE, "route": "direct", "ping": 23}}
 	bar.update_view(Game.view)
@@ -361,6 +384,7 @@ func test_online_by_pad() -> void:
 	_done = true
 
 func test_online_settings() -> void:
+	TtProfile.set_setting("online_relay_only", false)
 	await title()
 	var had: Variant = TtProfile.setting("lilypad_server", "")
 	Ui.open(SettingsDialog.new())
@@ -410,6 +434,19 @@ func test_online_real() -> void:
 	await shoot("online_real_alone")
 	friend.join_online(code, "Seal", "Marlowe")
 	await until(func() -> bool: return Game.lobby.get("players", []).size() == 2 and Online.host().guests.size() == 1, "the friend")
+	await wait(0.4)
+	await shoot("online_real_lobby")
+	var x: Button = scene().find_child("Remove1", true, false)
+	check(x != null and scene().find_child("Remove0", true, false) == null, "a friend can be sent away, I cannot")
+	await Shot.click(self, x.get_global_rect().get_center())
+	await wait(0.2)
+	var heard := []
+	friend.error.connect(func(c: String, m: String) -> void: heard.append([c, m]))
+	await press("Remove")
+	await until(func() -> bool: return Game.lobby.players.size() == 1 and not heard.is_empty(), "them to be gone")
+	check(heard[0][0] == "removed", "they are told: %s" % [heard])
+	friend.join_online(code, "Seal", "Marlowe")
+	await until(func() -> bool: return Game.lobby.players.size() == 2, "them to come back")
 	await press("Friends")
 	await wait(1.0)
 	check("Marlowe" in labels(top()) and "relayed, " in labels(top()), "by name: " + labels(top()))
@@ -476,11 +513,29 @@ func test_online_real() -> void:
 	await press("Try again")
 	await until(func() -> bool: return top() is CodeDialog and top()._state == "typing" and top()._note.text == SENTENCES.online_no_such_code, "the same code, which is gone")
 	await wait(0.2)
+	# Sent away, as told by the game itself.
+	friend.host_online()
+	await until(func() -> bool: return friend.online_host().get("status") == "online", "another code of theirs")
+	d = top() as CodeDialog
+	d._code.text = friend.online_host().code
+	await press("Join")
+	await until(at("lobby"), "the lobby")
+	await wait(0.5)
+	friend.remove_player(Client.player_id())
+	await until(at("title"), "the title")
+	await wait(0.2)
+	print("  removed: ", toasts())
+	check(toasts().ends_with("The host has taken you out of the party.") and Client.state() == "offline" and Net.seat().is_empty(), "one sentence, no seat: " + toasts())
+	friend.stop_hosting_online()
+	await wait(0.2)
+	Ui.open(CodeDialog.new())
+	await wait(0.2)
 	# The host leaves for good.
 	friend.host_online()
 	await until(func() -> bool: return friend.online_host().get("status") == "online", "a third code")
 	d = top() as CodeDialog
 	d._code.text = friend.online_host().code
+	d._refresh()
 	await press("Join")
 	await until(at("lobby"), "the lobby")
 	await wait(0.5)

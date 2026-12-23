@@ -15,6 +15,7 @@ var offline_view := false
 var map_token := [0, -1]
 var _names := {}
 var _was_lost := false
+var _removed := false
 
 func _ready() -> void:
 	client = Client
@@ -60,13 +61,16 @@ func _on_left(reason: String) -> void:
 	if reason == "requested" or not Router.current in ["run", "lobby"]:
 		return
 	client.disconnect_from_server()
-	Ui.toast("The room was closed." if reason == "closed" else "Your seat in that room is gone.", "bad")
+	if not _removed:	# that was said already
+		Ui.toast("The room was closed." if reason == "closed" else "Your seat in that room is gone.", "bad")
+	_removed = false
 	Router.go("title")
 
 func _on_error(code: String, message: String) -> void:
 	# A friend who closes their game is not a server that comes back. What it is follows in a moment.
 	if code == "server_restarting" and str(client.server_url()).begins_with(Net.LILYPAD) and not Net.dedicated:
 		return
+	_removed = code == "removed"
 	Audio.sfx("ui_error")
 	if not Net.joining:
 		Ui.toast(message, "bad")

@@ -329,6 +329,8 @@ func show_menu() -> void:
 		var l := Ui.rich("[center]Friends nearby find this climb under Join a Game, or at\n[color=#f4d069]%s[/color]\nwith code [color=#f4d069]%s[/color][/center]" % [" or ".join(at.addresses.slice(0, 2)), at.code])
 		l.custom_minimum_size.x = 150
 		m.body.add_child(l)
+	if solo and Game.view.players.size() > 1 and not Online.is_hosting():
+		m.body.add_child(Ui.button("Your Party", func() -> void: Ui.open(PartyDialog.new())))
 	m.body.add_child(Ui.button("Save and Quit" if solo else "Leave (Keep Seat)", func() -> void:
 		m.close(null)
 		Game.client.disconnect_from_server()

@@ -14,6 +14,7 @@ var _lan: Button
 var _stop: Button
 var _said: Label
 var _status := ""
+var _key := ""
 var _age := 1.0
 var _t := 0.0
 
@@ -102,11 +103,9 @@ func _draw_all() -> void:
 	_lan.visible = _hosts() and code == "" and _status in ["failed", "retrying"] and not Client.is_lan()
 	_stop.visible = _hosts() and _status != "failed"
 	_said.text = _words(h)
-	MenuKit.clear(_list)
-	_list.visible = _hosts() and _status != "failed" and not h.get("guests", []).is_empty()
-	if _list.visible:
-		for i in h.guests.size():
-			_list.add_child(_guest(h.guests[i], i))
+	_list.visible = _hosts()
+	_key = PartyDialog.key_of(h.get("guests", []))
+	PartyDialog.fill(_list, h.get("guests", []) if _hosts() else [])
 	frame.reset_size()
 
 func _words(h: Dictionary) -> String:
@@ -119,35 +118,8 @@ func _words(h: Dictionary) -> String:
 		"retrying":
 			return "The code stays good. Friends with a direct line play on." if str(h.code) != "" else "Meanwhile you can open your game to friends on the same network."
 		"online":
-			return "Friends choose Join with Code and type this. Nothing else is needed, now or halfway up." if h.guests.size() < int(h.max_guests) else "Your party is full."
+			return "Friends choose Join with Code and type this. Nothing else is needed, now or halfway up." if PartyDialog.others().size() < 3 else "Your party is full. Seats of friends who are away stay theirs until you remove them."
 	return ""
-
-## One line per friend's computer. The place at the right is for sending somebody away, once Lilypad can.
-func _guest(g: Dictionary, i: int) -> Control:
-	var p := Ui.panel("panel_dark")
-	var r := MenuKit.hbox(8)
-	r.custom_minimum_size.y = 18
-	r.mouse_filter = MOUSE_FILTER_STOP
-	p.add_child(r)
-	var n := Ui.label(_name_of(g, i))
-	n.clip_text = true
-	n.custom_minimum_size.x = 120
-	n.size_flags_vertical = SIZE_SHRINK_CENTER
-	r.add_child(n)
-	r.add_child(MenuKit.gap())
-	var w := Ui.label(Online.way(g), "text", MenuKit.SOFT)
-	w.name = "Way"
-	w.size_flags_vertical = SIZE_SHRINK_CENTER
-	r.add_child(w)
-	Ui.tip(r, func() -> Array: return [{"title": "", "text": Online.way_help(g)}])
-	return p
-
-func _name_of(g: Dictionary, i: int) -> String:
-	# Not in the room yet, or no longer: 0.
-	for p: Dictionary in Game.lobby.get("players", []) + Game.view.get("players", []):
-		if int(p.id) == int(g.get("player", 0)):
-			return p.name
-	return "Friend %d" % (i + 1)
 
 func _process(delta: float) -> void:
 	_t += delta
@@ -159,13 +131,12 @@ func _process(delta: float) -> void:
 	_age = 0.0
 	# Pings change without a signal.
 	var h := Online.host() if _hosts() else Online.guest()
-	if str(h.get("status", "failed")) != _status or (_list.visible and h.get("guests", []).size() != _list.get_child_count()):
+	if str(h.get("status", "failed")) != _status or PartyDialog.key_of(h.get("guests", [])) != _key:
 		_draw_all()
 	elif not _hosts():
 		_state.text = Online.way(h).capitalize()
-	elif _list.visible:
-		for i in h.guests.size():
-			_list.get_child(i).find_child("Way", true, false).text = Online.way(h.guests[i])
+	else:
+		PartyDialog.refresh(_list, h.get("guests", []))
 
 func _end() -> void:
 	var n: int = Online.host().get("guests", []).size()

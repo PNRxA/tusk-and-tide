@@ -818,6 +818,15 @@ func _party() -> Control:
 		var v := MenuKit.vbox(1)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		p.add_child(v)
+		if i < _lobby.players.size() and int(_lobby.players[i].id) != Client.player_id() and PartyDialog.may():
+			var x := Ui.button("", PartyDialog.remove.bind(_lobby.players[i]))
+			x.name = "Remove%d" % i
+			x.theme_type_variation = "Flat"
+			x.icon = Assets.tex("ui/close.png")
+			x.size_flags_horizontal = SIZE_SHRINK_END
+			x.size_flags_vertical = SIZE_SHRINK_BEGIN
+			Ui.tip(x, func() -> Array: return [{"title": "", "text": "Remove %s from the party." % _lobby.players[i].name if i < _lobby.players.size() else ""}])
+			p.add_child(x)
 		if i == _lobby.players.size() and Client.is_local() and not Online.is_hosting():
 			var b := Online.host_button("Host\nonline", 62)
 			b.name = "HostOnline"

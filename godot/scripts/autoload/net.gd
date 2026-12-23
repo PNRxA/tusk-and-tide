@@ -280,7 +280,7 @@ func _on_disconnected(why: String, reason: String) -> void:
 	var f: Array = FRIENDLY.get(why, ["Disconnected", TtClient.escape_bbcode(reason)])
 	if Router.busy:
 		await Router.changed
-	if why.begins_with("online_") and code != "" and not why in ["online_version", "online_wrong_game"]:
+	if why.begins_with("online_") and code != "" and not why in ["online_version", "online_wrong_game", "online_wrong_party"]:
 		if await Ui.confirm(f[0], f[1], "Try again", "All right") and Router.current == "title":
 			Ui.open(CodeDialog.new().with(code, true))
 		return
