@@ -137,7 +137,7 @@ func _code_help() -> Array:
 		var h := Online.host()
 		out.append({"title": _code.text, "text": "Friends anywhere join with this code, at any time. Click to copy."})
 		if h.status == "retrying":
-			out.append({"title": Online.WORDS.retrying, "text": h.error, "color": Pal.GOLD})
+			out.append({"title": Online.word(h), "text": h.error, "color": Pal.GOLD})
 	if not friend.is_empty():
 		out.append({"title": Online.way_alone(friend), "text": Online.way_help(friend), "color": MenuKit.SOFT})
 	if Online.by_code():

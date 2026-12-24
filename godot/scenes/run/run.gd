@@ -366,7 +366,7 @@ func _online_line(g: Dictionary, menu: Modal) -> Control:
 	var top := MenuKit.hbox(6)
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	var code := str(g.get("code", ""))
-	top.add_child(Ui.label(code if code != "" else Online.WORDS.get(str(g.status), ""), "title" if code != "" else "text", Pal.GOLD if code != "" else MenuKit.SOFT))
+	top.add_child(Ui.label(code if code != "" else Online.word(g), "title" if code != "" else "text", Pal.GOLD if code != "" else MenuKit.SOFT))
 	if code != "":
 		top.add_child(Online.copy_button(Online.code))
 	v.add_child(top)

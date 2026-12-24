@@ -87,7 +87,10 @@ Friends anywhere join with one code (Lilypad; the calls are in `docs/CLIENT_API.
 - `OnlineDialog` is the host's side, from the lobby and from the menu of a run: code, state, who is here and how. `HostDialog` offers "With a code" first.
 - "Hide my IP address (slower)" (`Online.hide_box()`) is off at first and remembered, separately for hosting and for joining. Hosting, in `HostDialog` (only with a
   code) and `OnlineDialog`, it hides everybody; changing it while online starts anew with another code, and asks first if somebody is here. `Online.hides_all()` says how the
-  present game is. Such a code starts with `R-`: treat it as one word. In `CodeDialog` it hides only the guest; with an `R-` code it stands on and locked, which changes no setting.
+  present game is. In `CodeDialog` it hides only the guest. If the host hides everybody, which is known
+  once the server has answered, it stands on and locked while connecting; that changes no setting.
+- `Online.cannot_hide(host)`: the Lilypad server is too old to hide anybody, so there is no code. `OnlineDialog` opens by itself in the lobby and says so; unticking the box
+  there hosts without hiding. Nothing else may do that.
 - A game is joined again as it was joined before, whatever the box says by now: `Net.hide` for "Try again", `hide` in the kept seat for "Rejoin".
 - `PartyDialog` has one line for everybody else in the party, in the `OnlineDialog` too; `RemoveDialog` asks how to send somebody away: "Remove" (they
   can come back with the code) or "Keep out" (a new code; `Net` offers to close the game if the server cannot give one). Friends on the same network only have the first.

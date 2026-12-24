@@ -107,7 +107,7 @@ func _draw_all() -> void:
 	_code.text = code if code != "" else "- - - -" if _status in ["starting", "retrying"] else "No code"
 	_code.add_theme_color_override("font_color", Pal.GOLD if code != "" and _status in ["online", "connected"] else Pal.DIM)
 	_copy.visible = code != ""
-	_state.text = Online.WORDS.get(_status, Online.way_alone(h) if not _hosts() else "")
+	_state.text = Online.word(h) if _hosts() else Online.WORDS.get(_status, Online.way_alone(h))
 	_state.add_theme_color_override("font_color", Online.color(_status))
 	_spin.visible = _status in ["starting", "retrying"]
 	_why.text = str(h.get("error", ""))
@@ -136,6 +136,8 @@ func _draw_all() -> void:
 func _words(h: Dictionary) -> String:
 	if not _hosts():
 		return "This code leads to your friend's game. Others can join with it, too." + (" " + Online.way_help(h) if h.get("relay_only", false) or h.get("hide", false) else "")
+	if Online.cannot_hide(h):
+		return "To play now, untick the box. Addresses can be seen then."
 	match _status:
 		"failed":
 			return "Your game goes on. Friends on this network still find it under Join a Game." if Client.is_lan() \
@@ -145,8 +147,7 @@ func _words(h: Dictionary) -> String:
 		"online" when not h.get("open", true):
 			return "Closed. Nobody can join now, not even a friend who has just lost the connection."
 		"online":
-			return ("Friends type all of this under Join with Code, also the R." + (" On this network it can still be joined by address." if Client.is_lan() else "") if Online.hides_all() \
-				else "Friends choose Join with Code and type this. Nothing else is needed, now or halfway up.") if PartyDialog.others().size() < 3 else "Your party is full. Seats of friends who are away stay theirs until you remove them."
+			return ("Friends choose Join with Code and type this." + (" On this network it can still be joined by address." if Online.hides_all() and Client.is_lan() else " Nothing else is needed, now or halfway up.")) if PartyDialog.others().size() < 3 else "Your party is full. Seats of friends who are away stay theirs until you remove them."
 	return ""
 
 func _process(delta: float) -> void:

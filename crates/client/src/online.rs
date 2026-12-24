@@ -3,8 +3,7 @@
 //!
 //! Whoever joins is connected to a port on their own computer, but the server behind it is somebody else's. That address
 //! is different every time and means nothing to anybody: it must not be shown, saved or used as a name for the server.
-use crate::invite::Invite;
-use lilypad::{Error, HostId, HostOptions, HostStatus, Hosting, JoinOptions, JoinStatus, Joining, Lilypad, Peer, Route, ServerAddr};
+use lilypad::{Code, Error, HostId, HostOptions, HostStatus, Hosting, JoinOptions, JoinStatus, Joining, Lilypad, Peer, Route, ServerAddr};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -26,6 +25,7 @@ const VARIABLE: &str = "LILYPAD_SERVER";
 /// What a game joined by code is called wherever an address of a server is expected, as in `lilypad:7K3M-QX9D`. What we keep for its
 /// server is filed under the host's public key instead, which nobody else can have.
 const SCHEME: &str = "lilypad:";
+const NEEDS_UPDATE: &str = "Your friend's game is newer than yours. Update your game to join.";
 const NOT_SET_UP: &str = "Online play is not set up in this build.";
 
 /// Which Lilypad server to use. `setting`: what the player has entered, "" for nothing.
@@ -63,9 +63,15 @@ impl From<Error> for Problem {
             Error::TimedOut => "online_timeout",
             Error::CodeIsPermanent => "online_code_permanent",
             Error::ServerTooOld => "online_server_too_old",
+            Error::ServerCannotHide => "online_server_cannot_hide",
             _ => "online_failed",
         };
-        Problem { code, text: e.to_string() }
+        let text = match &e {
+            // Our versions are numbers. Lilypad puts words there when ours is too old for this host, whatever its number.
+            Error::VersionMismatch { host } if host.parse::<u32>().is_err() => NEEDS_UPDATE.into(),
+            e => e.to_string(),
+        };
+        Problem { code, text }
     }
 }
 
@@ -112,7 +118,8 @@ pub struct Hosted {
 }
 
 impl Hosted {
-    /// `relay_only`: nobody gets to see anybody's internet address. The code tells the guests' games to do their part.
+    /// `relay_only`: nobody gets to see anybody's internet address. Lilypad tells the guests' games to do their part, and gives
+    /// no code if its server is too old for that.
     pub fn open(server: &Embedded, lily: &Lilypad, relay_only: bool) -> io::Result<Hosted> {
         let peers = lily.peers();
         let who: Who = Arc::new(move |from| peers.get(from).map(|p| p.stand_in_ip()));
@@ -172,7 +179,7 @@ impl Hosted {
             HostStatus::Failed(e) => ("failed", Some(Problem::from(e))),
         };
         // Of no use to anybody once hosting has failed.
-        let code = self.hosting.code().filter(|_| status != "failed").map_or(String::new(), |code| Invite { code, relay_only: self.relay_only }.to_string());
+        let code = self.hosting.code().filter(|_| status != "failed").map_or(String::new(), |code| code.to_string());
         let guests: Vec<Value> = self.hosting.peers().iter().map(|p| self.guest(p)).collect();
         self.door.known_as(&code);
         let (error_code, error) = problem.map_or(("", String::new()), |p| (p.code, p.text));
@@ -193,26 +200,24 @@ fn millis(d: Duration) -> u64 {
 /// A friend's game that we are in, or on our way to. Dropping it cuts the connection.
 pub struct Joined {
     /// The one that leads there now: as it was typed, or what the host has told us since.
-    code: Invite,
+    code: Code,
     hide: bool,
     joining: Joining,
 }
 
 impl Joined {
-    /// `hide`: our own wish to keep our internet address from the host, whatever the code asks for.
-    pub fn start(lily: &Lilypad, code: Invite, hide: bool) -> Result<Joined, Problem> {
-        let relay_only = hide || code.relay_only;
-        Ok(Joined { code, hide, joining: lily.join(&code.code.to_string(), JoinOptions { relay_only })? })
+    /// `hide`: our own wish to keep our internet address from the host. If the host hides everybody, so does this side in any case.
+    pub fn start(lily: &Lilypad, code: Code, hide: bool) -> Result<Joined, Problem> {
+        Ok(Joined { code, hide, joining: lily.join(&code.to_string(), JoinOptions { relay_only: hide })? })
     }
     /// What `connect_to` takes to come back.
     pub fn name(&self) -> String {
         format!("{SCHEME}{}", self.code)
     }
     /// The host says that the game has this code now. True if that is news. Nothing hangs on whether it is true: the code is only for
-    /// joining anew, and whom that leads to shows then. A game that was relay only stays so for us, or a host could undo it.
+    /// joining anew, and whom that leads to shows then.
     pub fn moved(&mut self, code: &str) -> bool {
         let Ok(c) = parse_code(code) else { return false };
-        let c = Invite { relay_only: c.relay_only || self.code.relay_only, ..c };
         std::mem::replace(&mut self.code, c) != c
     }
     /// Where to connect to and who is there, once there is a way. The address is for the link and nobody else.
@@ -227,14 +232,15 @@ impl Joined {
             _ => None,
         }
     }
-    /// `{status, code, route, ping, relay_only, hide}`. `relay_only` is about the game, `hide` is our own wish.
+    /// `{status, code, route, ping, relay_only, hide}`. `relay_only`: the host hides everybody, which is known once the Lilypad server
+    /// has answered. `hide` is our own wish.
     pub fn info(&self) -> Value {
         let (status, r, ping) = match self.joining.status() {
             JoinStatus::Connecting => ("connecting", "", 0),
             JoinStatus::Connected { route: r, ping, .. } => ("connected", route(r), millis(ping)),
             JoinStatus::Ended(_) => ("ended", "", 0),
         };
-        json!({ "status": status, "code": self.code.to_string(), "route": r, "ping": ping, "relay_only": self.code.relay_only, "hide": self.hide })
+        json!({ "status": status, "code": self.code.to_string(), "route": r, "ping": ping, "relay_only": self.joining.relay_only() == Some(true), "hide": self.hide })
     }
 }
 
@@ -389,9 +395,9 @@ pub fn code_in(address: &str) -> Option<&str> {
     address.get(..SCHEME.len()).filter(|s| s.eq_ignore_ascii_case(SCHEME))?;
     Some(&address[SCHEME.len()..])
 }
-pub fn parse_code(typed: &str) -> Result<Invite, Problem> {
+pub fn parse_code(typed: &str) -> Result<Code, Problem> {
     let typed = typed.trim();
-    code_in(typed).unwrap_or(typed).parse()
+    Ok(code_in(typed).unwrap_or(typed).parse::<Code>()?)
 }
 
 #[cfg(test)]
@@ -1299,32 +1305,55 @@ mod tests {
     }
 
     #[test]
-    fn a_relay_only_game_stays_so_for_its_guests() {
+    fn a_relay_only_game_is_so_for_its_guests() {
         let pad = Pad::start();
         let mut host = Host::relay_only(&pad);
-        assert!(host.code.starts_with("R-") && host.hosted.info()["relay_only"] == true);
+        assert!(host.code.len() == 9 && host.hosted.info()["relay_only"] == true, "{}", host.code);
         let mut ana = Friend::new("Ana", Class::Seal);
         ana.join(&pad, &host.code.to_lowercase().replace('-', " ")).unwrap();
         ana.sit();
         let id = ana.sitting().id;
-        let info = ana.sitting().way.info();
-        assert_eq!((&info["code"], &info["route"], &info["relay_only"]), (&json!(host.code), &json!("relayed"), &json!(true)));
-        // Another code has the mark, too, and so has the name to come back by.
+        let hidden = |info: Value, code: &str| {
+            assert_eq!((&info["code"], &info["route"]), (&json!(code), &json!("relayed")));
+            assert_eq!((&info["relay_only"], &info["hide"]), (&json!(true), &json!(false)), "the host's choice, not ours");
+        };
+        hidden(ana.sitting().way.info(), &host.code);
+        // Nor is it different when we come back.
         host.another_code();
-        assert!(host.code.starts_with("R-"));
         ana.hears_code(&host.code);
         let name = ana.sitting().way.name();
         assert_eq!(name, format!("lilypad:{}", host.code));
         ana.join(&pad, &name).unwrap();
-        assert!(ana.sitting().resumed && ana.sitting().id == id && ana.sitting().way.info()["relay_only"] == true);
-        // A host that says otherwise gets nowhere.
-        let way = &mut ana.now.as_mut().unwrap().way;
-        let bare = Invite { relay_only: false, ..parse_code(&host.code).unwrap() };
-        assert!(!way.moved(&bare.to_string()) && way.name() == name);
-        assert!(way.moved("7K3M-QX9D") && way.name() == format!("lilypad:{}", Invite { relay_only: true, ..parse_code("7K3M-QX9D").unwrap() }));
-        // Without its mark the code leads to nobody.
-        let bare = host.code.trim_start_matches("R-");
-        assert_eq!(end_of(&pad.join(&mut Online::default(), bare)).code, "online_no_such_code");
+        assert!(ana.sitting().resumed && ana.sitting().id == id);
+        hidden(ana.sitting().way.info(), &host.code);
+    }
+
+    /// A server from before 0.1.5 cannot tell the guests, so there is no code to join with, and no hosting without hiding instead.
+    #[test]
+    fn an_old_server_cannot_hide_anybody() {
+        let pad = Pad::old();
+        let host = Host::start(&pad);
+        let mut online = Online::default();
+        let lily = online.at(pad.at.clone(), &PROTOCOL_VERSION.to_string()).unwrap();
+        let hosted = Hosted::open(&host.server, lily, true).unwrap();
+        until("a refusal", || (hosted.info()["status"] != "starting").then_some(()));
+        // Long enough for another try.
+        for _ in 0..60 {
+            let info = hosted.info();
+            assert_eq!((&info["status"], &info["error_code"]), (&json!("retrying"), &json!("online_server_cannot_hide")), "{info}");
+            assert!(info["code"] == "" && info["relay_only"] == true && info["error"].as_str().unwrap().contains("needs an update"), "{info}");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        drop(hosted);
+        let hosted = Hosted::open(&host.server, lily, false).unwrap();
+        until("a code without hiding", || (hosted.info()["status"] == "online").then_some(()));
+    }
+
+    #[test]
+    fn a_game_that_is_too_old_is_told_to_update() {
+        let p = Problem::from(Error::VersionMismatch { host: "newer, please update yours".into() });
+        assert_eq!((p.code, p.text.as_str()), ("online_version", NEEDS_UPDATE));
+        assert!(Problem::from(Error::VersionMismatch { host: "4".into() }).text.contains("(4)"));
     }
 
     /// Our own choice for joining says nothing about the game, ours or a friend's.
@@ -1376,7 +1405,7 @@ mod tests {
         }
     }
     /// What the friend tells of where they are, and the host, from joining until a while into the game. And the two routes.
-    fn addresses_sent(pad: &Pad, host: &Host, code: Invite, hide: bool) -> (Vec<String>, Vec<String>, [String; 2]) {
+    fn addresses_sent(pad: &Pad, host: &Host, code: Code, hide: bool) -> (Vec<String>, Vec<String>, [String; 2]) {
         lock(&SENT).clear();
         let mut online = Online::default();
         let j = Joined::start(online.at(pad.at.clone(), &PROTOCOL_VERSION.to_string()).unwrap(), code, hide).unwrap();
@@ -1394,7 +1423,7 @@ mod tests {
         let of = |kind: &str| frames.iter().filter(|f| f.starts_with(kind)).cloned().collect::<Vec<_>>();
         // The last one comes from the Lilypad server, and tells a game what its own address looks like from outside.
         let (friends, hosts, seen) = (of("REACH_OUT"), of("ADD_IP"), of("OBSERVED_IP"));
-        if host.hosted.relay_only && code.relay_only {
+        if host.hosted.relay_only {
             assert!(seen.is_empty() && !frames.iter().any(|f| f.contains("ADDR") || f.contains("addr")), "{frames:?}");
         }
         let guests = host.hosted.info()["guests"].clone();
@@ -1420,16 +1449,9 @@ mod tests {
         let pad = Pad::start();
         let host = Host::relay_only(&pad);
         let code = parse_code(&host.code).unwrap();
-        assert!(code.relay_only);
         let (friends, hosts, routes) = addresses_sent(&pad, &host, code, false);
         println!("relay only: {friends:?} {hosts:?} {routes:?}");
         assert_eq!((friends.len(), hosts.len()), (0, 0));
-        assert_eq!(routes, ["relayed", "relayed"]);
-
-        // Why the code has to say it: a friend whose game does not know tells the host, though the route is no other.
-        let (friends, hosts, routes) = addresses_sent(&pad, &host, Invite { relay_only: false, ..code }, false);
-        println!("only the host: {friends:?} {hosts:?} {routes:?}");
-        assert!(!friends.is_empty() && hosts.is_empty());
         assert_eq!(routes, ["relayed", "relayed"]);
 
         // And as it is without all this.

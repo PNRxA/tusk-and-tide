@@ -102,6 +102,14 @@ static func way_help(g: Dictionary) -> String:
 	return HIDDEN if g.get("relay_only", false) else HIDDEN_ME if g.get("hide", false) else "Relayed: by way of the online server. Slower, but it always works." if g.get("route") == "relayed" else "Direct: straight from one computer to the other."
 
 const WORDS := {"starting": "Going online...", "online": "Online", "retrying": "Trying again...", "failed": "Not online"}
+## How our own game is doing, in a word or two.
+static func word(h: Dictionary) -> String:
+	return "Server needs an update" if cannot_hide(h) else WORDS.get(str(h.get("status", "failed")), "")
+
+## We want everybody's address hidden, and the Lilypad server is too old for that. There is no code until it is renewed or we want it otherwise.
+static func cannot_hide(h: Dictionary) -> bool:
+	return h.get("error_code", "") == "online_server_cannot_hide"
+
 static func color(status: String) -> Color:
 	return {"online": Pal.GREEN, "retrying": Pal.GOLD, "failed": Pal.RED_LIGHT}.get(status, MenuKit.SOFT)
 

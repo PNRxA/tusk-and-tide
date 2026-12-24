@@ -172,7 +172,7 @@ func _run() -> void:
 	await _relay_only()
 	_done()
 
-## The host wants nobody to see an address: the code tells the friend's game.
+## The host wants nobody to see an address: Lilypad tells the friend's game.
 func _relay_only() -> void:
 	ended.clear()
 	moves.clear()
@@ -180,22 +180,21 @@ func _relay_only() -> void:
 	await _until(func() -> bool: return host.is_online() and not host.view().is_empty(), "the run once more")
 	TtProfile.set_setting("online_host_relay_only", true)
 	_check(TtClient.host_relay_only() and host.host_online(), "relay only")
-	await _until(func() -> bool: return host.online_host().status == "online", "a marked code")
+	await _until(func() -> bool: return host.online_host().status == "online", "a code for it")
 	TtProfile.set_setting("online_host_relay_only", false)
 	var code: String = host.online_host().code
-	_check(code.length() == 11 and host.online_host().relay_only and TtClient.find_online_code("Join me: %s!" % code.to_lower()) == code, "all of it: " + code)
-	_check(guest.join_online(code.right(9), "Seal"), "half of it")
-	await _until(func() -> bool: return ended.size() == 1, "an answer")
-	_check(ended[0][0] == "online_no_such_code" and host.online_host().guests.is_empty(), "leads nowhere: %s" % [ended])
-	_check(guest.join_online(code.to_lower().replace("-", " "), "Seal"), "the whole code")
+	_check(code.length() == 9 and host.online_host().relay_only and TtClient.find_online_code("Join me: %s!" % code.to_lower()) == code, "a plain code: " + code)
+	_check(not guest.join_online("R-" + code, "Seal"), "a code of 1.4.0")
+	await _error("online_bad_code")
+	_check(guest.join_online(code.to_lower().replace("-", " "), "Seal"), "on the way to it")
 	await _until(func() -> bool: return not guest.view().is_empty() and host.online_host().guests.size() == 1, "in the run")
 	await create_timer(1.0).timeout
 	var j := guest.online_join()
 	_check(j.relay_only and j.route == "relayed" and host.online_host().guests[0].route == "relayed" and j.code == code and guest.server_url() == "lilypad:" + code, "by the relay: %s" % j)
 	_check(host.new_online_code(), "another code")
 	await _until(func() -> bool: return moves.size() == 1 and host.online_host().code != "", "news of it")
-	_check(moves[0] == "lilypad:" + host.online_host().code and moves[0].length() == 19, "marked as well: %s" % [moves])
-	_check(not j.hide and TtClient.code_hides_everyone(code) and not TtClient.code_hides_everyone("7K3M-QX9D") and not TtClient.code_hides_everyone("R-"), "the host's wish, not ours")
+	_check(moves[0] == "lilypad:" + host.online_host().code and moves[0].length() == 17, "of the same kind: %s" % [moves])
+	_check(not j.hide, "the host's wish, not ours")
 	guest.disconnect_from_server()
 	_check(guest.connect_to(moves[0], "", false, 1) and guest.online_join().hide, "back with it")
 	await _until(func() -> bool: return not guest.view().is_empty(), "the run")

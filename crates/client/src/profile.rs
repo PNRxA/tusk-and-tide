@@ -1089,6 +1089,11 @@ impl ProfileFile {
                 profile.settings.insert(now.into(), true.into());
             }
         }
+        // The marked codes of version 1.4.0 are none any more, so nothing leads to such a seat.
+        let seat = profile.settings.get("seat").and_then(|s| s["url"].as_str()).and_then(crate::online::code_in);
+        if seat.is_some_and(|code| crate::online::parse_code(code).is_err()) {
+            profile.settings.remove("seat");
+        }
         ProfileFile { profile, path, saved: None }
     }
 
@@ -1189,6 +1194,16 @@ mod tests {
         // The switch was off: whatever was chosen for hosting stays.
         fs::write(&path, r#"{"settings":{"online_relay_only":false,"online_host_relay_only":true}}"#).unwrap();
         assert_eq!(both(&ProfileFile::open(path)), [yes, None, None]);
+    }
+
+    #[test]
+    fn a_seat_behind_a_marked_code_is_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("profile.json");
+        for (url, stays) in [("lilypad:R-7K3M-QX9D", false), ("lilypad:7K3M-QX9D", true), ("wss://play.example.com", true)] {
+            fs::write(&path, format!(r#"{{"settings":{{"seat":{{"url":"{url}"}}}}}}"#)).unwrap();
+            assert_eq!(ProfileFile::open(path.clone()).profile.settings.contains_key("seat"), stays, "{url}");
+        }
     }
 
     #[test]

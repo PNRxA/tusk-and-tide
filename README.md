@@ -65,7 +65,7 @@ If Godot has another name: `make run GODOT=/path/to/godot`. Solo play needs no s
 
 If you leave or the game closes, the title screen offers to rejoin.
 
-**Hide my IP address** is a box when you host with a code and when you join with one. A host who ticks it hides everybody's address from the others, and everybody needs version 1.4 or newer; a guest who ticks it hides their own from the host. It is slower, as everything goes by way of the online server, which still sees every address.
+**Hide my IP address** is a box when you host with a code and when you join with one. A host who ticks it hides everybody's address from the others, and everybody needs a version after 1.4.0 and the Lilypad server 0.1.5 or newer; a guest who ticks it hides their own from the host. It is slower, as everything goes by way of the online server, which still sees every address.
 
 ### Running a server
 

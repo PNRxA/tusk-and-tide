@@ -993,15 +993,10 @@ impl TtClient {
     fn host_relay_only() -> bool {
         is_set("online_host_relay_only")
     }
-    /// Does the host of the game behind this code, as typed so far, hide everybody's internet address? Then ours is hidden whatever we choose.
-    #[func]
-    fn code_hides_everyone(code: GString) -> bool {
-        online::parse_code(&code.to_string()).is_ok_and(|c| c.relay_only)
-    }
     /// The code out of whatever was pasted or typed: "Join me! 7k3m-qx9d" gives "7K3M-QX9D". All of the text if there is none.
     #[func]
     fn find_online_code(text: GString) -> GString {
-        GString::from(crate::invite::find(&text.to_string()).as_str())
+        GString::from(crate::pasted::code(&text.to_string()).as_str())
     }
     /// Let friends anywhere join this local game with a code. You have to be in a room of it, and that is where they come
     /// out. `online_host_changed` follows, with the code once there is one. Called again after "failed", it tries anew.

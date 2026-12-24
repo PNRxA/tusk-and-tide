@@ -73,7 +73,7 @@ func _ready() -> void:
 	_bottom.size = Vector2(640, 96)
 	add_child(_bottom)
 	Game.lobby_changed.connect(_on_lobby)
-	_hosted = str(Online.host().get("status", ""))
+	_hosted = _hosting_state(Online.host())
 	Client.online_host_changed.connect(_on_hosting)
 	Client.server_url_changed.connect(func(_url: String) -> void: _refresh())
 	var beat := Timer.new()
@@ -97,9 +97,13 @@ func _on_presence(_id: int, who: String, what: String) -> void:
 		Audio.sfx("player_join" if what == "joined" else "player_leave")
 		Ui.toast("%s %s." % [who, "is here" if what == "joined" else "left"], "good" if what == "joined" else "info")
 
+## Of these, two need an answer from us.
+func _hosting_state(info: Dictionary) -> String:
+	return "cannot_hide" if Online.cannot_hide(info) else str(info.get("status", ""))
+
 func _on_hosting(info: Dictionary) -> void:
-	var now := str(info.get("status", ""))
-	if now == "failed" and _hosted != "failed" and not Ui.has_popup():
+	var now := _hosting_state(info)
+	if now in ["failed", "cannot_hide"] and _hosted != now and not Ui.has_popup():
 		Ui.open(OnlineDialog.new())
 	_hosted = now
 	_refresh()
@@ -608,9 +612,7 @@ func _climb_plate() -> Control:
 	var i := Ui.icon(Assets.tex("ui/%s.png" % m.icon))
 	i.size_flags_vertical = SIZE_SHRINK_CENTER
 	h.add_child(i)
-	# The code of a game that hides addresses is longer, and everything about it stands beside it.
-	if not Online.hides_all():
-		h.add_child(Ui.label(m.name, "text", Pal.TEAL, 2))
+	h.add_child(Ui.label(m.name, "text", Pal.TEAL, 2))
 	Ui.tip(h, func() -> Array: return [{"title": m.name, "text": m.line}])
 	return h
 
@@ -757,9 +759,13 @@ func _online_plate() -> Control:
 	if host.is_empty():
 		_way_plate(h)
 	elif status != "online":
-		h.add_child(Ui.label(Online.WORDS[status], "text", Online.color(status), 2))
+		var w := Ui.label(Online.word(host), "text", Online.color(status), 2)
+		if str(host.get("error", "")) != "":
+			w.mouse_filter = MOUSE_FILTER_STOP
+			Ui.tip(w, func() -> Array: return [{"title": "", "text": host.error}])
+		h.add_child(w)
 	var code := Online.code()
-	# There is no room for both words; the code has its mark either way.
+	# There is no room for both words.
 	if status == "online" and not host.is_empty() and Online.hides_all():
 		var r := Ui.label("IP hidden", "text", MenuKit.SOFT, 2)
 		r.mouse_filter = MOUSE_FILTER_STOP

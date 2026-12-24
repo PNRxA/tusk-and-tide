@@ -12,6 +12,7 @@ var _hide_note: Label
 ## Our own choice for this game. Remembered for the next ones if it was made here.
 var _hiding: bool = TtProfile.setting("online_join_relay_only", false)
 var _chosen := false
+var _hides_all := false
 var _note: Label
 var _go: Button
 var _back: Button
@@ -151,8 +152,9 @@ func _typed(t: String) -> void:
 
 func _refresh() -> void:
 	_go.disabled = _state == "typing" and _code.text.strip_edges() == ""
-	# Such a host leaves no choice, which is no choice of ours to remember.
-	var all := TtClient.code_hides_everyone(_code.text)
+	# Known once the Lilypad server has answered. Such a host leaves no choice, which is no choice of ours to remember.
+	var all := _state != "typing" and Online.hides_all()
+	_hides_all = all
 	_hide.set_pressed_no_signal(all or _hiding)
 	_hide.disabled = all or _state != "typing"
 	_hide_note.text = Online.HIDE_ALL if all else Online.HIDE_JOIN
@@ -254,6 +256,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	if _wait.visible and not Fx.reduced:
 		_spin.modulate.a = 0.65 + 0.35 * sin(_t * 5.0)
+	if _state in ["connecting", "asking"] and Online.hides_all() != _hides_all:
+		_refresh()
 	_age += delta
 	if _state == "rooms" and _age > 5.0 and Client.is_online():
 		_age = 0.0

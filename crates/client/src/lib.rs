@@ -5,10 +5,10 @@ use godot::prelude::*;
 mod client;
 mod content;
 mod convert;
-mod invite;
 mod lan;
 mod net;
 mod online;
+mod pasted;
 mod profile;
 mod profile_api;
 
