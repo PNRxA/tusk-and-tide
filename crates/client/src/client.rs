@@ -235,8 +235,8 @@ impl TtClient {
         }
     }
 
-    /// On the way to a friend's game, or in one: `code` as typed.
-    fn join_code(&mut self, code: &str, name: String, give_up: bool, enter: Option<Class>) -> bool {
+    /// On the way to a friend's game, or in one: `code` as typed. `hide`: what `join_online` says.
+    fn join_code(&mut self, code: &str, name: String, give_up: bool, enter: Option<Class>, hide: i32) -> bool {
         let setting = online_server();
         // First of all whatever can be said without giving up the present connection.
         let code = match online::parse_code(code) {
@@ -251,7 +251,8 @@ impl TtClient {
             return false;
         }
         self.close();
-        match self.online.lily(&setting).and_then(|l| Joined::start(l, code, relay_only())) {
+        let hide = hide > 0 || hide < 0 && is_set("online_join_relay_only");
+        match self.online.lily(&setting).and_then(|l| Joined::start(l, code, hide)) {
             Ok(j) => {
                 self.joined = Some(j);
                 (self.join_name, self.giving_up, self.enter) = (name, give_up, enter);
@@ -589,10 +590,6 @@ fn online_server() -> String {
 fn is_set(setting: &str) -> bool {
     profile::with(|p| p.settings.get(setting).and_then(Value::as_bool).unwrap_or(false))
 }
-/// Hide our address from the others, for a longer way: always, also when we join.
-fn relay_only() -> bool {
-    is_set("online_relay_only")
-}
 
 const NOT_HOSTING: &str = "You are not playing online with a code.";
 const BAD_CLASS: &str = "Choose Dino, Seal, Hyrax, Ptero or Mammoth.";
@@ -754,11 +751,17 @@ impl TtClient {
     /// instead: nothing of the old room is shown, `connected` says `resumed = false`, and `left("requested")`
     /// follows, also when there was no seat. Requests such as `join_room` may be made right away.
     ///
-    /// Also takes what `server_url()` says about a game joined with a code, "lilypad:7K3M-QX9D".
+    /// Also takes what `server_url()` says about a game joined with a code, "lilypad:7K3M-QX9D". Only then `hide` matters, see `join_online`.
     #[func]
-    fn connect_to(&mut self, url: GString, #[opt(default = "")] name: GString, #[opt(default = false)] give_up_seat: bool) -> bool {
+    fn connect_to(
+        &mut self,
+        url: GString,
+        #[opt(default = "")] name: GString,
+        #[opt(default = false)] give_up_seat: bool,
+        #[opt(default = -1)] hide: i32,
+    ) -> bool {
         if let Some(code) = online::code_in(&url.to_string()) {
-            return self.join_code(code, player_name(&name), give_up_seat, None);
+            return self.join_code(code, player_name(&name), give_up_seat, None, hide);
         }
         let Some(url) = normalise_url(&url.to_string()) else {
             self.fail("bad_address", "That address does not look right.");
@@ -984,11 +987,16 @@ impl TtClient {
     fn online_problem() -> GString {
         online::check(&online_server()).map_or_else(|p| GString::from(p.text.as_str()), |_| GString::new())
     }
-    /// Will `host_online()` keep everybody's internet address from the others? If this player has chosen so for hosting
-    /// (`online_host_relay_only`) or for everything (`online_relay_only`).
+    /// Will `host_online()` keep everybody's internet address from the others? The player's choice for hosting,
+    /// `online_host_relay_only`.
     #[func]
     fn host_relay_only() -> bool {
-        relay_only() || is_set("online_host_relay_only")
+        is_set("online_host_relay_only")
+    }
+    /// Does the host of the game behind this code, as typed so far, hide everybody's internet address? Then ours is hidden whatever we choose.
+    #[func]
+    fn code_hides_everyone(code: GString) -> bool {
+        online::parse_code(&code.to_string()).is_ok_and(|c| c.relay_only)
     }
     /// The code out of whatever was pasted or typed: "Join me! 7k3m-qx9d" gives "7K3M-QX9D". All of the text if there is none.
     #[func]
@@ -1092,15 +1100,25 @@ impl TtClient {
     /// `connect_to`: `state()` is "connecting" until `connected`, and `disconnected` tells what went wrong.
     /// `online_rooms` follows instead if the code belongs to a server of its own. False if it cannot be a code.
     /// To cancel: `disconnect_from_server()`.
+    ///
+    /// `hide`: 1 to keep our internet address from the host, 0 not to. With -1 the player's choice for joining counts, `online_join_relay_only`.
+    /// It stays so until this game is left, and `online_join().hide` tells which it was.
     #[func]
-    fn join_online(&mut self, code: GString, class: GString, #[opt(default = "")] name: GString, #[opt(default = false)] give_up_seat: bool) -> bool {
+    fn join_online(
+        &mut self,
+        code: GString,
+        class: GString,
+        #[opt(default = "")] name: GString,
+        #[opt(default = false)] give_up_seat: bool,
+        #[opt(default = -1)] hide: i32,
+    ) -> bool {
         let Some(class) = parse_class(&class.to_string()) else {
             self.fail("bad_class", BAD_CLASS);
             return false;
         };
-        self.join_code(&code.to_string(), player_name(&name), give_up_seat, Some(class))
+        self.join_code(&code.to_string(), player_name(&name), give_up_seat, Some(class), hide)
     }
-    /// `{status, code, route, ping, relay_only}` of the game joined with a code, else `{}`. Status: "connecting" or "connected".
+    /// `{status, code, route, ping, relay_only, hide}` of the game joined with a code, else `{}`. Status: "connecting" or "connected".
     #[func]
     fn online_join(&self) -> VarDictionary {
         self.joined.as_ref().map(|j| dict(&j.info())).unwrap_or_default()

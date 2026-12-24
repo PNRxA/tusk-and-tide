@@ -19,6 +19,8 @@ var quiet := false
 var joining := false
 ## The last code we joined with, to try it again. "" for none.
 var code := ""
+## How it was joined, or is being joined: `hide` of `join_online`.
+var hide := -1
 ## The game behind that code is a server with rooms, not a friend's own.
 var dedicated := false
 ## Achievements of the current run, for its last screen.
@@ -183,18 +185,24 @@ func _remember(code: String, class_: String, act: int, floor_: int) -> void:
 	if url == "":
 		return
 	var s := {"url": url, "code": code, "class": class_, "act": act, "floor": floor_, "rooms": dedicated and url.begins_with(LILYPAD)}
+	if url.begins_with(LILYPAD):
+		s.hide = bool(Online.guest().get("hide", false))
 	var old := seat()
-	if str(old.get("code", "")) != code or int(old.get("floor", -1)) != floor_ or int(old.get("act", -1)) != act or old.get("url") != url:
+	if str(old.get("code", "")) != code or int(old.get("floor", -1)) != floor_ or int(old.get("act", -1)) != act or old.get("url") != url or old.get("hide") != s.get("hide"):
 		TtProfile.set_setting("seat", s)
 
 func _forget() -> void:
 	if not seat().is_empty() and (Client.server_url() == "" or str(Client.server_url()) == str(seat().url)):
 		TtProfile.set_setting("seat", {})
 
+## Whether that game was joined with our address hidden, for `join_online`. An older seat does not say.
+func _hide_of(s: Dictionary) -> int:
+	return int(s.hide) if s.has("hide") else -1
+
 ## Take the old seat again and go there. False when it is gone, after saying so.
 func rejoin() -> bool:
 	var s := seat()
-	if s.is_empty() or _rejoining or not Client.connect_to(s.url):
+	if s.is_empty() or _rejoining or not Client.connect_to(s.url, "", false, _hide_of(s)):
 		return false
 	_rejoining = true
 	var there := str(Client.server_url())
@@ -204,6 +212,7 @@ func rejoin() -> bool:
 	dedicated = s.get("rooms", false)
 	if str(s.url).begins_with(LILYPAD):
 		code = str(s.url).trim_prefix(LILYPAD)
+		hide = _hide_of(s)
 	var got: Variant = await signed_in()
 	_rejoining = false
 	if got is bool and not got and str(Client.server_url()) != there:
@@ -228,15 +237,15 @@ func rejoin() -> bool:
 		TtProfile.set_setting("seat", {})
 		Client.disconnect_from_server()
 		if str(s.url).begins_with(LILYPAD) and not s.get("rooms", false):
-			_join_anew(name_of(s))
+			_join_anew(name_of(s), _hide_of(s))
 		else:
 			Ui.toast("Room %s is closed." % name_of(s))
 	return false
 
 ## The friend's game is there, only our seat is not. They may have wanted it so, hence the question.
-func _join_anew(with_code: String) -> void:
+func _join_anew(with_code: String, hidden: int) -> void:
 	if await Ui.confirm("Your seat is gone", "The game is still open. You can join it as somebody new.", "Join", "All right") and Router.current == "title":
-		Ui.open(CodeDialog.new().with(with_code))
+		Ui.open(CodeDialog.new().with(with_code, false, hidden))
 
 var _rejoining := false
 
@@ -309,7 +318,7 @@ func _on_disconnected(why: String, reason: String) -> void:
 		await get_tree().process_frame
 	if why.begins_with("online_") and code != "" and not why in ["online_version", "online_wrong_game", "online_wrong_party", "online_kicked"]:
 		if await Ui.confirm(f[0], f[1], "Try again", "All right") and Router.current == "title":
-			Ui.open(CodeDialog.new().with(code, true))
+			Ui.open(CodeDialog.new().with(code, true, hide))
 		return
 	Ui.confirm(f[0], f[1], "All right", "")
 

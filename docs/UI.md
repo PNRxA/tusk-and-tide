@@ -85,9 +85,10 @@ Friends anywhere join with one code (Lilypad; the calls are in `docs/CLIENT_API.
 - `CodeDialog` (title: Join with Code) takes the code and a climber, connects, and shows whatever goes wrong as the sentence that came with it.
   A code that belongs to a server lists its rooms. While it is at work `Net.joining` keeps everybody else quiet.
 - `OnlineDialog` is the host's side, from the lobby and from the menu of a run: code, state, who is here and how. `HostDialog` offers "With a code" first.
-- "Relay only" is a choice in `HostDialog` (only with a code) and in `OnlineDialog`, off at first and remembered (`Online.relay_box()`, `keep_relay()`). Changing it
-  while online starts anew with another code, and asks first if somebody is here. "Always relay only" under Settings counts for joining, too, and holds the box on.
-  `Online.relay_only()` says how the present game is. Such a code starts with `R-`: treat it as one word.
+- "Hide my IP address (slower)" (`Online.hide_box()`) is off at first and remembered, separately for hosting and for joining. Hosting, in `HostDialog` (only with a
+  code) and `OnlineDialog`, it hides everybody; changing it while online starts anew with another code, and asks first if somebody is here. `Online.hides_all()` says how the
+  present game is. Such a code starts with `R-`: treat it as one word. In `CodeDialog` it hides only the guest; with an `R-` code it stands on and locked, which changes no setting.
+- A game is joined again as it was joined before, whatever the box says by now: `Net.hide` for "Try again", `hide` in the kept seat for "Rejoin".
 - `PartyDialog` has one line for everybody else in the party, in the `OnlineDialog` too; `RemoveDialog` asks how to send somebody away: "Remove" (they
   can come back with the code) or "Keep out" (a new code; `Net` offers to close the game if the server cannot give one). Friends on the same network only have the first.
 - A guest's code can change while they play: `server_url_changed`, which `Net` also writes to the kept seat.

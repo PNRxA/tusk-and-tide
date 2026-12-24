@@ -65,7 +65,7 @@ If Godot has another name: `make run GODOT=/path/to/godot`. Solo play needs no s
 
 If you leave or the game closes, the title screen offers to rejoin.
 
-Hosting with a code, **Relay only** keeps players from seeing each other's internet address. It is slower, and everybody needs version 1.4 or newer.
+**Hide my IP address** is a box when you host with a code and when you join with one. A host who ticks it hides everybody's address from the others, and everybody needs version 1.4 or newer; a guest who ticks it hides their own from the host. It is slower, as everything goes by way of the online server, which still sees every address.
 
 ### Running a server
 

@@ -139,7 +139,7 @@ func _code_help() -> Array:
 		if h.status == "retrying":
 			out.append({"title": Online.WORDS.retrying, "text": h.error, "color": Pal.GOLD})
 	if not friend.is_empty():
-		out.append({"title": Online.way(friend).capitalize(), "text": Online.way_help(friend), "color": MenuKit.SOFT})
+		out.append({"title": Online.way_alone(friend), "text": Online.way_help(friend), "color": MenuKit.SOFT})
 	if Online.by_code():
 		return out
 	var at: Dictionary = Game.client.lan_info()

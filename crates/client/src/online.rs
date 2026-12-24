@@ -194,14 +194,15 @@ fn millis(d: Duration) -> u64 {
 pub struct Joined {
     /// The one that leads there now: as it was typed, or what the host has told us since.
     code: Invite,
+    hide: bool,
     joining: Joining,
 }
 
 impl Joined {
-    /// `relay_only`: our own wish, whatever the code asks for.
-    pub fn start(lily: &Lilypad, code: Invite, relay_only: bool) -> Result<Joined, Problem> {
-        let relay_only = relay_only || code.relay_only;
-        Ok(Joined { code, joining: lily.join(&code.code.to_string(), JoinOptions { relay_only })? })
+    /// `hide`: our own wish to keep our internet address from the host, whatever the code asks for.
+    pub fn start(lily: &Lilypad, code: Invite, hide: bool) -> Result<Joined, Problem> {
+        let relay_only = hide || code.relay_only;
+        Ok(Joined { code, hide, joining: lily.join(&code.code.to_string(), JoinOptions { relay_only })? })
     }
     /// What `connect_to` takes to come back.
     pub fn name(&self) -> String {
@@ -226,14 +227,14 @@ impl Joined {
             _ => None,
         }
     }
-    /// `{status, code, route, ping, relay_only}`. The last one is about the game, not about our own wish.
+    /// `{status, code, route, ping, relay_only, hide}`. `relay_only` is about the game, `hide` is our own wish.
     pub fn info(&self) -> Value {
         let (status, r, ping) = match self.joining.status() {
             JoinStatus::Connecting => ("connecting", "", 0),
             JoinStatus::Connected { route: r, ping, .. } => ("connected", route(r), millis(ping)),
             JoinStatus::Ended(_) => ("ended", "", 0),
         };
-        json!({ "status": status, "code": self.code.to_string(), "route": r, "ping": ping, "relay_only": self.code.relay_only })
+        json!({ "status": status, "code": self.code.to_string(), "route": r, "ping": ping, "relay_only": self.code.relay_only, "hide": self.hide })
     }
 }
 
@@ -1326,6 +1327,28 @@ mod tests {
         assert_eq!(end_of(&pad.join(&mut Online::default(), bare)).code, "online_no_such_code");
     }
 
+    /// Our own choice for joining says nothing about the game, ours or a friend's.
+    #[test]
+    fn a_guest_can_hide_alone() {
+        let pad = Pad::start();
+        let mut host = Host::start(&pad);
+        let mut online = Online::default();
+        let mut j = Joined::start(online.at(pad.at.clone(), &PROTOCOL_VERSION.to_string()).unwrap(), parse_code(&host.code).unwrap(), true).unwrap();
+        let link = Link::open(way(&j), "Ana".into(), None).unwrap();
+        connected(&link);
+        enter(&link);
+        let info = j.info();
+        assert_eq!((&info["code"], &info["route"], &info["relay_only"], &info["hide"]), (&json!(host.code), &json!("relayed"), &json!(false), &json!(true)));
+        // It outlasts a new code, and does not get into it.
+        host.another_code();
+        assert!(j.moved(&host.code) && j.name() == format!("lilypad:{}", host.code) && j.info()["hide"] == true);
+        // The same game hosts afterwards, with an ordinary code.
+        drop((link, j));
+        let mine = Hosted::open(&host.server, online.at(pad.at.clone(), &PROTOCOL_VERSION.to_string()).unwrap(), false).unwrap();
+        let code = until("a code", || mine.info()["code"].as_str().filter(|c| !c.is_empty()).map(String::from));
+        assert!(code.len() == 9 && mine.info()["relay_only"] == false, "{code}");
+    }
+
     /// Every frame with an internet address in it that this process sends to the other side of a game: iroh writes down what it sends.
     struct Listener;
     static SENT: Mutex<Vec<String>> = Mutex::new(vec![]);
@@ -1353,10 +1376,10 @@ mod tests {
         }
     }
     /// What the friend tells of where they are, and the host, from joining until a while into the game. And the two routes.
-    fn addresses_sent(pad: &Pad, host: &Host, code: Invite) -> (Vec<String>, Vec<String>, [String; 2]) {
+    fn addresses_sent(pad: &Pad, host: &Host, code: Invite, hide: bool) -> (Vec<String>, Vec<String>, [String; 2]) {
         lock(&SENT).clear();
         let mut online = Online::default();
-        let j = Joined::start(online.at(pad.at.clone(), &PROTOCOL_VERSION.to_string()).unwrap(), code, false).unwrap();
+        let j = Joined::start(online.at(pad.at.clone(), &PROTOCOL_VERSION.to_string()).unwrap(), code, hide).unwrap();
         let link = Link::open(way(&j), "Ana".into(), None).unwrap();
         connected(&link);
         enter(&link);
@@ -1398,23 +1421,29 @@ mod tests {
         let host = Host::relay_only(&pad);
         let code = parse_code(&host.code).unwrap();
         assert!(code.relay_only);
-        let (friends, hosts, routes) = addresses_sent(&pad, &host, code);
+        let (friends, hosts, routes) = addresses_sent(&pad, &host, code, false);
         println!("relay only: {friends:?} {hosts:?} {routes:?}");
         assert_eq!((friends.len(), hosts.len()), (0, 0));
         assert_eq!(routes, ["relayed", "relayed"]);
 
         // Why the code has to say it: a friend whose game does not know tells the host, though the route is no other.
-        let (friends, hosts, routes) = addresses_sent(&pad, &host, Invite { relay_only: false, ..code });
+        let (friends, hosts, routes) = addresses_sent(&pad, &host, Invite { relay_only: false, ..code }, false);
         println!("only the host: {friends:?} {hosts:?} {routes:?}");
         assert!(!friends.is_empty() && hosts.is_empty());
         assert_eq!(routes, ["relayed", "relayed"]);
 
         // And as it is without all this.
         let host = Host::start(&pad);
-        let (_, hosts, routes) = addresses_sent(&pad, &host, parse_code(&host.code).unwrap());
+        let (_, hosts, routes) = addresses_sent(&pad, &host, parse_code(&host.code).unwrap(), false);
         println!("neither: {hosts:?} {routes:?}");
         assert!(!hosts.is_empty());
         assert_eq!(routes, ["direct", "direct"]);
+
+        // A friend who hides in such a game does so all alone.
+        let (friends, _, routes) = addresses_sent(&pad, &host, parse_code(&host.code).unwrap(), true);
+        println!("only the friend: {friends:?} {routes:?}");
+        assert!(friends.is_empty());
+        assert_eq!(routes, ["relayed", "relayed"]);
     }
 
     #[test]

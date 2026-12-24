@@ -44,33 +44,44 @@ static func guest() -> Dictionary:
 static func code() -> String:
 	return str(host().get("code", "")) if is_hosting() else str(guest().get("code", ""))
 
-const RELAY := "Players can't see each other's internet address. Everything goes by way of the online server, which is slower."
+const HIDE := "Hide my IP address (slower)"
+const HIDE_HOST := "Hides your friends' addresses too, by way of the online server."
+const HIDE_JOIN := "Keeps your address from the host. Only the online server sees it."
+const HIDE_ALL := "This host hides everyone's IP address."
+const HIDDEN_ME := "The host can't see your internet address. Only the online server can."
+const HIDDEN := "Players can't see each other's internet address. Everything goes by way of the online server, which is slower."
 
 ## The game we are in was put online so that nobody sees anybody's address, by us or by the friend who hosts it.
-static func relay_only() -> bool:
+static func hides_all() -> bool:
 	return bool((host() if is_hosting() else guest()).get("relay_only", false))
 
-## Whether the next game we host will be so: our choice for hosting, or for everything.
-static func will_relay() -> bool:
+## Whether the next game we host will be so.
+static func will_hide() -> bool:
 	return TtClient.host_relay_only()
 
-## The choice while hosting, the same everywhere. `keep_relay` remembers it. `said`: what it does stands beside it.
-static func relay_box(said := false) -> CheckBox:
+static func keep_hiding(on: bool) -> void:
+	TtProfile.set_setting("online_host_relay_only", on)
+
+## The box for it. Hosting and joining each remember their own.
+static func hide_box(help: String) -> CheckBox:
 	var c := CheckBox.new()
-	c.text = "Relay only"
-	Ui.tip(c, func() -> Array: return [{"title": "", "text": "Always on, as chosen under Settings." if c.disabled and c.button_pressed else ("" if said else RELAY + " ") + "The online server still sees every address. Friends need this version of the game or a newer one."}])
+	c.text = HIDE
+	c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	Ui.tip(c, func() -> Array: return [{"title": "", "text": help}])
 	return c
-
-static func keep_relay(on: bool) -> void:
-	if not relay_always():
-		TtProfile.set_setting("online_host_relay_only", on)
-
-static func relay_always() -> bool:
-	return bool(TtProfile.setting("online_relay_only", false))
 
 ## "direct, 23 ms".
 static func way(g: Dictionary) -> String:
-	return "%s, %d ms" % ["relay only" if g.get("relay_only", false) else g.route, g.ping] if str(g.get("route", "")) != "" else "..."
+	return "%s, %d ms" % ["IP hidden" if _hidden(g) else g.route, g.ping] if str(g.get("route", "")) != "" else "..."
+
+## The same with a capital letter, to stand alone.
+static func way_alone(g: Dictionary) -> String:
+	var w := way(g)
+	return w[0].to_upper() + w.substr(1)
+
+## By the host for everybody, or by us for ourselves.
+static func _hidden(g: Dictionary) -> bool:
+	return g.get("relay_only", false) or g.get("hide", false)
 
 ## The game we are in goes by a code for friends and not by a room code: ours when online, or a friend's.
 static func by_code() -> bool:
@@ -88,7 +99,7 @@ static func host_button(text: String, width := 0, before := Callable()) -> Butto
 	return b
 
 static func way_help(g: Dictionary) -> String:
-	return RELAY if g.get("relay_only", false) else "Relayed: by way of the online server. Slower, but it always works." if g.get("route") == "relayed" else "Direct: straight from one computer to the other."
+	return HIDDEN if g.get("relay_only", false) else HIDDEN_ME if g.get("hide", false) else "Relayed: by way of the online server. Slower, but it always works." if g.get("route") == "relayed" else "Direct: straight from one computer to the other."
 
 const WORDS := {"starting": "Going online...", "online": "Online", "retrying": "Trying again...", "failed": "Not online"}
 static func color(status: String) -> Color:

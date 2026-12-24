@@ -14,7 +14,8 @@ var _lan: Button
 var _stop: Button
 var _said: Label
 var _open: CheckBox
-var _relay: CheckBox
+var _hide: CheckBox
+var _hide_note: Label
 var _status := ""
 var _key := ""
 var _age := 1.0
@@ -49,10 +50,12 @@ func _init() -> void:
 	_open.toggled.connect(func(on: bool) -> void: Client.set_online_open(on))
 	Ui.tip(_open, func() -> Array: return [{"title": "", "text": "While closed, the code lets nobody in, not even a friend who has just lost the connection."}])
 	line.add_child(_open)
-	_relay = Online.relay_box()
-	_relay.toggled.connect(_set_relay)
-	line.add_child(_relay)
 	body.add_child(line)
+	_hide = Online.hide_box(Online.HIDE_HOST + " The online server still sees every address.")
+	_hide.toggled.connect(_set_hiding)
+	body.add_child(_hide)
+	_hide_note = _text(Pal.DIM)
+	_hide_note.text = Online.HIDE_HOST
 	_why = _text(Pal.TEXT)
 	_said = _text(MenuKit.SOFT)
 	_list = MenuKit.vbox(2)
@@ -104,7 +107,7 @@ func _draw_all() -> void:
 	_code.text = code if code != "" else "- - - -" if _status in ["starting", "retrying"] else "No code"
 	_code.add_theme_color_override("font_color", Pal.GOLD if code != "" and _status in ["online", "connected"] else Pal.DIM)
 	_copy.visible = code != ""
-	_state.text = Online.WORDS.get(_status, Online.way(h).capitalize() if not _hosts() else "")
+	_state.text = Online.WORDS.get(_status, Online.way_alone(h) if not _hosts() else "")
 	_state.add_theme_color_override("font_color", Online.color(_status))
 	_spin.visible = _status in ["starting", "retrying"]
 	_why.text = str(h.get("error", ""))
@@ -114,10 +117,10 @@ func _draw_all() -> void:
 	_stop.visible = _hosts() and _status != "failed"
 	_open.visible = _hosts() and _status in ["online", "retrying"]
 	_open.set_pressed_no_signal(h.get("open", true))
-	var relay := Online.relay_only() if Online.on_air() else Online.will_relay()
-	_relay.visible = _hosts()
-	_relay.set_pressed_no_signal(relay)
-	_relay.disabled = relay and Online.relay_always()
+	_hide.visible = _hosts()
+	# With a full party there is no room for both; the box says it, too, when pointed at.
+	_hide_note.visible = _hosts() and not _why.visible
+	_hide.set_pressed_no_signal(Online.hides_all() if Online.on_air() else Online.will_hide())
 	_said.text = _words(h)
 	_list.visible = _hosts()
 	var guests := Online.guests() if _hosts() else []
@@ -132,17 +135,17 @@ func _draw_all() -> void:
 
 func _words(h: Dictionary) -> String:
 	if not _hosts():
-		return "This code leads to your friend's game. Others can join with it, too." + (" " + Online.RELAY if Online.relay_only() else "")
+		return "This code leads to your friend's game. Others can join with it, too." + (" " + Online.way_help(h) if h.get("relay_only", false) or h.get("hide", false) else "")
 	match _status:
 		"failed":
 			return "Your game goes on. Friends on this network still find it under Join a Game." if Client.is_lan() \
 				else "Your game goes on. You can also open it to friends on the same network."
 		"retrying":
-			return "The code stays good. Friends with a direct line play on." if str(h.code) != "" else "Meanwhile you can open your game to friends on the same network."
+			return "The code stays good." + ("" if Online.hides_all() else " Friends with a direct line play on.") if str(h.code) != "" else "Meanwhile you can open your game to friends on the same network."
 		"online" when not h.get("open", true):
 			return "Closed. Nobody can join now, not even a friend who has just lost the connection."
 		"online":
-			return ("Friends type all of this under Join with Code, also the R. Nobody sees another's internet address." + (" On this network it can still be joined by address." if Client.is_lan() else "") if Online.relay_only() \
+			return ("Friends type all of this under Join with Code, also the R." + (" On this network it can still be joined by address." if Client.is_lan() else "") if Online.hides_all() \
 				else "Friends choose Join with Code and type this. Nothing else is needed, now or halfway up.") if PartyDialog.others().size() < 3 else "Your party is full. Seats of friends who are away stay theirs until you remove them."
 	return ""
 
@@ -159,7 +162,7 @@ func _process(delta: float) -> void:
 	if str(h.get("status", "failed")) != _status or PartyDialog.key_of(Online.guests()) != _key:
 		_draw_all()
 	elif not _hosts():
-		_state.text = Online.way(h).capitalize()
+		_state.text = Online.way_alone(h)
 	else:
 		PartyDialog.refresh(_list, Online.guests())
 
@@ -171,15 +174,15 @@ func _end() -> void:
 	close(null)
 
 ## Whoever is here is connected the old way, so it takes a new start and a new code.
-func _set_relay(on: bool) -> void:
+func _set_hiding(on: bool) -> void:
 	if not Online.on_air():
-		Online.keep_relay(on)
+		Online.keep_hiding(on)
 		return
 	var n := Online.guests().size()
-	if n > 0 and not await Ui.confirm("Relay only?" if on else "No more relay only?", "%s cut off and can come back with a new code." % ("Your friend is" if n == 1 else "Your friends are"), "Change it", "Leave it"):
+	if n > 0 and not await Ui.confirm("Hide IP addresses?" if on else "Stop hiding IP addresses?", "%s cut off and can come back with a new code." % ("Your friend is" if n == 1 else "Your friends are"), "Change it", "Leave it"):
 		_draw_all()
 		return
-	Online.keep_relay(on)
+	Online.keep_hiding(on)
 	if not Online.fake.has("host"):
 		Client.stop_hosting_online()
 	_start()

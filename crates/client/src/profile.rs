@@ -1083,6 +1083,12 @@ impl ProfileFile {
             }
         };
         profile.backfill();
+        // One switch for everything until version 1.4. Now there is one for hosting and one for joining.
+        if profile.settings.remove("online_relay_only") == Some(Value::Bool(true)) {
+            for now in ["online_host_relay_only", "online_join_relay_only"] {
+                profile.settings.insert(now.into(), true.into());
+            }
+        }
         ProfileFile { profile, path, saved: None }
     }
 
@@ -1163,6 +1169,26 @@ mod tests {
         // Unknown fields from a newer game are not an error.
         fs::write(&path, r#"{"name":"New","from_the_future":1}"#).unwrap();
         assert_eq!(ProfileFile::open(path).profile.name, "New");
+    }
+
+    #[test]
+    fn who_always_hid_their_address_still_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("profile.json");
+        let both = |f: &ProfileFile| ["online_host_relay_only", "online_join_relay_only", "online_relay_only"].map(|s| f.profile.settings.get(s).cloned());
+        let yes = Some(Value::Bool(true));
+        fs::write(&path, r#"{"settings":{"online_relay_only":true,"online_host_relay_only":false}}"#).unwrap();
+        // Nothing was saved the first time: it is not lost.
+        assert_eq!(both(&ProfileFile::open(path.clone())), [yes.clone(), yes.clone(), None]);
+        let mut f = ProfileFile::open(path.clone());
+        f.save().unwrap();
+        // Changed since: it stays changed.
+        f.profile.settings.insert("online_join_relay_only".into(), false.into());
+        f.save().unwrap();
+        assert_eq!(both(&ProfileFile::open(path.clone())), [yes.clone(), Some(Value::Bool(false)), None]);
+        // The switch was off: whatever was chosen for hosting stays.
+        fs::write(&path, r#"{"settings":{"online_relay_only":false,"online_host_relay_only":true}}"#).unwrap();
+        assert_eq!(both(&ProfileFile::open(path)), [yes, None, None]);
     }
 
     #[test]

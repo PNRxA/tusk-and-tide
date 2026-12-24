@@ -7,6 +7,11 @@ var _code: LineEdit
 var _heads := {}
 var _class := "Dino"
 var _entry: VBoxContainer
+var _hide: CheckBox
+var _hide_note: Label
+## Our own choice for this game. Remembered for the next ones if it was made here.
+var _hiding: bool = TtProfile.setting("online_join_relay_only", false)
+var _chosen := false
 var _note: Label
 var _go: Button
 var _back: Button
@@ -20,8 +25,11 @@ var _t := 0.0
 var _age := 0.0
 var _start_now := false
 
-func with(code: String, now := false) -> CodeDialog:
+## `hide`: 1 or 0 as this game was joined before, -1 as remembered.
+func with(code: String, now := false, hide := -1) -> CodeDialog:
 	_code.text = code
+	if hide >= 0:
+		_hiding = hide > 0
 	_start_now = now
 	_refresh()
 	return self
@@ -65,6 +73,14 @@ func _init() -> void:
 		_heads[c] = b
 		who.add_child(b)
 	_entry.add_child(who)
+	_hide = Online.hide_box("The online server still sees your address.")
+	_hide.toggled.connect(func(on: bool) -> void:
+		_hiding = on
+		_chosen = true)
+	_entry.add_child(_hide)
+	_hide_note = MenuKit.para("", 300, "text", Pal.DIM)
+	_hide_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_entry.add_child(_hide_note)
 	_rooms_box = _rooms_page()
 	body.add_child(_rooms_box)
 	_note = MenuKit.para("", 300, "text", MenuKit.SOFT)
@@ -135,6 +151,11 @@ func _typed(t: String) -> void:
 
 func _refresh() -> void:
 	_go.disabled = _state == "typing" and _code.text.strip_edges() == ""
+	# Such a host leaves no choice, which is no choice of ours to remember.
+	var all := TtClient.code_hides_everyone(_code.text)
+	_hide.set_pressed_no_signal(all or _hiding)
+	_hide.disabled = all or _state != "typing"
+	_hide_note.text = Online.HIDE_ALL if all else Online.HIDE_JOIN
 
 const HELP := "Your friend sees the code when they host with a code. You can join at any time, even in the middle of a fight."
 
@@ -169,8 +190,11 @@ func _join() -> void:
 	Net.dedicated = false
 	_turn("connecting")
 	Net.code = _code.text
+	Net.hide = int(_hiding)
+	if _chosen:
+		TtProfile.set_setting("online_join_relay_only", _hiding)
 	# A code that cannot be one is refused with an `error`, which says so.
-	if not Online.fake.has("problem") and Client.join_online(_code.text, _class):
+	if not Online.fake.has("problem") and Client.join_online(_code.text, _class, "", false, Net.hide):
 		Net.code = str(Online.guest().get("code", _code.text))
 		_code.text = Net.code
 		Net.dedicated = _on_server()

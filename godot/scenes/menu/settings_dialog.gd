@@ -2,8 +2,8 @@ class_name SettingsDialog
 extends Modal
 ## All settings; opens from the title and during a run: `Ui.open(SettingsDialog.new())`.
 ## Everything is saved in the profile as it changes. Keys: volume_*, fullscreen, window_scale, screen_shake,
-## reduced_motion, fast_mode, text_speed, status_shapes, server, lilypad_server, online_relay_only (always),
-## online_host_relay_only (the choice in the windows for hosting).
+## reduced_motion, fast_mode, text_speed, status_shapes, server, lilypad_server. The windows for
+## hosting and joining keep online_host_relay_only and online_join_relay_only (hide my IP address).
 
 var _pages := {}
 var _tabs := {}
@@ -192,7 +192,6 @@ func _online(v: Control) -> void:
 	_lily_says = MenuKit.para("", 306, "text", Pal.DIM)
 	v.add_child(_lily_says)
 	_check_lily()
-	_toggle(v, "Always relay only", "online_relay_only", false, "Hides your internet address from friends, also when you join.\nSlower. For one game, choose it when you host.")
 
 func _check_lily() -> void:
 	var why := Online.problem()

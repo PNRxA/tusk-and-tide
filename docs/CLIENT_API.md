@@ -54,7 +54,7 @@ start from `Client.view()` / `Client.lobby()`.
 | Online | `Client.connect_to("play.example.com", name := "")`; an empty name uses the profile's | `connected(player_id, resumed)` |
 | Play with friends anywhere | Only if `TtClient.online_available()`. `Client.start_local()`, `create_room(...)`, then `Client.host_online()`; see [Online with a code](#online-with-a-code) | `online_host_changed(info)` with the code |
 | Join with a friend's code | `Client.join_online(code, class)` and nothing else | `lobby_updated` or `game_updated` in the host's room, or `disconnected("online_...", sentence)` |
-| Rejoin button | `Net.seat()`: `{}` or `{url, code, class, act, floor}` of the last seat on somebody else's server | `await Net.rejoin()` |
+| Rejoin button | `Net.seat()`: `{}` or `{url, code, class, act, floor, rooms}`, and `hide` if it was joined with a code, of the last seat on somebody else's server | `await Net.rejoin()` |
 | Join, quick play or browse while `Net.seat()` is on that server | Ask first. Rejoin, or give it up: `Client.connect_to(url, "", true)`, then `join_room(...)`, `quick_play(...)` or `list_rooms()` right behind it | `connected(_, false)`, `left("requested")`, then the new room. Nothing of the old room is shown |
 | Browse / quick play | `list_rooms()` -> `rooms`; `quick_play(class)` | `lobby_updated` or `game_updated` |
 | Join by code | `join_room(code, class)`, any time, even in the middle of a fight | `lobby_updated` or `game_updated` |
@@ -85,16 +85,15 @@ nothing else: no address, no room code. All of this returns at once; read the st
 
 **Is it there?** `TtClient.online_available()`; if false, `TtClient.online_problem()` is the sentence to show, "Online play is not set up
 in this build." for example. Everything else works without. The Lilypad server is the first of these that is not empty: the environment variable
-`LILYPAD_SERVER`, the player's own `TtProfile.setting("lilypad_server")`, the one built into the release. A
-setting `online_relay_only = true` hides the player's IP address from the others, for a slower connection, whenever they host or join.
+`LILYPAD_SERVER`, the player's own `TtProfile.setting("lilypad_server")`, the one built into the release.
 
-**Relay only.** Guests connect to the host and never to each other. In an ordinary game host and guest tell each other their IP addresses; the game never
-shows them, but a changed copy could read them. A host with the setting `online_host_relay_only = true` (or the one above; `TtClient.host_relay_only()` is
-true with either) puts the game online so that nobody gets anybody's. The code then looks like `R-7K3M-QX9D`, and a game that joins with it uses the relay
-only, whatever its own settings. Show, copy and save such a code whole, and never take it apart: only `crates/client/src/invite.rs` knows what is in it.
+**Hiding IP addresses.** Guests connect to the host and never to each other. In an ordinary game host and guest tell each other their IP addresses; the game never
+shows them, but a changed copy could read them. A guest with the setting `online_join_relay_only = true` keeps their own from the host. A host with
+the setting `online_host_relay_only = true` (`TtClient.host_relay_only()`) puts the game online so that nobody gets anybody's. The code then looks like
+`R-7K3M-QX9D` (`TtClient.code_hides_everyone(code)`), and a game that joins with it uses the relay only, whatever its own settings. Show, copy and save such a code whole, and never take it apart: only `crates/client/src/invite.rs` knows what is in it.
 The letters behind the `R` are not those of Lilypad's own code, so without the `R` it leads nowhere (`online_no_such_code`). Version 1.3 and older cannot join such
-a game: `online_bad_code` when typed, `online_no_such_code` when pasted. The Lilypad server sees everybody's address, relay only or not. If the game is open to
-LAN as well (`set_lan(true)` before `host_online()`), players on that network still see each other's address there.
+a game: `online_bad_code` when typed, `online_no_such_code` when pasted. The Lilypad server sees everybody's address in any case. If the game is open to
+LAN as well (`set_lan(true)` before `host_online()`), players on that network still see each other's address there. The one switch for both up to version 1.4, `online_relay_only`, becomes the two when the profile is read.
 
 **Hosting.** You are in a room of a local game, in the lobby or in the middle of a run, open to LAN or not:
 
@@ -135,9 +134,9 @@ old seat with it. While the game is closed nobody comes in, not even a friend wh
 
 | | |
 |---|---|
-| `join_online(code, class, name := "", give_up_seat := false) -> bool` | Straight into the host's room. Case, spaces and dashes in the code do not matter. False with an `error` when it was typed wrong (`online_bad_code`), or `online_not_set_up`; the present connection is kept then |
+| `join_online(code, class, name := "", give_up_seat := false, hide := -1) -> bool` | Straight into the host's room. Case, spaces and dashes in the code do not matter. False with an `error` when it was typed wrong (`online_bad_code`), or `online_not_set_up`; the present connection is kept then. `hide`: 1 keeps our address from the host, 0 does not, -1 goes by the setting. `connect_to(url, name, give_up_seat, hide)` is the same for coming back |
 | `TtClient.find_online_code(text) -> String` | The code out of whatever was pasted, in capitals; all of the text if there is none |
-| `online_join() -> Dictionary` | `{status, code, route, ping, relay_only}` (`relay_only`: the host wants the game so); status `"connecting"` (up to some 25 s) or `"connected"`. `{}` when not in a game joined with a code |
+| `online_join() -> Dictionary` | `{status, code, route, ping, relay_only, hide}` (`relay_only`: the host hides everybody; `hide`: our own choice for this game); status `"connecting"` (up to some 25 s) or `"connected"`. `{}` when not in a game joined with a code |
 | `disconnect_from_server()` | Cancel, or leave and keep the seat |
 | signal `online_rooms(rooms)` | The code belongs to a server without a host. Its public rooms: let the player pick one (`join_room`), type a room code, or `create_room` |
 

@@ -47,7 +47,7 @@ func _run() -> void:
 		return _done()
 
 	_check(TtClient.online_available() and TtClient.online_problem() == "", "set up")
-	for s in ["online_relay_only", "online_host_relay_only"]:
+	for s in ["online_host_relay_only", "online_join_relay_only"]:
 		TtProfile.set_setting(s, false)
 	_check(not TtClient.host_relay_only(), "nobody asked for the relay")
 	_check(host.host_online() and host.host_online() and host.is_hosting_online(), "hosting")
@@ -195,8 +195,9 @@ func _relay_only() -> void:
 	_check(host.new_online_code(), "another code")
 	await _until(func() -> bool: return moves.size() == 1 and host.online_host().code != "", "news of it")
 	_check(moves[0] == "lilypad:" + host.online_host().code and moves[0].length() == 19, "marked as well: %s" % [moves])
+	_check(not j.hide and TtClient.code_hides_everyone(code) and not TtClient.code_hides_everyone("7K3M-QX9D") and not TtClient.code_hides_everyone("R-"), "the host's wish, not ours")
 	guest.disconnect_from_server()
-	_check(guest.connect_to(moves[0]), "back with it")
+	_check(guest.connect_to(moves[0], "", false, 1) and guest.online_join().hide, "back with it")
 	await _until(func() -> bool: return not guest.view().is_empty(), "the run")
 	_check(guest.online_join().relay_only and signed_in.back() == true, "the same way, to the old seat")
 
