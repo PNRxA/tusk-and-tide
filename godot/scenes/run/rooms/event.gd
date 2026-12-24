@@ -191,7 +191,7 @@ func _refresh() -> void:
 			_tell(room.text)
 	var apart := get_node_or_null("Apart") as PanelContainer
 	if apart:
-		set_chip(apart, "This is your own story. The others have a meeting of their own meanwhile." if room.done and not i_am_done() else "", MenuKit.SOFT)
+		set_chip(apart, "This is your personal story. The rest of the party is in a regular event." if room.done and not i_am_done() else "", MenuKit.SOFT)
 
 ## Seconds until everybody has seen who chose what; a question that comes of it waits as long.
 func hold() -> float:

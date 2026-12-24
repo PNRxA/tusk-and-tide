@@ -7,16 +7,16 @@
         region: "boneyard",
         art: "dunes hyrax scholar on a ladder assembling a huge wrong dinosaur skeleton in white sand",
         pages: [
-            (id: "start", text: "A hyrax in goggles is up a ladder, trying to fit a wing to something that never had one. \"Hold this,\" she says, and there is a rib in your arms. Around her stand forty skeletons. All of them are confident. None of them are right.", options: [
-                (label: "Tell her where the rib goes", hint: "Rexa only. Gain Specimen 4,117 and heal 15 HP.", requires: IsClass(Dino), effects: [Relic("numbered_bone"), Hp(15)], result: "Rexa takes the rib and puts it where it lived. Then the next one. By evening she has gone round all forty, and she has said \"hello\" to each of them, by name."),
-                (label: "\"The wing is *mine*, actually.\"", hint: "Kite only. Upgrade 2 cards.", requires: IsClass(Ptero), effects: [UpgradeCards(2)], result: "\"It is a whole different *branch*,\" Kite explains, and produces the chart. Three hours later the scholar has filled two notebooks, and Kite has never been so happy."),
-                (label: "Volunteer a bone of your own", hint: "Lose 9 max HP. Gain Specimen 4,117 and choose a rare card.", effects: [MaxHp(-9), Relic("numbered_bone"), CardReward(rarity: Rare)], result: "\"You will not miss it,\" she says. You do, on the stairs. But she lets you keep a different one, with a number on."),
-                (label: "Suggest that it might be upside down", hint: "See how she takes it.", effects: [Page("upside_down")], result: ""),
+            (id: "start", text: "A goggled hyrax balances atop a ladder trying to bolt a wing onto something clearly wingless. \"Hold this!\" She tosses you a giant rib. Forty skeletons stand behind her - every one confident, not one accurate.", options: [
+                (label: "Show her where it goes", hint: "Rexa only. Gain Specimen 4,117 and heal 15 HP.", requires: IsClass(Dino), effects: [Relic("numbered_bone"), Hp(15)], result: "Rexa slots the rib cleanly home, then checks all forty by dusk - whispering \"hello\" to every one by name."),
+                (label: "\"That wing's mine, actually.\"", hint: "Kite only. Upgrade 2 cards.", requires: IsClass(Ptero), effects: [UpgradeCards(2)], result: "\"Completely different *branch*!\" Out comes the chart. Three hours later the scholar fills two notebooks and Kite beams."),
+                (label: "Donate a bone of your own", hint: "Lose 9 max HP. Gain Specimen 4,117 and choose a rare card.", effects: [MaxHp(-9), Relic("numbered_bone"), CardReward(rarity: Rare)], result: "\"You won't even miss it.\" You definitely notice on stairs - though she trades you a numbered spare."),
+                (label: "Suggest it's upside down", hint: "Test her patience.", effects: [Page("upside_down")], result: ""),
             ]),
-            (id: "upside_down", text: "There is a very long silence. She climbs down. She walks all the way round it with her head on one side. Behind her, so does it.", options: [
-                (label: "Help her to turn it over", hint: "Lose 10 HP. Upgrade 2 random cards. Gain 40 Gold.", requires: HpAtLeast(11), effects: [Hp(-10), UpgradeRandom(2), Gold(40)], result: "It says \"oof\", and then \"oh, that is *much* better\". You are paid as a consultant."),
-                (label: "Defend your position", hint: "Fight a Fossil Raptor and a Bone Beetle. Win a random rare relic.", requires: HpAtLeast(30), effects: [Fight(encounter: "ev_exhibit", rewards: [RandomRelic(Rare)])], result: "\"Then let us ask the *specimen*,\" says the scholar, coldly, and whistles."),
-                (label: "Agree that you are not an expert", hint: "Heal 12 HP.", effects: [Hp(12)], result: "\"No,\" she says, much cheered, and gives you half a sandwich. The wing goes on after all."),
+            (id: "upside_down", text: "Dead silence. She climbs down and circles the skeleton, head tilted. Behind her, the skeleton tilts its head too.", options: [
+                (label: "Help flip it over", hint: "Lose 10 HP. Upgrade 2 random cards. Gain 40 Gold.", requires: HpAtLeast(11), effects: [Hp(-10), UpgradeRandom(2), Gold(40)], result: "It groans \"oof,\" then \"oh, *much* better!\" She pays you a consulting fee."),
+                (label: "Stand your ground", hint: "Fight a Fossil Raptor and a Bone Beetle. Win a random rare relic.", requires: HpAtLeast(30), effects: [Fight(encounter: "ev_exhibit", rewards: [RandomRelic(Rare)])], result: "\"Let's ask the *exhibit*!\" she snaps coldly, blowing a brass whistle."),
+                (label: "Back down politely", hint: "Heal 12 HP.", effects: [Hp(12)], result: "\"Smart,\" she cheers, handing over half a sandwich. The wing goes right back on."),
             ]),
         ],
     ),
@@ -27,11 +27,11 @@
         region: "boneyard",
         art: "dunes caravan of oviraptor traders with laden sledges and striped awnings at gold dusk",
         pages: [
-            (id: "start", text: "Nine sledges, one awning, and a great deal of eye contact. \"We are not a shop,\" says the nomad at the front, unrolling a carpet. \"We are only passing. If something should fall off a sledge while you happen to be holding money, who are we to argue with the desert?\"", options: [
-                (label: "Happen to be holding money", hint: "Lose 110 Gold. Gain a random uncommon relic and a random potion.", requires: GoldAtLeast(110), effects: [Gold(-110), RandomRelic(Uncommon), RandomPotion], result: "Something falls off a sledge. It is gift-wrapped."),
-                (label: "Sell them the road ahead", hint: "Gain 100 Gold. Lose 11 HP.", requires: HpAtLeast(12), effects: [Hp(-11), Gold(100)], result: "You spend a day walking in front with a stick, finding out where the holes are. You are very thorough. You find them all."),
-                (label: "Trade like for like", hint: "Transform 2 cards.", effects: [TransformCards(2)], result: "They look at yours as though it were precious. You look at theirs the same way. For about a minute, everybody is rich."),
-                (label: "Ask for a refund on principle", hint: "Fight an Oviraptor Nomad and a Sand Viper. Win 150 Gold and an upgraded card.", effects: [Fight(encounter: "ev_caravan", rewards: [Gold(150), CardReward(upgraded: true)])], result: "You have never bought anything from them. It is the audacity that they cannot forgive."),
+            (id: "start", text: "Nine loaded sledges, striped awnings, and far too much eye contact. \"Not a shop!\" insists the lead oviraptor, unrolling a rug. \"Just passing through. If gear happens to tumble off while you're waving cash, who argues with the desert?\"", options: [
+                (label: "Wave some cash", hint: "Lose 110 Gold. Gain a random uncommon relic and a random potion.", requires: GoldAtLeast(110), effects: [Gold(-110), RandomRelic(Uncommon), RandomPotion], result: "Something drops cleanly from a sledge - gift-wrapped."),
+                (label: "Scout the dunes ahead", hint: "Gain 100 Gold. Lose 11 HP.", requires: HpAtLeast(12), effects: [Hp(-11), Gold(100)], result: "You poke ahead with a stick checking for sinkholes. Thorough job - you discover every single one."),
+                (label: "Barter item for item", hint: "Transform 2 cards.", effects: [TransformCards(2)], result: "Both sides gasp at each other's junk like priceless art. For sixty seconds everyone feels rich."),
+                (label: "Demand a refund on principle", hint: "Fight an Oviraptor Nomad and a Sand Viper. Win 150 Gold and an upgraded card.", effects: [Fight(encounter: "ev_caravan", rewards: [Gold(150), CardReward(upgraded: true)])], result: "You never bought a thing - it's the sheer nerve they can't forgive."),
             ]),
         ],
     ),
@@ -42,15 +42,15 @@
         region: "boneyard",
         art: "dunes giant white ribcage arching over a small green garden with a spring at sunset",
         pages: [
-            (id: "start", text: "It is too hot to be brave. Then the sun goes behind a rib, and then another, and you are walking down a cool striped hall as long as a street. Something has lain here for so long that it has a garden. In the middle there is water.", options: [
-                (label: "Drink and lie down", hint: "Heal 35% of your max HP. Lose 40 Gold.", requires: GoldAtLeast(40), effects: [HpPct(35), Gold(-40)], result: "You sleep like a stone among stones. When you wake the shadows have walked thirty feet to the left, and so has your purse."),
-                (label: "Walk on, all the way to the skull", hint: "Keep going.", effects: [Page("skull")], result: ""),
-                (label: "Plant something", hint: "Remove a card from your deck. Lose 5 HP.", effects: [Hp(-5), RemoveCards(1)], result: "The ground is hard, and you have only your hands. You leave it a little cup of water, and the thing that you did not want to carry."),
+            (id: "start", text: "Blistering heat breaks as you step beneath towering bleached ribs shading a cool green oasis. A clear spring glints at the center of the ribcage hall.", options: [
+                (label: "Drink and nap", hint: "Heal 35% of your max HP. Lose 40 Gold.", requires: GoldAtLeast(40), effects: [HpPct(35), Gold(-40)], result: "Dead-to-the-world sleep. When you wake, the shadows moved thirty feet left - along with your purse."),
+                (label: "Walk down to the skull", hint: "Keep exploring.", effects: [Page("skull")], result: ""),
+                (label: "Plant a sprout", hint: "Remove a card from your deck. Lose 5 HP.", effects: [Hp(-5), RemoveCards(1)], result: "Hard sand scrapes your palms. You leave water for the seed - and bury a burden beside it."),
             ]),
-            (id: "skull", text: "The skull is the size of a chapel. One eye is full of swallows, and the other is full of sky. It is quite clear, all at once, that she was not running when it happened. She was standing over something. You could look, if you wanted to know.", options: [
-                (label: "Look", hint: "Gain 6 max HP. Add a Doubt to your deck.", effects: [MaxHp(6), AddCard("doubt")], result: "There is nothing there. There are, however, small footprints, and they lead away, and they are running. You follow them with your eyes until they reach the hills."),
-                (label: "Stand where she stood", hint: "Lose 12 HP. Upgrade 2 cards.", requires: HpAtLeast(13), effects: [Hp(-12), UpgradeCards(2)], result: "You face the way she was facing. The star is exactly there. It is a long time before you can put your arms down."),
-                (label: "Knock", hint: "Fight a Skull Tortoise. Win a rare card and 80 Gold.", effects: [Fight(encounter: "ev_ribcage", rewards: [CardReward(rarity: Rare), Gold(80)])], result: "\"*Occupied*,\" says the skull. It turns out that there is a much smaller skull in the way of the door."),
+            (id: "skull", text: "A chapel-sized skull looms ahead, swallows nesting in one eye socket, sky framing the other. Suddenly it's unmistakable: she wasn't fleeing when the end came. She stood guard over something. You could step inside to check.", options: [
+                (label: "Check beneath her", hint: "Gain 6 max HP. Add a Doubt to your deck.", effects: [MaxHp(6), AddCard("doubt")], result: "Only empty sand - plus tiny running footprints racing safely toward the hills."),
+                (label: "Stand where she stood", hint: "Lose 12 HP. Upgrade 2 cards.", requires: HpAtLeast(13), effects: [Hp(-12), UpgradeCards(2)], result: "You face the falling star dead-on. Takes a long moment before your arms lower."),
+                (label: "Knock on the jaw", hint: "Fight a Skull Tortoise. Win a rare card and 80 Gold.", effects: [Fight(encounter: "ev_ribcage", rewards: [CardReward(rarity: Rare), Gold(80)])], result: "\"*Occupied!*\" snaps a smaller skull jamming the doorway."),
             ]),
         ],
     ),
@@ -62,11 +62,11 @@
         requires: Party(2),
         art: "dunes line of travellers tied together by a scarf walking through a golden sandstorm",
         pages: [
-            (id: "start", text: "The storm comes over the dunes like a wall with somewhere to be. You tie yourselves together with what you have: a belt, a scarf, somebody's good braces. In the roar there is no telling who is behind you. There is only the tug that means that they still are.", options: [
-                (label: "Go in front", hint: "Lose 14 HP. Every player upgrades a random card.", requires: HpAtLeast(15), effects: [Hp(-14), Party([UpgradeRandom(1)])], result: "It takes the shine off you, and then some of the paint. When it stops you turn round, and there they all are: clean in the exact shape of your shadow."),
-                (label: "Go at the back and pick up what is dropped", hint: "Gain 80 Gold. Every player gains 15 Gold.", effects: [Gold(80), Party([Gold(15)])], result: "It is mostly yours. It is mostly theirs. You hand some of it back, and keep a list of the rest, for honesty."),
-                (label: "Tug the line, every ten steps, so that they know", hint: "Every player heals 9 HP.", effects: [Party([Hp(9)])], result: "Nobody mentions it afterwards. For days, though, someone will reach out as they pass you and give your sleeve a small pull."),
-                (label: "Let go for a moment, to see what is glinting", hint: "Gain a random relic. Lose 16 HP.", requires: HpAtLeast(17), effects: [Hp(-16), RandomRelic(None)], result: "It takes them four hours to find you. They do not shout. It would have been easier if they had shouted."),
+            (id: "start", text: "A golden wall of sand slams across the dunes. You lash yourselves together with a belt, a scarf, and somebody's best suspenders. Inside the howl, you can't see who's behind you - just the reassuring tug proving they're still there.", options: [
+                (label: "Lead at the front", hint: "Lose 14 HP. Every player upgrades a random card.", requires: HpAtLeast(15), effects: [Hp(-14), Party([UpgradeRandom(1)])], result: "Grit scours you raw. When the sky clears, every teammate stands clean inside the shape of your shadow."),
+                (label: "Trail behind grabbing dropped loot", hint: "Gain 80 Gold. Every player gains 15 Gold.", effects: [Gold(80), Party([Gold(15)])], result: "Mostly yours, mostly theirs. You return a fair slice and swear to tally the rest later."),
+                (label: "Tug every ten steps to check in", hint: "Every player heals 9 HP.", effects: [Party([Hp(9)])], result: "Nobody mentions it aloud. For days afterward, teammates brush past and give your sleeve a tiny reassuring tug."),
+                (label: "Let go briefly for a shiny glint", hint: "Gain a random relic. Lose 16 HP.", requires: HpAtLeast(17), effects: [Hp(-16), RandomRelic(None)], result: "Takes four hours to locate you. Nobody yells - somehow that hurts worse."),
             ]),
         ],
     ),
@@ -77,11 +77,11 @@
         region: "boneyard",
         art: "dunes giant sundial made of a single tall horn with a shadow that points at the viewer",
         pages: [
-            (id: "start", text: "A horn as tall as a mast stands in a ring of numbered stones. Its shadow lies on the stone marked XI, and has done for some while, to judge by the scorpions asleep in it. As you step up, the shadow moves. It points at you.", options: [
-                (label: "Give it an hour of yours", hint: "Lose 8 max HP. Gain a Noon Glass.", effects: [MaxHp(-8), Relic("noon_glass")], result: "You do not notice which hour it takes. Later you will find that there is an afternoon you can describe, but cannot remember enjoying."),
-                (label: "Push the shadow on", hint: "Lose 15% of your max HP. Upgrade 2 random cards and gain 50 Gold.", requires: HpAtLeast(20), effects: [HpPct(-15), UpgradeRandom(2), Gold(50)], result: "It is heavier than it looks. At the first grind of it, every bone in the desert sits up slightly. Then it is noon, and they lie down again."),
-                (label: "Push the shadow back", hint: "Transform a card. Heal 12 HP.", effects: [TransformCards(1), Hp(12)], result: "The scorpions wake up yesterday and are furious. You feel rested, and vaguely as though you have left something on the stove."),
-                (label: "Lie down in the shade of it", hint: "Even odds: heal 28 HP, or lose 40 Gold.", effects: [Roll([(1, "The shadow stays put, out of what might be manners.", [Hp(28)]), (1, "The shadow moves off at once. When you sit up, so has the change in your pocket.", [Gold(-40)])])], result: "Somewhere a very long way off, something strikes eleven."),
+            (id: "start", text: "A mast-tall horn anchors a circle of numbered stones. Its shadow has rested on *XI* long enough for scorpions to nap inside it. As you step closer, the shadow swings straight at *you*.", options: [
+                (label: "Give it an hour", hint: "Lose 8 max HP. Gain a Noon Glass.", effects: [MaxHp(-8), Relic("noon_glass")], result: "You can't tell which hour vanished - only that later you recall an afternoon you never felt."),
+                (label: "Push the shadow forward", hint: "Lose 15% of your max HP. Upgrade 2 random cards and gain 50 Gold.", requires: HpAtLeast(20), effects: [HpPct(-15), UpgradeRandom(2), Gold(50)], result: "Brutally heavy. At the first scrape, every bone across the desert twitches upward - then settles at noon."),
+                (label: "Push the shadow back", hint: "Transform a card. Heal 12 HP.", effects: [TransformCards(1), Hp(12)], result: "Scorpions wake up yesterday, furious. You feel rested - and faintly convinced you left the stove on."),
+                (label: "Nap in the shadow", hint: "Even odds: heal 28 HP, or lose 40 Gold.", effects: [Roll([(1, "The shadow kindly stays put over you.", [Hp(28)]), (1, "The shadow bolts instantly - taking your loose coins along.", [Gold(-40)])])], result: "Far across the sand, a distant chime strikes eleven."),
             ]),
         ],
     ),
