@@ -73,7 +73,7 @@ func show_story(who: String) -> void:
 		v.add_child(b)
 	var last := clampi(int(s.get("chapter", 0)) - 1, 0, maxi(0, all.size() - 1))
 	if all.is_empty() or int(s.get("chapter", 0)) == 0:
-		_say("Nothing is written here yet.\n\nNow and then a meeting on the mountain is meant for %s alone. It turns up where the road bends anyway, two of them at most in one climb, and it does not matter how the climb ends." % MenuKit.hero(who).name)
+		_say("Nothing written yet.\n\nAs you climb, %s will find personal story chapters at regular event rooms - up to two per run. Any chapter you finish stays saved here, win or lose." % MenuKit.hero(who).name)
 	else:
 		show_chapter(last)
 
@@ -205,7 +205,7 @@ func _morning() -> void:
 	_book.left.add_child(v)
 	var w := _book.left.size.x - 14
 	v.add_child(Ui.label(str(m.get("name", "Morning")) if m.open else "One more page", "title", Color("7c2324")))
-	v.add_child(MenuKit.para("Five stories, and one morning after." if m.open else "This one belongs to all five of them. It is written once every story has been told to its end.", w, "text", INK))
+	v.add_child(MenuKit.para("Five stories, and one morning after." if m.open else "This chapter belongs to all five climbers. Unlock it by finishing every hero's story.", w, "text", INK))
 	for c: String in MenuKit.CLASSES:
 		var s: Dictionary = TtProfile.story(c)
 		var h := MenuKit.hbox(8)
@@ -219,7 +219,7 @@ func _morning() -> void:
 		h.add_child(t)
 		v.add_child(h)
 	if m.open:
-		_print("morning", str(m.name), "Nobody planned it.", func() -> void: _see_morning())
+		_print("morning", str(m.name), "Five stories, one sunrise.", func() -> void: _see_morning())
 	else:
 		_print("morning", "Not yet", "%d of 5 stories are told." % int(m.get("told", 0)), Callable())
 

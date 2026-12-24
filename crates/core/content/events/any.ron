@@ -6,11 +6,11 @@
         acts: [1, 2, 3],
         art: "sunset hooded peddler with a cart of painted masks all smiling",
         pages: [
-            (id: "start", text: "The peddler has forty masks and no face to speak of. \"Try one,\" says the peddler, or possibly one of the masks. \"No charge. We only ask that you are careful when you take it off. If you take it off.\"", options: [
-                (label: "Try the smiling one", hint: "Gain the Smiling Mask. Lose 5 max HP.", effects: [MaxHp(-5), Relic("smiling_mask")], result: "It fits. It fits so well that you have to check, twice, that you are not the one who is smiling."),
-                (label: "Try the one that looks like you", hint: "Transform a card. Upgrade a random card.", effects: [TransformCards(1), UpgradeRandom(1)], result: "You take it off again and hand it back. You are fairly sure that you handed back the mask."),
-                (label: "Sell the peddler your frown", hint: "Gain 55 Gold. Add a Doubt to your deck.", effects: [Gold(55), AddCard("doubt")], result: "It goes on the cart between a scowl and a wince. You spend the evening unable to disapprove of anything, including yourself."),
-                (label: "Make your excuses", hint: "Nothing happens.", result: "Forty masks turn to watch you go. All of them look pleased for you."),
+            (id: "start", text: "A hooded peddler wheels a cart packed with forty grinning masks and no face beneath the hood. \"Try one on!\" says a voice - maybe the peddler, maybe a mask. \"Free of charge. Just be careful taking it off. *If* you take it off.\"", options: [
+                (label: "Try the smiling one", hint: "Gain the Smiling Mask. Lose 5 max HP.", effects: [MaxHp(-5), Relic("smiling_mask")], result: "It fits snugly. Twice, you touch your cheek to check who's actually smiling."),
+                (label: "Try the one that looks like you", hint: "Transform a card. Upgrade a random card.", effects: [TransformCards(1), UpgradeRandom(1)], result: "You pull it off and pass it back. Pretty sure you handed over the mask."),
+                (label: "Sell your frown", hint: "Gain 55 Gold. Add a Doubt to your deck.", effects: [Gold(55), AddCard("doubt")], result: "It lands between a scowl and a wince. All evening you can't disapprove of anything - even yourself."),
+                (label: "Politely decline", hint: "Nothing happens.", result: "All forty masks swivel to watch you go, looking warmly pleased."),
             ]),
         ],
     ),
@@ -20,14 +20,14 @@
         acts: [2, 3],
         art: "plain ancient tortoise with a garden on its shell, already ahead on the path",
         pages: [
-            (id: "start", text: "It is the tortoise. It is ahead of you. It is eating a flower with every sign of having been here all day. \"I do not hurry,\" it says. \"I just remember being here already. You look tired. You did at this point.\"", options: [
-                (label: "\"Do I make it?\"", hint: "It thinks about how to put this.", effects: [Page("answer")], result: ""),
-                (label: "Rest against its shell", hint: "Heal 25% of your max HP.", effects: [HpPct(25)], result: "It has a heartbeat about once an hour. You hear two."),
-                (label: "Weed the garden on its back", hint: "Lose 7 HP. Upgrade a card.", requires: HpAtLeast(8), effects: [Hp(-7), UpgradeCards(1)], result: "It is steep and there are bees. \"To the left,\" says the tortoise, for an hour and a half. \"Ah. Yes. There.\""),
+            (id: "start", text: "Somehow, the giant tortoise is already up ahead, munching a flower like it beat you by hours. \"I don't rush,\" it explains. \"I just remember being here already. You look worn out - you did at this bend.\"", options: [
+                (label: "\"Do I make it?\"", hint: "Wait for its careful answer.", effects: [Page("answer")], result: ""),
+                (label: "Rest against its shell", hint: "Heal 25% of your max HP.", effects: [HpPct(25)], result: "Its heart beats roughly once an hour. You catch two."),
+                (label: "Weed its shell garden", hint: "Lose 7 HP. Upgrade a card.", requires: HpAtLeast(8), effects: [Hp(-7), UpgradeCards(1)], result: "Steep work with busy bees. \"Bit left,\" the tortoise coaches for ninety minutes. \"Ah. Lovely.\""),
             ]),
-            (id: "answer", text: "\"One of you does,\" the tortoise says. \"I forget which one of you it was. There have been so many of you, and you all have such good faces.\" It pushes something toward you with its beak. \"You dropped this. Will drop this.\"", options: [
-                (label: "Take it", hint: "Gain A Remembered Thing. Add a Dread to your deck.", effects: [Relic("tortoise_scale"), AddCard("dread")], result: "You do remember it, now that it is in your hand. You remember dropping it, too, and what was coming."),
-                (label: "Leave it for the next one", hint: "Gain 5 max HP. Remove a card from your deck.", effects: [MaxHp(5), RemoveCards(1)], result: "\"Now that,\" says the tortoise, very slowly, \"is new.\""),
+            (id: "answer", text: "\"One of you makes it,\" it says gently. \"I forget which. So many climbers, all with such good faces.\" Its beak nudges an item toward you. \"You dropped this. Or will drop this.\"", options: [
+                (label: "Take it", hint: "Gain A Remembered Thing. Add a Dread to your deck.", effects: [Relic("tortoise_scale"), AddCard("dread")], result: "The instant you grip it, memory hits - dropping it, and whatever chased you after."),
+                (label: "Leave it for the next climber", hint: "Gain 5 max HP. Remove a card from your deck.", effects: [MaxHp(5), RemoveCards(1)], result: "\"Well now,\" the tortoise blinks slowly. \"That's a first.\""),
             ]),
         ],
     ),
@@ -37,11 +37,11 @@
         acts: [1, 2, 3],
         art: "sky market stall hung with jars, each holding a tiny storm, sun or snow cloud",
         pages: [
-            (id: "start", text: "The stall is hung with jars. There is a different sky in each of them, and every one of them is annoyed about it. \"All fresh,\" says the stallholder, who is wearing a coat, a sunhat and one snowshoe.", options: [
-                (label: "An hour of nice sunshine", hint: "Lose 35 Gold. Heal 30% of your max HP.", requires: GoldAtLeast(35), effects: [Gold(-35), HpPct(30)], result: "You sit in it. It moves along with you, politely, until teatime."),
-                (label: "A bit of everything", hint: "Lose 55 Gold. Gain 3 random potions. Needs a free potion slot.", requires: All([GoldAtLeast(55), PotionSlot]), effects: [Gold(-55), RandomPotion, RandomPotion, RandomPotion], result: "\"Do not let them talk to each other,\" the stallholder says, holding on to the hat."),
-                (label: "Shoplift a thunderhead", hint: "Gain a random common relic. Lose 9 HP.", requires: HpAtLeast(10), effects: [Hp(-9), RandomRelic(Common)], result: "You find out why it was at the back. You also find what was stuck to it."),
-                (label: "Just browsing", hint: "Nothing happens.", result: "\"Everyone is just browsing,\" sighs the stallholder, \"until it rains.\""),
+            (id: "start", text: "Glass jars dangle across the stall, each trapping an angry little patch of sky - storm, blizzard, or sunbeam. \"Freshly bottled!\" grins the vendor, dressed in a raincoat, sunhat, and one snowshoe.", options: [
+                (label: "An hour of sunshine", hint: "Lose 35 Gold. Heal 30% of your max HP.", requires: GoldAtLeast(35), effects: [Gold(-35), HpPct(30)], result: "Warm light floats politely behind your shoulder all the way to teatime."),
+                (label: "A bit of everything", hint: "Lose 55 Gold. Gain 3 random potions. Needs a free potion slot.", requires: All([GoldAtLeast(55), PotionSlot]), effects: [Gold(-55), RandomPotion, RandomPotion, RandomPotion], result: "\"Keep the jars apart so they don't argue,\" the vendor warns, gripping their hat."),
+                (label: "Swipe a thunderhead", hint: "Gain a random common relic. Lose 9 HP.", requires: HpAtLeast(10), effects: [Hp(-9), RandomRelic(Common)], result: "Now you know why it sat in the back - and what clung to the cork."),
+                (label: "Just browsing", hint: "Nothing happens.", result: "\"Everyone's just browsing,\" sighs the vendor, \"until the rain hits.\""),
             ]),
         ],
     ),

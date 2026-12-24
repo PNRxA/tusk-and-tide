@@ -162,8 +162,8 @@ func _name_it(title: String) -> void:
 	add_child(shade)
 	var class_ := str(_after.id).capitalize()
 	Audio.sfx("chapter_done")
-	MenuKit.centered(self, "From now on they say", Vector2(320, 252), "text", Pal.TEXT, 2)
+	MenuKit.centered(self, "From now on, they'll call you", Vector2(320, 252), "text", Pal.TEXT, 2)
 	MenuKit.centered(self, "%s, %s" % [MenuKit.hero(class_).name, title], Vector2(320, 270), "huge", Pal.GOLD, 6, 640)
-	MenuKit.centered(self, "A new look is waiting where you choose your climber.", Vector2(320, 318), "text", Pal.TEXT, 2, 600)
+	MenuKit.centered(self, "New alternate colors unlocked on the character select screen.", Vector2(320, 318), "text", Pal.TEXT, 2, 600)
 	Fx.burst(self, Vector2(320, 286), [Pal.GOLD, Pal.WHITE, Pal.TEAL], {"count": 40, "speed": 120.0})
 	await get_tree().create_timer(1.0 if Fx.reduced else 3.4).timeout

@@ -7,15 +7,15 @@
         region: "trench",
         art: "deep drowned banqueting hall of seals with an empty throne and lamps still burning under water",
         pages: [
-            (id: "start", text: "The table is laid for two hundred. The candles are lit, which is remarkable, considering. At the far end is an empty throne, and beside it a small drowned page is holding a letter out to nobody, at arm's length, in the manner of someone who has been told to.", options: [
+            (id: "start", text: "A sunken banquet hall glows with candles burning impossible miles underwater, tables set for two hundred guests. Beside an empty throne, a small drowned page holds a letter stiffly forward, waiting patiently for someone to take it.", options: [
                 (label: "Take the letter", hint: "Read it.", effects: [Page("letter")], result: ""),
-                (label: "Sit down and eat", hint: "Heal 25 HP. Add a Homesick to your deck.", effects: [Hp(25), AddCard("homesick")], result: "It is herring. It is very good herring. Nobody else eats, but they all look so relieved that somebody did."),
-                (label: "Pocket the good spoons", hint: "Gain 95 Gold. Add a Guilt to your deck.", effects: [Gold(95), AddCard("guilt")], result: "The page watches you do it, and then straightens the forks so that it will not show."),
+                (label: "Sit down and eat", hint: "Heal 25 HP. Add a Homesick to your deck.", effects: [Hp(25), AddCard("homesick")], result: "Surprisingly good herring. Nobody else eats, yet every ghost looks relieved that someone finally did."),
+                (label: "Pocket the silver spoons", hint: "Gain 95 Gold. Add a Guilt to your deck.", effects: [Gold(95), AddCard("guilt")], result: "The page watches silently, then nudges the forks straight so the gap won't show."),
             ]),
-            (id: "letter", text: "\"To whoever comes,\" it says. \"I have sent the last of them up. The gate wants somebody to lean on it until they are clear, and I am the heaviest. Tell my grandson that the salute is from the shoulder. I shall be along directly.\" The date is sixty years ago.", options: [
-                (label: "Read it aloud, from the shoulder", hint: "Marlow only. Gain the Grandfather's Medal and 5 max HP.", requires: IsClass(Seal), effects: [Relic("grandfathers_medal"), MaxHp(5)], result: "Marlow gets as far as \"directly\". The page unpins something from its own coat, stands on a chair, and pins it on him."),
-                (label: "Stand at the gate for a while", hint: "Lose 14 HP. Gain the Grandfather's Medal.", requires: HpAtLeast(20), effects: [Hp(-14), Relic("grandfathers_medal")], result: "It is a heavy gate. You lean on it until you understand why nobody could. When you turn round there is a medal on the floor, the right way up."),
-                (label: "Promise to deliver it", hint: "Remove a card from your deck. Heal 8 HP.", effects: [RemoveCards(1), Hp(8)], result: "The page lets go. It looks at its empty flipper for a moment, and then, for the first time in sixty years, it sits down."),
+            (id: "letter", text: "\"To whoever comes: I sent the last of them upstairs. The sea gate needs someone leaning against it until they're clear, and I'm the heaviest. Tell my grandson the salute goes from the shoulder. I'll be along directly.\" Dated sixty years ago.", options: [
+                (label: "Read it aloud at attention", hint: "Marlow only. Gain the Grandfather's Medal and 5 max HP.", requires: IsClass(Seal), effects: [Relic("grandfathers_medal"), MaxHp(5)], result: "Marlow barely reaches \"directly\" before the page climbs a chair and pins a gleaming medal on his chest."),
+                (label: "Lean against the gate awhile", hint: "Lose 14 HP. Gain the Grandfather's Medal.", requires: HpAtLeast(20), effects: [Hp(-14), Relic("grandfathers_medal")], result: "Brutally heavy iron - now you know why no one else could hold it. Turning back, you find a medal resting upright on the flagstones."),
+                (label: "Promise to deliver it", hint: "Remove a card from your deck. Heal 8 HP.", effects: [RemoveCards(1), Hp(8)], result: "The page stares at his empty flipper, exhales, and finally sits down after sixty years."),
             ]),
         ],
     ),
@@ -26,11 +26,11 @@
         region: "trench",
         art: "trench frosted iron diving bell on the sea floor with one lit porthole and a hand on the glass",
         pages: [
-            (id: "start", text: "An iron bell stands on the sea bed, furred with frost. From the inside comes a patient knocking: three, a pause, then three. There is air in there. You can see it shining. You have been holding your breath since Tuesday.", options: [
-                (label: "Knock back", hint: "Fight the Hoarfrost Bell. Win a Borrowed Breath and a random potion.", requires: HpAtLeast(35), effects: [Fight(encounter: "ev_bell_answers", rewards: [Relic("borrowed_breath"), RandomPotion])], result: "The knocking stops. Then it starts again, from all round you."),
-                (label: "Put your head in and breathe", hint: "Heal 30% of your max HP. Add a Dread to your deck.", effects: [HpPct(30), AddCard("dread")], result: "It is the best air you have ever tasted. Only on the way out do you notice that you had been sharing it."),
-                (label: "Pry off a plate", hint: "Lose 10 HP. Upgrade 2 random cards.", requires: HpAtLeast(11), effects: [Hp(-10), UpgradeRandom(2)], result: "The iron is so cold that it burns. It takes an edge like nothing on earth, which it has not been for some time."),
-                (label: "Knock three times and swim on", hint: "Nothing happens.", result: "Three, a pause, then three. It sounds a little happier."),
+            (id: "start", text: "Frost coats an iron diving bell resting on the dark seafloor. From inside comes a calm, steady knock: three taps, pause, three taps. Shimmering air glows behind the porthole - and you've held your breath way too long.", options: [
+                (label: "Knock back", hint: "Fight the Hoarfrost Bell. Win a Borrowed Breath and a random potion.", requires: HpAtLeast(35), effects: [Fight(encounter: "ev_bell_answers", rewards: [Relic("borrowed_breath"), RandomPotion])], result: "The knocking stops cold - then answers from *every* direction."),
+                (label: "Duck inside for air", hint: "Heal 30% of your max HP. Add a Dread to your deck.", effects: [HpPct(30), AddCard("dread")], result: "Sweetest breath of your life. Only swimming back out do you realize someone was sharing it with you."),
+                (label: "Pry off a frost-iron plate", hint: "Lose 10 HP. Upgrade 2 random cards.", requires: HpAtLeast(11), effects: [Hp(-10), UpgradeRandom(2)], result: "Iron cold enough to burn takes a razor edge like nothing from the sunlit world."),
+                (label: "Knock three times and swim on", hint: "Nothing happens.", result: "Three taps, pause, three taps. Somehow it sounds glad."),
             ]),
         ],
     ),
@@ -41,11 +41,11 @@
         region: "trench",
         art: "deep rows of glowing sea lilies like a choir in a sunken cathedral with one empty place",
         pages: [
-            (id: "start", text: "A choir of sea lilies fills the nave of a sunken church, swaying. There is one gap in the back row. The Mistress lowers her baton and looks at the gap, and then at you, and then at the gap.", options: [
-                (label: "Take the gap", hint: "Upgrade a card. Add an Itch to your deck.", effects: [UpgradeCards(1), AddCard("itch")], result: "You are a second alto. You did not know that about yourself. The tune gets in behind your ear and makes itself at home."),
-                (label: "Sing the descant", hint: "Kite only. Choose a rare card. Lose 6 HP.", requires: IsClass(Ptero), effects: [Hp(-6), CardReward(rarity: Rare)], result: "It is unasked for, eleven bars long, and higher than most animals can hear. A window breaks. The Mistress, who has waited sixty years for a soprano, has to sit down."),
-                (label: "Leave quietly during the hymn", hint: "Fight two Sea Lily Choirs. Win a random uncommon relic and 50 Gold.", effects: [Fight(encounter: "ev_encore", rewards: [RandomRelic(Uncommon), Gold(50)])], result: "Your foot finds the one loose tile. The music stops. The music had been the good part."),
-                (label: "Put something in the plate", hint: "Lose 40 Gold. Heal 20 HP.", requires: GoldAtLeast(40), effects: [Gold(-40), Hp(20)], result: "They do the short one, just for you. It is about being warm."),
+            (id: "start", text: "Glowing sea lilies sway in harmony down a sunken cathedral nave. One gap sits open in the back row. The Choir Mistress lowers her baton, glances at the gap, then straight at *you*.", options: [
+                (label: "Step into the gap", hint: "Upgrade a card. Add an Itch to your deck.", effects: [UpgradeCards(1), AddCard("itch")], result: "Turns out you're a natural second alto. The melody settles behind your ear for days."),
+                (label: "Blast the high descant", hint: "Kite only. Choose a rare card. Lose 6 HP.", requires: IsClass(Ptero), effects: [Hp(-6), CardReward(rarity: Rare)], result: "Eleven uninvited bars, pitched past most eardrums - cracks a stained-glass window. After sixty years hunting a soprano, the Mistress faints onto a pew."),
+                (label: "Sneak out mid-hymn", hint: "Fight two Sea Lily Choirs. Win a random uncommon relic and 50 Gold.", effects: [Fight(encounter: "ev_encore", rewards: [RandomRelic(Uncommon), Gold(50)])], result: "Your foot finds the lone loose tile. The hymn stops - and that was the friendly part."),
+                (label: "Drop coins in the offering", hint: "Lose 40 Gold. Heal 20 HP.", requires: GoldAtLeast(40), effects: [Gold(-40), Hp(20)], result: "They sing the short lullaby just for you. It's about staying warm."),
             ]),
         ],
     ),
@@ -57,11 +57,11 @@
         requires: Party(2),
         art: "trench tiny lantern on a long rope sinking into a black chasm with friends holding the line above",
         pages: [
-            (id: "start", text: "The crack goes down further than the light does. Something at the bottom is winking. There is one rope, there is one lantern, and one of you is going to be holding only one of them.", options: [
-                (label: "Go down", hint: "Lose 12 HP. Gain a random uncommon relic. Every player gains 20 Gold.", requires: HpAtLeast(13), effects: [Hp(-12), RandomRelic(Uncommon), Party([Gold(20)])], result: "It is black, then it is blue, and then it is looking at you. You tug twice. You are at the top before you have finished tugging."),
-                (label: "Hold the rope", hint: "Upgrade a card. Lose 4 HP.", effects: [Hp(-4), UpgradeCards(1)], result: "You feel every breath come up the line. You do not talk. Afterwards your paws have the pattern of the rope in them for a week, and you find that you like it."),
-                (label: "Hold the lantern", hint: "Every player heals 7 HP.", effects: [Party([Hp(7)])], result: "You keep it perfectly still, and perfectly bright, right where anyone looking up would look."),
-                (label: "Tell them that you felt a tug", hint: "Gain 60 Gold. Every player loses 3 HP. Add a Guilt to your deck.", effects: [Gold(60), Party([Hp(-3)]), AddCard("guilt")], result: "They haul in a hurry. A purse comes up first, and you are nearest. There had not been a tug."),
+            (id: "start", text: "An abyss splits the trench floor far past lamplight. Something glints from the bottom. Between you, there's one rope and one lantern - meaning somebody takes a dark turn.", options: [
+                (label: "Climb down", hint: "Lose 12 HP. Gain a random uncommon relic. Every player gains 20 Gold.", requires: HpAtLeast(13), effects: [Hp(-12), RandomRelic(Uncommon), Party([Gold(20)])], result: "Black turns blue, then *blinks* right at you. You tug twice - already hauled halfway up before the second pull."),
+                (label: "Anchor the rope", hint: "Upgrade a card. Lose 4 HP.", effects: [Hp(-4), UpgradeCards(1)], result: "You feel every anxious breath vibrate up the hemp. Rope-burns linger a week, oddly comforting."),
+                (label: "Hold the lantern steady", hint: "Every player heals 7 HP.", effects: [Party([Hp(7)])], result: "Rock-solid and bright, right where anyone looking up expects it."),
+                (label: "Fake a tug", hint: "Gain 60 Gold. Every player loses 3 HP. Add a Guilt to your deck.", effects: [Gold(60), Party([Hp(-3)]), AddCard("guilt")], result: "They haul furiously. A coin pouch pops up first right into your reach. There wasn't any tug."),
             ]),
         ],
     ),
@@ -72,11 +72,11 @@
         region: "trench",
         art: "deep enormous whale skeleton on the sea floor glowing with worms and crabs dining like guests",
         pages: [
-            (id: "start", text: "A whale came down here once, slowly, like snow. That was eighty years ago and dinner is still being served. Four hundred guests look up. \"There is a place laid,\" says a worm. \"There is always a place laid. That is rather the point of her.\"", options: [
-                (label: "Take the place", hint: "Gain 7 max HP. Add a Parasite to your deck.", effects: [MaxHp(7), AddCard("parasite")], result: "You are passed things. You do not ask. One of the other guests decides to see you home."),
-                (label: "Say grace", hint: "Remove a card from your deck. Lose 35 Gold.", requires: GoldAtLeast(35), effects: [Gold(-35), RemoveCards(1)], result: "You thank her, properly, by name. Nobody had thought to ask what it was. All the lights go down for a moment."),
-                (label: "Object to the menu", hint: "Fight two Bone Worms. Win an upgraded card and 70 Gold.", effects: [Fight(encounter: "ev_whale_guests", rewards: [CardReward(upgraded: true), Gold(70)])], result: "\"Then you must be the *next* course,\" says the worm, delighted to have got to the bottom of it."),
-                (label: "Count her ribs", hint: "Pip only. Transform a card. Gain 60 Gold.", requires: IsClass(Hyrax), effects: [TransformCards(1), Gold(60)], result: "\"Sea-cow, elephant, *me*,\" Pip explains, pointing. \"Whale is a different table entirely. I am very sorry for your loss.\" The guests have a collection."),
+            (id: "start", text: "An enormous whale drifted down eighty years ago like quiet snow, and dinner is still running. Four hundred glowing crabs and worms look up warmly. \"Always a seat open,\" says a polite worm. \"That's kind of her gift.\"", options: [
+                (label: "Take the seat", hint: "Gain 7 max HP. Add a Parasite to your deck.", effects: [MaxHp(7), AddCard("parasite")], result: "Plates keep passing; you don't ask what's on them. One dinner guest decides to tag along home."),
+                (label: "Say grace", hint: "Remove a card from your deck. Lose 35 Gold.", requires: GoldAtLeast(35), effects: [Gold(-35), RemoveCards(1)], result: "You thank the whale aloud properly. Every lantern in the hall dims gently for a moment."),
+                (label: "Complain about the menu", hint: "Fight two Bone Worms. Win an upgraded card and 70 Gold.", effects: [Fight(encounter: "ev_whale_guests", rewards: [CardReward(upgraded: true), Gold(70)])], result: "\"Oh! Then *you're* the next course!\" beams the worm, delighted to solve the puzzle."),
+                (label: "Count her ribs", hint: "Pip only. Transform a card. Gain 60 Gold.", requires: IsClass(Hyrax), effects: [TransformCards(1), Gold(60)], result: "\"Sea-cow, elephant, *me*,\" Pip lectures cleanly. \"Whales sit at a separate table - sorry for your loss.\" Guests take up a collection."),
             ]),
         ],
     ),

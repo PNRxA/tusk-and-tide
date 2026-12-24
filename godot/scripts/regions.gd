@@ -3,7 +3,7 @@ class_name Regions
 
 const ALL := {
 	"fernwild": {"act": 1, "name": "Fernwild", "bg": "act1", "music": "act1", "air": "leaves", "paper": Color.WHITE,
-		"line": "It begins, as these things do, with a slope."},
+		"line": "Starts, like most climbs, with a slope."},
 	"saltmarsh": {"act": 1, "name": "The Saltmarsh", "bg": "saltmarsh", "music": "saltmarsh", "air": "seeds", "paper": Color(0.86, 0.93, 0.84),
 		"line": "Mind the tide. It minds you."},
 	"frostbite": {"act": 2, "name": "Frostbite Shelf", "bg": "act2", "music": "act2", "air": "snow", "paper": Color(0.92, 0.95, 1.0),
@@ -13,12 +13,12 @@ const ALL := {
 	"emberpeak": {"act": 3, "name": "Emberpeak", "bg": "act3", "music": "act3", "air": "embers", "paper": Color(1.0, 0.91, 0.85),
 		"line": "The mountain is awake, and would like a word."},
 	"boneyard": {"act": 3, "name": "The Boneyard", "bg": "boneyard", "music": "boneyard", "air": "sand", "paper": Color(1.0, 0.95, 0.8),
-		"line": "Everyone here has been dead for ages. It has not slowed them down."},
+		"line": "Everything here's been dead for ages. Hasn't slowed them down."},
 	"long_night": {"act": 4, "name": "The Crater", "bg": "act4", "music": "act4", "air": "stars", "paper": Color(0.86, 0.82, 0.96),
-		"line": "There is no more mountain. Only sky, and what fell out of it."},
+		"line": "No more mountain. Just sky, and what fell from it."},
 	"hollow_star": {"act": 4, "name": "The Hollow Star", "bg": "hollow_star", "music": "hollow_star", "boss_music": "morning_boss", "air": "wishes", "paper": Color(0.97, 0.88, 0.95),
-		"line": "Somebody left the light on. Go in.",
-		"dawn": "It was never falling. It was carrying the next morning, and all it needed was somebody to get the door."},
+		"line": "Someone left the light on. Go inside.",
+		"dawn": "It was never falling. It carried the next morning all along - it just needed someone to open the door."},
 }
 const HOME := ["fernwild", "frostbite", "emberpeak", "long_night"]
 
@@ -51,7 +51,7 @@ static func boss_music(id: String) -> String:
 
 ## What is said once the mountain is climbed.
 static func dawn(id: String) -> String:
-	return info(id).get("dawn", "The Long Night is over. The star goes out like a candle, and somewhere below, birds.")
+	return info(id).get("dawn", "The Long Night's over. The star goes out like a candle, and far below, birds sing.")
 
 ## Position on the way up, for sorting.
 static func order(id: String) -> int:

@@ -7,15 +7,15 @@
         region: "saltmarsh",
         art: "marsh queue of hermit crabs outside a grand treasure chest with a tiny front door",
         pages: [
-            (id: "start", text: "Eleven hermit crabs stand in a line, in order of size, each eyeing the shell in front. At the head of the queue is a treasure chest with a doormat. \"Viewings until high tide,\" says the smallest. \"Are you with the family?\"", options: [
-                (label: "Go in and look around", hint: "Step inside.", effects: [Page("inside")], result: ""),
-                (label: "Join the queue", hint: "Swap something: transform a card. Heal 6 HP.", effects: [TransformCards(1), Hp(6)], result: "At a signal everybody steps out of what they were wearing and into the next thing along. You come away with something slightly too big, and room to grow."),
-                (label: "Explain that you are from the bank", hint: "Gain 55 Gold. Add a Guilt to your deck.", effects: [Gold(55), AddCard("guilt")], result: "They pay the arrears in small, warm coins. The smallest one asks whether they can stay until spring."),
+            (id: "start", text: "Eleven hermit crabs wait in size order, eyeing the shell ahead. At the front sits a treasure chest complete with doormat. \"Open house until high tide,\" says the tiniest crab. \"Are you with the family?\"", options: [
+                (label: "Step inside and tour", hint: "Look around.", effects: [Page("inside")], result: ""),
+                (label: "Join the swap line", hint: "Swap something: transform a card. Heal 6 HP.", effects: [TransformCards(1), Hp(6)], result: "On cue, every crab leaps into the next shell up. You leave with gear slightly too big - room to grow."),
+                (label: "Pretend you're the bank", hint: "Gain 55 Gold. Add a Guilt to your deck.", effects: [Gold(55), AddCard("guilt")], result: "They pay arrears in warm little coins. The smallest asks if they can stay till spring."),
             ]),
-            (id: "inside", text: "It is lovely. There is a lamp. There is a very small bookcase. There is also a very large claw, folded on the counterpane, and it is becoming clear that the previous owner has not been told about the viewing.", options: [
-                (label: "Evict", hint: "Fight a Hermit Hoarder and a Barnacle Cluster. Win the Spare Key and 40 Gold.", effects: [Fight(encounter: "ev_house_viewing", rewards: [Relic("hermits_key"), Gold(40)])], result: "\"OUT,\" says the bed."),
-                (label: "Compliment the bookcase and withdraw", hint: "Upgrade a random card. Lose 15 Gold.", requires: GoldAtLeast(15), effects: [Gold(-15), UpgradeRandom(1)], result: "It lends you a book. It charges a deposit. Both of you are aware that you will never see each other again."),
-                (label: "Pocket the lamp", hint: "Gain a random potion. Lose 5 HP.", effects: [RandomPotion, Hp(-5)], result: "It was not a lamp. It was somebody's drink. You are pinched all the way to the door."),
+            (id: "inside", text: "Charming layout: reading lamp, tiny bookshelf, cozy quilt - plus one massive claw folded across the bedspread. Apparently nobody told the *current* tenant about the open house.", options: [
+                (label: "Evict the tenant", hint: "Fight a Hermit Hoarder and a Barnacle Cluster. Win the Spare Key and 40 Gold.", effects: [Fight(encounter: "ev_house_viewing", rewards: [Relic("hermits_key"), Gold(40)])], result: "\"*OUT*,\" booms the bed."),
+                (label: "Praise the bookshelf and leave", hint: "Upgrade a random card. Lose 15 Gold.", requires: GoldAtLeast(15), effects: [Gold(-15), UpgradeRandom(1)], result: "It lends you a book with a deposit. Neither of you expects it back."),
+                (label: "Swipe the lamp", hint: "Gain a random potion. Lose 5 HP.", effects: [RandomPotion, Hp(-5)], result: "Not a lamp - its bedtime drink. You get pinched all the way out the door."),
             ]),
         ],
     ),
@@ -26,11 +26,11 @@
         region: "saltmarsh",
         art: "marsh rows of gulls on a rotten pier shouting at each other around a pile of stolen things",
         pages: [
-            (id: "start", text: "Four hundred gulls are in session on what is left of a pier. The motion before the house is \"MINE\". It has been carried unanimously since the spring, but they like to keep checking.", options: [
-                (label: "Address the house", hint: "Kite only. Gain 60 Gold and a random common relic.", requires: IsClass(Ptero), effects: [Gold(60), RandomRelic(Common)], result: "Kite lands on the lectern, opens the crest to its full extent and says \"MINE\" once, from the chest. There is weeping in the back rows. They bring everything."),
-                (label: "Put something on the pile", hint: "Remove a card from your deck. Lose 6 HP.", effects: [Hp(-6), RemoveCards(1)], result: "It is gone before it lands. So, very nearly, is your thumb."),
-                (label: "Take something off the pile", hint: "Fight a Gull Gang and a Mudskipper. Win a random uncommon relic.", effects: [Fight(encounter: "ev_gull_court", rewards: [RandomRelic(Uncommon)])], result: "Four hundred heads turn. Three of them volunteer. A mudskipper, who is not even a member, volunteers as well."),
-                (label: "Abstain", hint: "Nothing happens.", result: "This has never come up before. You leave them forming a committee."),
+            (id: "start", text: "Four hundred gulls cram a sagging pier in noisy session. The only motion on the floor is *MINE*. It's passed unanimously every day since spring, yet they love taking another vote.", options: [
+                (label: "Address the parliament", hint: "Kite only. Gain 60 Gold and a random common relic.", requires: IsClass(Ptero), effects: [Gold(60), RandomRelic(Common)], result: "Kite lands on the podium, flares the crest wide, and booms \"*MINE!*\" from the chest. Back-row gulls weep and surrender everything."),
+                (label: "Add something to the pile", hint: "Remove a card from your deck. Lose 6 HP.", effects: [Hp(-6), RemoveCards(1)], result: "Vanishes before it hits wood - nearly takes your thumb too."),
+                (label: "Grab something off the pile", hint: "Fight a Gull Gang and a Mudskipper. Win a random uncommon relic.", effects: [Fight(encounter: "ev_gull_court", rewards: [RandomRelic(Uncommon)])], result: "Four hundred heads whip around. Three gulls and a passing mudskipper volunteer as bailiffs."),
+                (label: "Abstain", hint: "Nothing happens.", result: "Unprecedented. You slip away while they assemble a subcommittee."),
             ]),
         ],
     ),
@@ -42,10 +42,10 @@
         requires: Party(2),
         art: "marsh long stone causeway half under water with friends wading and a bell on a post",
         pages: [
-            (id: "start", text: "The causeway is safe for exactly as long as the bell says so. Somebody has to stay by the post and ring it while the others cross. Whoever rings it will be the last to leave, and the water is already having ideas.", options: [
-                (label: "Ring the bell", hint: "Lose 9 HP. Every player gains 3 max HP.", requires: HpAtLeast(10), effects: [Hp(-9), Party([MaxHp(3)])], result: "You ring until your arms go. Then you wade, then you swim, and then there are hands. Nobody lets go of you for some time."),
-                (label: "Cross, and count everybody twice", hint: "Upgrade a random card. Every player heals 3 HP.", effects: [UpgradeRandom(1), Party([Hp(3)])], result: "You come up one short, start back, and find that you had not counted yourself."),
-                (label: "Stop halfway for the cockles", hint: "Gain 70 Gold. Every player loses 4 HP.", effects: [Gold(70), Party([Hp(-4)])], result: "They are excellent cockles. They have pearls in them. They are discussed at length, later, by everyone who had to come back for you."),
+            (id: "start", text: "The stone causeway stays dry only while the warning bell rings. Someone must stay by the post ringing it until everyone crosses - leaving the bell-ringer last as the tide surges in.", options: [
+                (label: "Ring the bell", hint: "Lose 9 HP. Every player gains 3 max HP.", requires: HpAtLeast(10), effects: [Hp(-9), Party([MaxHp(3)])], result: "You clang until your arms burn, then wade and swim through rising surf until friends haul you ashore - nobody lets go for a while."),
+                (label: "Cross and count heads twice", hint: "Upgrade a random card. Every player heals 3 HP.", effects: [UpgradeRandom(1), Party([Hp(3)])], result: "You come up one short, sprint back - then realize you forgot to count yourself."),
+                (label: "Stop halfway for cockles", hint: "Gain 70 Gold. Every player loses 4 HP.", effects: [Gold(70), Party([Hp(-4)])], result: "Delicious cockles, packed with pearls! Everyone who doubled back to rescue you brings them up for days."),
             ]),
         ],
     ),
@@ -56,16 +56,16 @@
         region: "saltmarsh",
         art: "marsh sleek whale-otter sorceress at a driftwood desk in shallow water with floating candles",
         pages: [
-            (id: "start", text: "A long, sleek person with a great many teeth sits at a desk in a foot of water. The sign says TIDES: MADE, MENDED, EXPLAINED. \"Sit,\" she says. There is no chair. After a moment there is a wave, and it is roughly the right height.", options: [
+            (id: "start", text: "A sleek, toothy whale-otter sits at a driftwood desk in ankle-deep surf. Her sign reads: TIDES - MADE, MENDED, EXPLAINED. \"Sit.\" There's no chair, until a polite wave rolls under you at seat height.", options: [
                 (label: "\"Explain them, please.\"", hint: "Take the lesson.", effects: [Page("lesson")], result: ""),
-                (label: "\"Can you mend me?\"", hint: "Heal 30% of your max HP. Lose 3 max HP.", effects: [MaxHp(-3), HpPct(30)], result: "She pulls the ache out of you like a splinter, looks at it, and puts it in a drawer marked STORMS."),
-                (label: "Sit on her side of the desk", hint: "Fight the Tide Witch. Win the Drowned Almanac and 60 Gold.", requires: HpAtLeast(35), effects: [Fight(encounter: "ev_tide_lesson", rewards: [Relic("witchs_almanac"), Gold(60)])], result: "\"Ah,\" she says, almost fondly. \"A practical student.\""),
+                (label: "\"Can you mend me?\"", hint: "Heal 30% of your max HP. Lose 3 max HP.", effects: [MaxHp(-3), HpPct(30)], result: "She plucks the ache out like a splinter, examines it, and files it under *STORMS*."),
+                (label: "Sit on her side of the desk", hint: "Fight the Tide Witch. Win the Drowned Almanac and 60 Gold.", requires: HpAtLeast(35), effects: [Fight(encounter: "ev_tide_lesson", rewards: [Relic("witchs_almanac"), Gold(60)])], result: "\"Ah,\" she smiles almost fondly. \"A hands-on learner.\""),
             ]),
-            (id: "lesson", text: "\"The sea only knows two words,\" says the witch. \"One is *give* and the other is *back*. Everybody drowns because they stop listening after the first one.\" She slides two shells across the desk. They are full of very small weather.", options: [
-                (label: "Take the shell that says \"give\"", hint: "Upgrade a card. Add a Homesick to your deck.", effects: [UpgradeCards(1), AddCard("homesick")], result: "It gives you a great deal, all at once. For some weeks you will not be able to hear rain without packing."),
-                (label: "Take the shell that says \"back\"", hint: "Remove a card from your deck. Lose 25 Gold.", requires: GoldAtLeast(25), effects: [Gold(-25), RemoveCards(1)], result: "You say what you would like taken. It is taken. So is your purse, which was near it."),
-                (label: "Put them both to your ears", hint: "Marlow only. Gain 5 max HP and choose a card.", requires: IsClass(Seal), effects: [MaxHp(5), CardReward()], result: "Marlow listens for a long time. \"My grandfather used to say that,\" he tells her. \"I know,\" says the witch, quite gently. \"He was not good at the second word.\""),
-                (label: "Thank her and paddle off", hint: "Heal 5 HP.", effects: [Hp(5)], result: "The wave you were sitting on follows you as far as the reeds, like a dog."),
+            (id: "lesson", text: "\"The sea only knows two words,\" says the witch. \"*Give* and *back*. Folks drown because they stop listening after word one.\" She slides two humming shells across the desk, each swirling with tiny storms.", options: [
+                (label: "Take the \"give\" shell", hint: "Upgrade a card. Add a Homesick to your deck.", effects: [UpgradeCards(1), AddCard("homesick")], result: "Generous rush. Still, for weeks rain makes you want to pack a bag."),
+                (label: "Take the \"back\" shell", hint: "Remove a card from your deck. Lose 25 Gold.", requires: GoldAtLeast(25), effects: [Gold(-25), RemoveCards(1)], result: "You name what you want taken away - it vanishes, right beside your purse."),
+                (label: "Listen to both at once", hint: "Marlow only. Gain 5 max HP and choose a card.", requires: IsClass(Seal), effects: [MaxHp(5), CardReward()], result: "\"My grandfather always said that,\" Marlow murmurs. \"I know,\" she says softly. \"He never mastered the second word.\""),
+                (label: "Thank her and paddle away", hint: "Heal 5 HP.", effects: [Hp(5)], result: "Your seat-wave trots loyally behind you until the reeds."),
             ]),
         ],
     ),
@@ -76,11 +76,11 @@
         region: "saltmarsh",
         art: "beach tideline crowded with green glass bottles each holding a rolled letter at sunset",
         pages: [
-            (id: "start", text: "The tide has gone out and left a row of bottles, neck to neck, as far as you can see. There is a letter in every one. The handwriting is yours, although you do not remember owning a pen.", options: [
-                (label: "Read the oldest one", hint: "Upgrade a random card. Even odds of more: 5 max HP, or a Doubt in your deck.", effects: [UpgradeRandom(1), Roll([(1, "\"Dear me,\" it begins. \"You get there. It is worth it. Wear a hat.\"", [MaxHp(5)]), (1, "\"Dear me,\" it begins, and then a great deal has been crossed out.", [AddCard("doubt")])])], result: "You put it back where the sea can find it."),
-                (label: "Read the newest one", hint: "Choose an uncommon card. Lose 7 HP.", effects: [Hp(-7), CardReward(rarity: Uncommon)], result: "\"DUCK,\" it says. On the back, in case that helped, are some notes."),
-                (label: "Collect the deposit on the bottles", hint: "Gain 50 Gold.", effects: [Gold(50)], result: "It is honest work. You try not to read them as you stack them, and mostly succeed."),
-                (label: "Write one", hint: "Transform a card. Heal 5 HP.", effects: [TransformCards(1), Hp(5)], result: "It takes you an hour, and three goes at \"Dear\". You throw it as far as you can. Somewhere behind you, a bottle clinks."),
+            (id: "start", text: "Low tide leaves green glass bottles lined neck to neck down the entire shore. Every one holds a rolled letter - written in *your* handwriting, even though you don't own a pen.", options: [
+                (label: "Read the oldest", hint: "Upgrade a random card. Even odds of more: 5 max HP, or a Doubt in your deck.", effects: [UpgradeRandom(1), Roll([(1, "\"Dear me: you make it. Worth it. Pack a hat.\"", [MaxHp(5)]), (1, "\"Dear me:\" - then ten lines angrily scribbled out.", [AddCard("doubt")])])], result: "You toss it back where the surf can keep it."),
+                (label: "Read the newest", hint: "Choose an uncommon card. Lose 7 HP.", effects: [Hp(-7), CardReward(rarity: Uncommon)], result: "\"*DUCK!*\" Back page carries surprisingly helpful diagrams."),
+                (label: "Turn them in for deposit", hint: "Gain 50 Gold.", effects: [Gold(50)], result: "Honest work. You mostly resist peeking inside."),
+                (label: "Write one yourself", hint: "Transform a card. Heal 5 HP.", effects: [TransformCards(1), Hp(5)], result: "Three tries at \"Dear\", then a mighty heave into the surf. Right behind you, glass clinks ashore."),
             ]),
         ],
     ),

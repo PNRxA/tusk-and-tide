@@ -5,12 +5,12 @@
         name: "One Pot",
         acts: [1, 2, 3],
         art: "night one black cooking pot over a campfire with several spoons pointing at it",
-        council: Vote(consolation: [Hp(5)], outvoted: "You make yourself a small piece of toast, by yourself, with your back to everybody."),
+        council: Vote(consolation: [Hp(5)], outvoted: "You sulk off with a private slice of toast, eating with your back turned."),
         pages: [
-            (id: "start", text: "There is one pot, and there are several opinions. Somebody has found some mushrooms. Somebody knows a man who would pay good money for the pot. Somebody has said \"porridge\", in the voice of a person who is quite ready to say it again.", options: [
-                (label: "Porridge", hint: "Everybody heals 20% of their max HP. Outvoted: also heal 5 HP.", effects: [HpPct(20)], result: "It is beige. It is filling. Nobody says thank you, and everybody has seconds."),
-                (label: "The mushrooms", hint: "Everybody upgrades 2 random cards and loses 8 HP. Outvoted: also heal 5 HP.", effects: [UpgradeRandom(2), Hp(-8)], result: "They are fine. They are mostly fine. For about an hour each of you is one of the others, and you all have notes."),
-                (label: "Sell the pot", hint: "Everybody gains 60 Gold. Outvoted: also heal 5 HP.", effects: [Gold(60)], result: "You have a purse each for supper, and nothing to put in it but your hands. The man is delighted. It was his pot."),
+            (id: "start", text: "One cooking pot, too many opinions. Someone brought wild mushrooms. Someone else knows a buyer who'll pay well for the pot itself. And one loud voice just said \"porridge\" - ready to say it again.", options: [
+                (label: "Porridge", hint: "Everybody heals 20% of their max HP. Outvoted: also heal 5 HP.", effects: [HpPct(20)], result: "Beige, filling, zero complaints. Everyone still asks for seconds."),
+                (label: "The mushrooms", hint: "Everybody upgrades 2 random cards and loses 8 HP. Outvoted: also heal 5 HP.", effects: [UpgradeRandom(2), Hp(-8)], result: "Mostly safe. For an hour, each of you swears you're one of the others, with notes."),
+                (label: "Sell the pot", hint: "Everybody gains 60 Gold. Outvoted: also heal 5 HP.", effects: [Gold(60)], result: "You've all got full purses and nothing to eat for supper. The buyer beams - it was his pot originally."),
             ]),
         ],
     ),
@@ -19,12 +19,12 @@
         name: "The Short Cut",
         acts: [1, 2, 3],
         art: "jungle wooden signpost with three arms, one along a road, one at a hole in a hedge, one straight up",
-        council: Vote(consolation: [Gold(20)], outvoted: "You were right, of course. You look at the ground a good deal, being right, and that is how you come to find the money."),
+        council: Vote(consolation: [Gold(20)], outvoted: "Being right keeps your eyes glued to the ground - which is how you spot a shiny coin pouch."),
         pages: [
-            (id: "start", text: "The signpost has three arms. One says TO THE TOP, and points along the road. One says TO THE TOP (SHORT CUT), and points at a hole in the hedge. The third one does not say anything, and points straight up. You have all set off already, in different directions.", options: [
-                (label: "The road", hint: "Everybody heals 10 HP and gains 25 Gold. Outvoted: also 20 Gold.", effects: [Hp(10), Gold(25)], result: "It is a pleasant road. It has benches. At every milestone somebody mentions the hedge."),
-                (label: "The hedge", hint: "Everybody loses 9 HP and gains a random common relic. Outvoted: also 20 Gold.", effects: [Hp(-9), RandomRelic(Common)], result: "It is not short. It is barely a cut. But there is a great deal of lost property in that hedge, and some of it has come away with you."),
-                (label: "Up", hint: "Even odds for each of you: gain 7 max HP, or lose 10 HP. Outvoted: also 20 Gold.", effects: [Roll([(1, "You go up like a cork. You did not know that you could do that, and nor did anybody watching.", [MaxHp(7)]), (1, "You go up. You do that part very well.", [Hp(-10)])])], result: ""),
+            (id: "start", text: "Three arrows sprout from one wooden post. The first says TO THE TOP along a tidy road. The second says SHORT CUT and aims at a dark hedge hole. The third says nothing and points straight at the sky. You're already walking in different directions.", options: [
+                (label: "The road", hint: "Everybody heals 10 HP and gains 25 Gold. Outvoted: also 20 Gold.", effects: [Hp(10), Gold(25)], result: "A smooth trail lined with benches. Every mile marker, someone wonders aloud about that hedge."),
+                (label: "The hedge", hint: "Everybody loses 9 HP and gains a random common relic. Outvoted: also 20 Gold.", effects: [Hp(-9), RandomRelic(Common)], result: "Neither short nor friendly - yet thick with lost gear. You squeeze out scratched and better equipped."),
+                (label: "Up", hint: "Even odds for each of you: gain 7 max HP, or lose 10 HP. Outvoted: also 20 Gold.", effects: [Roll([(1, "You shoot skyward like a popped cork, surprising yourself and everyone watching.", [MaxHp(7)]), (1, "You definitely go up. Coming back down needs work.", [Hp(-10)])])], result: ""),
             ]),
         ],
     ),
@@ -33,12 +33,12 @@
         name: "It Has One Mitten",
         acts: [1, 2, 3],
         art: "ice small round fluffy unknown creature with one red mitten sitting in the middle of a path looking up",
-        council: Vote(consolation: [Hp(6)], outvoted: "In the night it comes and sits on your foot. It knows how you voted. It would like you to know that it is not angry."),
+        council: Vote(consolation: [Hp(6)], outvoted: "That night it sits squarely on your foot. It saw how you voted, and forgives you."),
         pages: [
-            (id: "start", text: "It has been following you since the bridge. It is knee high, nobody can say what it is, and it has one mitten. Now it has sat down in the middle of the path, and it is looking from one of you to the next, as though somebody had told it that one of you was in charge.", options: [
-                (label: "Take it along", hint: "Everybody gains 5 max HP. Outvoted: also heal 6 HP.", effects: [MaxHp(5)], result: "You carry it in turns. Each of you has told the others, in confidence, that it likes you best. On the third night it is collected, by eleven more of them, who all shake hands."),
-                (label: "Take it home", hint: "Everybody loses 5 HP and upgrades a card. Outvoted: also heal 6 HP.", effects: [Hp(-5), UpgradeCards(1)], result: "It is four miles, and all of it is uphill, and so is the way back. Its mother gives you soup and a good deal of advice. The other mitten was on the stove."),
-                (label: "Put it in charge", hint: "Everybody transforms a card and gains 30 Gold. Outvoted: also heal 6 HP.", effects: [TransformCards(1), Gold(30)], result: "It leads you round in a circle, twice, and then through a wall that turns out to be a door. It is the best-run day that you have had. It keeps a third."),
+            (id: "start", text: "A knee-high puffball wearing one red mitten has trailed your party since the bridge. Nobody knows what species it is. Now it plops down in the path and stares at each of you in turn, waiting for the boss to speak.", options: [
+                (label: "Take it along", hint: "Everybody gains 5 max HP. Outvoted: also heal 6 HP.", effects: [MaxHp(5)], result: "You take turns carrying it, each convinced you're its favorite. On night three, eleven identical cousins pick it up and shake everyone's paw."),
+                (label: "Take it home", hint: "Everybody loses 5 HP and upgrades a card. Outvoted: also heal 6 HP.", effects: [Hp(-5), UpgradeCards(1)], result: "Four steep miles each way. Its mother feeds you hot soup and unsolicited advice; the matching mitten was drying on the stove."),
+                (label: "Put it in charge", hint: "Everybody transforms a card and gains 30 Gold. Outvoted: also heal 6 HP.", effects: [TransformCards(1), Gold(30)], result: "It loops you around twice, then walks straight through a wall that turns out to be a door. Best leadership you've seen all climb. It pockets a third."),
             ]),
         ],
     ),
@@ -47,12 +47,12 @@
         name: "A Grateful Village",
         acts: [1, 2, 3],
         art: "dawn village square with bunting and one lumpy statue mixing several animals into one",
-        council: Vote(consolation: [Gold(20)], outvoted: "The mayor slips you twenty Gold. \"I would have liked yours,\" he says. You find out later that he has quite a lot of these little conversations."),
+        council: Vote(consolation: [Gold(20)], outvoted: "The mayor slips you twenty Gold. \"I liked *your* idea.\" Turns out he tells everyone that."),
         pages: [
-            (id: "start", text: "The village is grateful. Nobody can say exactly what for, but there is bunting. They would like to put up a statue, and they have enough stone for one, so it will have to be all of you as a single animal. \"We only need to know what *sort* of a thing,\" says the mayor. The mason looks along the row of you, and puts down his chisel, and picks up a bigger one.", options: [
-                (label: "Something with teeth", hint: "Everybody chooses 1 of 3 upgraded cards. Outvoted: also 20 Gold.", effects: [CardReward(upgraded: true)], result: "It has everybody's teeth. It has them in one mouth. Children are brought to it from miles away, to be told about brushing."),
-                (label: "Something restful, with a fountain", hint: "Everybody heals 30% of their max HP. Outvoted: also 20 Gold.", effects: [HpPct(30)], result: "The water comes out of somebody's nose. None of you will say whose, but one of you has gone very quiet."),
-                (label: "Could we just have the money?", hint: "Everybody gains 90 Gold and adds a Guilt to their deck. Outvoted: also 20 Gold.", effects: [Gold(90), AddCard("guilt")], result: "They take down the bunting. They do it without any fuss, and fold it, and somebody small asks why."),
+            (id: "start", text: "Flags flutter across the village square. Nobody remembers why they're grateful, only that you deserve a statue. There's only enough stone for one figure, so all of you get merged into one creature. \"Just pick the *vibe*,\" says the mayor as the mason trades up to a bigger chisel.", options: [
+                (label: "Something with teeth", hint: "Everybody chooses 1 of 3 upgraded cards. Outvoted: also 20 Gold.", effects: [CardReward(upgraded: true)], result: "It wears all your teeth inside a single jaw. Parents march kids here from miles away as a warning to brush."),
+                (label: "Something peaceful, with a fountain", hint: "Everybody heals 30% of their max HP. Outvoted: also 20 Gold.", effects: [HpPct(30)], result: "The water spouts out of one climber's nose. Nobody says whose, though one teammate turns very quiet."),
+                (label: "Could we just have the money?", hint: "Everybody gains 90 Gold and adds a Guilt to their deck. Outvoted: also 20 Gold.", effects: [Gold(90), AddCard("guilt")], result: "They fold the bunting neatly without a word while a small kid asks why."),
             ]),
         ],
     ),
@@ -61,12 +61,12 @@
         name: "One Left in the Lamp",
         acts: [1, 2, 3],
         art: "dunes tired little smoke djinn with a suitcase sitting on a brass lamp checking its watch",
-        council: Vote(consolation: [Gold(25)], outvoted: "\"I do half ones,\" the djinn says to you, out of the corner of its mouth. \"Do not tell the office.\""),
+        council: Vote(consolation: [Gold(25)], outvoted: "\"I do half-wishes on the side,\" the djinn mutters. \"Keep it quiet.\""),
         pages: [
-            (id: "start", text: "A small, tired person is sitting on the lamp with a suitcase beside it. \"I do three,\" it says, \"and he had two. He wanted to be taller, and then he wanted to be shorter. So there is one left, and it is between the lot of you, so I would talk it over. I am not here to judge. I would *like* to be home by six.\"", options: [
-                (label: "Riches", hint: "Everybody gains 80 Gold. Outvoted: also 25 Gold.", effects: [Gold(80)], result: "It comes in very small change, and it comes in your boots."),
-                (label: "To be rid of something", hint: "Everybody removes a card from their deck and loses 4 HP. Outvoted: also 25 Gold.", effects: [Hp(-4), RemoveCards(1)], result: "\"That is what they all want in the end,\" says the djinn, writing it down. \"It pinches a bit.\" Nobody asks what anybody else has put."),
-                (label: "Tell it to go home", hint: "Everybody gains 4 max HP and a random potion. Outvoted: also 25 Gold.", effects: [MaxHp(4), RandomPotion], result: "It does not say anything. It goes straight out through the wall. Then it comes back, because it has forgotten the suitcase, and it gives each of you a bottle out of it, and it does not look at anybody."),
+            (id: "start", text: "A weary smoke djinn perches atop a brass lamp beside a packed suitcase, checking its watch. \"Three wishes per lamp. The last guy burned two wanting to be taller, then shorter. One left for your whole group - talk it over. I'm trying to get home by six.\"", options: [
+                (label: "Riches", hint: "Everybody gains 80 Gold. Outvoted: also 25 Gold.", effects: [Gold(80)], result: "It arrives in tiny copper coins. Straight inside your boots."),
+                (label: "To be rid of something", hint: "Everybody removes a card from their deck and loses 4 HP. Outvoted: also 25 Gold.", effects: [Hp(-4), RemoveCards(1)], result: "\"Always the same in the end,\" sighs the djinn, checking a box. \"Stings a bit.\" None of you ask what the others gave up."),
+                (label: "Tell it to go home", hint: "Everybody gains 4 max HP and a random potion. Outvoted: also 25 Gold.", effects: [MaxHp(4), RandomPotion], result: "It bolts straight through the wall without speaking - then pops back for its suitcase and quietly leaves each of you a bottle."),
             ]),
         ],
     ),
@@ -76,13 +76,13 @@
         acts: [1, 2, 3],
         art: "sunset extremely old tortoiseshell lady with a broken vase piece in each hand and a row of guilty shadows",
         council: Secret(outcomes: [
-            (when: [All(0)], text: "She turns round. Every one of you has a hand up, and some of you have two. She looks along the row again, more slowly. \"It cannot have been *all* of you,\" she says, and has to go and look for a handkerchief. She comes back with something for everybody.", everyone: [CardReward(upgraded: true)]),
-            (when: [Nobody(0)], text: "She turns round. You are all looking at the ceiling. It is a nice ceiling. It turns out that there was a second vase, and that she has kept her arm in.", everyone: [Hp(-10)]),
-            (text: "She turns round, and nods, and holds out a hand for the money. \"And as for the rest of you,\" she says, \"you can take a lesson from that.\" So you do.", choosers: [(0, [Gold(-30)]), (1, [UpgradeRandom(1)])]),
+            (when: [All(0)], text: "She turns around. Every hand is raised - a few of you raised two. She blinks slowly down the row. \"It couldn't have been *all* of you,\" she says, dabbing her eyes, and fetches gifts for everyone.", everyone: [CardReward(upgraded: true)]),
+            (when: [Nobody(0)], text: "She turns around to find you all fascinated by the ceiling. Nice ceiling, sure. Turns out she owns a spare vase - and a great throwing arm.", everyone: [Hp(-10)]),
+            (text: "She turns, nods once, and holds out her hand for payment. \"As for the rest of you,\" she says dryly, \"take notes.\" So you do.", choosers: [(0, [Gold(-30)]), (1, [UpgradeRandom(1)])]),
         ]),
         pages: [
-            (id: "start", text: "It was a vase. It was somebody's favourite. Nobody saw it happen, by which you mean that everybody did. A very old lady looks along the row of you, with a piece of it in each hand. \"I am going to turn my back,\" she says, \"and whoever it was may put a hand up.\" She turns her back. None of you looks at any of the others.", options: [
-                (label: "Put your hand up", hint: "Lose 30 Gold. If every hand goes up: nobody pays, all choose an upgraded card.", result: ""),
+            (id: "start", text: "It was her favorite vase. Nobody saw it smash - meaning all of you did. A frail tortoiseshell lady holds a shard in each hand, glaring down the line. \"I'm turning my back. Whoever broke it, raise your hand.\"\n\nShe turns away. Nobody dares peek.", options: [
+                (label: "Raise your hand", hint: "Lose 30 Gold. If every hand goes up: nobody pays, all choose an upgraded card.", result: ""),
                 (label: "Admire the ceiling", hint: "If somebody owns up: upgrade a random card. If nobody does: all lose 10 HP.", result: ""),
             ]),
         ],
@@ -93,12 +93,12 @@
         acts: [1, 2, 3],
         art: "night one slice of cake on a plate by dying embers with several half-open eyes glowing in the dark",
         council: Secret(outcomes: [
-            (when: [Nobody(0)], text: "In the morning it is still there. You are all so surprised that nobody speaks. You divide it, with a ruler. There must have been something in that cake: by noon you have all outgrown your hats.", everyone: [MaxHp(5)]),
-            (when: [Exactly(0, 1)], text: "There is the sound of one person eating as quietly as they can. In the morning there is a clean plate, with some money on it for the others, and nobody says anything about the icing on somebody's nose.", choosers: [(0, [HpPct(25)]), (1, [Gold(20)])]),
-            (text: "Several hands meet in the dark. There is a short, silent and really quite vicious battle, and the cake goes in the fire. In the morning everybody who was in it has a fork mark. Anybody who was not is paid to say nothing.", choosers: [(0, [Hp(-7)]), (1, [Gold(20)])]),
+            (when: [Nobody(0)], text: "Dawn finds the cake untouched. Shocked speechless, you slice it evenly with a ruler. Must've been magic icing - by noon you've all outgrown your hats.", everyone: [MaxHp(5)]),
+            (when: [Exactly(0, 1)], text: "Soft, guilty chewing breaks the silence. Morning reveals a clean plate, hush money beside it for the rest, and icing on one climber's nose.", choosers: [(0, [HpPct(25)]), (1, [Gold(20)])]),
+            (text: "Too many hands collide in the dark. After a fierce, silent scuffle, the cake tumbles straight into the embers. By morning, every culprit sports a fork mark while innocent bystanders collect hush money.", choosers: [(0, [Hp(-7)]), (1, [Gold(20)])]),
         ]),
         pages: [
-            (id: "start", text: "There is one slice left. It has been there since lunch, and everybody has said that they could not possibly. Now the fire has gone down, and it is quite dark, and you are all lying extremely still, breathing the way that people breathe when they would like it to be thought that they are asleep.", options: [
+            (id: "start", text: "One slice of cake has sat by the fire since lunch, politely refused by all. Now the embers glow low and the camp goes dark. Everyone lies dead still, breathing far too loudly to convince anyone they're asleep.", options: [
                 (label: "Reach for it", hint: "If nobody else does: heal 25% of your max HP. If somebody else does: lose 7 HP.", result: ""),
                 (label: "Actually go to sleep", hint: "If nobody reaches for it: everybody gains 5 max HP. If somebody does: gain 20 Gold.", result: ""),
             ]),
@@ -110,17 +110,17 @@
         acts: [1, 2, 3],
         art: "night small camp ringed by darkness with two slow glowing eyes walking past the firelight",
         council: Secret(outcomes: [
-            (when: [Nobody(2), AllDifferent], text: "Nobody has to sit up twice, and nobody is up at four. It comes in then, with its slow walk, and goes through all of your pockets, and sits down by the fire to count what was in them. By morning it seems to think that it owes you something. It has shown each of you how it does that.", everyone: [Gold(-35), UpgradeCards(1)]),
-            (when: [Nobody(2)], text: "At four o'clock there is nobody up but the thing with the slow walk. It goes through all of your pockets. It is very tidy about it, and before it leaves it puts the blanket back over somebody's feet.", everyone: [Gold(-35)]),
-            (when: [AllDifferent], text: "There is somebody at four, and nobody has to sit up twice. Late on it comes right up to the edge of the light, and has a look, and somebody is looking back. So it sits down. By morning it has shown each of you something that it knows.", everyone: [UpgradeCards(1)]),
-            (text: "It goes round a few more times, and then it loses interest. Two of you have spent a whole watch sitting side by side, each waiting for the other one to go to bed."),
+            (when: [Nobody(2), AllDifferent], text: "Every shift stays unique, yet no one covers four a.m. The prowler saunters in, raids every pocket, then feels bad counting the haul and teaches you its trick by sunrise.", everyone: [Gold(-35), UpgradeCards(1)]),
+            (when: [Nobody(2)], text: "At four a.m., the fire burns unguarded. The prowler quietly picks every pocket - then politely tucks one climber's blanket back over their toes before leaving.", everyone: [Gold(-35)]),
+            (when: [AllDifferent], text: "With shifts split cleanly and someone awake at four, the prowler pauses at the firelight, meets their stare, and decides to pull up a seat. By dawn it's taught you all something useful.", everyone: [UpgradeCards(1)]),
+            (text: "The prowler circles a few more times, gets bored, and wanders off. Two of you sit glaring side by side all shift, waiting for the other to blink and go to bed."),
         ]),
         pages: [
-            (id: "start", text: "There is something out there. It has walked once round the fire, just outside the light, in no hurry. So there will have to be a watch. You are each going to write down which one you will take, and put it in the hat. You used to talk it over, but the last time that you talked it over it got personal.", options: [
-                (label: "The first watch", hint: "Heal 6 HP. No two alike: all upgrade a card. Nobody at four: all lose 35 Gold.", effects: [Hp(6)], result: "You take the first watch, with the last of the soup."),
-                (label: "The second watch", hint: "Gain 20 Gold. No two alike: all upgrade a card. Nobody at four: all lose 35 Gold.", effects: [Gold(20)], result: "You take the second watch. Something shines, out there, where it has been walking. You are quick."),
-                (label: "The four o'clock", hint: "Lose 6 HP. No two alike: all upgrade a card. Nobody at four: all lose 35 Gold.", effects: [Hp(-6)], result: "You take the four o'clock. Nobody ever wants the four o'clock. It is every bit as cold as they say."),
-                (label: "\"I did it last time\"", hint: "Heal 12 HP. No two alike: all upgrade a card. Nobody at four: all lose 35 Gold.", effects: [Hp(12)], result: "You sleep like a log. It is even true. You did do it last time."),
+            (id: "start", text: "Two slow glowing eyes just paced past the edge of firelight. You need a night watch. Last time you argued shifts out loud it got ugly, so this time everyone drops a secret pick into the hat.", options: [
+                (label: "First watch", hint: "Heal 6 HP. No two alike: all upgrade a card. Nobody at four: all lose 35 Gold.", effects: [Hp(6)], result: "You take first watch with the last warm mug of soup."),
+                (label: "Second watch", hint: "Gain 20 Gold. No two alike: all upgrade a card. Nobody at four: all lose 35 Gold.", effects: [Gold(20)], result: "Something glints out where the beast walked. You grab it fast."),
+                (label: "The four o'clock shift", hint: "Lose 6 HP. No two alike: all upgrade a card. Nobody at four: all lose 35 Gold.", effects: [Hp(-6)], result: "Nobody ever wants four a.m. It's just as freezing as advertised."),
+                (label: "\"I went last time\"", hint: "Heal 12 HP. No two alike: all upgrade a card. Nobody at four: all lose 35 Gold.", effects: [Hp(12)], result: "You sleep like a boulder - and honestly, you *did* go last time."),
             ]),
         ],
     ),
@@ -130,14 +130,14 @@
         acts: [1, 2, 3],
         art: "marsh very small choir of mice singing beside a broken footbridge while a big hat is passed around",
         council: Secret(outcomes: [
-            (when: [All(0)], text: "They count it twice. Then they stop singing, because none of them can. It is a much better bridge than the last one. There is a plaque with all your names on it, and everything that they have been fishing out from under the old one is yours.", everyone: [RandomRelic(Uncommon)]),
-            (when: [Nobody(0)], text: "The hat comes back full of buttons. The choir looks at the buttons, and then at you. They have another song. It has actions.", everyone: [Hp(-8)]),
-            (text: "They count it out where everybody can see. Those who gave are sung to, by name, and brought something hot. Whoever put in the buttons finds a bit of change down in the lining, and will think about that later on.", choosers: [(0, [Hp(15)]), (1, [Gold(25)])]),
+            (when: [All(0)], text: "They count the coins twice, choke up mid-chorus, and build a sturdier bridge than before. They carve your names on a plaque and gift you everything fished out from under the wreckage.", everyone: [RandomRelic(Uncommon)]),
+            (when: [Nobody(0)], text: "The hat returns brimming with loose buttons. The mouse choir stares at the buttons, then at your party, and launches into a new song. With choreography.", everyone: [Hp(-8)]),
+            (text: "They dump the hat out in plain view. Generous climbers get personal serenades and warm soup; button-droppers find loose change in the brim and feel oddly judged about it later.", choosers: [(0, [Hp(15)]), (1, [Gold(25)])]),
         ]),
         pages: [
-            (id: "start", text: "The bridge has fallen down. It was not much of a bridge, but it was theirs, and a very small choir is singing about it. A hat is coming round. It is a deep hat, and it is getting dark, and nobody will ever know what you put in. Though the choir has noticed how many of you there are.", options: [
-                (label: "Put in some money", hint: "Lose up to 40 Gold. All give: a random uncommon relic each. Otherwise: heal 15 HP.", effects: [Gold(-40)], result: ""),
-                (label: "Put in a button, firmly", hint: "If somebody gives: gain 25 Gold. If nobody does: all lose 8 HP.", result: ""),
+            (id: "start", text: "The marsh footbridge collapsed, and a tiny mouse choir is singing a fundraiser beside the splintered planks. A deep felt hat passes down the line in the dusk. Nobody can see what you drop in - though the mice definitely counted how many of you showed up.", options: [
+                (label: "Drop in some coins", hint: "Lose up to 40 Gold. All give: a random uncommon relic each. Otherwise: heal 15 HP.", effects: [Gold(-40)], result: ""),
+                (label: "Drop in a button with confidence", hint: "If somebody gives: gain 25 Gold. If nobody does: all lose 8 HP.", result: ""),
             ]),
         ],
     ),
@@ -147,15 +147,15 @@
         acts: [1, 2, 3],
         art: "swamp anxious frog with a lute and forty pages of sheet music standing on a lily pad before an audience",
         council: Secret(outcomes: [
-            (when: [All(0)], text: "He reads the slips. He reads them again. \"Well, *then*,\" he says, and does it from the beginning, with the verses that he had cut. You sleep right through until morning, all of you, sitting up.", everyone: [HpPct(30)]),
-            (when: [All(1)], text: "He reads the slips. \"Thank you,\" he says. \"Do you know, I had wondered.\" He gives up music, there and then, and gives you everything that he used to do it with. He is so nice about it. It would be easier if he were not.", everyone: [RandomRelic(Common), AddCard("guilt")]),
-            (text: "He reads the slips, and nods, and thanks each of you by name. He has a kind word and a small present for the ones who liked it, and a list of questions for the ones who did not. The questions are good.", choosers: [(0, [Gold(30)]), (1, [UpgradeRandom(1), Hp(-5)])]),
+            (when: [All(0)], text: "He checks the slips twice, beams brightly, and launches straight back into verse one - *plus* the cut verses. You all sleep right through until sunrise, sitting upright.", everyone: [HpPct(30)]),
+            (when: [All(1)], text: "\"Fair enough,\" he sighs gently. \"I'd wondered.\" He retires from music on the spot and hands over all his gear. He takes it so gracefully it actually stings.", everyone: [RandomRelic(Common), AddCard("guilt")]),
+            (text: "He reads every slip calmly, rewards the fans with a small gift, and pulls critics aside with sharp follow-up questions. Honestly, they're good questions.", choosers: [(0, [Gold(30)]), (1, [UpgradeRandom(1), Hp(-5)])]),
         ]),
         pages: [
-            (id: "start", text: "A frog has written a ballad about you. It has forty verses. You are all in it, and nothing rhymes with any of you. He comes to the end. There is a pause, in which you can hear him swallow. Then he gives each of you a slip of paper and a pencil. \"Be honest,\" he says, and shuts his eyes.", options: [
-                (label: "\"It was lovely\"", hint: "Gain 30 Gold. If you all say so: heal 30% of your max HP instead.", result: ""),
-                (label: "\"It was terrible\"", hint: "Upgrade a random card, lose 5 HP. If you all say so: a random common relic and a Guilt instead.", result: ""),
-                (label: "\"I was asleep\"", hint: "Heal 12 HP, whatever the others say.", effects: [Hp(12)], result: "You write that you were asleep, which is true from the ninth verse on."),
+            (id: "start", text: "An anxious frog just performed a forty-verse ballad about your climb. Every climber got a verse, and not one rhymed. He swallows hard in the silence, passes out pencils and comment slips, and squeezes his eyes shut. \"Be honest.\"", options: [
+                (label: "\"Loved it!\"", hint: "Gain 30 Gold. If you all say so: heal 30% of your max HP instead.", result: ""),
+                (label: "\"Pretty rough, honestly\"", hint: "Upgrade a random card, lose 5 HP. If you all say so: a random common relic and a Guilt instead.", result: ""),
+                (label: "\"I fell asleep\"", hint: "Heal 12 HP, whatever the others say.", effects: [Hp(12)], result: "Truthful from verse nine onward."),
             ]),
         ],
     ),
