@@ -362,11 +362,13 @@ func test_climb_reveal_first() -> void:
 	x.room.merge({"options": [], "done": true, "text": "Done."}, true)
 	x.room.council.merge({"voted": ids, "reveal": [[ids[0], 0], [ids[1], 1]]}, true)
 	x.me.choice = Shot.fixture("pick").view.me.choice
+	# In a slow frame, as on a busy computer: the wait must not end sooner for it.
+	OS.delay_msec(120)
 	Game.inject([{"e": "council_decided", "winner": null}], x)
 	await wait(0.5)
 	check(not Ui.has_popup() and r.hold() > 0.0, "first the reveal")
 	await until(func() -> bool: return Ui.has_popup(), "the question")
-	check(r.hold() <= 0.0, "then the question")
+	check(r.hold() <= 0.0, "then the question, %.3f s early" % r.hold())
 	_done = true
 
 ## A press during the picture shows the first page and no more; the music under it comes back, however it is closed.

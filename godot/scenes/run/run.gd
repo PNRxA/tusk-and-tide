@@ -103,7 +103,8 @@ func _pump() -> void:
 		_bar.update_view(view)
 		_party.update_view(view)
 		_queue.pop_front()
-		if _queue.is_empty() and view.me.get("choice") != null and room.has_method("hold") and room.hold() > 0.0:
+		# Again if need be: after a slow frame a timer ends too soon.
+		while _queue.is_empty() and view.me.get("choice") != null and room.has_method("hold") and room.hold() > 0.0:
 			await get_tree().create_timer(room.hold()).timeout
 			if not is_inside_tree():
 				return
