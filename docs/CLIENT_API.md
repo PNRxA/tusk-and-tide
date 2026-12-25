@@ -92,6 +92,7 @@ shows them, but a changed copy could read them. A guest with the setting `online
 the setting `online_host_relay_only = true` (`TtClient.host_relay_only()`) puts the game online so that nobody gets anybody's. Lilypad tells
 the guests' games, which use the relay only then, whatever their own settings. It takes Lilypad 0.1.5 on all sides: an older server gives no code (`status`
 `"retrying"`, `error_code` `"online_server_cannot_hide"`), and a guest from before is not let in. Never host without hiding instead unless the player says so.
+Since Lilypad 0.2.0 no host lets in a guest whose Lilypad is older than that (`online_version`); newer guests can join older hosts.
 The marked codes of version 1.4.0 (`R-7K3M-QX9D`) are `online_bad_code` now. The Lilypad server sees everybody's address in any case. If the game is open to
 LAN as well (`set_lan(true)` before `host_online()`), players on that network still see each other's address there. The one switch for both up to version 1.4, `online_relay_only`, becomes the two when the profile is read.
 
