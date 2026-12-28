@@ -129,7 +129,9 @@ func _modes() -> void:
 	refused.clear()
 	host.vote_rest()
 	host.vote_toll(0)
-	await _until(func() -> bool: return refused.count("not_now") == 2, "no crossroads here")
+	# Some weeks begin with a choice, and that comes first.
+	var why := "not_now" if host.view().me.get("choice") == null else "choice_pending"
+	await _until(func() -> bool: return refused.count(why) == 2, "no crossroads here")
 	friend.disconnect_from_server()
 	host.leave_room()
 	await _until(func() -> bool: return host.room_code() == "", "the end")
