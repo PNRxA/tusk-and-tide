@@ -117,7 +117,7 @@ func _choice(v: Control, text: String, key: String, names: Array, values: Array,
 # ------------------------------------------------------------------ pages
 
 func _sound(v: Control) -> void:
-	for e in [["Everything", "master", 0.9], ["Music", "music", 0.6], ["Sound effects", "sfx", 0.8]]:
+	for e in [["Everything", "master", 0.9], ["Music", "music", 0.6], ["Sound effects", "sfx", 0.8], ["Background", "air", 0.5]]:
 		var s := HSlider.new()
 		s.max_value = 100
 		s.step = 5
@@ -129,7 +129,7 @@ func _sound(v: Control) -> void:
 		s.value_changed.connect(func(x: float) -> void:
 			n.text = "%d" % x
 			Audio.set_volume(e[1], x / 100.0)
-			if e[1] != "music":
+			if e[1] in ["master", "sfx"]:
 				Audio.sfx("coin"))
 		var h := MenuKit.hbox(8)
 		h.add_child(s)

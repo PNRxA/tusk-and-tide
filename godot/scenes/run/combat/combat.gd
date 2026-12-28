@@ -51,6 +51,7 @@ var _timer_end := 0
 var _order := []
 var _hints: Hints
 var _ribbon: Control
+var _voices: Voices
 
 func _ready() -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
@@ -134,6 +135,8 @@ func _ready() -> void:
 	_mark.fight = self
 	_mark.z_index = 31
 	_hud.add_child(_mark)
+	_voices = Voices.new()
+	add_child(_voices)
 	Game.client.error.connect(_on_error)
 
 func _exit_tree() -> void:
@@ -680,6 +683,9 @@ func _event(e: Dictionary, next: Dictionary, c: Dictionary, view: Dictionary) ->
 				await _boss_intro(c)
 			else:
 				_banner(e.encounter, Pal.GOLD if c.tier == "Elite" else Pal.WHITE)
+				# From one fight into the next, the old stage hears of it as well.
+				if _fresh:
+					_voices.greet(c.enemies.map(func(v: Dictionary) -> String: return v.sprite))
 				await _wait(0.7)
 		"turn_started":
 			_enemy_phase = e.side != "players"
@@ -749,6 +755,8 @@ func _event(e: Dictionary, next: Dictionary, c: Dictionary, view: Dictionary) ->
 				_enemy_moves += 1
 				Fx.float_text(_fx, u.position + u.head() + Vector2(0, -26), e.name, Pal.TEXT, "word")
 				u.hide_intent()
+				if backlog == 0:
+					_voices.act(u.view.sprite)
 				await _wait(0.12)
 				if str(e.intent).begins_with("Attack"):
 					await u.lunge(speed(), 26.0)
@@ -787,6 +795,8 @@ func _event(e: Dictionary, next: Dictionary, c: Dictionary, view: Dictionary) ->
 			if u and not u.hero and not u.gone:
 				var boss: bool = c.tier == "Boss" and int(u.view.max_hp) >= 100
 				Audio.sfx("boss_die" if boss else "enemy_die")
+				if not boss:
+					_voices.die(u.view.sprite)
 				if boss:
 					Fx.flash(Pal.WHITE, 0.7, 0.5)
 				units.erase(u.id)
@@ -809,6 +819,7 @@ func _event(e: Dictionary, next: Dictionary, c: Dictionary, view: Dictionary) ->
 					s.position = s.home
 					s.sprite.appear()
 					Audio.sfx("summon")
+					_voices.arrive(v.sprite)
 					Fx.burst(_fx, s.position + s.chest(), [Pal.WHITE, Pal.VIOLET, Color("40265f")], {"count": 24, "box": Vector2(20, 20)})
 					await _wait(0.3)
 		"phase_changed":
@@ -822,6 +833,7 @@ func _event(e: Dictionary, next: Dictionary, c: Dictionary, view: Dictionary) ->
 					await _wait(0.16)
 				Fx.flash(Pal.WHITE, 0.9, 0.6)
 				u.set_form(e.sprite, e.name)
+				_voices.roar(e.sprite)
 				_layout(true)
 				Fx.shake(9.0)
 				u.sprite.flash(Pal.WHITE, 0.7)
@@ -1131,5 +1143,7 @@ func _boss_intro(c: Dictionary) -> void:
 	await _wait(0.9)
 	if is_instance_valid(u):
 		u.sprite.play("attack")
+		if _fresh:
+			_voices.roar(boss.sprite)
 		Fx.shake(5.0)
 	await _wait(1.2)

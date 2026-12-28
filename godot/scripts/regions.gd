@@ -2,17 +2,17 @@ class_name Regions
 ## The parts of the mountain (`GameView.region`): how each looks and sounds. Art that is missing falls back to the act's own.
 
 const ALL := {
-	"fernwild": {"act": 1, "name": "Fernwild", "bg": "act1", "music": "act1", "air": "leaves", "paper": Color.WHITE,
+	"fernwild": {"act": 1, "name": "Fernwild", "bg": "act1", "music": "act1", "boss_music": "boss_fernwild", "air": "leaves", "paper": Color.WHITE,
 		"line": "Starts, like most climbs, with a slope."},
-	"saltmarsh": {"act": 1, "name": "The Saltmarsh", "bg": "saltmarsh", "music": "saltmarsh", "air": "seeds", "paper": Color(0.86, 0.93, 0.84),
+	"saltmarsh": {"act": 1, "name": "The Saltmarsh", "bg": "saltmarsh", "music": "saltmarsh", "boss_music": "boss_saltmarsh", "air": "seeds", "paper": Color(0.86, 0.93, 0.84),
 		"line": "Mind the tide. It minds you."},
-	"frostbite": {"act": 2, "name": "Frostbite Shelf", "bg": "act2", "music": "act2", "air": "snow", "paper": Color(0.92, 0.95, 1.0),
+	"frostbite": {"act": 2, "name": "Frostbite Shelf", "bg": "act2", "music": "act2", "boss_music": "boss_frostbite", "air": "snow", "paper": Color(0.92, 0.95, 1.0),
 		"line": "The trees stop. The wind does not."},
-	"trench": {"act": 2, "name": "The Sunless Trench", "bg": "trench", "music": "trench", "air": "bubbles", "paper": Color(0.66, 0.82, 0.9),
+	"trench": {"act": 2, "name": "The Sunless Trench", "bg": "trench", "music": "trench", "boss_music": "boss_trench", "air": "bubbles", "paper": Color(0.66, 0.82, 0.9),
 		"line": "Up the mountain, by way of down."},
-	"emberpeak": {"act": 3, "name": "Emberpeak", "bg": "act3", "music": "act3", "air": "embers", "paper": Color(1.0, 0.91, 0.85),
+	"emberpeak": {"act": 3, "name": "Emberpeak", "bg": "act3", "music": "act3", "boss_music": "boss_emberpeak", "air": "embers", "paper": Color(1.0, 0.91, 0.85),
 		"line": "The mountain is awake, and would like a word."},
-	"boneyard": {"act": 3, "name": "The Boneyard", "bg": "boneyard", "music": "boneyard", "air": "sand", "paper": Color(1.0, 0.95, 0.8),
+	"boneyard": {"act": 3, "name": "The Boneyard", "bg": "boneyard", "music": "boneyard", "boss_music": "boss_boneyard", "air": "sand", "paper": Color(1.0, 0.95, 0.8),
 		"line": "Everything here's been dead for ages. Hasn't slowed them down."},
 	"long_night": {"act": 4, "name": "The Crater", "bg": "act4", "music": "act4", "air": "stars", "paper": Color(0.86, 0.82, 0.96),
 		"line": "No more mountain. Just sky, and what fell from it."},
@@ -48,6 +48,10 @@ static func boss_music(id: String) -> String:
 	var r := info(id)
 	var own := str(r.get("boss_music", ""))
 	return own if own != "" and Assets.music(own) else ("final_boss" if int(r.act) == 4 else "boss")
+
+## The background sound under everything there: `audio/air/air_<region>.ogg`.
+static func air(id: String) -> String:
+	return "air_" + id if ALL.has(id) else ""
 
 ## What is said once the mountain is climbed.
 static func dawn(id: String) -> String:

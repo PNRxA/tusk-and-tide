@@ -80,6 +80,8 @@ func sheet(id: String) -> Dictionary:
 
 func music(id: String) -> AudioStream: return _audio("audio/music/%s.ogg" % id)
 func sfx(id: String) -> AudioStream: return _audio("audio/sfx/%s.ogg" % id)
+func voice(id: String) -> AudioStream: return _audio("audio/voice/%s.ogg" % id)
+func air(id: String) -> AudioStream: return _audio("audio/air/%s.ogg" % id)
 
 func _audio(path: String) -> AudioStream:
 	if not _cache.has(path):

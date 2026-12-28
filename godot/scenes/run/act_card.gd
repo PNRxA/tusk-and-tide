@@ -9,6 +9,7 @@ static func show_for(parent: Node, view: Dictionary) -> void:
 	c._build(view)
 	parent.add_child(c)
 	Audio.music(Regions.music(Regions.of(view)))
+	Audio.air(Regions.air(Regions.of(view)))
 	Audio.sfx("thunder" if int(view.act) == 4 else "reward")
 	await Router.uncover()
 	var left := 1.2 if Fx.reduced else 2.4

@@ -1,6 +1,7 @@
 extends Node
-## Music with crossfades and pooled sound effects. `Audio.music("act1")`, `Audio.sfx("coin")`.
-## Volumes are the profile settings "volume_master", "volume_music" and "volume_sfx" (0..1).
+## Music with crossfades, pooled sound effects, voices of enemies (see `Voices`) and a background layer under the music.
+## `Audio.music("act1")`, `Audio.sfx("coin")`, `Audio.air("air_fernwild")`.
+## Volumes are the profile settings "volume_master", "volume_music", "volume_sfx" (voices too) and "volume_air" (0..1).
 
 const VOICES := 14
 ## Quieter (or louder) than recorded, in dB. Sounds heard constantly must stay in the background.
@@ -13,24 +14,37 @@ const GAIN := {
 }
 ## The same sound is not restarted within this many ms.
 const GAP := 45
+## Name of the bus, setting and default of each volume.
+const VOLUMES := [["Master", "volume_master", 0.9], ["Music", "volume_music", 0.6], ["Sfx", "volume_sfx", 0.8], ["Air", "volume_air", 0.5]]
+const SILENT := -50.0
 
 var current := ""
+## The background sound that belongs here, also while it is muted.
+var air_id := ""
 var _players: Array[AudioStreamPlayer] = []
 var _voices: Array[AudioStreamPlayer] = []
 var _next := 0
 var _last := {}
 var _fade: Tween
+var _airs: Array[AudioStreamPlayer] = []
+var air_gain := 0.0
+var _air_fade: Tween
+var _throats: Array[AudioStreamPlayer] = []
+var _throat_fade: Tween
+var _spoke := -100000
 var _closing := false
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
-	for bus in ["Music", "Sfx"]:
+	for bus in ["Music", "Sfx", "Air"]:
 		if AudioServer.get_bus_index(bus) < 0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
 			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
 	for i in 2:
 		_players.append(_player("Music"))
+		_airs.append(_player("Air"))
+		_throats.append(_player("Sfx"))
 	for i in VOICES:
 		_voices.append(_player("Sfx"))
 	apply_volumes()
@@ -43,13 +57,17 @@ func _notification(what: int) -> void:
 ## Leave the game. The mixer needs a moment to let go of its sounds, or Godot complains about leaks.
 func quit_game(code := 0) -> void:
 	_closing = true
-	if _fade:
-		_fade.kill()
-	for p: AudioStreamPlayer in _players + _voices:
-		p.stop()
-		p.stream = null
+	_let_go()
 	await get_tree().create_timer(0.2, true, false, true).timeout
 	get_tree().quit(code)
+
+func _let_go() -> void:
+	for t: Tween in [_fade, _air_fade, _throat_fade]:
+		if t:
+			t.kill()
+	for p: AudioStreamPlayer in _players + _voices + _airs + _throats:
+		p.stop()
+		p.stream = null
 
 func _player(bus: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
@@ -58,11 +76,12 @@ func _player(bus: String) -> AudioStreamPlayer:
 	return p
 
 func apply_volumes() -> void:
-	for e in [["Master", "volume_master", 0.9], ["Music", "volume_music", 0.6], ["Sfx", "volume_sfx", 0.8]]:
+	for e in VOLUMES:
 		var v := clampf(float(TtProfile.setting(e[1], e[2])), 0.0, 1.0)
 		var i := AudioServer.get_bus_index(e[0])
 		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v * v, 0.0001)))
 		AudioServer.set_bus_mute(i, v <= 0.001)
+	_play_air(0.4)
 
 func set_volume(which: String, value: float) -> void:
 	TtProfile.set_setting("volume_" + which, value)
@@ -88,6 +107,78 @@ func music(id: String, fade := 1.2) -> void:
 		on.play()
 		_fade.tween_property(on, "volume_db", 0.0, fade * 0.7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 
+## The background sound of a place, crossfaded; "" for none. `gain` in dB: less in a fight than on the map.
+func air(id: String, gain := 0.0, fade := 1.5) -> void:
+	if _closing or (id == air_id and is_equal_approx(gain, air_gain)):
+		return
+	var same := id == air_id
+	air_id = id
+	air_gain = gain
+	if not same:
+		_airs.reverse()
+		_airs[0].stop()
+	_play_air(fade)
+
+## Make the players do what `air_id` says. Muted, nothing plays at all.
+func _play_air(fade: float) -> void:
+	if _closing or _airs.is_empty():
+		return
+	var on := _airs[0]
+	var off := _airs[1]
+	if _air_fade:
+		_air_fade.kill()
+	var stream := Assets.air(air_id) if air_id != "" else null
+	if AudioServer.is_bus_mute(AudioServer.get_bus_index("Air")) or AudioServer.is_bus_mute(0):
+		on.stop()
+		off.stop()
+		return
+	if stream == null:
+		on.stop()
+	if not off.playing and stream == null:
+		return
+	_air_fade = create_tween().set_parallel()
+	if off.playing:
+		_air_fade.tween_property(off, "volume_db", SILENT, fade)
+		_air_fade.tween_callback(off.stop).set_delay(fade)
+	if stream:
+		if not on.playing:
+			on.stream = stream
+			on.volume_db = SILENT + 20.0
+			# Not always the same leaf first.
+			on.play(randf() * stream.get_length() * 0.9)
+		_air_fade.tween_property(on, "volume_db", air_gain, fade).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+
+## An enemy's voice. Only `over` lets a second one in while the first still sounds, never a third. `cut` ends it early, in seconds.
+func voice(id: String, gain := 0.0, pitch := 1.0, over := false, cut := 0.0) -> bool:
+	var stream := Assets.voice(id) if id != "" and not _closing else null
+	var busy := _throats.filter(func(p: AudioStreamPlayer) -> bool: return p.playing).size()
+	if stream == null or busy > int(over):
+		return false
+	var p := _throats[0] if not _throats[0].playing else _throats[1]
+	if _throat_fade:
+		_throat_fade.kill()
+	p.stream = stream
+	p.volume_db = gain
+	p.pitch_scale = pitch * randf_range(0.94, 1.06)
+	p.play()
+	_spoke = Time.get_ticks_msec()
+	if cut > 0.0:
+		_throat_fade = create_tween()
+		_throat_fade.tween_interval(cut)
+		_throat_fade.tween_property(p, "volume_db", SILENT, 0.2)
+		_throat_fade.tween_callback(p.stop)
+	return true
+
+## Seconds since the last voice began.
+func quiet_for() -> float:
+	return (Time.get_ticks_msec() - _spoke) / 1000.0
+
+func hush() -> void:
+	if _throat_fade:
+		_throat_fade.kill()
+	for p in _throats:
+		p.stop()
+
 ## `gain` in dB; `pitch` multiplies, with a small random variation on top.
 func sfx(id: String, gain := 0.0, pitch := 1.0) -> void:
 	var now := Time.get_ticks_msec()
@@ -105,6 +196,4 @@ func sfx(id: String, gain := 0.0, pitch := 1.0) -> void:
 	v.play()
 
 func _exit_tree() -> void:
-	for p: AudioStreamPlayer in _players + _voices:
-		p.stop()
-		p.stream = null
+	_let_go()

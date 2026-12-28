@@ -9,7 +9,7 @@ The viewport is **640x360**. Fonts are pixel-exact only at their own size, so us
 | `Router` | `go("title")` opens `scenes/title/title.tscn` behind a pixel transition; `args` reach the screen's `setup(args)`. The first `game_updated` opens `run` by itself. Without a server a `disconnected` signal returns to `title` |
 | `Ui` | `label(text, style, color)`, `rich(markup)`, `button(text, callable)`, `panel(box)` (`panel`, `panel_dark`, `panel_wood`, `panel_parchment`, `tooltip`, `slot`, `ribbon`), `icon(texture)`, `tip(control, func(): return [{title, text}])`, `toast(text, kind)`, `await confirm(...)`, `show_cards(title, cards)`, `await pick_cards(...)`, `open(modal)` |
 | `Assets` | `card(id)`, `relic(id)`, `potion(id)`, `status(id)`, `intent(kind)`, `map_icon(kind)`, `event_art(id)`, `bg(name)`, `sheet(id)`; missing art falls back |
-| `Audio` | `music(id)` crossfades, `sfx(id)`. Buttons already have hover and click sounds |
+| `Audio` | `music(id)` crossfades, `sfx(id)`. Buttons already have hover and click sounds. `air(id, gain)` is the background sound of a place under the music, `""` for none; `run.gd` chooses it (quieter in fights, the campfire at rest sites, nothing outside a run and on the last screens). `voice(id)` lets one enemy speak |
 | `Fx` | `shake`, `flash`, `float_text`, `burst`; `Fx.reduced` is the reduced-motion setting |
 
 Label styles: `huge` (32), `title` (16), `text` (11, default), `small` (8). Button variations (`theme_type_variation`): `Primary`, `Blue`, `Red`, `Green`, `Tab` (toggle), `Flat`. Colours: `Pal`.
@@ -21,6 +21,12 @@ nobody answers sets `Net.quiet` meanwhile; otherwise a lost connection ends at t
 Components (`scenes/components`, made in code): `CardView.make(card, scale, compact)`, `RelicIcon.make(relic)`, `PotionIcon.make(potion_or_null)`,
 `StatusIcon.make(status)`, `UnitSprite.make(id)` (origin at the feet), `Modal`, `CardGrid`, `ConfirmDialog`, `Glint.over(control, rect)`,
 `BondBar.make(class, width)`, `Teller.make(width)` (text that writes itself), `StoryBook.make(at)`, `RuleStrip.make(twists)`, `RelicList`. Tooltips stay on the screen; one that is taller than the screen goes on in a second column.
+
+## Voices
+
+`Voices` (`scripts/voices.gd`) decides when enemies are heard: one or two when a fight begins, now and then when one acts, briefly when it dies.
+A boss roars when its fight begins and when it changes. All of it follows events, never the view, so whoever comes back in the middle of a fight
+hears nothing of the past. Voices use the volume of effects; the background has its own ("Background").
 
 ## Rooms
 
@@ -143,7 +149,7 @@ All of these need a display (`xvfb-run -a` provides one) and take `--profile=NAM
   game and on `tt-server --dev-boost hp=900,might=6`. Boosted rooms cannot be made public, and the server logs a warning.
 - `res://tests/pad.tscn` climbs with a gamepad only, or with `--keys` the keyboard only. `--asks` looks for cards that ask something in a fight.
 - `res://tests/regress.tscn` repeats everything that broke once: choices, lost connections, kept seats, dead saves. `--only=choice_lost,hints` runs some,
-  `--like=climb` those of `regress_modes.gd`. `inside(node, what)` there checks that nothing hangs over the edge; use it for every new screen.
+  `--like=climb` those of `regress_modes.gd`, `--like=sound` those of `regress_sound.gd`. `inside(node, what)` there checks that nothing hangs over the edge; use it for every new screen.
 - `res://tests/looks.tscn` takes pictures of what is hard to reach, with made-up data: Bond, leaderboard, games nearby, regions, parties of four,
   stories, councils, rules, Hilda. `--only=board,map` picks some.
 - `res://tests/deal.tscn` clicks cards at every moment while the hand is dealt (`--turns=60 --class=Seal --seed=X --speed=2`, best with

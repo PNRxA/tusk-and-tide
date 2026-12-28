@@ -62,6 +62,20 @@ def main():
     for kind in ("sfx", "music"):
         for i in set(re.findall(rf'Audio\.{kind}(?:\.bind)?\("(\w+)"', scripts)):
             if not (ASSETS / f"audio/{kind}/{i}.ogg").exists(): bad.append(f"missing audio/{kind}/{i}.ogg")
+    # Every enemy has a family of voices with two takes, every region its background sound and boss theme.
+    table = re.search(r"const FAMILY := \{(.*?)\n\}", (ROOT / "godot/scripts/voices.gd").read_text(), re.S).group(1)
+    voiced = set()
+    for family, ids in re.findall(r'"(\w+)": \[(.*?)\]', table, re.S):
+        voiced |= set(re.findall(r'"(\w+)"', ids))
+        for t in "ab":
+            if not (ASSETS / f"audio/voice/enemy_{family}_{t}.ogg").exists(): bad.append(f"missing audio/voice/enemy_{family}_{t}.ogg")
+    for d in load("enemies", "sprite"):
+        if d["id"] not in voiced: bad.append(f"{d['id']} has no family in godot/scripts/voices.gd")
+    regions = (ROOT / "godot/scripts/regions.gd").read_text()
+    for r in re.findall(r'^\t"(\w+)": \{"act"', regions, re.M):
+        if not (ASSETS / f"audio/air/air_{r}.ogg").exists(): bad.append(f"missing audio/air/air_{r}.ogg")
+    for i in re.findall(r'"boss_music": "(\w+)"', regions):
+        if not (ASSETS / f"audio/music/{i}.ogg").exists(): bad.append(f"missing audio/music/{i}.ogg")
     print("checked", ", ".join(f"{v} {k}" for k, v in n.items()))
     for b in dict.fromkeys(bad): print("  ", b)
     return 1 if bad else 0

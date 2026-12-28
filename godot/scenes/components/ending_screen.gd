@@ -15,6 +15,7 @@ var _next: Button
 var _skip: Button
 var _after := {}
 var _before := ""
+var _air_before := []
 var _pic: Control
 var _intro: Tween
 var _naming := false
@@ -67,7 +68,9 @@ func with(ending: Dictionary, again := false) -> EndingScreen:
 func _ready() -> void:
 	modulate.a = 1.0
 	_before = Audio.current
+	_air_before = [Audio.air_id, Audio.air_gain]
 	Audio.music("ending", 1.2)
+	Audio.air("")
 	for c: Control in [_next, _dots]:
 		c.modulate.a = 0.0
 	var late := 0.2 if Fx.reduced else 1.6
@@ -148,6 +151,7 @@ func _finish() -> void:
 func close(result: Variant) -> void:
 	if not _done and _before != "" and Audio.current == "ending":
 		Audio.music(_before, 0.8)
+		Audio.air(_air_before[0], _air_before[1])
 	super(result)
 
 ## The hero is called something else from now on.

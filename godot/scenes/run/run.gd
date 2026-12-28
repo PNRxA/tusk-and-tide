@@ -3,6 +3,8 @@ extends Control
 ## through a queue, so a room finishes animating one before it sees the next.
 
 const MUSIC := {"map": "map", "shop": "shop_rest", "rest": "shop_rest", "event": "map", "treasure": "map", "toll": "endless"}
+## How far the background sound steps back, in dB: a fight is loud enough.
+const AIR_FIGHT := -6.0
 
 var room: Control
 var room_type := ""
@@ -55,6 +57,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	Ui.close_all()
+	Audio.air("", 0.0, 0.5)
 
 # ------------------------------------------------------------------ updates
 
@@ -179,6 +182,11 @@ func _make_room(kind: String) -> Control:
 
 func _music(view: Dictionary) -> void:
 	var kind: String = view.room.t
+	match kind:
+		"over": Audio.air("")
+		"rest": Audio.air("air_campfire")
+		"combat": Audio.air(Regions.air(Regions.of(view)), AIR_FIGHT, 0.8)
+		_: Audio.air(Regions.air(Regions.of(view)))
 	match kind:
 		"combat":
 			match view.room.combat.tier:
