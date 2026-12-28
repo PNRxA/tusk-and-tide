@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build every music and sfx file of Tusk & Tide from manifest.json.
+"""Build every sound (music, sfx, voice, air) of Tusk & Tide from manifest.json.
 
 Sources, per manifest entry ("source"):
   music   ElevenLabs POST /v1/music
@@ -35,12 +35,15 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 RAW = HERE / "raw"
+VOICE_LUFS = -17
 RECORDINGS = HERE / "recordings"
 OUT = HERE.parent.parent / "godot" / "assets" / "audio"
 API = "https://api.elevenlabs.io/v1"
 SR = 44100
 # Credits per second of audio, measured in December 2026.
 COST = {"music": 30, "sfx": 10}
+# Vorbis quality of each kind. Background sounds are quiet noise: a low one is enough.
+KINDS = {"music": 4, "sfx": 5, "voice": 5, "air": 1}
 
 
 # ---------------------------------------------------------------- API
@@ -108,8 +111,10 @@ def download(e, style, floor):
                 "force_instrumental": True}
     else:
         path = "sound-generation?output_format=mp3_44100_128"
-        body = {"text": f"{e['prompt']}, {style['sfx']}", "duration_seconds": e["seconds"],
+        body = {"text": f"{e['prompt']}, {style[e.get('style', e['kind'])]}", "duration_seconds": e["seconds"],
                 "prompt_influence": e.get("prompt_influence", 0.5)}
+        if e["kind"] == "air":
+            body |= {"loop": True, "model_id": "eleven_text_to_sound_v2"}
     for attempt in range(4):
         try:
             # Recorded first, so a failed request counts too: it may still have been charged.
@@ -157,6 +162,11 @@ def lufs(x):
                         "-i", "-", "-af", "ebur128", "-f", "null", "-"],
                        input=x.astype(np.float32).tobytes(), capture_output=True, check=True)
     return float(re.findall(r"I:\s+(-?[\d.]+|-inf) LUFS", r.stderr.decode())[-1])
+
+
+def lufs_short(x):
+    """Loudness of a sound that may be shorter than the 400 ms the meter needs."""
+    return lufs(np.concatenate([x, np.zeros((max(0, SR // 2 - len(x)), x.shape[1]))]))
 
 
 def db(v):
@@ -306,6 +316,40 @@ def lift_seam(x, gain_db, seconds=0.6):
     return x
 
 
+# ---------------------------------------------------------------- background sounds
+
+def wrap(x, xfade=2.0):
+    """A loop out of steady noise: the tail fades into the head, with equal power."""
+    x = x[int(0.15 * SR):-int(0.15 * SR)]
+    n = int(xfade * SR)
+    t = np.linspace(0, np.pi / 2, n, endpoint=False)[:, None]
+    body = x[n:].copy()
+    body[-n:] = body[-n:] * np.cos(t) + x[:n] * np.sin(t)
+    return body
+
+
+def dehum(x):
+    """Take the generator's faint steady tones at multiples of 200 Hz down to the level around them. `x` is a loop."""
+    f = np.fft.rfft(x, axis=0)
+    a, per_hz = np.abs(f).mean(axis=1), len(x) / SR
+    for hz in range(200, 16001, 200):
+        def band(w):
+            return slice(int((hz - w) * per_hz), int((hz + w) * per_hz) + 1)
+        gain = np.minimum(1, 1.2 * np.median(a[band(30)]) / np.maximum(a[band(3)], 1e-12))
+        f[band(3)] *= gain[:, None]
+    return np.fft.irfft(f, len(x), axis=0)
+
+
+def even_out(x, amount, seconds=2.5):
+    """Flatten slow swells of a loop, wrapping round its end."""
+    power, n = (x ** 2).mean(axis=1), int(seconds * SR)
+    window = np.zeros(len(x))
+    window[:n] = np.hanning(n) / np.hanning(n).sum()
+    window = np.roll(window, -n // 2)
+    env = np.sqrt(np.maximum(np.fft.irfft(np.fft.rfft(power) * np.fft.rfft(window), len(x)), 1e-10))
+    return x * np.clip((np.median(env) / env) ** amount, 0.2, 4)[:, None]
+
+
 # ---------------------------------------------------------------- synth (free sounds)
 
 def note(name):
@@ -374,12 +418,30 @@ def build(e):
         else:
             x = fade(trim(x, -48), 0.003, e.get("fade", 1.0))
         return to_loudness(x, -18)
+    if e["kind"] == "air":
+        x = wrap(highpass(decode(take(e), 2), e.get("highpass", 30)))
+        # A loop may start anywhere: "roll" (seconds) moves the start to a calm moment.
+        x = np.roll(even_out(dehum(x), e.get("even", 0.7)), -int(e.get("roll", 0) * SR), axis=0)
+        return soft_limit(to_loudness(x, -24), 0.6, 0.25)
+    if e["kind"] == "voice":
+        x = decode(take(e), 1)[int(e.get("start", 0) * SR):]
+        x -= x.mean(axis=0)
+        # Padded, or the filter would carry the first note round to the end.
+        x = highpass(np.concatenate([x, np.zeros((SR, 1))]), e.get("highpass", 40))[:len(x)]
+        # Clicks and wails are to be about equally loud, as far as the peak allows.
+        x = finish(x, e)
+        return x * min(1, 10 ** ((VOICE_LUFS - lufs_short(x)) / 20))
     x = SYNTHS[e["id"]]()[:, None] if e["source"] == "synth" else decode(take(e), 1)
     x -= x.mean(axis=0)
     if e.get("highpass"):
         x = highpass(x, e["highpass"])
+    return finish(x, e)
+
+
+def finish(x, e):
+    """Trim, tame and fade a short sound, and bring its peak to -3 dB."""
     x = tame(trim(x, -46))
-    x = trim(x, -40)[:int(SR * e.get("max_seconds", 9))]
+    x = trim(x, e.get("trim", -40))[:int(SR * e.get("max_seconds", 9))]
     x = fade(x, 0.002, min(0.25, len(x) / SR * 0.3))
     return x / np.abs(x).max() * 10 ** (-3 / 20)
 
@@ -393,7 +455,7 @@ def check(e):
     path, bad = out_path(e), []
     if not path.exists():
         return ["missing"]
-    music = e["kind"] == "music"
+    music = e["kind"] in ("music", "air")
     x = decode(path, 2 if music else 1)
     sec, peak = len(x) / SR, db(np.abs(x).max())
     line = f"{e['kind']}/{e['id']:<13} {sec:6.2f}s peak {peak:6.1f} dB"
@@ -402,9 +464,9 @@ def check(e):
     if music:
         loud = lufs(x)
         line += f"  {loud:6.1f} LUFS"
-        if abs(loud + 18) > 1:
+        if abs(loud - (-24 if e["kind"] == "air" else -18)) > 1.2:
             bad.append("loudness")
-        if e.get("loop"):
+        if e.get("loop") or e["kind"] == "air":
             step, level = seam(x)
             gap = db(rms_frames(x, SR // 2).min())
             line += f"  seam step x{step:.2f} level {level:+.1f} dB  quietest 0.5s {gap:.0f} dB"
@@ -420,7 +482,12 @@ def check(e):
         head = np.argmax(np.abs(x[:, 0]) > 0.05) / SR
         rms = db(np.sqrt((x ** 2).mean()))
         line += f"  rms {rms:6.1f} dB  onset {head * 1000:4.0f} ms"
-        if abs(peak + 3) > 1.2:
+        if e["kind"] == "voice":
+            loud = lufs_short(x)
+            line += f"  {loud:6.1f} LUFS"
+            if peak > -1.5 or loud > VOICE_LUFS + 1 or (loud < VOICE_LUFS - 1 and peak < -4.2):
+                bad.append("level")
+        elif abs(peak + 3) > 1.2:
             bad.append("peak level")
         if head > 0.25:
             bad.append("late onset")
@@ -444,7 +511,7 @@ def main():
     if a.reroll and not a.only:
         p.error("--reroll needs --only")
     manifest = json.loads((HERE / "manifest.json").read_text())
-    entries = [dict(e, kind=kind, id=i) for kind in ("music", "sfx") for i, e in manifest[kind].items()]
+    entries = [dict(e, kind=kind, id=i) for kind in KINDS for i, e in manifest[kind].items()]
     if a.only:
         want = set(a.only.split(","))
         if want - {e["id"] for e in entries}:
@@ -462,12 +529,12 @@ def main():
                 continue
             if paid:
                 download(e, manifest["style"], a.floor)
-            x, music = build(e), e["kind"] == "music"
-            encode(x, out_path(e), 4 if music else 5)
-            if not music:  # Vorbis moves the peak of short sounds: measure it and correct
+            x = build(e)
+            encode(x, out_path(e), KINDS[e["kind"]])
+            if e["kind"] == "sfx":  # Vorbis moves the peak of short sounds: measure it and correct
                 for _ in range(2):
                     x *= 10 ** (-3 / 20) / np.abs(decode(out_path(e), 1)).max()
-                    encode(x, out_path(e), 5)
+                    encode(x, out_path(e), KINDS[e["kind"]])
         print(f"estimated credits: {total}")
         if a.dry_run:
             return

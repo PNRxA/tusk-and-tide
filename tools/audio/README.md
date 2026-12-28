@@ -1,6 +1,6 @@
 # Audio
 
-All sounds are built by `generate.py` from `manifest.json` into `godot/assets/audio/{music,sfx}/{id}.ogg`.
+All sounds are built by `generate.py` from `manifest.json` into `godot/assets/audio/{music,sfx,voice,air}/{id}.ogg`.
 
 ```sh
 pip install numpy                                   # also needs ffmpeg with libvorbis
@@ -19,7 +19,11 @@ committed `.ogg` files are the originals: do not delete them to "rebuild".
 The script stops before a request that could leave under 2,000 credits (`--floor`). ElevenLabs' own counter lags by
 minutes, so the script also keeps a ledger in `raw/ledger.json` and trusts the lower figure.
 
-**In Godot.** Every music file except `victory` and `defeat` is a loop, and its `.import` file sets `loop=true`,
+**Kinds.** `music` and `sfx` as ever. `voice` holds what enemies say: two takes for each family of `godot/scripts/voices.gd`
+(`enemy_<family>_a`, `_b`) and a roar for every boss (`roar_<id>`). `air` holds the background sounds: `air_<region>` and
+`air_campfire`, loops of 22 seconds that play quietly under the music.
+
+**In Godot.** Every `air` file is a loop, too. Every music file except `victory` and `defeat` is a loop, and its `.import` file sets `loop=true`,
 with loop offset 0. Loops are a whole number of bars. The end is already crossfaded into the start.
 `campfire` is a one-shot; overlap plays or crossfade it for a bed.
 
@@ -29,7 +33,12 @@ the loop points by hand where the automatic search is not good enough. `morning_
 opening to a huge finish and dissolves back into the opening at the loop point, so its first seconds are much quieter
 than its -18 LUFS average.
 
-**Levels.** Music is -18 LUFS. Every effect peaks at -3 dB, tiny ones included, so turn `ui_hover`, `card_hover` and
+For `voice` and `air` there are more: `start` (seconds of the raw take to skip), `trim` (dB, where a voice ends), `style` (another
+line of `style` in the manifest), and for background sounds `even` (0 to 1, how much slow swells are flattened) and `roll`
+(seconds, where in the loop it begins: better in a calm moment than in a wave). Their faint steady tones at multiples of 200 Hz,
+which the generator leaves behind, are taken out.
+
+**Levels.** Voices are -17 LUFS, or quieter where their peak would go over -3 dB. Background sounds are -24 LUFS. Music is -18 LUFS. Every effect peaks at -3 dB, tiny ones included, so turn `ui_hover`, `card_hover` and
 `footsteps` well down in the mix.
 
 **The motif** is D F# A G A (D F A G A in minor). All music prompts ask for it, and the synthesised `player_join` plays it.
@@ -77,6 +86,11 @@ Added to every music prompt: “Chiptune-tinged orchestral folk, clean retro vid
 
 Added to every effect prompt: “close, dry, retro fantasy video game sound effect, no music, no speech”
 
+Added to voices: “cute stylised cartoon creature voice, close, dry, retro fantasy video game sound effect, starts at once, no music, no speech”, or for those marked * “stylised game creature sound, close, dry, retro fantasy video game sound effect, no music, no speech”. The voices of the first round (the first 19 below) had “, no dog, no goose” after that in
+part, which did more harm than good.
+
+Added to background sounds: “background ambience for a retro fantasy video game, constant even level, calm, no music, no melody, no voices, no sudden loud events”
+
 ### music
 
 | Id | Seconds asked | Prompt |
@@ -101,6 +115,12 @@ Added to every effect prompt: “close, dry, retro fantasy video game sound effe
 | `endless` | 44 | Card battle music for an endless climb that goes round again and again. D dorian, 116 BPM, 4/4. Interlocking marimba ostinato over tribal percussion: log drums, djembe, low toms, shakers and wooden claps; plucked upright bass, wood flute fragments of the motif D-F-A-G-A, small square-wave accents. Driving, patient, hypnotic, determined. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
 | `journal` | 42 | Very quiet solo kalimba with a little soft felt piano, for reading an old journal by candlelight. D major, 66 BPM, 4/4. Slow, sparse, simple melody around the motif D-F#-A-G-A over a gentle constant rocking accompaniment. Only kalimba and felt piano: no drums, no strings, no other instruments. Intimate, tender, close, unhurried. Seamless game loop: begins at once, the same quiet level throughout, no intro, no build-up, no ending, no fade. |
 | `ending` | 44 | Ending music of a pixel art adventure, the morning after the long climb, coming home. The hopeful main theme heard again, slower and warmer. D major, 84 BPM, 4/4. Wood flute sings the motif D-F#-A-G-A, a soft square-wave lead answers, over warm strings, plucked folk guitar, marimba, soft horns and light hand drums. Warm, grateful, full circle, a little wry. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
+| `boss_fernwild` | 50 | Boss battle music in a prehistoric fern jungle, against an ancient crocodile, a haughty terror bird and a king of brambles. D minor with dorian colour, 144 BPM, 4/4. Pounding log drums and djembe, fast interlocking marimba and kalimba ostinato, growling bassoon and low clarinet riff, overblown wood flute and a square-wave lead trading the motif D-F-A-G-A, plucked upright bass. Whole band plays from the first second at full energy. Wild, bounding, cheeky, dangerous. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
+| `boss_frostbite` | 48 | Boss battle music on a frozen sea shelf at night, against a leviathan, a mammoth queen and a kraken under the ice. D minor, 132 BPM, 4/4. Racing icy celesta and glass bell arpeggios, driving cello and viola tremolo ostinato, huge slow low horns calling the motif D-F-A-G-A, sleigh bells, deep frame drums and cracking icy percussion, triangle-wave bass. Majestic, freezing, urgent, sorrowful. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
+| `boss_emberpeak` | 48 | Boss battle music in the crater of an erupting volcano, against a tyrannosaur king and the volcano's living heart. D phrygian, 160 BPM, 4/4. Thundering taiko, ringing anvil hits, distorted square-wave bass riff in relentless sixteenth notes, snarling trombones and tuba, trumpets blaring the motif D-F-A-G-A, frantic chiptune arpeggios. Furious, blazing, crushing, unstoppable. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
+| `boss_saltmarsh` | 48 | Boss battle music in a stormy tidal saltmarsh of shipwrecks, against a giant turtle admiral with a fort on its back and a smiling undertow. D minor with dorian colour, fast 6/8 sea shanty stomp, 126 dotted-quarter BPM. Pumping concertina and scraping folk fiddle play the motif D-F-A-G-A, strummed bouzouki, military snare drum and foot stomps, bosun's tin whistle, upright bass, small square-wave lead accents. Swashbuckling, sly, storm-tossed, urgent. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
+| `boss_trench` | 48 | Boss battle music on a sunless deep sea floor by a drowned city, against a ghostly giant shark and an old drowned king. D minor, 120 BPM, 4/4. Throbbing triangle-wave sub bass pulse in constant eighth notes like a hunting heartbeat, deep timpani and muffled tribal toms, sonar pings, echoing electric-piano and chiptune arpeggios, large bronze bells and low contrabassoon playing the motif D-F-A-G-A, low wordless choir pads. Full rhythm section throughout. Crushing, hunted, luminous, tragic. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
+| `boss_boneyard` | 48 | Boss battle music in a white desert of walking fossils at dusk, against a pirate skeleton crew and a sandstone titan. D phrygian dominant colour, 152 BPM, 4/4 gallop. Rattling bone xylophone in fast runs, castanets, clapping and frame drums, furiously strummed dusty acoustic guitar, twanging baritone guitar bass, lone mariachi-like trumpet and breathy bone flute trading the motif D-F-A-G-A, gritty square-wave accents. Swaggering, macabre, sun-scorched, high-noon showdown. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
 
 ### sfx
 
@@ -172,3 +192,75 @@ Added to every effect prompt: “close, dry, retro fantasy video game sound effe
 | `toll` | 3 | One toll of a huge deep old church bell, very low pitch, solemn, long resonant ring |
 | `page_turn` | 0.7 | Single page of a thick old book turned, crisp papery rustle |
 | `chapter_done` | 1.8 | Story chapter finished, gentle kalimba and wooden flute phrase resolving to a warm soft final chime |
+
+### voice
+
+| Id | Seconds asked | Prompt |
+|---|---|---|
+| `enemy_raptor_a` | 1.0 | Small feathered raptor dinosaur, quick rising throaty chirrup then a raspy little snarl, cheeky |
+| `enemy_raptor_b` | 1.0 | Little raptor dinosaur, two fast trilled clicking chirps and a sharp hiss, sneaky and eager |
+| `enemy_bird_a` | 1.0 | Old vulture, one long raspy hissing croak, dry gravelly throat, indignant |
+| `enemy_bird_b` | 1.1 | Red-tailed hawk style screech, hoarse, falling in pitch, a little too dramatic * |
+| `enemy_bug_a` | 0.9 | Beetle mandibles clicking rapidly, dry insect stridulation rasp, short low buzz of wing cases * |
+| `enemy_bug_b` | 1.1 | Swarm of tiny bugs all chattering at once, high squeaky clicking burst, excited |
+| `enemy_crab_a` | 0.8 | Crab claws snapping shut twice, sharp hollow shell clack clack, then wet bubbles popping |
+| `enemy_crab_b` | 1.0 | Rapid bubbly popping from a crab's mouth, legs skittering on shell, ending in one hard claw snap |
+| `enemy_fish_a` | 1.0 | Giant fish gulps underwater, one deep wet swallow, big jaws clomp, three large low bubbles * |
+| `enemy_fish_b` | 1.1 | Young shark monster, jaws snap shut with a watery whoosh and a goofy burbling grunt |
+| `enemy_golem_a` | 1.3 | Rock golem, heavy boulders grinding slowly with a very deep sleepy bass groan, gravel falling |
+| `enemy_golem_b` | 1.2 | Stone golem wakes up, boulders scrape together into a short rumbling hum-like grunt, surprised |
+| `enemy_skeleton_a` | 1.0 | Comic skeleton, quick rattle of hollow bones and teeth chattering like a xylophone |
+| `enemy_skeleton_b` | 1.1 | Skeleton jaw snaps open and shut, dry bones clatter and settle, wooden hollow rattle with a dusty breath of air * |
+| `enemy_ghost_a` | 1.3 | Small playful ghost, airy wobbling whistle-like moan that slides up, breathy and shy |
+| `enemy_ghost_b` | 1.3 | Wind spirit, hollow whispering whoosh with a spooky theremin-like wail sliding down, mischievous |
+| `roar_tyrant` | 2.4 | Enormous tyrannosaur king, very deep low-pitched bass roar with long rumbling chest growl, huge size, proud and epic |
+| `roar_leviathan` | 2.4 | Colossal sea leviathan call from the deep, huge resonant whale-like moan rising into a watery roar, majestic |
+| `roar_sandstone_titan` | 2.4 | Gigantic sandstone titan awakens, mountain of rock grinding and cracking into a deep thunderous stone bellow |
+| `enemy_saurian_a` | 1.4 | Huge plant-eating dinosaur, one very deep gravelly throat rumble, slow vocal fry like a giant frog, chest vibration * |
+| `enemy_saurian_b` | 1.3 | Huge ancient reptile, deep rolling crocodile bellow with a rough hissing breath at the end |
+| `enemy_furry_a` | 1.0 | Small round furry animal, short raspy growl that rises into a squeaky cross chitter |
+| `enemy_furry_b` | 1.2 | Angry badger, one continuous low snuffling raspy growl through the nose, rolling and grumpy, then a short puff of breath * |
+| `enemy_plant_a` | 1.1 | Bramble monster stirs, dry leaves rustle, twigs creak and a woody stem bends with a groan * |
+| `enemy_plant_b` | 1.0 | Carnivorous plant pod snaps, leafy rustle, wet pop and a puff of spores * |
+| `enemy_witch_a` | 1.2 | Old sea witch, one low wheezy amused cackle without words, theatrical |
+| `enemy_witch_b` | 1.1 | Mysterious robed sorcerer, short breathy humming mutter without words, sly |
+| `enemy_slug_a` | 1.2 | Giant slug, slow wet squelch and a lazy bubbling sticky slurp * |
+| `enemy_slug_b` | 1.1 | Slime blob wobbles, gloopy jelly bounce with a low sleepy blub * |
+| `enemy_squid_a` | 1.1 | Squid monster, slippery suckers popping loose one after another and a wet tentacle flop * |
+| `enemy_squid_b` | 1.2 | Jellyfish creature, soft watery wobbling warble, floaty and strange |
+| `enemy_seal_a` | 1.3 | Huge walrus-like sea beast, low blubbery gargling rumble with a wet snort |
+| `enemy_seal_b` | 1.2 | Whale-like sea creature, one smooth low sliding moan ending in a curious upward whoop |
+| `enemy_penguin_a` | 0.9 | Small penguin, soft fast rattling purr, dry throaty trill like a rolled r * |
+| `enemy_penguin_b` | 1.0 | Young penguin chick, high peeping whistles in quick succession, indignant |
+| `enemy_mimic_a` | 1.1 | Wooden treasure chest monster, lid creaks open and snaps shut hard with teeth, coins rattle inside * |
+| `enemy_mimic_b` | 1.2 | Living wooden chest, slow hinge creak like a hungry growl, then a wooden chomp * |
+| `enemy_snake_a` | 1.1 | Rattlesnake, dry tail rattle then one sharp hiss * |
+| `enemy_snake_b` | 1.0 | Fat little newt, wet throaty croaking gurgle and a tiny hiss |
+| `roar_old_crocodile` | 2.4 | Giant crocodile bellow, extremely deep infrasonic rumbling growl, water droplets dancing on its back, slow and mighty * |
+| `roar_terror_bird` | 2.0 | Giant terror bird, furious piercing raptor screech over a deep guttural rattle, haughty |
+| `roar_bramble_king` | 2.4 | King made of thorn bushes awakens, thick branches cracking and creaking into a hollow woody groan, leaves shaking * |
+| `roar_mammoth_queen` | 2.5 | Ancient ghostly mammoth queen, long mournful low trumpeting call through ice, deep and echoing, sorrowful and huge |
+| `roar_kraken` | 2.4 | Kraken rises, gigantic wet gurgling growl, water pouring off tentacles, deep rumbling and menacing |
+| `roar_volcano_heart` | 2.5 | Living volcano heart, deep molten rumble swelling into a fiery bursting blast, rocks cracking * |
+| `roar_pterodactyl_twins` | 2.0 | Two giant pterosaurs scream together, one high and one lower, long harsh leathery screeches overlapping, dramatic |
+| `roar_the_undertow` | 2.4 | Whirlpool monster, water sucking down in a huge swirling roar with a deep gulping gurgle * |
+| `roar_admiral_archelon` | 2.4 | Colossal old sea turtle, slow very deep creaky groan like a wooden ship, ending in a proud gruff bellow |
+| `roar_king_of_the_deep` | 2.5 | Ghost king of the sea, enormous deep gargling walrus-like roar echoing underwater, weary and noble |
+| `roar_the_pale_shark` | 2.2 | Ghostly giant shark, low rushing water surge rising into a hollow cold growl and one huge jaw snap * |
+| `roar_skeleton_crew` | 2.2 | Pirate skeletons rise, big clatter of bones and teeth, hollow dry rattling wheeze and a cutlass scraping * |
+| `roar_long_night` | 2.5 | Cosmic star monster, immense dark low drone splitting into a distorted otherworldly howl, vast and cold * |
+| `roar_the_first_morning` | 2.5 | Gigantic gentle bird of dawn, long radiant warbling call, warm, resonant and slightly clumsy, majestic |
+
+### air
+
+| Id | Seconds asked | Prompt |
+|---|---|---|
+| `air_fernwild` | 24 | Prehistoric fern jungle, continuous soft rustle of big leaves in a light breeze, a gentle stream trickling, a few distant small birds and soft frogs |
+| `air_frostbite` | 24 | Continuous steady icy wind over a snowfield, soft airy hiss of blowing snow, even strength without gusts, no whistling |
+| `air_emberpeak` | 24 | Boiling mud pot, thick bubbles plopping and bursting, steam vent hissing softly, fire embers crackling, close and detailed |
+| `air_saltmarsh` | 24 | Continuous gentle water lapping along a marsh shore, soft steady distant surf wash, reeds rustling in a light breeze, even level |
+| `air_trench` | 24 | Underwater ambience on the deep sea floor, clear soft streams of bubbles rising past, gentle water movement, low muffled current |
+| `air_boneyard` | 24 | Dry desert wind over dunes, soft sand hissing, sparse gentle hollow bone wind chimes clicking far away |
+| `air_campfire` | 24 | Cosy small campfire burning steadily, soft flame flutter and regular gentle wood crackle, warm, no crickets, no insects |
+| `air_long_night` | 24 | Night breeze over bare rock high on a mountain, continuous airy hushing wind, breathy and even, soft whisper of dust, lonely and vast |
+| `air_hollow_star` | 24 | Huge crystal cave, continuous soft airy breeze, delicate tiny glass chimes shimmering randomly and quietly high above, sparkling and spacious |
