@@ -3,6 +3,8 @@
 #   All in one run, as GitHub starts no workflow for a release that a workflow has made.
 # - Publishing a release with that tag on GitHub: builds everything and attaches it.
 # GitHub's Mac machines are scarce, so nothing waits for one: the Mac's archive is added to the same release when it is ready.
+# What the release says: `notes`, or else the file release-notes/vX.Y.Z.md, and GitHub's list of changes below. The box for `notes` in the
+# browser takes one line only, so longer ones go into the file, or come from a terminal: `gh workflow run ... -F notes=@notes.md`.
 # If something fails, "Re-run failed jobs"; if that was the Mac, the rest of the release is out and stays as it is. Without `publish` it is a trial: the files stay with the run.
 name: Release
 on:
@@ -14,6 +16,10 @@ on:
         description: Publish this version as a release if everything succeeds
         type: boolean
         default: false
+      notes:
+        description: Release notes, one line of Markdown here. Leave empty to use release-notes/vX.Y.Z.md
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -48,6 +54,16 @@ jobs:
             [[ -z $found ]] || fail "There is a tag $TAG already."
           fi
           printf '%s\n' "tag=$TAG" "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+      # To be read before it is out; a trial shows them, too.
+      - name: Release notes
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          NOTES: ${{ inputs.notes }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          scripts/notes.sh "$TAG" > notes.md
+          [[ -s notes.md ]] || echo "No release notes for $TAG, only the list of changes." | tee notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: version
@@ -101,6 +117,8 @@ jobs:
       - name: Make the release
         if: github.event_name == 'workflow_dispatch'
         working-directory: release
+        env:
+          NOTES: ${{ inputs.notes }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
           # Again, as time has passed and drafts can be seen now. A draft left behind by an earlier attempt of this run goes away.
@@ -122,8 +140,9 @@ jobs:
             fail "Could not look up the releases."
           latest=false
           if [[ $(printf '%s\n' "$tags" "$TAG" | sort -V | tail -1) == "$TAG" ]]; then latest=true; fi
-          # It stays a draft until all files are there.
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes --latest="$latest" SHA256SUMS ./*.tar.gz ./*.zip ||
+          ../scripts/notes.sh "$TAG" > ../notes.md
+          # It stays a draft until all files are there. The generated list goes below the notes.
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file ../notes.md --generate-notes --latest="$latest" SHA256SUMS ./*.tar.gz ./*.zip ||
             fail "Could not make the release. If workflow files have changed on main in the meantime, GitHub refuses it: start a new run from main."
 
   publish-mac:
