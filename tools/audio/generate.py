@@ -41,7 +41,7 @@ OUT = HERE.parent.parent / "godot" / "assets" / "audio"
 API = "https://api.elevenlabs.io/v1"
 SR = 44100
 # Credits per second of audio, measured in December 2026.
-COST = {"music": 30, "sfx": 10}
+COST = {"music": 30, "sfx": 40}
 # Vorbis quality of each kind. Background sounds are quiet noise: a low one is enough.
 KINDS = {"music": 4, "sfx": 5, "voice": 5, "air": 1}
 

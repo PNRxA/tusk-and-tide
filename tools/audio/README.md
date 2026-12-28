@@ -15,7 +15,7 @@ python3 tools/audio/generate.py --check             # verify the committed files
 Raw downloads are cached in `raw/`, which is git-ignored. A new take never sounds the same as the old one, so the
 committed `.ogg` files are the originals: do not delete them to "rebuild".
 
-**Credits.** Music costs about 30 credits a second and sound effects about 10 (December 2026).
+**Credits.** Music costs about 30 credits a second and sound effects about 40, by what the account lost (December 2026).
 The script stops before a request that could leave under 2,000 credits (`--floor`). ElevenLabs' own counter lags by
 minutes, so the script also keeps a ledger in `raw/ledger.json` and trusts the lower figure.
 
