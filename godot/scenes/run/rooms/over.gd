@@ -167,10 +167,11 @@ func _count_up(s: Dictionary) -> void:
 		Ui.tip(h, func() -> Array: return RuleStrip.sections(view.get("twists", [])))
 		_left.add_child(h)
 	var pace := 0.3 if Fx.reduced else 1.0
-	await get_tree().create_timer(_linger() + 0.5 * pace).timeout
+	await _after(_linger() + 0.5 * pace)
 	for r in rows:
 		var l := _row(r[0], "0")
-		await _roll_to(l, int(r[1]), 0.28 * pace)
+		_roll_to(l, int(r[1]), 0.28 * pace)
+		await _after(0.28 * pace)
 		if not is_inside_tree():
 			return
 	_left.add_child(Ui.icon(Assets.tex("ui/divider.png"), Vector2(160, 9)))
@@ -180,7 +181,8 @@ func _count_up(s: Dictionary) -> void:
 	var n := Ui.label("0", "huge", Pal.WHITE)
 	t.add_child(n)
 	_left.add_child(t)
-	await _roll_to(n, int(s.score), 0.9 * pace)
+	_roll_to(n, int(s.score), 0.9 * pace)
+	await _after(0.9 * pace)
 	if not is_inside_tree():
 		return
 	Audio.sfx("reward")
@@ -228,7 +230,7 @@ func _count_up(s: Dictionary) -> void:
 
 ## A new Bond level gets its own moment.
 func _celebrate(gain: Dictionary, bar: BondBar) -> void:
-	await get_tree().create_timer(0.6).timeout
+	await _after(0.6)
 	if is_inside_tree() and not Ui.has_popup():
 		var d := BondDialog.new().with(gain)
 		Ui.open(d)
@@ -248,6 +250,17 @@ func _note(text: String, color: Color, more := []) -> void:
 	_left.add_child(h)
 	MenuKit.enter(h)
 
+## A signal to wait for that goes with this screen. Waiting for a tween, a timer of the tree or a function that waits
+## itself leaves something behind when the screen is left meanwhile.
+func _after(time: float) -> Signal:
+	var t := Timer.new()
+	t.one_shot = true
+	t.autostart = true
+	t.wait_time = maxf(time, 0.01)
+	t.timeout.connect(t.queue_free)
+	add_child(t)
+	return t.timeout
+
 func _roll_to(l: Label, to: int, time: float) -> void:
 	var t := l.create_tween()
 	t.tween_method(func(v: float) -> void:
@@ -255,9 +268,7 @@ func _roll_to(l: Label, to: int, time: float) -> void:
 		if x != l.text:
 			l.text = x
 			Audio.sfx("coin", -10.0), 0.0, float(to), time)
-	await t.finished
-	if is_instance_valid(l):
-		l.text = str(to)
+	t.tween_callback(func() -> void: l.text = str(to))
 
 # ------------------------------------------------------------------ the party
 
