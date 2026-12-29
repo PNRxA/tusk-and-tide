@@ -226,3 +226,96 @@ func test_sound_settings() -> void:
 	s[3].value = 50
 	d.close(null)
 	_done = true
+
+func _at() -> float:
+	return Audio._players[0].get_playback_position()
+
+## Every room has its music, and all of it goes round without a gap.
+func test_sound_rooms() -> void:
+	for e in [["r_shop", "shop"], ["r_event", "event"], ["r_treasure", "treasure"], ["r_rest", "shop_rest"], ["r_map", "map"]]:
+		await run_with(e[0])
+		check(Audio.current == e[1], "%s has %s" % [e[0], Audio.current])
+		check(loops(Assets.music(e[1])), "%s goes round" % e[1])
+	await run_with("r_event", func(v: Dictionary) -> void: v.room.chapter = 1)
+	check(Audio.current == "journal", "a chapter keeps the journal: " + Audio.current)
+	for r: String in AIR_OF:
+		var m := Assets.music(Regions.music(r))
+		check(loops(m) and m.get_length() > 80.0, "%s is long: %.0f s" % [r, m.get_length()])
+	check(Assets.music("map").get_length() > 70.0, "so is the map")
+	_done = true
+
+## The map and the fights of a region go on where they were left.
+func test_sound_goes_on() -> void:
+	await title()
+	check(Audio._left_at.is_empty(), "a new climb starts at the beginning")
+	await run_with("r_map")
+	Audio._players[0].seek(40.0)
+	await wait(0.3)
+	Game.inject([], Shot.fixture("r_event").view)
+	await wait(0.6)
+	check(Audio.current == "event" and _at() < 5.0, "an event begins: %s at %.1f" % [Audio.current, _at()])
+	# Back at once: the map is still fading, and simply comes up again.
+	var fading := Audio._players[1]
+	Audio.music("map")
+	check(Audio._players[0] == fading and _at() > 40.0, "no new start: %.1f" % _at())
+	await wait(1.6)
+	check(absf(fading.volume_db) < 0.5 and not Audio._players[1].playing, "alone and at full: %.1f dB" % fading.volume_db)
+	# Back later: from where it was.
+	var left := _at()
+	Audio.music("event")
+	await wait(1.6)
+	Audio.music("map")
+	await wait(0.2)
+	check(absf(_at() - left) < 1.0, "from %.1f on: %.1f" % [left, _at()])
+	Audio.music("act2")
+	Audio._players[0].seek(50.0)
+	await wait(0.2)
+	Audio.music("elite")
+	await wait(1.6)
+	Audio.music("map")
+	await wait(1.6)
+	Audio.music("act2")
+	await wait(0.2)
+	check(_at() > 49.0 and _at() < 53.0, "the next fight, too: %.1f" % _at())
+	Audio.music("elite")
+	await wait(0.2)
+	check(_at() < 2.0, "an elite always from the top: %.1f" % _at())
+	_done = true
+
+## What is heard most has several takes, and never the same one twice running.
+func test_sound_takes() -> void:
+	for id in ["hit_light", "hit_heavy", "hit_blocked", "block_gain", "card_play", "card_draw", "card_discard", "enemy_die", "footsteps", "coin", "shuffle", "map_move"]:
+		var takes := Assets.sfx_takes(id)
+		check(takes.size() == 3, "%s has %d takes" % [id, takes.size()])
+		var heard := {}
+		var before := -1
+		for i in 40:
+			Audio._last.erase(id)
+			Audio.sfx(id)
+			var n: int = Audio._take[id]
+			check(n != before, "%s: take %d twice" % [id, n])
+			before = n
+			heard[n] = true
+		check(heard.size() == 3, "%s: all are heard, %s" % [id, heard.keys()])
+	check(Assets.sfx_takes("relic").size() == 1 and Assets.sfx_takes("nothing_like_it").is_empty(), "one is enough, none is fine")
+	for id in ["relic", "relic", "nothing_like_it"]:
+		Audio._last.erase(id)
+		Audio.sfx(id)
+	_done = true
+
+## Leaving while the results still count: nothing waits for the screen afterwards (Godot would report a leak at the end).
+func test_sound_left_counting() -> void:
+	var count := func() -> int: return int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	await run_with("r_over")
+	await wait(0.9)
+	await title()
+	await wait(0.4)
+	var before: int = count.call()
+	for i in 12:
+		await run_with("r_over")
+		await wait(0.9)
+	await title()
+	await wait(0.4)
+	var more: int = count.call() - before
+	check(more < 7, "%d objects stay behind after 12 times" % more)
+	_done = true

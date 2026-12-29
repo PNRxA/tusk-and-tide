@@ -48,11 +48,11 @@ KINDS = {"music": 4, "sfx": 5, "voice": 5, "air": 1}
 
 # ---------------------------------------------------------------- API
 
-def request(path, body=None):
-    headers = {"content-type": "application/json"}
+def request(path, body=None, kind="application/json"):
+    headers = {"content-type": kind}
     if os.environ.get("ELEVENLABS_API_KEY"):
         headers["xi-api-key"] = os.environ["ELEVENLABS_API_KEY"]
-    data = json.dumps(body).encode() if body is not None else None
+    data = json.dumps(body).encode() if isinstance(body, dict) else body
     req = urllib.request.Request(f"{API}/{path}", data=data, headers=headers)
     with urllib.request.urlopen(req, timeout=300) as r:
         return r.read()
@@ -109,6 +109,8 @@ def download(e, style, floor):
         path = "music?output_format=mp3_44100_128"
         body = {"prompt": f"{e['prompt']} {style['music']}", "music_length_ms": int(e["seconds"] * 1000),
                 "force_instrumental": True}
+        if "model" in e:
+            body["model_id"] = e["model"]
     else:
         path = "sound-generation?output_format=mp3_44100_128"
         body = {"text": f"{e['prompt']}, {style[e.get('style', e['kind'])]}", "duration_seconds": e["seconds"],
@@ -316,6 +318,105 @@ def lift_seam(x, gain_db, seconds=0.6):
     return x
 
 
+# ---------------------------------------------------------------- longer pieces: a loop (A), then new parts
+
+LONG_MODEL = "music_v2_5"
+LONG_STYLES = ["seamless continuation of the same piece",
+               "same instruments, same players, same room and same loudness as before",
+               "clean retro video game mix", "instrumental"]
+LONG_NOT = ["vocals", "lyrics", "fade out", "ending", "silence", "stops and breaks", "tempo change", "key change",
+            "final chord", "drum fill solo"]
+
+
+def long_take(e):
+    return RAW / f"{e['id']}_long.mp3"
+
+
+def long_estimate(e):
+    """Uploading a loop is charged like making it, and so is the whole piece that comes back."""
+    a = e.get("seconds", 0)
+    return int(np.ceil(COST["music"] * a * (2 + (sum(p["beats"] for p in e["long"]["parts"]) + 8) / e["long"]["beats"])))
+
+
+def download_long(e, a, floor):
+    """Have the loop `a` continued: it is uploaded, kept, and followed by the new parts and its own first 8 beats."""
+    if remaining() - long_estimate(e) < floor:
+        sys.exit(f"STOP: {e['id']} needs ~{long_estimate(e)} for its new parts, floor is {floor}")
+    record(long_estimate(e))
+    wav = subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-f", "wav", "-"],
+                         input=a.astype("<f4").tobytes(), capture_output=True, check=True).stdout
+    edge = "tusk-and-tide-loop"
+    form = (f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="loop.wav"\r\n'
+            "Content-Type: audio/wav\r\n\r\n").encode() + wav + f"\r\n--{edge}--\r\n".encode()
+    song = json.loads(request("music/upload", form, f"multipart/form-data; boundary={edge}"))["song_id"]
+    ms = 1000 * len(a) / SR / e["long"]["beats"]
+    chunks = [{"song_id": song, "range": {"start_ms": 0, "end_ms": round(1000 * len(a) / SR)}}]
+    chunks += [{"text": "[Instrumental]", "duration_ms": round(p["beats"] * ms), "positive_styles": p["styles"] + LONG_STYLES,
+                "negative_styles": LONG_NOT, "context_adherence": p.get("adherence", "high")} for p in e["long"]["parts"]]
+    chunks.append({"song_id": song, "range": {"start_ms": 0, "end_ms": round(8 * ms)}})
+    long_take(e).write_bytes(request("music?output_format=mp3_44100_192",
+                                     {"composition_plan": {"chunks": chunks}, "model_id": LONG_MODEL}))
+
+
+def onsets(m, hop=44):
+    """What begins when, in 24 bands, every millisecond."""
+    n, m = 1024, np.concatenate([np.zeros(512), m, np.zeros(512)])
+    frames = np.lib.stride_tricks.sliding_window_view(m, n)[::hop]
+    s = np.concatenate([np.abs(np.fft.rfft(frames[i:i + 2000] * np.hanning(n), axis=1)) for i in range(0, len(frames), 2000)])
+    s, f = np.log1p(s), np.fft.rfftfreq(n, 1 / SR)
+    edges = np.geomspace(60, 9000, 25)
+    b = np.array([s[:, (f >= lo) & (f < hi + 44)].mean(axis=1) for lo, hi in zip(edges, edges[1:])])
+    d = np.zeros_like(b)
+    d[:, 16:-16] = np.maximum(b[:, 32:] - b[:, :-32], 0)
+    return d - d.mean(axis=1, keepdims=True)
+
+
+def locate(part, x, near, within=0.07):
+    """The sample of `x` near `near` where `part` begins. The generator re-encodes what it keeps, so the waves
+    themselves do not match: the onsets do."""
+    lo = near - int(within * SR)
+    p, q = onsets(part), onsets(x[lo:near + int(within * SR) + len(part)])
+    n = p.shape[1] + q.shape[1]
+    c = np.fft.irfft((np.fft.rfft(q, n) * np.conj(np.fft.rfft(p, n))).sum(axis=0), n)[:q.shape[1] - p.shape[1] + 1]
+    c /= np.sqrt(np.convolve((q ** 2).sum(axis=0), np.ones(p.shape[1]), "valid")[:len(c)] * (p ** 2).sum() + 1e-9)
+    return lo + int(np.argmax(c)) * 44, float(c.max())
+
+
+def blend(a, b):
+    """Crossfade from a to b with a steady level, however alike they are."""
+    t = np.linspace(0, 1, len(a), endpoint=False)[:, None]
+    c = float(np.clip((a * b).sum() / np.sqrt((a ** 2).sum() * (b ** 2).sum() + 1e-12), 0, 1))
+    return (a * (1 - t) + b * t) / np.sqrt(t ** 2 + (1 - t) ** 2 + 2 * c * t * (1 - t))
+
+
+def lengthen(a, x, e, xfade=0.2):
+    """A as it always was, then the new parts of the take `x`, which end where A comes again.
+
+    Both joins lie where the take plays A as well, so each crossfade is between two copies of the same bar. The second
+    one is at the head of the file: the end runs straight on into it.
+    """
+    long, beat = e["long"], len(a) / e["long"]["beats"]
+    bars, am, xm = int(8 * beat), a.mean(axis=1), x.mean(axis=1)
+    delay = int(0.025 * SR)
+    end, sure = locate(am[-bars:], xm, len(a) - bars + delay)
+    end += bars
+    again, sure2 = locate(am[:int(7 * beat)], xm, len(a) + round(sum(p["beats"] for p in long["parts"]) * beat) + delay)
+    if min(sure, sure2) < 0.25:
+        sys.exit(f"{e['id']}: A is not where it should be in the long take")
+    x = x * 10 ** ((lufs(a) - lufs(x[max(0, end - len(a)):end])) / 20)
+    # "hold": seconds that A goes on into its own beginning, where the new part starts with a hole.
+    hold, xf = int(long.get("hold", 0) * SR), int(xfade * SR)
+    out = np.concatenate([a, a[:hold], x[end + hold:again]])
+    j = len(a) + hold
+    out[j - xf:j] = blend(out[j - xf:j], x[end + hold - xf:end + hold])
+    out[:xf] = blend(x[again:again + xf], a[:xf])
+    if "levels" in long:  # [[second, dB], ...] of the finished piece
+        at, gain = zip(*long["levels"])
+        out *= 10 ** (np.interp(np.arange(len(out)) / SR, at, gain) / 20)[:, None]
+    print(f"  A {len(a) / SR:.2f}s, whole {len(out) / SR:.2f}s, onsets alike {sure:.2f} and {sure2:.2f}")
+    return out
+
+
 # ---------------------------------------------------------------- background sounds
 
 def wrap(x, xfade=2.0):
@@ -408,7 +509,8 @@ SYNTHS = {
 
 # ---------------------------------------------------------------- build and check
 
-def build(e):
+def build(e, short=False):
+    """The finished sound. `short`: of a longer piece only the loop it began as."""
     if e["kind"] == "music":
         x = decode(take(e), 2)
         if e.get("loop"):
@@ -417,7 +519,10 @@ def build(e):
                 x = lift_seam(x, e["seam_lift"])
         else:
             x = fade(trim(x, -48), 0.003, e.get("fade", 1.0))
-        return to_loudness(x, -18)
+        x = to_loudness(x, -18)
+        if "long" in e and not short:
+            x = to_loudness(lengthen(x, decode(long_take(e), 2), e), -18)
+        return x
     if e["kind"] == "air":
         x = wrap(highpass(decode(take(e), 2), e.get("highpass", 30)))
         # A loop may start anywhere: "roll" (seconds) moves the start to a calm moment.
@@ -431,11 +536,15 @@ def build(e):
         # Clicks and wails are to be about equally loud, as far as the peak allows.
         x = finish(x, e)
         return x * min(1, 10 ** ((VOICE_LUFS - lufs_short(x)) / 20))
-    x = SYNTHS[e["id"]]()[:, None] if e["source"] == "synth" else decode(take(e), 1)
+    x = SYNTHS[e["id"]]()[:, None] if e["source"] == "synth" else decode(take(e), 1)[int(e.get("start", 0) * SR):]
     x -= x.mean(axis=0)
     if e.get("highpass"):
         x = highpass(x, e["highpass"])
-    return finish(x, e)
+    x = finish(x, e)
+    if "like" in e:  # another take of a sound: as loud as that one, as far as the peak allows
+        x = x * 10 ** ((lufs_short(decode(out_path(dict(e, id=e["like"])), 1)) - lufs_short(x)) / 20)
+        x = soft_limit(x, 0.68, 0.45)
+    return x
 
 
 def finish(x, e):
@@ -487,6 +596,11 @@ def check(e):
             line += f"  {loud:6.1f} LUFS"
             if peak > -1.5 or loud > VOICE_LUFS + 1 or (loud < VOICE_LUFS - 1 and peak < -4.2):
                 bad.append("level")
+        elif "like" in e:
+            off = lufs_short(x) - lufs_short(decode(out_path(dict(e, id=e["like"])), 1))
+            line += f"  {off:+.1f} LU beside {e['like']}"
+            if abs(off) > 3 or peak > -1.2:
+                bad.append("level")
         elif abs(peak + 3) > 1.2:
             bad.append("peak level")
         if head > 0.25:
@@ -522,16 +636,21 @@ def main():
         for e in entries:
             if out_path(e).exists() and not (a.force or a.reroll):
                 continue
-            paid = not free(e) and (a.reroll or not take(e).exists())
-            total += estimate(e) if paid else 0
-            print(f"{e['kind']}/{e['id']}: {e['source']}" + (f", ~{estimate(e)} credits" if paid else ", no credits"))
+            # A reroll of a longer piece pays for new parts only: what it began as stays.
+            paid = not free(e) and ((a.reroll and "long" not in e) or not take(e).exists())
+            more = "long" in e and (a.reroll or not long_take(e).exists())
+            cost = (estimate(e) if paid else 0) + (long_estimate(e) if more else 0)
+            total += cost
+            print(f"{e['kind']}/{e['id']}: {e['source']}" + (f", ~{cost} credits" if cost else ", no credits"))
             if a.dry_run:
                 continue
             if paid:
                 download(e, manifest["style"], a.floor)
+            if more:
+                download_long(e, build(e, short=True), a.floor)
             x = build(e)
             encode(x, out_path(e), KINDS[e["kind"]])
-            if e["kind"] == "sfx":  # Vorbis moves the peak of short sounds: measure it and correct
+            if e["kind"] == "sfx" and "like" not in e:  # Vorbis moves the peak of short sounds: measure it and correct
                 for _ in range(2):
                     x *= 10 ** (-3 / 20) / np.abs(decode(out_path(e), 1)).max()
                     encode(x, out_path(e), KINDS[e["kind"]])

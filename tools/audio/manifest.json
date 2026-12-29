@@ -17,51 +17,306 @@
       "source": "music",
       "seconds": 34,
       "loop": true,
-      "prompt": "Map screen music for choosing a path up a mountain. D major, 84 BPM, 4/4. Sparse pizzicato strings, marimba and a soft chiptune arpeggio, wood flute hinting at the motif D-F#-A-G-A. Curious, light, unhurried, plenty of space. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+      "prompt": "Map screen music for choosing a path up a mountain. D major, 84 BPM, 4/4. Sparse pizzicato strings, marimba and a soft chiptune arpeggio, wood flute hinting at the motif D-F#-A-G-A. Curious, light, unhurried, plenty of space. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade.",
+      "long": {
+        "beats": 36,
+        "parts": [
+          {
+            "beats": 40,
+            "adherence": "medium",
+            "styles": [
+              "D major, 84.66 BPM, 4/4",
+              "middle section that leaves the home chord: B minor, G major, D major, A major, one chord every bar",
+              "clearly different melody from the opening theme",
+              "the marimba takes a new wandering melody that answers the first one",
+              "pizzicato strings",
+              "soft chiptune arpeggio",
+              "wood flute held notes",
+              "curious, light, unhurried",
+              "plenty of space"
+            ]
+          },
+          {
+            "beats": 32,
+            "adherence": "high",
+            "styles": [
+              "D major, 84.66 BPM, 4/4",
+              "sparser and a little dreamy, then gently leading back to the opening theme",
+              "pizzicato strings",
+              "soft chiptune arpeggio",
+              "marimba",
+              "wood flute"
+            ]
+          }
+        ]
+      }
     },
     "act1": {
       "source": "music",
       "seconds": 54,
       "loop": true,
-      "prompt": "Card battle music in a prehistoric fern jungle. D minor with dorian colour, 112 BPM, 4/4. Marimba ostinato, wood flute melody built on the motif D-F-A-G-A, hand drums, shakers, upright bass, small square-wave lead accents. Playful, adventurous, thoughtful enough to loop for hours. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+      "prompt": "Card battle music in a prehistoric fern jungle. D minor with dorian colour, 112 BPM, 4/4. Marimba ostinato, wood flute melody built on the motif D-F-A-G-A, hand drums, shakers, upright bass, small square-wave lead accents. Playful, adventurous, thoughtful enough to loop for hours. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade.",
+      "long": {
+        "beats": 72,
+        "parts": [
+          {
+            "beats": 48,
+            "adherence": "high",
+            "styles": [
+              "D minor with dorian colour, 112 BPM, 4/4",
+              "marimba ostinato goes on, new wood flute counter-melody, playful and winding",
+              "hand drums and shakers",
+              "upright bass",
+              "small square-wave lead accents",
+              "adventurous"
+            ]
+          },
+          {
+            "beats": 48,
+            "adherence": "high",
+            "styles": [
+              "D minor with dorian colour, 112 BPM, 4/4",
+              "call and answer between marimba and square-wave lead over the same hand drums, then leading back into the first theme",
+              "upright bass",
+              "wood flute",
+              "shakers"
+            ]
+          }
+        ]
+      }
     },
     "act2": {
       "source": "music",
       "seconds": 54,
       "loop": true,
-      "prompt": "Card battle music on a moonlit ice shelf. D minor, 100 BPM, 4/4. Glassy bells and celesta play the motif D-F-A-G-A, low wordless humming choir pad, soft cello, triangle-wave bass, brushed frosty percussion. Cold, beautiful, quietly tense. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+      "prompt": "Card battle music on a moonlit ice shelf. D minor, 100 BPM, 4/4. Glassy bells and celesta play the motif D-F-A-G-A, low wordless humming choir pad, soft cello, triangle-wave bass, brushed frosty percussion. Cold, beautiful, quietly tense. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade.",
+      "long": {
+        "beats": 64,
+        "parts": [
+          {
+            "beats": 40,
+            "adherence": "low",
+            "styles": [
+              "D minor, 100 BPM, 4/4",
+              "middle section that leaves the home chord: B flat major, F major, G minor, A major, one chord every two bars",
+              "clearly different melody from the opening theme",
+              "a new slow cello melody under the glassy bells",
+              "celesta",
+              "low humming choir pad",
+              "triangle-wave bass",
+              "brushed frosty percussion",
+              "cold, beautiful, quietly tense"
+            ]
+          },
+          {
+            "beats": 40,
+            "adherence": "high",
+            "styles": [
+              "D minor, 100 BPM, 4/4",
+              "celesta arpeggios sparkle higher, the cello answers, then leading back into the first theme",
+              "glassy bells",
+              "low humming choir pad",
+              "triangle-wave bass",
+              "brushed frosty percussion"
+            ]
+          }
+        ],
+        "levels": [
+          [38.2, 0],
+          [38.8, -2.3],
+          [66, -2.3],
+          [68, 0]
+        ]
+      }
     },
     "act3": {
       "source": "music",
       "seconds": 54,
       "loop": true,
-      "prompt": "Card battle music on an erupting volcano. D phrygian, 126 BPM, 4/4. Taiko drums, distorted chiptune square bass riff, low brass, frantic marimba, the motif D-F-A-G-A in horns. Hot, dangerous, propulsive. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+      "prompt": "Card battle music on an erupting volcano. D phrygian, 126 BPM, 4/4. Taiko drums, distorted chiptune square bass riff, low brass, frantic marimba, the motif D-F-A-G-A in horns. Hot, dangerous, propulsive. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade.",
+      "long": {
+        "beats": 88,
+        "parts": [
+          {
+            "beats": 48,
+            "adherence": "medium",
+            "styles": [
+              "D phrygian, 126 BPM, 4/4",
+              "middle section that leaves the home chord: G minor, E flat major, D, one chord every two bars, bass follows the chords",
+              "clearly different melody from the opening theme",
+              "distorted chiptune square bass riff varied, new menacing low brass melody",
+              "taiko drums",
+              "frantic marimba",
+              "hot, dangerous, propulsive"
+            ]
+          },
+          {
+            "beats": 48,
+            "adherence": "high",
+            "styles": [
+              "D phrygian, 126 BPM, 4/4",
+              "marimba and horns trade short phrases over the same taiko groove, then driving back into the first theme",
+              "distorted chiptune square bass riff",
+              "low brass"
+            ]
+          }
+        ]
+      }
     },
     "act4": {
       "source": "music",
       "seconds": 46,
       "loop": true,
-      "prompt": "Card battle music beneath a falling star frozen over a mountain summit. D minor, 104 BPM, 4/4. Cosmic pipe organ chords, fast glittering chiptune arpeggios, deep synth bass, distant timpani, the motif D-F-A-G-A slow and huge. Vast, eerie, resolute. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+      "prompt": "Card battle music beneath a falling star frozen over a mountain summit. D minor, 104 BPM, 4/4. Cosmic pipe organ chords, fast glittering chiptune arpeggios, deep synth bass, distant timpani, the motif D-F-A-G-A slow and huge. Vast, eerie, resolute. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade.",
+      "long": {
+        "beats": 64,
+        "parts": [
+          {
+            "beats": 48,
+            "adherence": "medium",
+            "styles": [
+              "D minor, 104 BPM, 4/4",
+              "middle section that leaves the home chord: B flat major, F major, C major, G minor, one chord every two bars, organ and bass follow the chords",
+              "clearly different melody from the opening theme",
+              "new solemn pipe organ progression, slow and huge",
+              "fast glittering chiptune arpeggios",
+              "deep synth bass",
+              "distant timpani",
+              "vast, eerie, resolute"
+            ]
+          },
+          {
+            "beats": 48,
+            "adherence": "high",
+            "styles": [
+              "D minor, 104 BPM, 4/4",
+              "the arpeggios climb higher over held organ chords, then leading back into the first theme",
+              "cosmic pipe organ",
+              "deep synth bass",
+              "distant timpani"
+            ]
+          }
+        ]
+      }
     },
     "saltmarsh": {
       "source": "music",
       "seconds": 50,
       "loop": true,
       "prompt": "Card battle music on a grey-gold tidal saltmarsh of mangroves and wrecked boats. D minor with dorian colour, 92 BPM, 4/4. Wheezy concertina plays the motif D-F-A-G-A, plucked bouzouki and pizzicato strings roll underneath like a slow tide, upright bass, soft frame drum and shaker, small square-wave lead accents. Salty, sly, wistful, steady enough to loop for hours. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade.",
-      "seam_lift": 4
+      "seam_lift": 4,
+      "long": {
+        "beats": 60,
+        "parts": [
+          {
+            "beats": 40,
+            "adherence": "medium",
+            "styles": [
+              "D minor with dorian colour, 92 BPM, 4/4",
+              "middle section that leaves the home chord: F major, C major, G major, D minor, one chord every bar",
+              "clearly different melody from the opening theme",
+              "plucked bouzouki takes a new sly melody, wheezy concertina holds chords",
+              "pizzicato strings rolling like a slow tide",
+              "upright bass",
+              "soft frame drum and shaker",
+              "salty, wistful"
+            ]
+          },
+          {
+            "beats": 40,
+            "adherence": "high",
+            "styles": [
+              "D minor with dorian colour, 92 BPM, 4/4",
+              "concertina and small square-wave lead answer each other, then leading back into the first theme",
+              "plucked bouzouki",
+              "pizzicato strings",
+              "upright bass",
+              "soft frame drum and shaker"
+            ]
+          }
+        ],
+        "hold": 0.85
+      }
     },
     "trench": {
       "source": "music",
       "seconds": 50,
       "loop": true,
       "prompt": "Card battle music on a sunless deep sea floor beside a drowned city. D minor, 88 BPM, 4/4. A steady repeating groove: warm triangle-wave bass and muted low drum, sonar-like echoing plucks in constant eighth notes, soft bubbling percussion, deep bells playing the motif D-F-A-G-A every four bars, low wordless choir pads. All instruments play throughout at the same volume, repeating one eight-bar phrase with small variations, no build-up. Dark, mysterious, glowing. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade.",
-      "seam_lift": 4
+      "seam_lift": 4,
+      "long": {
+        "beats": 54,
+        "parts": [
+          {
+            "beats": 34,
+            "adherence": "medium",
+            "styles": [
+              "D minor, 88 BPM, 4/4",
+              "middle section that leaves the home chord: B flat major, G minor, C minor, D minor, one chord every two bars",
+              "clearly different melody from the opening theme",
+              "the same steady groove, deep bells play a new slow answering phrase",
+              "warm triangle-wave bass and muted low drum",
+              "sonar-like echoing plucks in eighth notes",
+              "soft bubbling percussion",
+              "low choir pads",
+              "dark, mysterious, glowing"
+            ]
+          },
+          {
+            "beats": 40,
+            "adherence": "high",
+            "styles": [
+              "D minor, 88 BPM, 4/4",
+              "the echoing plucks drift to a new pattern and glow brighter, then leading back into the first phrase",
+              "warm triangle-wave bass and muted low drum",
+              "deep bells",
+              "low choir pads",
+              "soft bubbling percussion"
+            ]
+          }
+        ]
+      }
     },
     "boneyard": {
       "source": "music",
       "seconds": 50,
       "loop": true,
-      "prompt": "Card battle music in a white desert of giant restless fossils at dusk. D minor with phrygian colour, 108 BPM, 4/4. Dry bone rattles, woodblocks and frame drum groove, breathy bone flute plays the motif D-F-A-G-A, dusty twanging acoustic guitar riff, upright bass, gritty square-wave accents. Parched, swaggering, haunted, wry. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+      "prompt": "Card battle music in a white desert of giant restless fossils at dusk. D minor with phrygian colour, 108 BPM, 4/4. Dry bone rattles, woodblocks and frame drum groove, breathy bone flute plays the motif D-F-A-G-A, dusty twanging acoustic guitar riff, upright bass, gritty square-wave accents. Parched, swaggering, haunted, wry. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade.",
+      "long": {
+        "beats": 64,
+        "parts": [
+          {
+            "beats": 48,
+            "adherence": "low",
+            "styles": [
+              "D minor with phrygian colour, 108 BPM, 4/4",
+              "middle section that leaves the home chord: G minor, E flat major, C minor, D, one chord every two bars, bass follows the chords",
+              "clearly different melody from the opening theme",
+              "dusty twanging acoustic guitar takes a new swaggering melody",
+              "dry bone rattles, woodblocks and frame drum groove",
+              "upright bass",
+              "gritty square-wave accents",
+              "parched, haunted, wry"
+            ]
+          },
+          {
+            "beats": 48,
+            "adherence": "high",
+            "styles": [
+              "D minor with phrygian colour, 108 BPM, 4/4",
+              "breathy bone flute and guitar answer each other, then leading back into the first theme",
+              "dry bone rattles, woodblocks and frame drum groove",
+              "upright bass"
+            ]
+          }
+        ],
+        "levels": [
+          [35.3, 0],
+          [36.3, -1.3],
+          [68, -1.3],
+          [72, 0]
+        ]
+      }
     },
     "elite": {
       "source": "music",
@@ -104,7 +359,44 @@
       "source": "music",
       "seconds": 44,
       "loop": [2.54, 38.55],
-      "prompt": "Card battle music inside a hollow fallen star, a cathedral of cooled light and floating stones. D lydian drifting to B minor, 80 BPM, 4/4. Glass harmonica and bowed glass, slow wordless choir pads, crystal bells playing the motif D-F#-A-G-A, a soft pulsing triangle-wave bass and gentle heartbeat drum, slow glittering chiptune arpeggio. Awe and wonder, vast, luminous, weightless, never menacing. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+      "prompt": "Card battle music inside a hollow fallen star, a cathedral of cooled light and floating stones. D lydian drifting to B minor, 80 BPM, 4/4. Glass harmonica and bowed glass, slow wordless choir pads, crystal bells playing the motif D-F#-A-G-A, a soft pulsing triangle-wave bass and gentle heartbeat drum, slow glittering chiptune arpeggio. Awe and wonder, vast, luminous, weightless, never menacing. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade.",
+      "long": {
+        "beats": 48,
+        "parts": [
+          {
+            "beats": 40,
+            "adherence": "medium",
+            "styles": [
+              "D lydian drifting to B minor, 80 BPM, 4/4",
+              "middle section that leaves the home chord: G major, E minor, B minor, A major, one chord every two bars",
+              "clearly different melody from the opening theme",
+              "glass harmonica sings a new slow melody of wonder",
+              "bowed glass",
+              "slow choir pads",
+              "soft pulsing triangle-wave bass and gentle heartbeat drum",
+              "slow glittering chiptune arpeggio",
+              "vast, luminous, weightless"
+            ]
+          },
+          {
+            "beats": 32,
+            "adherence": "high",
+            "styles": [
+              "D lydian drifting to B minor, 80 BPM, 4/4",
+              "crystal bells and the arpeggio shimmer alone for a while, then leading back into the first theme",
+              "glass harmonica",
+              "slow choir pads",
+              "soft pulsing triangle-wave bass and gentle heartbeat drum"
+            ]
+          }
+        ],
+        "levels": [
+          [42, 0],
+          [45, -1.2],
+          [82, -1.2],
+          [86, 0]
+        ]
+      }
     },
     "morning_boss": {
       "source": "music",
@@ -165,6 +457,27 @@
       "seconds": 48,
       "loop": true,
       "prompt": "Boss battle music in a white desert of walking fossils at dusk, against a pirate skeleton crew and a sandstone titan. D phrygian dominant colour, 152 BPM, 4/4 gallop. Rattling bone xylophone in fast runs, castanets, clapping and frame drums, furiously strummed dusty acoustic guitar, twanging baritone guitar bass, lone mariachi-like trumpet and breathy bone flute trading the motif D-F-A-G-A, gritty square-wave accents. Swaggering, macabre, sun-scorched, high-noon showdown. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "shop": {
+      "source": "music",
+      "model": "music_v2_5",
+      "seconds": 76,
+      "loop": true,
+      "prompt": "Music for a cheeky travelling merchant's stall. D major, 112 BPM, 4/4, bouncy swing. Plucky pizzicato strings and staccato bassoon trade a sly little tune around the motif D-F#-A-G-A, bright mandolin off-beats, xylophone, small square-wave lead with grace notes, light triangle-wave bass, finger snaps and tambourine. Mischievous, charming, haggling, good-humoured. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "event": {
+      "source": "music",
+      "model": "music_v2_5",
+      "seconds": 76,
+      "loop": true,
+      "prompt": "Music for a curious chance meeting on a mountain path, to read a short story by. D dorian, 76 BPM, 4/4. Soft harp and celesta arpeggio, low clarinet hinting at the motif D-F-A-G-A, muted pizzicato strings, a quiet warm chiptune pad, light triangle-wave bass, now and then a small wooden chime. Curious, a little mysterious, calm, sparse, lots of air, nothing startling. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
+    },
+    "treasure": {
+      "source": "music",
+      "model": "music_v2_5",
+      "seconds": 46,
+      "loop": true,
+      "prompt": "Music for opening a treasure chest in a hidden cave. D lydian, 92 BPM, 4/4. Twinkling glockenspiel and harp arpeggios, warm soft strings, wood flute gently singing the motif D-F#-A-G-A, sparkling chiptune arpeggio, soft triangle-wave bass. Wonder, warm golden glow, delighted, light. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade."
     }
   },
   "sfx": {
@@ -474,6 +787,175 @@
       "source": "sfx",
       "seconds": 1.8,
       "prompt": "Story chapter finished, gentle kalimba and wooden flute phrase resolving to a warm soft final chime"
+    },
+    "hit_light_2": {
+      "source": "sfx",
+      "seconds": 0.5,
+      "like": "hit_light",
+      "max_seconds": 0.48,
+      "prompt": "Light claw slash and small impact, quick smack"
+    },
+    "hit_light_3": {
+      "source": "sfx",
+      "seconds": 0.5,
+      "like": "hit_light",
+      "max_seconds": 0.48,
+      "prompt": "Small quick claw strike on hide, light thwack"
+    },
+    "hit_heavy_2": {
+      "source": "sfx",
+      "seconds": 0.8,
+      "like": "hit_heavy",
+      "max_seconds": 0.67,
+      "prompt": "Heavy beast body slam impact, punchy meaty thud with crunch and snap"
+    },
+    "hit_heavy_3": {
+      "source": "sfx",
+      "seconds": 0.8,
+      "like": "hit_heavy",
+      "max_seconds": 0.67,
+      "prompt": "Heavy tail whack on hide and armour, loud meaty smack with crunch"
+    },
+    "hit_blocked_2": {
+      "source": "sfx",
+      "seconds": 0.6,
+      "like": "hit_blocked",
+      "max_seconds": 0.6,
+      "prompt": "Blow stopped by a thick wooden and bone shield, dull knock"
+    },
+    "hit_blocked_3": {
+      "source": "sfx",
+      "seconds": 0.6,
+      "like": "hit_blocked",
+      "max_seconds": 0.6,
+      "prompt": "Strike glancing off a bone shield, dry clack"
+    },
+    "block_gain_2": {
+      "source": "sfx",
+      "seconds": 0.7,
+      "like": "block_gain",
+      "max_seconds": 0.6,
+      "prompt": "Leather and wood shield raised and braced, solid thump, creak of leather, short shimmer"
+    },
+    "block_gain_3": {
+      "source": "sfx",
+      "seconds": 0.7,
+      "like": "block_gain",
+      "max_seconds": 0.6,
+      "prompt": "Hide shield slapped into place, leathery thump, short bright shimmer"
+    },
+    "card_play_2": {
+      "source": "sfx",
+      "seconds": 0.6,
+      "like": "card_play",
+      "max_seconds": 0.42,
+      "prompt": "Playing card slapped onto a wooden table with a tiny magical whoosh"
+    },
+    "card_play_3": {
+      "source": "sfx",
+      "seconds": 0.6,
+      "like": "card_play",
+      "max_seconds": 0.42,
+      "prompt": "Card snapped down on wood, crisp, with a soft airy sparkle"
+    },
+    "card_draw_2": {
+      "source": "sfx",
+      "seconds": 0.5,
+      "like": "card_draw",
+      "max_seconds": 0.38,
+      "prompt": "One playing card slid off a deck, quick papery flick"
+    },
+    "card_draw_3": {
+      "source": "sfx",
+      "seconds": 0.5,
+      "like": "card_draw",
+      "max_seconds": 0.38,
+      "prompt": "Single card pulled from a deck, short dry paper slide"
+    },
+    "card_discard_2": {
+      "source": "sfx",
+      "seconds": 0.6,
+      "like": "card_discard",
+      "max_seconds": 0.35,
+      "start": 0.11,
+      "prompt": "Playing card tossed onto a pile, soft papery swish"
+    },
+    "card_discard_3": {
+      "source": "sfx",
+      "seconds": 0.6,
+      "like": "card_discard",
+      "max_seconds": 0.35,
+      "prompt": "One card flicked aside, light paper flutter"
+    },
+    "enemy_die_2": {
+      "source": "sfx",
+      "seconds": 1,
+      "like": "enemy_die",
+      "max_seconds": 0.8,
+      "prompt": "Small monster collapses into dust, soft crumbling thump and airy poof, no voice"
+    },
+    "enemy_die_3": {
+      "source": "sfx",
+      "seconds": 1,
+      "like": "enemy_die",
+      "max_seconds": 0.8,
+      "prompt": "Little monster bursting into a puff of dust and falling pebbles"
+    },
+    "footsteps_2": {
+      "source": "sfx",
+      "seconds": 1.5,
+      "like": "footsteps",
+      "max_seconds": 1.3,
+      "prompt": "Boots walking on gravel, four separate short crunchy steps at a brisk even pace, step, step, step, step"
+    },
+    "footsteps_3": {
+      "source": "sfx",
+      "seconds": 1.5,
+      "like": "footsteps",
+      "max_seconds": 1.3,
+      "prompt": "Someone walks four steps on a gravel path at a brisk even pace, each step clearly heard"
+    },
+    "coin_2": {
+      "source": "sfx",
+      "seconds": 0.6,
+      "like": "coin",
+      "max_seconds": 0.48,
+      "prompt": "Two or three gold coins clinking together"
+    },
+    "coin_3": {
+      "source": "sfx",
+      "seconds": 0.6,
+      "like": "coin",
+      "max_seconds": 0.48,
+      "prompt": "A few coins dropped into a purse, bright clink"
+    },
+    "shuffle_2": {
+      "source": "sfx",
+      "seconds": 1,
+      "like": "shuffle",
+      "max_seconds": 0.9,
+      "prompt": "Pack of cards shuffled quickly by hand, papery riffle"
+    },
+    "shuffle_3": {
+      "source": "sfx",
+      "seconds": 1,
+      "like": "shuffle",
+      "max_seconds": 0.9,
+      "prompt": "Quick riffle and bridge of a deck of cards"
+    },
+    "map_move_2": {
+      "source": "sfx",
+      "seconds": 0.8,
+      "like": "map_move",
+      "max_seconds": 0.6,
+      "prompt": "Wooden marker set down on a parchment map, soft thump and paper rustle"
+    },
+    "map_move_3": {
+      "source": "sfx",
+      "seconds": 0.8,
+      "like": "map_move",
+      "max_seconds": 0.6,
+      "prompt": "Travel marker stamped on a parchment map, paper rustle, then soft thump"
     }
   },
   "voice": {

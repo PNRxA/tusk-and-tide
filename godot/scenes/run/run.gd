@@ -2,7 +2,7 @@ extends Control
 ## The screen during a run: bars and pop-ups around the current room. Every update from the server goes
 ## through a queue, so a room finishes animating one before it sees the next.
 
-const MUSIC := {"map": "map", "shop": "shop_rest", "rest": "shop_rest", "event": "map", "treasure": "map", "toll": "endless"}
+const MUSIC := {"map": "map", "shop": "shop", "rest": "shop_rest", "event": "event", "treasure": "treasure", "toll": "endless"}
 ## How far the background sound steps back, in dB: a fight is loud enough.
 const AIR_FIGHT := -6.0
 

@@ -25,6 +25,10 @@ var _players: Array[AudioStreamPlayer] = []
 var _voices: Array[AudioStreamPlayer] = []
 var _next := 0
 var _last := {}
+## Which take of a sound was heard last.
+var _take := {}
+## Where the music of the map and of each region was left, in seconds: it goes on from there.
+var _left_at := {}
 var _fade: Tween
 var _airs: Array[AudioStreamPlayer] = []
 var air_gain := 0.0
@@ -91,6 +95,10 @@ func set_volume(which: String, value: float) -> void:
 func music(id: String, fade := 1.2) -> void:
 	if id == current or _closing:
 		return
+	if _players[0].playing and _goes_on(current):
+		_left_at[current] = _players[0].get_playback_position()
+	if id == "title":
+		_left_at.clear()
 	current = id
 	var stream := Assets.music(id) if id != "" else null
 	_players.reverse()
@@ -102,10 +110,16 @@ func music(id: String, fade := 1.2) -> void:
 	_fade.tween_property(off, "volume_db", -50.0, fade)
 	_fade.tween_callback(off.stop).set_delay(fade)
 	if stream:
-		on.stream = stream
-		on.volume_db = -30.0
-		on.play()
+		# Back so soon that it has not faded out: it just comes up again.
+		if not on.playing or on.stream != stream:
+			on.stream = stream
+			on.volume_db = -30.0
+			on.play(fmod(float(_left_at.get(id, 0.0)), maxf(stream.get_length(), 1.0)))
 		_fade.tween_property(on, "volume_db", 0.0, fade * 0.7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+
+## Music that is heard again and again during a climb, and long enough to go on instead of starting over.
+func _goes_on(id: String) -> bool:
+	return id in ["map", "endless"] or Regions.ALL.values().any(func(r: Dictionary) -> bool: return r.music == id)
 
 ## The background sound of a place, crossfaded; "" for none. `gain` in dB: less in a fight than on the map.
 func air(id: String, gain := 0.0, fade := 1.5) -> void:
@@ -179,18 +193,23 @@ func hush() -> void:
 	for p in _throats:
 		p.stop()
 
-## `gain` in dB; `pitch` multiplies, with a small random variation on top.
+## `gain` in dB; `pitch` multiplies, with a small random variation on top. A sound with several takes (`id_2.ogg`,
+## `id_3.ogg`) is never the same twice running.
 func sfx(id: String, gain := 0.0, pitch := 1.0) -> void:
 	var now := Time.get_ticks_msec()
 	if _closing or now - int(_last.get(id, -1000)) < GAP:
 		return
-	var stream := Assets.sfx(id)
-	if stream == null:
+	var takes := Assets.sfx_takes(id)
+	if takes.is_empty():
 		return
 	_last[id] = now
+	var n := randi() % takes.size()
+	if takes.size() > 1 and n == int(_take.get(id, -1)):
+		n = (n + randi_range(1, takes.size() - 1)) % takes.size()
+	_take[id] = n
 	var v := _voices[_next]
 	_next = (_next + 1) % VOICES
-	v.stream = stream
+	v.stream = takes[n]
 	v.volume_db = float(GAIN.get(id, 0.0)) + gain
 	v.pitch_scale = pitch * randf_range(0.95, 1.06)
 	v.play()

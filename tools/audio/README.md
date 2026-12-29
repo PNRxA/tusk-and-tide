@@ -44,6 +44,40 @@ which the generator leaves behind, are taken out.
 **The motif** is D F# A G A (D F A G A in minor). All music prompts ask for it, and the synthesised `player_join` plays it.
 The checks are numeric (length, level, clipping, silence, seam). They cannot say whether a sound is any good: listen.
 
+### Longer pieces
+
+The map and the eight regions have a `long` entry in the manifest: the loop they had at first is part A, unchanged, and new
+parts B and C follow it. `generate.py` does it like this:
+
+1. A is built from `raw/<id>.mp3` as ever and uploaded (`POST /v1/music/upload`).
+2. A composition plan for `/v1/music` (`music_v2_5`) keeps all of A, generates B and C as whole beats of A's own tempo, and ends
+   with the first 8 beats of A. So the generator hears both sides and leads back. The answer is cached as `raw/<id>_long.mp3`.
+3. What it keeps comes back re-encoded, a few milliseconds off, so the script finds A's end and A's return in the take by their
+   onsets. A itself then stays the old sound; B and C are cut in between. Both crossfades (0.2 s) lie where the take plays A
+   too, so they are between two copies of the same bar. The second one is at the head of the file.
+4. `levels` (`[[second, dB], ...]`) takes a louder part down. `hold` (seconds) lets A go on into its own beginning where B starts with
+   a hole; only `saltmarsh` needs it.
+
+`--reroll` of such a piece pays for new B and C only. `"adherence": "low"` gives really new parts, but the piece may leave its key
+or stop; `"high"` mostly says A again. Look at tempo, key and levels of a take before keeping it.
+
+| Id | A (beats) | B from | C from | Whole | B asked for |
+|---|---|---|---|---|---|
+| `map` | 25.51 s (36) | 25.51 s | 53.85 s | 76.56 s | D major, 84.66 BPM, 4/4; middle section that leaves the home chord: B minor, G major, D major, A major, one chord every bar; clearly different melody from the opening theme; the marimba takes a new wandering melody that answers the first one; pizzicato strings; soft chiptune arpeggio; wood flute held notes; curious, light, unhurried; plenty of space |
+| `act1` | 38.58 s (72) | 38.58 s | 64.30 s | 90.00 s | D minor with dorian colour, 112 BPM, 4/4; marimba ostinato goes on, new wood flute counter-melody, playful and winding; hand drums and shakers; upright bass; small square-wave lead accents; adventurous |
+| `act2` | 38.40 s (64) | 38.40 s | 62.40 s | 86.40 s | D minor, 100 BPM, 4/4; middle section that leaves the home chord: B flat major, F major, G minor, A major, one chord every two bars; clearly different melody from the opening theme; a new slow cello melody under the glassy bells; celesta; low humming choir pad; triangle-wave bass; brushed frosty percussion; cold, beautiful, quietly tense |
+| `act3` | 41.90 s (88) | 41.90 s | 64.75 s | 87.60 s | D phrygian, 126 BPM, 4/4; middle section that leaves the home chord: G minor, E flat major, D, one chord every two bars, bass follows the chords; clearly different melody from the opening theme; distorted chiptune square bass riff varied, new menacing low brass melody; taiko drums; frantic marimba; hot, dangerous, propulsive |
+| `act4` | 36.92 s (64) | 36.92 s | 64.61 s | 92.29 s | D minor, 104 BPM, 4/4; middle section that leaves the home chord: B flat major, F major, C major, G minor, one chord every two bars, organ and bass follow the chords; clearly different melody from the opening theme; new solemn pipe organ progression, slow and huge; fast glittering chiptune arpeggios; deep synth bass; distant timpani; vast, eerie, resolute |
+| `saltmarsh` | 39.15 s (60) | 39.15 s | 65.25 s | 91.32 s | D minor with dorian colour, 92 BPM, 4/4; middle section that leaves the home chord: F major, C major, G major, D minor, one chord every bar; clearly different melody from the opening theme; plucked bouzouki takes a new sly melody, wheezy concertina holds chords; pizzicato strings rolling like a slow tide; upright bass; soft frame drum and shaker; salty, wistful |
+| `trench` | 36.80 s (54) | 36.80 s | 59.97 s | 87.24 s | D minor, 88 BPM, 4/4; middle section that leaves the home chord: B flat major, G minor, C minor, D minor, one chord every two bars; clearly different melody from the opening theme; the same steady groove, deep bells play a new slow answering phrase; warm triangle-wave bass and muted low drum; sonar-like echoing plucks in eighth notes; soft bubbling percussion; low choir pads; dark, mysterious, glowing |
+| `boneyard` | 35.54 s (64) | 35.54 s | 62.20 s | 88.80 s | D minor with phrygian colour, 108 BPM, 4/4; middle section that leaves the home chord: G minor, E flat major, C minor, D, one chord every two bars, bass follows the chords; clearly different melody from the opening theme; dusty twanging acoustic guitar takes a new swaggering melody; dry bone rattles, woodblocks and frame drum groove; upright bass; gritty square-wave accents; parched, haunted, wry |
+| `hollow_star` | 35.99 s (48) | 35.99 s | 65.98 s | 90.00 s | D lydian drifting to B minor, 80 BPM, 4/4; middle section that leaves the home chord: G major, E minor, B minor, A major, one chord every two bars; clearly different melody from the opening theme; glass harmonica sings a new slow melody of wonder; bowed glass; slow choir pads; soft pulsing triangle-wave bass and gentle heartbeat drum; slow glittering chiptune arpeggio; vast, luminous, weightless |
+
+### Several takes of an effect
+
+`<id>_2` and `<id>_3` are ordinary effects with `"like": "<id>"`: they are brought to the loudness of the first one. The game picks
+one at random, never the same twice running; code only ever names `<id>`. To add one, give it the next number.
+
 ## Licence
 
 Made with ElevenLabs on a paid plan, apart from the `synth` sounds, which this repository's own code makes. The first
@@ -108,6 +142,9 @@ Added to background sounds: “background ambience for a retro fantasy video gam
 | `boss` | 54 | Boss battle music for a pixel art fantasy game. D minor, 148 BPM, 4/4. Driving taiko and snare, galloping string ostinato, heroic horns and square-wave lead trading the motif D-F-A-G-A, pumping chip bass. Relentless, heroic, high stakes. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
 | `final_boss` | 52 | Final boss battle music against a falling star that ends the age of dinosaurs. D minor, 152 BPM, 4/4. Full orchestra, thunderous taiko, pipe organ, blazing chiptune arpeggios, low wordless choir, the motif D-F-A-G-A as a huge brass theme. Apocalyptic, defiant, epic. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
 | `shop_rest` | 44 | Cosy campfire and shop music. D major, 76 BPM, 3/4 waltz. Fingerpicked nylon guitar, soft accordion, wood flute gently playing the motif D-F#-A-G-A, music box, light triangle-wave bass. Warm, sleepy, safe, a little funny. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
+| `shop` | 76 | Music for a cheeky travelling merchant's stall. D major, 112 BPM, 4/4, bouncy swing. Plucky pizzicato strings and staccato bassoon trade a sly little tune around the motif D-F#-A-G-A, bright mandolin off-beats, xylophone, small square-wave lead with grace notes, light triangle-wave bass, finger snaps and tambourine. Mischievous, charming, haggling, good-humoured. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
+| `event` | 76 | Music for a curious chance meeting on a mountain path, to read a short story by. D dorian, 76 BPM, 4/4. Soft harp and celesta arpeggio, low clarinet hinting at the motif D-F-A-G-A, muted pizzicato strings, a quiet warm chiptune pad, light triangle-wave bass, now and then a small wooden chime. Curious, a little mysterious, calm, sparse, lots of air, nothing startling. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
+| `treasure` | 46 | Music for opening a treasure chest in a hidden cave. D lydian, 92 BPM, 4/4. Twinkling glockenspiel and harp arpeggios, warm soft strings, wood flute gently singing the motif D-F#-A-G-A, sparkling chiptune arpeggio, soft triangle-wave bass. Wonder, warm golden glow, delighted, light. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
 | `victory` | 10 | Short victory fanfare sting for a pixel art fantasy adventure game. Chiptune-tinged orchestral folk in D major, 100 BPM: wood flute and square-wave lead play a rising five-note motif D-F#-A-G-A, answered by warm brass, marimba and hand drums, ending on one bright held final chord. Triumphant, warm, a little wry. |
 | `defeat` | 10 | Short defeat sting for a pixel art fantasy adventure game. D minor, 66 BPM: lone wood flute plays the motif D-F-A-G-A falling and slowing, over low strings, one soft bell and a fading triangle-wave bass, ending on a quiet held chord. Sad, gentle, dignified, a little wry. |
 | `hollow_star` | 44 | Card battle music inside a hollow fallen star, a cathedral of cooled light and floating stones. D lydian drifting to B minor, 80 BPM, 4/4. Glass harmonica and bowed glass, slow wordless choir pads, crystal bells playing the motif D-F#-A-G-A, a soft pulsing triangle-wave bass and gentle heartbeat drum, slow glittering chiptune arpeggio. Awe and wonder, vast, luminous, weightless, never menacing. Seamless game loop: full arrangement from the very first beat, steady tempo and energy, no intro, no ending, no fade. |
@@ -127,15 +164,31 @@ Added to background sounds: “background ambience for a retro fantasy video gam
 | Id | Seconds asked | Prompt |
 |---|---|---|
 | `card_draw` | 0.5 | Single playing card drawn from a deck, quick papery slide |
+| `card_draw_2` | 0.5 | One playing card slid off a deck, quick papery flick |
+| `card_draw_3` | 0.5 | Single card pulled from a deck, short dry paper slide |
 | `card_play` | 0.6 | Playing card snapped down onto a wooden table with a soft magical whoosh |
+| `card_play_2` | 0.6 | Playing card slapped onto a wooden table with a tiny magical whoosh |
+| `card_play_3` | 0.6 | Card snapped down on wood, crisp, with a soft airy sparkle |
 | `card_hover` |  | Synthesised in `generate.py`, no API |
 | `card_discard` | 0.6 | Playing card flicked away onto a pile, papery swish |
+| `card_discard_2` | 0.6 | Playing card tossed onto a pile, soft papery swish |
+| `card_discard_3` | 0.6 | One card flicked aside, light paper flutter |
 | `card_exhaust` | 1 | Paper card burning up into ash, quick fizzle and crackle |
 | `shuffle` | 1 | Deck of cards riffle shuffled quickly |
+| `shuffle_2` | 1 | Pack of cards shuffled quickly by hand, papery riffle |
+| `shuffle_3` | 1 | Quick riffle and bridge of a deck of cards |
 | `hit_light` | 0.5 | Light claw swipe and small impact, quick thwack |
+| `hit_light_2` | 0.5 | Light claw slash and small impact, quick smack |
+| `hit_light_3` | 0.5 | Small quick claw strike on hide, light thwack |
 | `hit_heavy` | 0.8 | Heavy beast bite and body slam impact, deep punchy thud |
+| `hit_heavy_2` | 0.8 | Heavy beast body slam impact, punchy meaty thud with crunch and snap |
+| `hit_heavy_3` | 0.8 | Heavy tail whack on hide and armour, loud meaty smack with crunch |
 | `hit_blocked` | 0.6 | Attack blocked by a sturdy wooden and bone shield, dull clack |
+| `hit_blocked_2` | 0.6 | Blow stopped by a thick wooden and bone shield, dull knock |
+| `hit_blocked_3` | 0.6 | Strike glancing off a bone shield, dry clack |
 | `block_gain` | 0.7 | Raising a protective shield, solid leathery thump with a short shimmer |
+| `block_gain_2` | 0.7 | Leather and wood shield raised and braced, solid thump, creak of leather, short shimmer |
+| `block_gain_3` | 0.7 | Hide shield slapped into place, leathery thump, short bright shimmer |
 | `block_break` | 0.8 | Shield of bone and ice shattering |
 | `buff` | 0.9 | Power-up, rising warm chime with bright 8-bit sparkle |
 | `debuff` | 0.9 | Curse applied, descending wobbly murky 8-bit tone |
@@ -148,8 +201,12 @@ Added to background sounds: “background ambience for a retro fantasy video gam
 | `turn_start` |  | Synthesised in `generate.py`, no API |
 | `turn_end` |  | Synthesised in `generate.py`, no API |
 | `enemy_die` | 1 | Small fantasy monster defeated, short grunt and poof of dust |
+| `enemy_die_2` | 1 | Small monster collapses into dust, soft crumbling thump and airy poof, no voice |
+| `enemy_die_3` | 1 | Little monster bursting into a puff of dust and falling pebbles |
 | `boss_die` | 2.5 | Giant monster collapses, long dying groan, crashing earth-shaking fall and settling rubble |
 | `coin` | 0.6 | A few gold coins clinking |
+| `coin_2` | 0.6 | Two or three gold coins clinking together |
+| `coin_3` | 0.6 | A few coins dropped into a purse, bright clink |
 | `buy` | 0.9 | Shop purchase, coins dropped on a wooden counter and a small bell ding |
 | `potion` | 1 | Uncorking a small glass bottle and gulping a potion |
 | `relic` | 1.5 | Ancient relic discovered, mysterious resonant chime with sparkle |
@@ -160,6 +217,8 @@ Added to background sounds: “background ambience for a retro fantasy video gam
 | `ui_back` |  | Synthesised in `generate.py`, no API |
 | `ui_error` |  | Synthesised in `generate.py`, no API |
 | `map_move` | 0.8 | Travel marker stamped on a parchment map, paper rustle and soft thump |
+| `map_move_2` | 0.8 | Wooden marker set down on a parchment map, soft thump and paper rustle |
+| `map_move_3` | 0.8 | Travel marker stamped on a parchment map, paper rustle, then soft thump |
 | `vote` |  | Synthesised in `generate.py`, no API |
 | `player_join` |  | Synthesised in `generate.py`, no API |
 | `player_leave` |  | Synthesised in `generate.py`, no API |
@@ -171,6 +230,8 @@ Added to background sounds: “background ambience for a retro fantasy video gam
 | `egg_crack` | 0.7 | Large egg cracking open, shell splitting |
 | `splash` | 0.9 | Water splash, wave slap |
 | `footsteps` | 1.5 | Four brisk footsteps walking on gravel, evenly spaced, step step step step |
+| `footsteps_2` | 1.5 | Boots walking on gravel, four separate short crunchy steps at a brisk even pace, step, step, step, step |
+| `footsteps_3` | 1.5 | Someone walks four steps on a gravel path at a brisk even pace, each step clearly heard |
 | `campfire` | 3 | Campfire crackling, wood popping, cosy |
 | `thunder` | 2.2 | Thunder crack followed by a rolling rumble |
 | `summon` | 1.1 | Creature summoned, swirling magical whoosh ending in a pop |

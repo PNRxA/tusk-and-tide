@@ -62,6 +62,15 @@ def main():
     for kind in ("sfx", "music"):
         for i in set(re.findall(rf'Audio\.{kind}(?:\.bind)?\("(\w+)"', scripts)):
             if not (ASSETS / f"audio/{kind}/{i}.ogg").exists(): bad.append(f"missing audio/{kind}/{i}.ogg")
+    # Rooms and regions name their music in tables. Further takes of an effect are counted from _2 without a gap.
+    rooms = re.search(r"const MUSIC := \{(.*?)\}", (ROOT / "godot/scenes/run/run.gd").read_text(), re.S).group(1)
+    named = re.findall(r': "(\w+)"', rooms) + re.findall(r'"music": "(\w+)"', (ROOT / "godot/scripts/regions.gd").read_text())
+    for i in sorted(set(named)):
+        if not (ASSETS / f"audio/music/{i}.ogg").exists(): bad.append(f"missing audio/music/{i}.ogg")
+    for f in sorted((ASSETS / "audio/sfx").glob("*_[0-9].ogg")):
+        i, take = f.stem.rsplit("_", 1)
+        before = i if take == "2" else f"{i}_{int(take) - 1}"
+        if take in "01" or not f.with_name(f"{before}.ogg").exists(): bad.append(f"audio/sfx/{f.name} has no {before}.ogg before it")
     # Every enemy has a family of voices with two takes, every region its background sound and boss theme.
     table = re.search(r"const FAMILY := \{(.*?)\n\}", (ROOT / "godot/scripts/voices.gd").read_text(), re.S).group(1)
     voiced = set()

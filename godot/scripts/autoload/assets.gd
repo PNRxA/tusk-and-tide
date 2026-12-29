@@ -5,6 +5,7 @@ extends Node
 const ROOT := "res://assets/"
 
 var _cache := {}
+var _takes := {}
 var _sheets := {}
 var _placeholder: Texture2D
 
@@ -80,6 +81,16 @@ func sheet(id: String) -> Dictionary:
 
 func music(id: String) -> AudioStream: return _audio("audio/music/%s.ogg" % id)
 func sfx(id: String) -> AudioStream: return _audio("audio/sfx/%s.ogg" % id)
+## All takes of a sound: `id.ogg`, `id_2.ogg`, `id_3.ogg` and so on.
+func sfx_takes(id: String) -> Array:
+	if not _takes.has(id):
+		var all := []
+		var next := sfx(id)
+		while next:
+			all.append(next)
+			next = sfx("%s_%d" % [id, all.size() + 1])
+		_takes[id] = all
+	return _takes[id]
 func voice(id: String) -> AudioStream: return _audio("audio/voice/%s.ogg" % id)
 func air(id: String) -> AudioStream: return _audio("audio/air/%s.ogg" % id)
 

@@ -167,8 +167,9 @@ Relic/potion/status `icon` = free text description; tools/art hand-draws each.
 `events/{event_id}.png` (240x135) · `ui/*.png` (9-patch panels, buttons, cursors, bars) · `fonts/` · `audio/music/{id}.ogg` · `audio/sfx/{id}.ogg` · `audio/voice/{enemy_<family>_a,enemy_<family>_b,roar_<boss id>}.ogg` · `audio/air/air_<region>.ogg`
 
 ## Audio ids
-music: title, map, act1, act2, act3, act4, saltmarsh, trench, boneyard, elite, boss, final_boss, shop_rest, boss_fernwild, boss_saltmarsh, boss_frostbite, boss_trench, boss_emberpeak, boss_boneyard (loops), stings: victory, defeat.
-sfx: card_draw, card_play, card_hover, card_discard, card_exhaust, shuffle, hit_light, hit_heavy, hit_blocked, block_gain, block_break, buff, debuff, heal, venom, chill, burn, stun, energy, turn_start, turn_end, enemy_die, boss_die, coin, buy, potion, relic, chest, upgrade,
+music: title, map, act1, act2, act3, act4, saltmarsh, trench, boneyard, elite, boss, final_boss, shop, shop_rest (the campfire), event, treasure, hollow_star, morning_boss, endless, journal (chapters), ending, boss_fernwild, boss_saltmarsh, boss_frostbite, boss_trench, boss_emberpeak, boss_boneyard (loops), stings: victory, defeat.
+The map and the regions run 75 to 92 s: their first loop, then new parts (tools/audio/README.md).
+sfx (`<id>_2`, `<id>_3` are further takes of the same sound, chosen at random; name only `<id>`): card_draw, card_play, card_hover, card_discard, card_exhaust, shuffle, hit_light, hit_heavy, hit_blocked, block_gain, block_break, buff, debuff, heal, venom, chill, burn, stun, energy, turn_start, turn_end, enemy_die, boss_die, coin, buy, potion, relic, chest, upgrade,
 ui_click, ui_hover, ui_back, ui_error, map_move, vote, player_join, player_leave, emote, ping, roar_dino, bark_seal, bark_hyrax, egg_crack, splash, footsteps, campfire, thunder, summon, reward, ptero_cry, dive, gust, shiny, bond_up, unlock.
 voice: `enemy_<family>_a` and `_b` for the families raptor, saurian, bird, penguin, bug, crab, slug, fish, squid, golem, skeleton, ghost, plant, furry, seal, witch, mimic, snake; `roar_<boss id>`.
 Every enemy belongs to one family in `godot/scripts/voices.gd`: a new enemy needs a line there, a new boss a roar. `tools/art/check.py` looks after the families.
